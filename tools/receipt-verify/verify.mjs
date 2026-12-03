@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// HoloScript receipt verifier, 0.1.0-draft.2. Public draft (PR #711, opened with Joseph's approval); no npm publish; merge only through the Release gate.
+// HoloScript receipt verifier, 0.1.0-draft.2. Introduced in PR #711 (public draft, approved by Joseph); no npm publish; merges only through the Release gate.
 //
 // Offline and zero-dependency: Node built-ins only (node:crypto, node:fs,
 // node:path, node:url). No network access, ever.
@@ -37,7 +37,7 @@ export const LEVEL_LABELS = {
   'integrity-only': 'integrity only, outcome unproven',
   executed: 'executed, outcome recorded but not checked against a contract',
   'verified-against-contract': 'verified against contract, not independently reproduced',
-  'independently-reproduced': 'independently reproduced',
+  'independently-reproduced': 'independently reproduced (by declared key; reproducer signature not checked)',
 };
 export const AER1_LABEL = 'integrity only, outcome unproven';
 
@@ -48,6 +48,7 @@ export const SCOPE_LABELS = {
   local: 'local-only',
   portable_trusted: 'portable, signed',
   portable_untrusted: 'portable, signature valid, signer not in trust roots (trust unproven)',
+  portable_wrong_agent: 'portable, signature valid, signer trusted for a different agent (issuer unproven)',
 };
 // Labels a claim can carry when its evidence proves less than its words (SPEC 4).
 export const LABEL_NAMES_ONLY = 'independence unproven (names only)';
@@ -387,12 +388,14 @@ export function verifyReceiptText(text, ctx = {}) {
             add('INVALID_SIGNATURE', 'issuer.public_key differs from the signing key');
           } else {
             const t = trust.find((k) => k.public_key === s.public_key);
-            if (t) {
+            if (t && isObj(issuer) && t.agent !== issuer.agent) {
+              // Key is in the trust file, but not as this issuer. Treat like not-in-trust-roots (N14).
+              out.integrity.signature = 'valid, trusted for a different agent';
+              out.integrity.signer = t.agent;
+              notices.push(`signing key is trusted for "${t.agent}", but the receipt names issuer "${issuer.agent}" (issuer unproven)`);
+            } else if (t) {
               out.integrity.signature = 'valid, trusted key';
               out.integrity.signer = t.agent;
-              if (isObj(issuer) && t.agent !== issuer.agent) {
-                notices.push(`signing key is trusted for "${t.agent}", but the receipt names issuer "${issuer.agent}"`);
-              }
             } else {
               out.integrity.signature = 'valid, key not in trust roots';
               notices.push('signing key is not in the trust file; trust roots and key holders are TBD (SPEC 8.2), so the signer is not established');
@@ -497,7 +500,13 @@ function judgeEvidence(e, env) {
         checks.push('a failed contract check never counts as verified-against-contract; it supports nothing');
         return done(null);
       }
-      return done(2);
+      // A passing sim-contract reaches verified-against-contract only when the report file is supplied
+      // and its digest matches (same rule as seats, N11).
+      if (files.has(e.report_digest)) return done(2);
+      const why = files.size === 0 ? 'contract not supplied' : 'digest unmatched';
+      labels.push(why);
+      checks.push(`${why}: the contract report (${(e.report_digest || '').slice(0, 19)}...) is not among the supplied files, so the check is capped at executed`);
+      return done(1);
     case 'second-seat-review': {
       if (!isStr(e.reviewer) || !GIT_SHA_RE.test(e.reviewed_sha || '') ||
           !REVIEW_VERDICTS.includes(e.verdict) || !fileCheck('report_digest')) {
@@ -610,7 +619,8 @@ function finish(out, problems) {
     if (out.mode === 'holoscript') {
       out.scope_label = out.scope !== 'portable' ? SCOPE_LABELS.local
         : out.integrity.signature === 'valid, trusted key' ? SCOPE_LABELS.portable_trusted
-          : SCOPE_LABELS.portable_untrusted;
+          : out.integrity.signature === 'valid, trusted for a different agent' ? SCOPE_LABELS.portable_wrong_agent
+            : SCOPE_LABELS.portable_untrusted;
     }
   } else {
     out.verdict = CODES.find((c) => problems.some((p) => p.code === c));

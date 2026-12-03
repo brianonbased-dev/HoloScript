@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://holoscript.dev/schema/receipt/0.1.0-draft.2/receipt.schema.json",
-  "title": "HoloScript receipt 0.1.0-draft.2 (public draft, PR #711)",
+  "title": "HoloScript receipt 0.1.0-draft.2 (introduced in PR #711)",
   "description": "A receipt says what was proven, under which assumptions, and what wasn't. Shape only: the hash, the signature, and level consistency are checked by tools/receipt-verify/verify.mjs, not by this schema. Unknown top-level members are allowed so newer receipts stay readable; they are covered by the hash and never raise a level. Numbers in hashed content MUST be integers in +/-(2^53 - 1); decimals are written as strings (SPEC 8). A receipt with scope \"portable\" MUST carry an ed25519 signature (SPEC 8.1). HoloScript reads AER-1 receipts and never emits them; this schema is not AER-1.",
   "type": "object",
   "required": ["spec", "id", "scope", "subject", "issuer", "issued_at", "claim_level", "proven", "assumptions", "not_proven", "integrity"],
@@ -136,7 +136,7 @@
             "required": ["reviewer", "reviewed_sha", "verdict", "report_digest"],
             "properties": {
               "reviewer": { "type": "string", "minLength": 1 },
-              "reviewer_key": { "$ref": "#/$defs/ed25519PublicKey", "description": "The key the reviewer signs with, as recorded. Independence is claimed only when this differs from the issuer's verified signing key, labelled "independent by declared key (reviewer signature not checked)"; a name alone proves nothing. The recorded key is not signature-checked (known gap, to close when reviewer co-signatures land)." },
+              "reviewer_key": { "$ref": "#/$defs/ed25519PublicKey", "description": "The key the reviewer signs with, as recorded. Independence is claimed only when this differs from the issuer's verified signing key, labelled 'independent by declared key (reviewer signature not checked)'; a name alone proves nothing. The recorded key is not signature-checked (known gap, to close when reviewer co-signatures land)." },
               "reviewed_sha": { "$ref": "#/$defs/gitSha" },
               "verdict": { "enum": ["clear", "clear-with-notes", "block", "hold"], "description": "hold: not yet acceptable; named fixes required (see required_fixes). block and hold never count toward a level." },
               "required_fixes": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 }, "description": "Required when verdict is hold: the named fixes." },
@@ -147,7 +147,7 @@
             "then": { "required": ["required_fixes"] }
           } },
         { "if": { "properties": { "kind": { "const": "reproduction" } } },
-          "then": { "required": ["reproducer", "original_digest", "reproduced_digest"], "properties": { "reproducer": { "type": "string", "minLength": 1 }, "reproducer_key": { "$ref": "#/$defs/ed25519PublicKey", "description": "The key the reproducer signs with, as recorded. independently-reproduced needs this to differ from the issuer's verified signing key, labelled "independent by declared key (reproducer signature not checked)"; names alone cap the claim at executed. The recorded key is not signature-checked (known gap, to close when reviewer co-signatures land)." }, "original_digest": { "$ref": "#/$defs/digest" }, "reproduced_digest": { "$ref": "#/$defs/digest" } } } },
+          "then": { "required": ["reproducer", "original_digest", "reproduced_digest"], "properties": { "reproducer": { "type": "string", "minLength": 1 }, "reproducer_key": { "$ref": "#/$defs/ed25519PublicKey", "description": "The key the reproducer signs with, as recorded. independently-reproduced needs this to differ from the issuer's verified signing key, labelled 'independent by declared key (reproducer signature not checked)'; names alone cap the claim at executed. The recorded key is not signature-checked (known gap, to close when reviewer co-signatures land)." }, "original_digest": { "$ref": "#/$defs/digest" }, "reproduced_digest": { "$ref": "#/$defs/digest" } } } },
         { "if": { "properties": { "kind": { "const": "receipt" } } },
           "then": { "required": ["receipt_hash"], "properties": { "receipt_hash": { "$ref": "#/$defs/digest" } } } }
       ]

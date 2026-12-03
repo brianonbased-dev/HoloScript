@@ -1,4 +1,4 @@
-bff0b350f06a2a80772073bb9ebb4a43e649831779f9cbca812d2b0c8c030960  ./README.md
+9c9dc4e5fb78566d72781fa38d8714fd39d70ca80e8521a7b854e7d3082ca2de  ./README.md
 132de17a427137b16543ca5a98ecefb99d3cbba2d9b50a7f6024e194c9b1a8ee  ./vectors/aer1/manifest.json
 341f7da759d51096af65fc7fb6d362ecf3f110b1cd786bdd99a2757609fc004b  ./vectors/aer1/ours/logged-by-agent-valid.json
 8f7b07b019eced25ae3cf3fe67ea71f28990e03106f82ea01d551023f65a588d  ./vectors/aer1/ours/metadata-tampered-created-at.json
@@ -90,7 +90,7 @@ e6b679e3f71931aa3cf7a6d417ce091ae45679aab8b9e0ab55cd50bf2a993cc2  ./vectors/holo
 b1deebaca25bb6ca38213512485200c11078b031740d130c1d84d8f676e8bec5  ./vectors/holoscript/files/sim-report.txt
 2a9f187e5f1c0c1a8760fd9a1710c0a23ef32782ea3eeccf22fd533f95542700  ./vectors/holoscript/files/test.log
 d9e3527fc6cd9a2ac3ed81820a4ab622022ac4eb626b430e06fa9423d4434bea  ./vectors/holoscript/level-overclaim.receipt.json
-6a922e6de3783d909d7f91bf6cf2aaa5ca15a38c89035d0f3cbe68a273109177  ./vectors/holoscript/manifest.json
+76fdf473f2fe007df0a7d72004db684e8ed69475be521f959ab56ea050e7189f  ./vectors/holoscript/manifest.json
 9d8cdaf4a72737c4b00dfd85513002928bfe11136c743ce0b9bac4d4fd7ce16f  ./vectors/holoscript/missing-assumption-key.receipt.json
 dc6a8547b0551c3bb22451ed12cb63c7b3aee0f34b1e9cce997d70e506bbe562  ./vectors/holoscript/missing-assumptions.receipt.json
 10bd17d4ade402d0f51e781843ce3c6160a5d8e497cc2685cfa0779fd050163e  ./vectors/holoscript/missing-not-proven.receipt.json
@@ -100,6 +100,7 @@ a3a7c323cddc9b10eeb4c0535c946f22f6ce532544c4ef14b746152eb26e4927  ./vectors/holo
 f0548a67e9451a7134f2de986c79492f4a3ec813653f3b22e5345156dbe0cfd8  ./vectors/holoscript/overclaim-self-review.receipt.json
 77d34c1998c86297c25b588c87a8da8f41313c76a8b953555b87db9ae69ebf55  ./vectors/holoscript/per-claim-overclaim.receipt.json
 71263747a8bf6cb86f56a727f139c36bac71bd6a105bf0279ee2e92334db25c9  ./vectors/holoscript/portable-signer-not-in-trust-roots.receipt.json
+62d396421dec595ba38055d41c9ad4393c7cbfdb3f58d1e3df885166d067cbb3  ./vectors/holoscript/portable-signer-trusted-for-different-agent.receipt.json
 8ad662f4490a0d08fe4688141c8b9dafb5155e890245ed589c80d7ee31fbd6a8  ./vectors/holoscript/repro-names-only-overclaim.receipt.json
 5e9f5bd576ecb442a5d65256852b14d6368272875bf0f21e27c22285eb133451  ./vectors/holoscript/scope-flipped-after-sealing.receipt.json
 83b1a350dc775d7de45f400a60f7b98683d84aa7874578a7cacf5b43a6c0613b  ./vectors/holoscript/scope-local-only-unsigned.receipt.json
@@ -122,8 +123,11 @@ d432077c02d363e6c354437c8ea298628c45219ca2cd5814e31f82748333bd72  ./vectors/holo
 ac4648800357476d575ee41cb99b12d4d116ab10ac35ea9c545c9ba5d2000ad2  ./vectors/holoscript/seat-without-contract-ref-overclaim.receipt.json
 9c22f21b0abffef367376fce33e40eacc15c11d165d4b770fea2a0d0af7598e8  ./vectors/holoscript/signature-wrong-key.receipt.json
 4d42e5642fb3a95a93d890931da666ac7e9289ea68e5efe9e45aac35f38870d6  ./vectors/holoscript/signed-untrusted-key.receipt.json
+f153300262cd85ed1b8df69004c9d1571ee0ab447fd9233cdcd211fce63138c6  ./vectors/holoscript/sim-contract-digest-unmatched-overclaim.receipt.json
 7b853f15a612c9ea8e112fcb379423041429303abfeb49e4ababc83d8ac3cda5  ./vectors/holoscript/sim-contract-fail-not-verified.receipt.json
+91ec783e51daabf17f15727959e64a46e493383d80129a43c5b31423c73a4489  ./vectors/holoscript/sim-contract-not-supplied-overclaim.receipt.json
 464e924109362241e836fff09195c2d8d4f338609ba642bcfd93e0d13197d03d  ./vectors/holoscript/tampered-hash.receipt.json
+9f78f6e6ca2ba6c3fe1b97d335f155de364e167d5bec8c2e0674ab1f48054155  ./vectors/holoscript/trust-other-agent.json
 c217c45479dfb88112552e4ad1bd0aeeb3620be5efb91078b38e015127533358  ./vectors/holoscript/trust.json
 b107d0df906768ea4b2f298feec9c911db8ec6f21ba2639c19523224cc7fcbf2  ./vectors/holoscript/unknown-evidence-overclaim.receipt.json
 34a094a17f76f3fb60f18e97ba3da061eca88a0ce0a8f4f61d80b7565123739f  ./vectors/holoscript/unknown-fields.receipt.json
@@ -132,8 +136,8 @@ b107d0df906768ea4b2f298feec9c911db8ec6f21ba2639c19523224cc7fcbf2  ./vectors/holo
 4d42e5642fb3a95a93d890931da666ac7e9289ea68e5efe9e45aac35f38870d6  ./vectors/holoscript/valid-executed-signed-trusted.receipt.json
 a97027cce0ef2b1f847183c2062f59c18708bf6c7c8313d862dcc827f092db05  ./vectors/holoscript/valid-integrity-only.receipt.json
 33b240ac01cd00ddbdf50969181a3c855e3dcff22d3e3df00a7dd053057e49e3  ./vectors/holoscript/valid-reproduced.receipt.json
-116e55f692bf0c8774d272c0c400033c46e107bfdb65838ab01e1ebd897ea7ca  ./vectors/run-vectors.mjs
+6f55f3f729a004625f9f82e05f90cb0794bd94066bdb243265fc7e9c932230aa  ./vectors/run-vectors.mjs
 545bae91adc1a6709ce192e7a6a6a4342aeb85620c470f45f83b47a9f7790453  ./vectors/tools/check-hashes.py
 116bdf4c32c96ba8691c7f2c9264167626a22448b80ad6f69e61b8c7e343bb03  ./vectors/tools/make-aer1-vectors.py
-4577948e8a02b91c18fd1fbfdd34d4d5d703638e44b92be482388a1fe915fe4d  ./vectors/tools/make-vectors.mjs
-aa79e4691371199462356a2188ad33e9e50893d4c416d6248c8a5813bd72af19  ./verify.mjs
+5edd03ceda7f629048a51fbcfd1d70ff1a7a4eb5acf904b87fa1fb30fdb5ca85  ./vectors/tools/make-vectors.mjs
+08b291697863ebec75d34b74f48b8b239a084338ab765d5946dd4b3c5c4b6660  ./verify.mjs

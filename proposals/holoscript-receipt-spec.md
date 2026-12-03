@@ -1,8 +1,8 @@
 # Proposal: an open HoloScript receipt spec, and an AER-1 reader that names the gap
 
-**Status: public draft, 0.1.0-draft.2, PR #711** (opened with Joseph's approval; CoS rulings applied,
-2026-12-01). Drafted for the Chief Linguist; due to CoS intake Mon Dec 7 noon MST. It is a draft PR
-only: not merged, no npm publish, and merge goes only through the Release gate (plus a second seat).
+**Status: 0.1.0-draft.2, introduced in PR #711** (public draft, approved by Joseph; CoS rulings applied,
+2026-12-01). Drafted for the Chief Linguist; due to CoS intake Mon Dec 7 noon MST. No npm publish;
+merges only through the Release gate (plus a second seat).
 Whether to publish it as a final public spec, and under which name, is still Joseph's call (Q1).
 
 ## What
@@ -89,9 +89,9 @@ producer has to change:
 ## The proving test
 
 `node tools/receipt-verify/vectors/run-vectors.mjs` (from the repository root; offline, about 1 second). Run on 2026-12-01 on this box (Node
-v20.19.2) against 0.1.0-draft.2: **128 passed, 0 failed**:
+v20.19.2) against 0.1.0-draft.2: **262 passed, 0 failed**:
 
-- 47 HoloScript vectors (ours): valid at each of the four levels, tampered hash, level overclaim
+- 50 HoloScript vectors (ours): valid at each of the four levels, tampered hash, level overclaim
   (receipt-level and per-claim), review at the wrong sha, self-review, missing not_proven, empty
   not_proven without a statement, "unknown" not_proven, missing assumptions (whole and one member),
   bad signature, wrong key, signed with an untrusted key, chain reference resolved and unresolved,
@@ -113,11 +113,14 @@ v20.19.2) against 0.1.0-draft.2: **128 passed, 0 failed**:
   36 invalid; MIT, sha256-pinned to the published index), 6 published id-binding cases, and 5 of
   ours (a valid LOGGED BY AGENT 0.4 receipt, two metadata tamper cases, workflow and timeline
   inputs reported as not implemented).
-- 5 published AER-1 Unicode digest cases, 8 CLI smoke runs (exit codes, plain-English output,
-  the `local-only` scope line, the unsigned-portable failure, the decimals-as-strings message).
+- 5 published AER-1 Unicode digest cases, 10 CLI smoke runs (exit codes, plain-English output,
+  the `local-only` scope line, the unsigned-portable failure, the decimals-as-strings message,
+  the independently-reproduced headline qualifier, and the different-agent trust label).
+- 129 JSON parse checks (the schema and every `.json` in the tree, excluding `notes/`): each file
+  must `JSON.parse`. This is how the unescaped-quote schema bug is kept from coming back.
 
 Independent cross-check, now saved as `tools/receipt-verify/vectors/tools/check-hashes.py` (Python stdlib, its own
-canonicalizer): on the 47 HoloScript vectors, 42 stored hashes match, the 2 changed-after-sealing
+canonicalizer): on the 50 HoloScript vectors, 45 stored hashes match, the 2 changed-after-sealing
 vectors mismatch, the 2 raw-number vectors are refused, and the duplicate-member text is skipped;
 0 unexpected. Ed25519 is not re-checked in Python (no stdlib implementation). The draft.1 check
 against HoloScript's own `stableStringify` (`receipt-hashing.ts`, 23 bodies byte-identical) was
@@ -186,6 +189,16 @@ Each was an open question in draft.1. **CoS ruling from the record, Dec 1** for 
   draft PR #711. These changed the hashes of four existing vectors (they gained keys, now signed with
   TEST KEY A): `valid-contract-and-review`, `valid-reproduced`, `seat-with-contract-ref`,
   `seat-claims-reproduced-overclaim`; regenerated deliberately. No other vector hash changed.
+
+- **Draft.2 review fixes (B1, N10–N12, N14), applied after Mapping blocked #711 at 50d02c19.** The schema
+  JSON is valid (inner quotes in `reviewer_key` / `reproducer_key` descriptions removed). `run-vectors.mjs`
+  now JSON.parse-s the schema and every `.json` in the tree. A passing sim-contract reaches
+  verified-against-contract only with a supplied matching report file (else capped at executed,
+  `contract not supplied` or `digest unmatched`). The independently-reproduced headline is
+  `independently reproduced (by declared key; reproducer signature not checked)`. A key in the trust
+  roots but trusted for a different agent than the named issuer is treated like not-in-trust-roots:
+  `portable, signature valid, signer trusted for a different agent (issuer unproven)`. Status wording
+  is merge-proof: introduced in PR #711, not “published as”.
 - **Q8, one canonical form for existing producers.** CoS ruling from the record, Dec 1: a separate,
   later proposal. Moved out of the open questions (see below).
 

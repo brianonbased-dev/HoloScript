@@ -99,10 +99,11 @@ const W = ['--with', 'files'];
 const VALID = (label, level, sig = 'absent', scope = 'local-only') => ({ verdict: 'VALID', label, supported_level: level, 'integrity.signature': sig, scope_label: scope });
 const PORTABLE = 'portable, signed';
 const PORTABLE_UNTRUSTED = 'portable, signature valid, signer not in trust roots (trust unproven)';
+const PORTABLE_WRONG_AGENT = 'portable, signature valid, signer trusted for a different agent (issuer unproven)';
 const L0 = 'integrity only, outcome unproven';
 const L1 = 'executed, outcome recorded but not checked against a contract';
 const L2 = 'verified against contract, not independently reproduced';
-const L3 = 'independently reproduced';
+const L3 = 'independently reproduced (by declared key; reproducer signature not checked)';
 
 add('valid-integrity-only', 'Smallest valid receipt: subject digest only.', seal(base()), VALID(L0, 'integrity-only'), W);
 
@@ -300,6 +301,25 @@ add('seat-hold-without-fixes', 'hold with no named fixes is malformed.',
 add('seat-hold-claims-verified-overclaim', 'A hold seat cannot support verified-against-contract.',
   seal(base({ id: 'hsr-example-0041', claim_level: 'verified-against-contract', proven: [{ ...reviewKeyed, evidence: holdEv }] }), KEY_A),
   { verdict: 'INVALID_OVERCLAIM', supported_level: 'integrity-only', claim_labels_include: [HOLD_LABEL] }, W);
+
+// ---- review fixes B1/N11/N12/N14
+// N11: a passing sim-contract needs a supplied report file whose digest matches.
+add('sim-contract-not-supplied-overclaim', 'Passing sim-contract, no files supplied: "contract not supplied", capped at executed.',
+  seal(base({ id: 'hsr-example-0042', claim_level: 'verified-against-contract', proven: [simRun] })),
+  { verdict: 'INVALID_OVERCLAIM', supported_level: 'executed', claim_labels_include: ['contract not supplied'] }, []);
+add('sim-contract-digest-unmatched-overclaim', 'Passing sim-contract, files supplied but the report digest matches none: "digest unmatched", capped at executed.',
+  seal(base({ id: 'hsr-example-0043', claim_level: 'verified-against-contract',
+    proven: [{ ...simRun, evidence: { ...simRun.evidence, report_digest: sha(Buffer.from('some other report\n')) } }] })),
+  { verdict: 'INVALID_OVERCLAIM', supported_level: 'executed', claim_labels_include: ['digest unmatched'] }, W);
+
+// N12: the headline for independently-reproduced carries the declared-key qualifier (see L3 / valid-reproduced).
+
+// N14: a key in the trust roots but trusted for a different agent is not "portable, signed".
+writeFileSync(join(OUT, 'trust-other-agent.json'), JSON.stringify([{ agent: 'some-other-agent', public_key: KEY_A.pub,
+  note: 'TEST-ONLY KEY A, attributed here to a different agent so the issuer-mismatch path can be tested. Never trust.' }], null, 2) + '\n');
+add('portable-signer-trusted-for-different-agent', 'Portable, signature valid, key in the trust file but for a different agent: issuer unproven.',
+  seal(base({ id: 'hsr-example-0044', scope: 'portable' }), KEY_A),
+  VALID(L0, 'integrity-only', 'valid, trusted for a different agent', PORTABLE_WRONG_AGENT), [...W, '--trust', 'trust-other-agent.json']);
 
 // Raw-text vectors (cannot be expressed as a parsed object).
 const dupText = JSON.stringify(seal(base({ id: 'hsr-example-0017' })), null, 2).replace('"claim_level": "integrity-only",', '"claim_level": "integrity-only",\n  "claim_level": "independently-reproduced",');

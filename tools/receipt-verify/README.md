@@ -10,7 +10,7 @@ python3 tools/receipt-verify/vectors/tools/check-hashes.py
 node tools/receipt-verify/verify.mjs [--aer1] [--json] [--with dir] [--trust keys.json] <receipt.json>
 ```
 
-The first command is the proving test: it must print `128 passed, 0 failed`.
+The first command is the proving test: it must print `the proving-test total (vectors plus the JSON parse checks)`.
 
 `--aer1` reads an AER-1 receipt by AER-1's own single-receipt rules and reports a passing one as
 exactly `integrity only, outcome unproven`. **HoloScript reads AER-1 and never emits it.**

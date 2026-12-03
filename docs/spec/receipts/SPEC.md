@@ -1,6 +1,6 @@
 # HoloScript Receipt Specification
 
-**Version 0.1.0-draft.2. Published as public draft PR #711, with Joseph's approval. No npm publish. Merge only through the Release gate (plus a second seat).**
+**Version 0.1.0-draft.2. Introduced in PR #711 (public draft, approved by Joseph); no npm publish; merges only through the Release gate.**
 Drafted 2026-12-01 for the Chief Linguist (language team). Status: proposal under review.
 draft.2 (2026-12-01) applies the CoS rulings from the record (see [`proposals/holoscript-receipt-spec.md`](../../../proposals/holoscript-receipt-spec.md), "Rulings").
 
@@ -71,7 +71,7 @@ recorded digest matches a supplied file.
 |---|---|---|---|
 | `hash-integrity` | `target`, `digest` | integrity-only | none |
 | `test-run` | `command`, `exit_code` (integer), `log_digest` | executed | The log is named by its hash. |
-| `sim-contract` | `contract_id`, `result` (`pass` or `fail`), `report_digest` | verified-against-contract | `contract_id` is the HoloScript `sim_contract` / `ContractedSimulation` contract id. A `fail` result never counts as verified-against-contract: it is labelled `contract check failed` and supports nothing. |
+| `sim-contract` | `contract_id`, `result` (`pass` or `fail`), `report_digest` | verified-against-contract | `contract_id` is the HoloScript `sim_contract` / `ContractedSimulation` contract id. A `fail` result never counts as verified-against-contract: it is labelled `contract check failed` and supports nothing. A `pass` result counts as verified-against-contract only when the report file is supplied to the verifier with a matching `report_digest`; otherwise it is capped at executed and labelled `contract not supplied` (no files given) or `digest unmatched` (files given, none matches). |
 | `second-seat-review` | `reviewer`, `reviewed_sha`, `verdict` (`clear`, `clear-with-notes`, `block`, `hold`), `report_digest`; to count: `contract` (`name`, `digest`) and `reviewer_key` | verified-against-contract, never higher | Counts toward verified-against-contract only if **all** hold: `reviewed_sha` equals `subject.git_sha` exactly; the verdict is `clear` or `clear-with-notes`; the seat checked against a **named written contract or spec**, referenced by content hash in `contract: {"name": ..., "digest": "sha256:..."}`, **and that contract file is supplied to the verifier with a matching digest**; and the seat's independence is shown by **different signing keys** (below). If the contract is named but not supplied, the review is capped at executed and labelled `contract not supplied` (no files given) or `digest unmatched` (files given, none matches). With no `contract` at all, or with the reviewer's name equal to the issuer's, it supports nothing. It never supports independently-reproduced: a reviewer reads, it does not reproduce. |
 | `reproduction` | `reproducer`, `original_digest`, `reproduced_digest`; to count as independent: `reproducer_key` | independently-reproduced | Counts as independently-reproduced only if the reproducer is not the issuer, the two digests are equal, and independence is shown by different signing keys (below). Names only: capped at executed and labelled `independence unproven (names only)`. |
 | `receipt` | `receipt_hash` | the level the cited receipt was verified at | Counts only if the cited receipt is supplied and verifies VALID. Otherwise it supports nothing (Section 9). |
@@ -83,7 +83,7 @@ seat or a reproducer counts as independent of the issuer only when the evidence 
 actually verified over this receipt. The verifier then prints `independent by declared key (reviewer signature not checked)` (or
 `reproducer` in place of `reviewer` for a reproduction). The recorded key is taken as written; this
 check does not verify the seat's or reproducer's own signature. That is a known gap, to close when
-reviewer co-signatures land. If the
+reviewer co-signatures land. A VALID receipt at independently-reproduced prints the same qualifier in its headline: `independently reproduced (by declared key; reproducer signature not checked)`. If the
 evidence gives names only, it prints `independence unproven (names only)`; if the receipt is unsigned
 or the key equals the issuer's, `independence unproven (issuer signing key unknown)` or
 `independence unproven (same signing key as the issuer)`. Unproven independence never raises a level:
@@ -291,7 +291,7 @@ this order:
 | integrity-only | `integrity only, outcome unproven` |
 | executed | `executed, outcome recorded but not checked against a contract` |
 | verified-against-contract | `verified against contract, not independently reproduced` |
-| independently-reproduced | `independently reproduced` |
+| independently-reproduced | `independently reproduced (by declared key; reproducer signature not checked)` |
 
 For anything else the label is `not verified: <CODE>`.
 
@@ -300,10 +300,11 @@ For anything else the label is `not verified: <CODE>`.
 | Situation | Scope label |
 |---|---|
 | `scope` is `local-only` (signed or not) | `local-only` |
-| `scope` is `portable`, signature valid, signer **in** the trust roots handed to the verifier | `portable, signed` |
+| `scope` is `portable`, signature valid, signer **in** the trust roots as the named issuer | `portable, signed` |
 | `scope` is `portable`, signature valid, signer **not** in the trust roots | `portable, signature valid, signer not in trust roots (trust unproven)` |
+| `scope` is `portable`, signature valid, key in the trust roots but trusted for a **different** agent than the named issuer | `portable, signature valid, signer trusted for a different agent (issuer unproven)` |
 
-`portable, signed` is never printed for a signer outside the trust roots. A receipt that is not VALID
+`portable, signed` is never printed for a signer outside the trust roots, or for a key trusted for a different agent than the named issuer. A receipt that is not VALID
 has no scope label.
 
 **Signature status** is exactly one of: `absent`, `invalid`, `valid, key not in trust roots`,
@@ -441,3 +442,9 @@ not supplied` or `digest unmatched` (4); `portable, signed` only for a signer in
 `block`, `hold`, and a failed contract never count as verified-against-contract (4); `hold` added to the
 review verdicts, meaning not yet acceptable, named fixes required (4); the status line now says this is
 public draft PR #711.
+
+Further `draft.2` review fixes (B1, N10–N12, N14, applied while the draft is unmerged): the schema JSON is
+valid (inner quotes in descriptions removed); a passing sim-contract needs a supplied matching report
+file, else capped at executed (4); the independently-reproduced headline carries the declared-key
+qualifier (11); a key trusted for a different agent than the named issuer is treated like not-in-trust-roots
+(11); status wording is merge-proof: introduced in PR #711, not “published as”.

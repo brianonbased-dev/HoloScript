@@ -2,10 +2,10 @@
 // Runs every conformance vector and prints pass/fail. Offline, zero-dependency.
 //   From the repository root:
 //   node tools/receipt-verify/vectors/run-vectors.mjs          exit 0 only if every vector passes
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { dirname, join } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runCli } from '../verify.mjs';
 
@@ -92,6 +92,8 @@ const smoke = [
   { args: [join(HERE, 'holoscript', 'non-integer-number.receipt.json')], code: 1, text: 'decimals MUST be written as strings' },
   { args: ['--aer1', join(HERE, 'aer1', 'published', 'valid', 'receipt-01.json')], code: 0, text: 'Result: VALID - integrity only, outcome unproven' },
   { args: ['--aer1', '--json', join(HERE, 'aer1', 'published', 'invalid', 'hash-mismatch.json')], code: 1, text: '"verdict": "INVALID_AER1"' },
+  { args: ['--with', join(HERE, 'holoscript', 'files'), join(HERE, 'holoscript', 'valid-reproduced.receipt.json')], code: 0, text: 'Result: VALID - independently reproduced (by declared key; reproducer signature not checked)' },
+  { args: ['--with', join(HERE, 'holoscript', 'files'), '--trust', join(HERE, 'holoscript', 'trust-other-agent.json'), join(HERE, 'holoscript', 'portable-signer-trusted-for-different-agent.receipt.json')], code: 0, text: 'Scope: portable, signature valid, signer trusted for a different agent (issuer unproven)' },
   { args: [], code: 2, text: 'usage' },
 ];
 for (const s of smoke) {
@@ -105,6 +107,45 @@ for (const s of smoke) {
     fail++;
     failures.push(`${name}: exit ${p.status}`);
     console.log(`FAIL ${name}  exit ${p.status}\n${p.stdout}${p.stderr}`);
+  }
+}
+
+
+// B1: every .json in the tree (including the schema) must parse. This is how the unescaped-quote
+// schema bug is kept from coming back. notes/ is skipped (research copies, not this draft).
+function detectTree() {
+  const prSchema = join(HERE, '..', '..', '..', 'docs', 'spec', 'receipts', 'receipt.schema.json');
+  const origSchema = join(HERE, '..', 'schema', 'receipt.schema.json');
+  if (existsSync(prSchema)) return { root: join(HERE, '..', '..', '..'), schema: prSchema };
+  if (existsSync(origSchema)) return { root: join(HERE, '..'), schema: origSchema };
+  throw new Error('cannot find receipt.schema.json from ' + HERE);
+}
+function listJson(dir, acc) {
+  for (const name of readdirSync(dir).sort()) {
+    if (name === 'notes' || name === 'node_modules' || name === '.git') continue;
+    const p = join(dir, name);
+    const st = statSync(p);
+    if (st.isDirectory()) listJson(p, acc);
+    else if (name.endsWith('.json')) acc.push(p);
+  }
+}
+{
+  const tree = detectTree();
+  const files = [];
+  listJson(tree.root, files);
+  files.sort((a, b) => (a === tree.schema ? -1 : 0) || (b === tree.schema ? 1 : 0) || (a < b ? -1 : a > b ? 1 : 0));
+  console.log(`\n== JSON parse check (schema + every .json in the tree) (${files.length} files)`);
+  for (const f of files) {
+    const rel = relative(tree.root, f);
+    try {
+      JSON.parse(readFileSync(f, 'utf8'));
+      pass++;
+      console.log(`pass json ${rel}`);
+    } catch (e) {
+      fail++;
+      failures.push(`json ${rel}: ${e.message}`);
+      console.log(`FAIL json ${rel}  ${e.message}`);
+    }
   }
 }
 
