@@ -45,20 +45,21 @@ method at small x.
 summed over the nontrivial zeros ρ of the Riemann zeta function,
 taken in conjugate pairs by increasing height, truncated at N
 zeros. The zeros enter as data (§4) with ρ = ½ + iγ — the tables
-list zeros *on* the critical line, and §8's fences state what that
+list zeros _on_ the critical line, and §8's fences state what that
 does and does not mean.
 
 **The render is the convergence.** N climbs 10 → 100 → 1,000 →
 10,000 → 100,000. At each stage the zeros-side curve is drawn
 against the primes-side curve and the measured agreement is printed
 on the frame. The piece ends on the final measured agreement — a
-digits figure the build *measures*, never a number this spec
+digits figure the build _measures_, never a number this spec
 promises in advance.
 
 **The truncation problem, faced in the design, not discovered in
 the build.** The truncated zero-sum converges slowly and rings
 (Gibbs oscillation) at ψ's jumps, which sit at prime powers. Three
 design answers, all printed on the artifact:
+
 1. The headline curve is the **smoothed** explicit formula — the
    integrated form ψ₁(x) = ∫₁ˣ ψ(t) dt, whose zero-sum carries an
    extra 1/log-factor damping per term (each zero contributes
@@ -76,11 +77,12 @@ design answers, all printed on the artifact:
 
 **Reference computation first (Python), and it is the measured
 record.** Two numerics tiers, named on the artifact:
-- *Sweep tier* — NumPy float64, vectorized over the zero list and
+
+- _Sweep tier_ — NumPy float64, vectorized over the zero list and
   the evaluation grid. This draws the film frames. At x ≤ 2,000 and
   N = 100,000 (γ up to ≈ 74,921), expect the agreement to top out
   around 5–7 digits; the build reports what it measures.
-- *Verification tier* — mpmath at 50-digit working precision,
+- _Verification tier_ — mpmath at 50-digit working precision,
   evaluating both sides at a published set of individual points
   (no grid sweep). The headline digits figure on the final frame
   comes **only** from this tier. If the two tiers disagree about
@@ -89,7 +91,8 @@ record.** Two numerics tiers, named on the artifact:
 
 **The HoloScript layer expresses the composition and the check** —
 which is the artifact's second claim: this is what the language is
-*for*.
+_for_.
+
 - **`anti-reel.holo` composes:** the whole system in one file —
   data sources (primes, zeros, with provenance objects), the two
   computation stages, the comparison, the fault suite as a named
@@ -114,14 +117,15 @@ which is the artifact's second claim: this is what the language is
 
 **The numerics gap list — what the language would need to carry
 this natively** (the artifact's own gap list, same bar as the
-three-formats research; each item is *named*, none is silently
+three-formats research; each item is _named_, none is silently
 worked around):
+
 - **A1. No arbitrary-precision numerics in any reader.** The
   verification tier (50-digit) has no HoloScript home today.
 - **A2. No complex number type in the `.hs` WASM vocabulary** as
   measured by Spec v0.1 — x^ρ is irreducibly complex work.
 - **A3. No rigorous interval arithmetic** anywhere in the stack —
-  so even a native float64 port could not *certify* its error,
+  so even a native float64 port could not _certify_ its error,
   only measure it against the other side (which is, not
   coincidentally, exactly this artifact's method).
 - **A4. No data-table primitive** at the scale of a 100,000-row
@@ -148,7 +152,7 @@ receipt is a file in the package.
    value matches the known γ₁ = 14.1347251417… to the table's
    stated accuracy.
 2. **Fault suite written** (§6) as executable checks against
-   *stub* inputs — before either side is implemented, the suite
+   _stub_ inputs — before either side is implemented, the suite
    exists and fails on stubs for the right reasons.
 3. **Side A.** Sieve + ψ_A and ψ₁_A on the published grid; unit
    checks against hand-computable values at small x (ψ(10) =
@@ -177,8 +181,8 @@ receipt is a file in the package.
 
 ## 4. Data provenance (printed on the artifact and in the package)
 
-- **Zeros:** Andrew M. Odlyzko, *Tables of zeros of the Riemann
-  zeta function*, hosted at the University of Minnesota:
+- **Zeros:** Andrew M. Odlyzko, _Tables of zeros of the Riemann
+  zeta function_, hosted at the University of Minnesota:
   https://www-users.cse.umn.edu/~odlyzko/zeta_tables/
   - Primary table: **the first 100,000 zeros**, imaginary parts
     γ, accurate to within 3×10⁻⁹ (text, 1.8 MB).
@@ -226,7 +230,7 @@ specified. A fault that doesn't fire is a failed build, reported.
   the `.hs` check must FAIL the run, naming the stage.
 - **FS2. Corrupt one zero (fine).** γ₁₀₀ increased by 10⁻⁶ (below
   the table's stated accuracy scale ×1000, above float64 noise).
-  No forced expectation: the suite *reports* the sensitivity —
+  No forced expectation: the suite _reports_ the sensitivity —
   this case calibrates what the artifact can and cannot detect,
   and its measured result is printed in the package either way.
 - **FS3. Dropped zeros.** Claim N = 1,000, supply 100. The error
@@ -246,7 +250,7 @@ specified. A fault that doesn't fire is a failed build, reported.
   weights (count p^k with weight log p only for k = 1). Mismatch
   localizes at prime powers; the grid-between-jumps metric stays
   deceptively calm while the at-jump inset explodes — the suite
-  asserts the *inset* check catches it, proving the inset is a
+  asserts the _inset_ check catches it, proving the inset is a
   working instrument, not a decoration.
 - **FS8. Precision fault.** Run the sweep in float32. The
   agreement ceiling must visibly drop; the suite asserts the
@@ -254,7 +258,7 @@ specified. A fault that doesn't fire is a failed build, reported.
   headline provenance is the verification tier or nothing.
 - **FS9. Wrong-height zeros.** Feed Odlyzko's 10¹²-block table as
   if it were the first N zeros. Reconstruction fails loudly —
-  this guards the provenance claim itself: *which* zeros is part
+  this guards the provenance claim itself: _which_ zeros is part
   of the result.
 - **FS10. Silent-success trap.** Feed an empty zero list with
   N claimed = 100,000. The pipeline must refuse (count mismatch
@@ -265,7 +269,7 @@ specified. A fault that doesn't fire is a failed build, reported.
 ## 7. Render plan
 
 - **The film** (60–90 s, 1080p+): opens on the prime spiral for
-  exactly one beat with the caption *"This pattern is the frame."*
+  exactly one beat with the caption _"This pattern is the frame."_
   — then the frame dissolves and the real axes draw themselves.
   ψ₁ from the primes draws first, in full, in one color ("counted,
   directly"). The zeros-side curve then draws five times —
@@ -289,6 +293,7 @@ specified. A fault that doesn't fire is a failed build, reported.
 
 A public repo (name proposed: `brianonbased-dev/explicit-formula`;
 final name is part of Joseph's publish call):
+
 - `README.md` — the artifact explained for two readers (human and
   agent), fences (§9) at the top, not the bottom.
 - `PROVENANCE.md` — §4 with the ingest checksums and dates.
@@ -325,7 +330,7 @@ README's first screen — not in a footnote:
 **Announcement draft (for Joseph's eyes; nothing posts from this
 spec):** a short post in his voice, roughly: the spiral going
 around right now is the frame, not the primes — here is the
-pattern that *is* the primes, a curve counted from the primes
+pattern that _is_ the primes, a curve counted from the primes
 themselves and the same curve rebuilt from a spectrum computed
 before any of those primes are consulted, meeting to N measured
 digits, formula from 1895, zero free parameters, code and fault
