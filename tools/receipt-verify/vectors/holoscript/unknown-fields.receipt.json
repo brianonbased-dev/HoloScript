@@ -1,0 +1,63 @@
+{
+  "spec": "holoscript-receipt/0.1.0-draft.2",
+  "id": "hsr-example-0014",
+  "scope": "local-only",
+  "subject": {
+    "kind": "git-commit",
+    "name": "packages/core receipt helpers",
+    "digest": "sha256:9b852626f7b8adcb045db7621b6f45e4940425cce1d897479797049a76de2587",
+    "git_sha": "1111111111111111111111111111111111111111"
+  },
+  "issuer": {
+    "agent": "conformance-agent",
+    "role": "Conformance"
+  },
+  "issued_at": "2026-12-01T16:00:00Z",
+  "claim_level": "integrity-only",
+  "proven": [
+    {
+      "claim": "the subject artifact has this sha256 digest",
+      "evidence": {
+        "kind": "hash-integrity",
+        "target": "artifact.bin",
+        "digest": "sha256:9b852626f7b8adcb045db7621b6f45e4940425cce1d897479797049a76de2587"
+      }
+    },
+    {
+      "claim": "a future kind of evidence",
+      "evidence": {
+        "kind": "formal-proof",
+        "checker": "lean4"
+      }
+    }
+  ],
+  "assumptions": {
+    "environment": [
+      "linux x64 box, Node 20"
+    ],
+    "inputs": [
+      "artifact.bin as supplied"
+    ],
+    "versions": [
+      "verifier 0.1.0-draft.2"
+    ],
+    "trust_roots": [],
+    "taken_on_faith": [
+      "the issuer clock (issued_at)"
+    ]
+  },
+  "not_proven": {
+    "items": [
+      {
+        "what": "that the artifact behaves correctly",
+        "status": "unproven",
+        "why": "no test or contract was run"
+      }
+    ]
+  },
+  "x_team_note": "free-form note from a newer producer",
+  "integrity": {
+    "canonicalization": "jcs-rfc8785-int",
+    "hash": "sha256:ebd3322abe646d29e441e6be47f8e0da0bfc32fb70876d0d0dc5b82eec3780b7"
+  }
+}
