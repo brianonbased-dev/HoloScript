@@ -80,6 +80,25 @@ describe('holo-ci-tools', () => {
     );
   });
 
+  it('installs with --ignore-scripts in every job, for every repo and profile', () => {
+    for (const repo of ['brianonbased-dev/HoloScript', 'brianonbased-dev/Hololand']) {
+      for (const profile of ['quick', 'full'] as const) {
+        const { workload } = buildWorkload({ repo, sha: SHA, profile });
+        expect(workload.jobs.length).toBeGreaterThan(0);
+        for (const j of workload.jobs) {
+          const lines = String(j.command).split('\n');
+          // the prologue's install line is exactly this, once
+          expect(lines.filter((l) => l === 'pnpm install --frozen-lockfile --ignore-scripts')).toHaveLength(1);
+          // and no pnpm install line anywhere in the prologue runs install scripts
+          const prologueEnd = lines.indexOf('pnpm install --frozen-lockfile --ignore-scripts');
+          for (const l of lines.slice(0, prologueEnd + 1)) {
+            if (/^\s*pnpm install\b/.test(l)) expect(l).toContain('--ignore-scripts');
+          }
+        }
+      }
+    }
+  });
+
   it('quick profile is a strict subset of full', () => {
     const quick = buildWorkload({
       repo: 'brianonbased-dev/HoloScript',
