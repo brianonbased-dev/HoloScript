@@ -1,0 +1,57 @@
+{
+  "spec": "holoscript-receipt/0.1.0-draft.2",
+  "id": "hsr-example-0033",
+  "scope": "local-only",
+  "subject": {
+    "kind": "git-commit",
+    "name": "packages/core receipt helpers",
+    "digest": "sha256:9b852626f7b8adcb045db7621b6f45e4940425cce1d897479797049a76de2587",
+    "git_sha": "1111111111111111111111111111111111111111"
+  },
+  "issuer": {
+    "agent": "conformance-agent",
+    "role": "Conformance"
+  },
+  "issued_at": "2026-12-01T16:00:00Z",
+  "claim_level": "independently-reproduced",
+  "proven": [
+    {
+      "claim": "a second machine reproduced the build output",
+      "level": "independently-reproduced",
+      "evidence": {
+        "kind": "reproduction",
+        "reproducer": "hardware-agent",
+        "original_digest": "sha256:9b852626f7b8adcb045db7621b6f45e4940425cce1d897479797049a76de2587",
+        "reproduced_digest": "sha256:9b852626f7b8adcb045db7621b6f45e4940425cce1d897479797049a76de2587"
+      }
+    }
+  ],
+  "assumptions": {
+    "environment": [
+      "linux x64 box, Node 20"
+    ],
+    "inputs": [
+      "artifact.bin as supplied"
+    ],
+    "versions": [
+      "verifier 0.1.0-draft.2"
+    ],
+    "trust_roots": [],
+    "taken_on_faith": [
+      "the issuer clock (issued_at)"
+    ]
+  },
+  "not_proven": {
+    "items": [
+      {
+        "what": "that the artifact behaves correctly",
+        "status": "unproven",
+        "why": "no test or contract was run"
+      }
+    ]
+  },
+  "integrity": {
+    "canonicalization": "jcs-rfc8785-int",
+    "hash": "sha256:a7785d34583eca8c6a217e76d382047bf6ec603a78af6b0d16a000b47bc412e5"
+  }
+}

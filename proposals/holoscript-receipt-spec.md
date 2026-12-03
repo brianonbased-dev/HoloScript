@@ -1,8 +1,9 @@
 # Proposal: an open HoloScript receipt spec, and an AER-1 reader that names the gap
 
-**Status: UNPUBLISHED DRAFT, 0.1.0-draft.2** (CoS rulings applied, 2026-12-01). Drafted 2026-12-01 for the Chief Linguist; due to CoS
-intake Mon Dec 7 noon MST. Nothing here has been pushed, posted, merged, or published. Publishing the
-spec publicly needs Joseph's own yes.
+**Status: public draft, 0.1.0-draft.2, PR #711** (opened with Joseph's approval; CoS rulings applied,
+2026-12-01). Drafted for the Chief Linguist; due to CoS intake Mon Dec 7 noon MST. It is a draft PR
+only: not merged, no npm publish, and merge goes only through the Release gate (plus a second seat).
+Whether to publish it as a final public spec, and under which name, is still Joseph's call (Q1).
 
 ## What
 
@@ -88,9 +89,9 @@ producer has to change:
 ## The proving test
 
 `node tools/receipt-verify/vectors/run-vectors.mjs` (from the repository root; offline, about 1 second). Run on 2026-12-01 on this box (Node
-v20.19.2) against 0.1.0-draft.2: **115 passed, 0 failed**:
+v20.19.2) against 0.1.0-draft.2: **128 passed, 0 failed**:
 
-- 34 HoloScript vectors (ours): valid at each of the four levels, tampered hash, level overclaim
+- 47 HoloScript vectors (ours): valid at each of the four levels, tampered hash, level overclaim
   (receipt-level and per-claim), review at the wrong sha, self-review, missing not_proven, empty
   not_proven without a statement, "unknown" not_proven, missing assumptions (whole and one member),
   bad signature, wrong key, signed with an untrusted key, chain reference resolved and unresolved,
@@ -103,6 +104,11 @@ v20.19.2) against 0.1.0-draft.2: **115 passed, 0 failed**:
   - Q4: portable signed (VALID, `portable, signed`); unsigned local-only (VALID, exactly
     `local-only`); unsigned portable (INVALID_UNSIGNED_PORTABLE); scope flipped to portable after
     sealing (INVALID_HASH); scope missing (INVALID_SCHEMA).
+  - Review fixes (N6/N7, below): names-only seat and names-only reproduction capped at executed;
+    same-key reviewer; contract not supplied; contract digest unmatched; portable signer not in
+    trust roots (label); block verdict; blocked seat and failed contract claiming
+    verified-against-contract; hold with named fixes, hold without fixes, hold claiming
+    verified-against-contract (13 new vectors).
 - 68 AER-1 vectors: 57 published receipt-level files from the AER-1 corpus kit v1.6.1 (21 valid,
   36 invalid; MIT, sha256-pinned to the published index), 6 published id-binding cases, and 5 of
   ours (a valid LOGGED BY AGENT 0.4 receipt, two metadata tamper cases, workflow and timeline
@@ -111,7 +117,7 @@ v20.19.2) against 0.1.0-draft.2: **115 passed, 0 failed**:
   the `local-only` scope line, the unsigned-portable failure, the decimals-as-strings message).
 
 Independent cross-check, now saved as `tools/receipt-verify/vectors/tools/check-hashes.py` (Python stdlib, its own
-canonicalizer): on the 34 HoloScript vectors, 29 stored hashes match, the 2 changed-after-sealing
+canonicalizer): on the 47 HoloScript vectors, 42 stored hashes match, the 2 changed-after-sealing
 vectors mismatch, the 2 raw-number vectors are refused, and the duplicate-member text is skipped;
 0 unexpected. Ed25519 is not re-checked in Python (no stdlib implementation). The draft.1 check
 against HoloScript's own `stableStringify` (`receipt-hashing.ts`, 23 bodies byte-identical) was
@@ -160,14 +166,26 @@ Each was an open question in draft.1. **CoS ruling from the record, Dec 1** for 
   generator. No key was minted; no private key is written to disk.
 - **Q6, AER-1.** CoS ruling from the record, Dec 1: read only, never emit AER-1. Applied: stated in
   SPEC 14, README, the verifier header and its `--aer1` output.
-- **Q7, North Star line.** CoS ruling from the record, Dec 1: prepare, do not apply, a
-  `NORTH_STAR.md` patch adding "A receipt says what was proven, under which assumptions, and what
-  wasn't." (ratified by Joseph, 2026-10-23). The line is applied in this draft to the repo-root
-  `NORTH_STAR.md`, based on `brianonbased-dev/HoloScript` main at
+- **Q7, North Star line.** CoS ruling from the record, Dec 1 (Joseph's Dec 1 ruling): the
+  `NORTH_STAR.md` line "A receipt says what was proven, under which assumptions, and what wasn't."
+  (ratified by Joseph, 2026-10-23) is **applied in this PR (#711)**. It is a one-line addition (plus
+  a blank line) to the repo-root `NORTH_STAR.md`, based on `brianonbased-dev/HoloScript` main at
   `2623e6631156cc3665a7b44927f85f4116b976b4` (NORTH_STAR.md blob
-  `d32a97661b54dbc050b34234b714b37ebdfe207b`, unchanged from the earlier
-  `fd08950f249fa35670288c2d27ac4e7120451cb4` snapshot). A separate NORTH_STAR PR is being opened
-  in parallel and will touch the same file; whichever merges second rebases.
+  `d32a97661b54dbc050b34234b714b37ebdfe207b`). The separate NORTH_STAR PR (#710) intentionally
+  excludes this line, so the line lands only through #711. Both PRs touch `NORTH_STAR.md`, so
+  whichever merges second rebases.
+- **Draft.2 review fixes (N5, N6, N7), applied after #711 was opened.** Labels must not claim more than
+  the checks prove: independence is claimed only when signing keys differ, labelled "independent by declared key (reviewer signature not checked)" (the recorded key is not signature-checked; known gap, to close when reviewer co-signatures land) (names only: "independence
+  unproven (names only)", level capped at executed); verified-against-contract needs a supplied
+  contract file with a matching digest (else capped at executed, "contract not supplied" or "digest
+  unmatched"); "portable, signed" is printed only for a signer in the trust roots (otherwise "portable,
+  signature valid, signer not in trust roots (trust unproven)"); a block verdict, a hold verdict, and a
+  failed contract never count as verified-against-contract ("review failed"). `hold` is added to the
+  review verdicts: not yet acceptable; named fixes required. The forty-1s and forty-2s git shas in the
+  vectors are marked synthetic (`SYNTHETIC-VALUES.md`, manifest). Status wording now says this is public
+  draft PR #711. These changed the hashes of four existing vectors (they gained keys, now signed with
+  TEST KEY A): `valid-contract-and-review`, `valid-reproduced`, `seat-with-contract-ref`,
+  `seat-claims-reproduced-overclaim`; regenerated deliberately. No other vector hash changed.
 - **Q8, one canonical form for existing producers.** CoS ruling from the record, Dec 1: a separate,
   later proposal. Moved out of the open questions (see below).
 

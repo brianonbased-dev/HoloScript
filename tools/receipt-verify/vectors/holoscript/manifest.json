@@ -1,6 +1,11 @@
 {
   "suite": "holoscript-receipt 0.1.0-draft.2 conformance vectors",
   "origin": "hand-built by HoloScript (ours)",
+  "synthetic_values": {
+    "note": "Made-up placeholders, not real commits or artifacts. See SYNTHETIC-VALUES.md.",
+    "git_sha_forty_1s": "1111111111111111111111111111111111111111",
+    "git_sha_forty_2s": "2222222222222222222222222222222222222222"
+  },
   "test_keys": {
     "warning": "TEST-ONLY. Deterministic from public strings; the private halves are reproducible by anyone. Never trust these keys. Real trust roots and key holders are TBD pending a keys decision by Joseph.",
     "derivation": "ed25519 seed = sha256(utf8(\"holoscript-receipt-spec TEST KEY <label> - never trust\"))",
@@ -55,7 +60,7 @@
         "label": "executed, outcome recorded but not checked against a contract",
         "supported_level": "executed",
         "integrity.signature": "valid, key not in trust roots",
-        "scope_label": "portable, signed"
+        "scope_label": "portable, signature valid, signer not in trust roots (trust unproven)"
       }
     },
     {
@@ -70,7 +75,7 @@
         "verdict": "VALID",
         "label": "verified against contract, not independently reproduced",
         "supported_level": "verified-against-contract",
-        "integrity.signature": "absent",
+        "integrity.signature": "valid, key not in trust roots",
         "scope_label": "local-only"
       }
     },
@@ -86,7 +91,7 @@
         "verdict": "VALID",
         "label": "independently reproduced",
         "supported_level": "independently-reproduced",
-        "integrity.signature": "absent",
+        "integrity.signature": "valid, key not in trust roots",
         "scope_label": "local-only"
       }
     },
@@ -331,8 +336,11 @@
         "verdict": "VALID",
         "label": "verified against contract, not independently reproduced",
         "supported_level": "verified-against-contract",
-        "integrity.signature": "absent",
-        "scope_label": "local-only"
+        "integrity.signature": "valid, key not in trust roots",
+        "scope_label": "local-only",
+        "claim_labels_include": [
+          "independent by declared key (reviewer signature not checked)"
+        ]
       }
     },
     {
@@ -474,6 +482,222 @@
         "verdict": "INVALID_SCHEMA",
         "reason_includes": [
           "scope is missing"
+        ]
+      }
+    },
+    {
+      "name": "seat-names-only-independence-unproven",
+      "note": "Names differ but no reviewer key is recorded: labelled \"independence unproven (names only)\"; level capped at executed.",
+      "file": "seat-names-only-independence-unproven.receipt.json",
+      "args": [
+        "--with",
+        "files"
+      ],
+      "expect": {
+        "verdict": "VALID",
+        "label": "executed, outcome recorded but not checked against a contract",
+        "supported_level": "executed",
+        "integrity.signature": "absent",
+        "scope_label": "local-only",
+        "claim_labels_include": [
+          "independence unproven (names only)"
+        ]
+      }
+    },
+    {
+      "name": "seat-names-only-overclaim",
+      "note": "A names-only seat claims verified-against-contract: the level is not raised on names.",
+      "file": "seat-names-only-overclaim.receipt.json",
+      "args": [
+        "--with",
+        "files"
+      ],
+      "expect": {
+        "verdict": "INVALID_OVERCLAIM",
+        "supported_level": "executed",
+        "reason_codes": [
+          "INVALID_OVERCLAIM"
+        ],
+        "claim_labels_include": [
+          "independence unproven (names only)"
+        ]
+      }
+    },
+    {
+      "name": "seat-same-key-overclaim",
+      "note": "The \"reviewer\" key is the issuer's own signing key: not independent, capped at executed.",
+      "file": "seat-same-key-overclaim.receipt.json",
+      "args": [
+        "--with",
+        "files"
+      ],
+      "expect": {
+        "verdict": "INVALID_OVERCLAIM",
+        "supported_level": "executed",
+        "claim_labels_include": [
+          "independence unproven (same signing key as the issuer)"
+        ]
+      }
+    },
+    {
+      "name": "repro-names-only-overclaim",
+      "note": "A reproduction by name only claims independently-reproduced: capped at executed.",
+      "file": "repro-names-only-overclaim.receipt.json",
+      "args": [
+        "--with",
+        "files"
+      ],
+      "expect": {
+        "verdict": "INVALID_OVERCLAIM",
+        "supported_level": "executed",
+        "claim_labels_include": [
+          "independence unproven (names only)"
+        ]
+      }
+    },
+    {
+      "name": "seat-contract-not-supplied-overclaim",
+      "note": "Contract named by hash but no files supplied: \"contract not supplied\", capped at executed.",
+      "file": "seat-contract-not-supplied-overclaim.receipt.json",
+      "args": [],
+      "expect": {
+        "verdict": "INVALID_OVERCLAIM",
+        "supported_level": "executed",
+        "claim_labels_include": [
+          "contract not supplied"
+        ]
+      }
+    },
+    {
+      "name": "seat-contract-digest-unmatched-overclaim",
+      "note": "Files supplied, but none has the contract digest: \"digest unmatched\", capped at executed.",
+      "file": "seat-contract-digest-unmatched-overclaim.receipt.json",
+      "args": [
+        "--with",
+        "files"
+      ],
+      "expect": {
+        "verdict": "INVALID_OVERCLAIM",
+        "supported_level": "executed",
+        "claim_labels_include": [
+          "digest unmatched"
+        ]
+      }
+    },
+    {
+      "name": "portable-signer-not-in-trust-roots",
+      "note": "Portable, signature valid, but no trust file: the label says trust is unproven.",
+      "file": "portable-signer-not-in-trust-roots.receipt.json",
+      "args": [
+        "--with",
+        "files"
+      ],
+      "expect": {
+        "verdict": "VALID",
+        "label": "integrity only, outcome unproven",
+        "supported_level": "integrity-only",
+        "integrity.signature": "valid, key not in trust roots",
+        "scope_label": "portable, signature valid, signer not in trust roots (trust unproven)"
+      }
+    },
+    {
+      "name": "seat-block-review-failed",
+      "note": "A block verdict is recorded honestly: labelled \"review failed\", supports nothing.",
+      "file": "seat-block-review-failed.receipt.json",
+      "args": [
+        "--with",
+        "files"
+      ],
+      "expect": {
+        "verdict": "VALID",
+        "label": "integrity only, outcome unproven",
+        "supported_level": "integrity-only",
+        "integrity.signature": "valid, key not in trust roots",
+        "scope_label": "local-only",
+        "claim_labels_include": [
+          "review failed"
+        ]
+      }
+    },
+    {
+      "name": "seat-block-claims-verified-overclaim",
+      "note": "A blocked seat cannot support verified-against-contract.",
+      "file": "seat-block-claims-verified-overclaim.receipt.json",
+      "args": [
+        "--with",
+        "files"
+      ],
+      "expect": {
+        "verdict": "INVALID_OVERCLAIM",
+        "supported_level": "integrity-only",
+        "claim_labels_include": [
+          "review failed"
+        ]
+      }
+    },
+    {
+      "name": "sim-contract-fail-not-verified",
+      "note": "A failed simulation contract cannot support verified-against-contract.",
+      "file": "sim-contract-fail-not-verified.receipt.json",
+      "args": [
+        "--with",
+        "files"
+      ],
+      "expect": {
+        "verdict": "INVALID_OVERCLAIM",
+        "supported_level": "integrity-only",
+        "claim_labels_include": [
+          "contract check failed"
+        ]
+      }
+    },
+    {
+      "name": "seat-hold-named-fixes",
+      "note": "A hold verdict with named fixes: recorded, labelled, supports nothing.",
+      "file": "seat-hold-named-fixes.receipt.json",
+      "args": [
+        "--with",
+        "files"
+      ],
+      "expect": {
+        "verdict": "VALID",
+        "label": "integrity only, outcome unproven",
+        "supported_level": "integrity-only",
+        "integrity.signature": "valid, key not in trust roots",
+        "scope_label": "local-only",
+        "claim_labels_include": [
+          "review on hold (not yet acceptable; named fixes required)"
+        ]
+      }
+    },
+    {
+      "name": "seat-hold-without-fixes",
+      "note": "hold with no named fixes is malformed.",
+      "file": "seat-hold-without-fixes.receipt.json",
+      "args": [
+        "--with",
+        "files"
+      ],
+      "expect": {
+        "verdict": "INVALID_SCHEMA",
+        "reason_includes": [
+          "a hold verdict needs required_fixes"
+        ]
+      }
+    },
+    {
+      "name": "seat-hold-claims-verified-overclaim",
+      "note": "A hold seat cannot support verified-against-contract.",
+      "file": "seat-hold-claims-verified-overclaim.receipt.json",
+      "args": [
+        "--with",
+        "files"
+      ],
+      "expect": {
+        "verdict": "INVALID_OVERCLAIM",
+        "supported_level": "integrity-only",
+        "claim_labels_include": [
+          "review on hold (not yet acceptable; named fixes required)"
         ]
       }
     },

@@ -42,7 +42,8 @@
         "kind": "reproduction",
         "reproducer": "hardware-agent",
         "original_digest": "sha256:9b852626f7b8adcb045db7621b6f45e4940425cce1d897479797049a76de2587",
-        "reproduced_digest": "sha256:9b852626f7b8adcb045db7621b6f45e4940425cce1d897479797049a76de2587"
+        "reproduced_digest": "sha256:9b852626f7b8adcb045db7621b6f45e4940425cce1d897479797049a76de2587",
+        "reproducer_key": "XXophhJZ8Dpf0VkexftkAENV7GXxGehewjpPo/7L524="
       }
     }
   ],
@@ -67,6 +68,11 @@
   },
   "integrity": {
     "canonicalization": "jcs-rfc8785-int",
-    "hash": "sha256:f7db2fc606758f24dcfed40a8f48890ef3f505238185800b4d36205228da0b95"
+    "hash": "sha256:b5feac799490fa70ffa6b33bd5ffe76b6a8a56364353945ca1851eb11e08a884",
+    "signature": {
+      "alg": "ed25519",
+      "public_key": "7ZB0AwESyG+Wshm/A66603d4iFXHpFR0ZAZkq/1SnGM=",
+      "value": "DFFai72eadNF4oyEHVQe3pkRfXVrG1KaNtL4LsA6ta+5gaHCQKVcCjd7n2VCfZgPeM0zZ0gSqFL+v0SLHLfmAw=="
+    }
   }
 }

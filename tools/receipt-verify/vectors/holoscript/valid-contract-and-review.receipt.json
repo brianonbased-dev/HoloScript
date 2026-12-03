@@ -47,7 +47,8 @@
         "contract": {
           "name": "receipt-helper review contract v1",
           "digest": "sha256:62c4c50ad5de100fedec973ce38ea63a4662d56008782652a6671afe98d2f04e"
-        }
+        },
+        "reviewer_key": "XXophhJZ8Dpf0VkexftkAENV7GXxGehewjpPo/7L524="
       }
     }
   ],
@@ -76,6 +77,11 @@
   },
   "integrity": {
     "canonicalization": "jcs-rfc8785-int",
-    "hash": "sha256:cb75bf149b92ea3000e0e52f37f6e70c921c2781267e7bbef6b8d7a801954a85"
+    "hash": "sha256:c537b81c93b753dc5f56dc6acb051c4ce4e980ac796c36721da8206f1aa7a5a7",
+    "signature": {
+      "alg": "ed25519",
+      "public_key": "7ZB0AwESyG+Wshm/A66603d4iFXHpFR0ZAZkq/1SnGM=",
+      "value": "BZW6MRTBPeEYDni1IpBYudSpytva/5x0jH3dFLuf6n1yDtJvCbdner8fQ424K9FfG5kdwzDVRUFN3YgM404vCQ=="
+    }
   }
 }

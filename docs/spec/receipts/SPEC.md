@@ -1,6 +1,6 @@
 # HoloScript Receipt Specification
 
-**Version 0.1.0-draft.2. UNPUBLISHED. Do not publish, post, or merge without Joseph's own yes.**
+**Version 0.1.0-draft.2. Published as public draft PR #711, with Joseph's approval. No npm publish. Merge only through the Release gate (plus a second seat).**
 Drafted 2026-12-01 for the Chief Linguist (language team). Status: proposal under review.
 draft.2 (2026-12-01) applies the CoS rulings from the record (see [`proposals/holoscript-receipt-spec.md`](../../../proposals/holoscript-receipt-spec.md), "Rulings").
 
@@ -71,19 +71,35 @@ recorded digest matches a supplied file.
 |---|---|---|---|
 | `hash-integrity` | `target`, `digest` | integrity-only | none |
 | `test-run` | `command`, `exit_code` (integer), `log_digest` | executed | The log is named by its hash. |
-| `sim-contract` | `contract_id`, `result` (`pass` or `fail`), `report_digest` | verified-against-contract | `contract_id` is the HoloScript `sim_contract` / `ContractedSimulation` contract id. |
-| `second-seat-review` | `reviewer`, `reviewed_sha`, `verdict` (`clear`, `clear-with-notes`, `block`), `report_digest`, and `contract` (`name`, `digest`) to count | verified-against-contract, never higher | Counts only if all three hold: `reviewed_sha` equals `subject.git_sha` exactly; the reviewer is not the issuer; and the seat checked against a **named written contract or spec**, referenced by content hash in `contract: {"name": ..., "digest": "sha256:..."}`. Without `contract` it supports nothing. It never supports independently-reproduced: a reviewer reads, it does not reproduce. |
-| `reproduction` | `reproducer`, `original_digest`, `reproduced_digest` | independently-reproduced | Counts only if the reproducer is not the issuer and the two digests are equal. |
+| `sim-contract` | `contract_id`, `result` (`pass` or `fail`), `report_digest` | verified-against-contract | `contract_id` is the HoloScript `sim_contract` / `ContractedSimulation` contract id. A `fail` result never counts as verified-against-contract: it is labelled `contract check failed` and supports nothing. |
+| `second-seat-review` | `reviewer`, `reviewed_sha`, `verdict` (`clear`, `clear-with-notes`, `block`, `hold`), `report_digest`; to count: `contract` (`name`, `digest`) and `reviewer_key` | verified-against-contract, never higher | Counts toward verified-against-contract only if **all** hold: `reviewed_sha` equals `subject.git_sha` exactly; the verdict is `clear` or `clear-with-notes`; the seat checked against a **named written contract or spec**, referenced by content hash in `contract: {"name": ..., "digest": "sha256:..."}`, **and that contract file is supplied to the verifier with a matching digest**; and the seat's independence is shown by **different signing keys** (below). If the contract is named but not supplied, the review is capped at executed and labelled `contract not supplied` (no files given) or `digest unmatched` (files given, none matches). With no `contract` at all, or with the reviewer's name equal to the issuer's, it supports nothing. It never supports independently-reproduced: a reviewer reads, it does not reproduce. |
+| `reproduction` | `reproducer`, `original_digest`, `reproduced_digest`; to count as independent: `reproducer_key` | independently-reproduced | Counts as independently-reproduced only if the reproducer is not the issuer, the two digests are equal, and independence is shown by different signing keys (below). Names only: capped at executed and labelled `independence unproven (names only)`. |
 | `receipt` | `receipt_hash` | the level the cited receipt was verified at | Counts only if the cited receipt is supplied and verifies VALID. Otherwise it supports nothing (Section 9). |
 | anything else | `kind` | nothing | Reported as "not recognised; not interpreted". |
 
-Why the contract reference: a review is only "against a contract" if there is a written contract
-to point at. Naming it by content hash means anyone can fetch the same bytes and see what the seat
-was asked to check. A review that names no contract is an opinion on the record; it is kept, shown,
-and supports no level.
+**Independence is judged by signing keys, never by names.** Anyone can write any name in a string. A
+seat or a reproducer counts as independent of the issuer only when the evidence records its signing key
+(`reviewer_key` / `reproducer_key`, base64 Ed25519) **and** that key differs from the signing key that
+actually verified over this receipt. The verifier then prints `independent by declared key (reviewer signature not checked)` (or
+`reproducer` in place of `reviewer` for a reproduction). The recorded key is taken as written; this
+check does not verify the seat's or reproducer's own signature. That is a known gap, to close when
+reviewer co-signatures land. If the
+evidence gives names only, it prints `independence unproven (names only)`; if the receipt is unsigned
+or the key equals the issuer's, `independence unproven (issuer signing key unknown)` or
+`independence unproven (same signing key as the issuer)`. Unproven independence never raises a level:
+the evidence is capped at executed.
 
-A `fail` result or a `block` verdict is still evidence: the claim must say what it shows (for
-example "the bridge composition fails contract bridge-static-load-v1").
+**Why the contract reference.** A review is only "against a contract" if there is a written contract to
+point at. Naming it by content hash means anyone can fetch the same bytes and see what the seat was asked
+to check; requiring the file to be supplied means the verifier has actually matched those bytes. A review
+that names no contract is an opinion on the record; it is kept, shown, and supports no level.
+
+**Review verdicts.** `clear` and `clear-with-notes` can count. `block` is labelled `review failed` and
+supports nothing. `hold` means **not yet acceptable; named fixes required**: it MUST carry
+`required_fixes`, a non-empty list of the named fixes, is labelled `review on hold (not yet acceptable;
+named fixes required)`, and supports nothing. A `fail` result, a `block` verdict, or a `hold` verdict is
+still evidence: the claim must say what it shows (for example "the bridge composition fails contract
+bridge-static-load-v1"). None of them ever counts as verified-against-contract.
 
 ## 5. Claim levels: they only rise with evidence
 
@@ -96,7 +112,8 @@ The ladder, lowest to highest:
 3. **verified-against-contract**: the result was checked against a stated contract: a simulation
    contract, or a second-seat review at the exact commit that checked against a named written
    contract or spec (referenced by content hash).
-4. **independently-reproduced**: someone other than the issuer reproduced the same output.
+4. **independently-reproduced**: someone other than the issuer reproduced the same output, shown by a
+   signing key different from the issuer's (names alone do not show it).
 
 Rules:
 
@@ -248,8 +265,9 @@ interpreted", and they never raise a level. An unknown evidence `kind` supports 
 5. If there is a signature, it verifies over the canonical bytes, and `issuer.public_key` (if
    given) is the same key.
 6. If `scope` is `portable`, a signature is present (Section 8.1).
-7. Each claim's evidence is complete; the level each claim supports is worked out (Section 4); each
-   claim's `level` and the receipt's `claim_level` are not above it (Section 5).
+7. Each claim's evidence is complete; the level each claim supports is worked out (Section 4: contract
+   file matched, independence by signing keys, failed verdicts); each claim's `level` and the receipt's
+   `claim_level` are not above it (Section 5).
 
 **Verdict codes.** If several problems are found, all are listed, and the verdict is the first in
 this order:
@@ -277,9 +295,16 @@ this order:
 
 For anything else the label is `not verified: <CODE>`.
 
-**Scope label.** For a VALID receipt the verifier also prints a scope label: exactly `local-only`
-when `scope` is `local-only` (signed or not), and `portable, signed` when `scope` is `portable`.
-A receipt that is not VALID has no scope label.
+**Scope label.** For a VALID receipt the verifier also prints a scope label, exactly one of:
+
+| Situation | Scope label |
+|---|---|
+| `scope` is `local-only` (signed or not) | `local-only` |
+| `scope` is `portable`, signature valid, signer **in** the trust roots handed to the verifier | `portable, signed` |
+| `scope` is `portable`, signature valid, signer **not** in the trust roots | `portable, signature valid, signer not in trust roots (trust unproven)` |
+
+`portable, signed` is never printed for a signer outside the trust roots. A receipt that is not VALID
+has no scope label.
 
 **Signature status** is exactly one of: `absent`, `invalid`, `valid, key not in trust roots`,
 `valid, trusted key`.
@@ -329,6 +354,8 @@ The full, hash-correct versions are in `tools/receipt-verify/vectors/holoscript/
 - The verifier re-runs nothing: no tests, no simulations, no reviews. It checks that what is written
   is complete, consistent, unchanged, and not overclaimed.
 - It does not prove time. `issued_at` is the issuer's statement.
+- It does not prove two parties are different people. Independence means different signing keys, as
+  recorded; a recorded key is not itself checked against the party it names.
 - It does not prove identity without a trust root. A self-signed key proves only that the same key
   signed.
 - It does not define a transparency log, a timestamping service, or a public URL scheme. A receipt
@@ -406,3 +433,11 @@ Changes from `0.1.0-draft` to `0.1.0-draft.2` (CoS rulings from the record, Dec 
 marked TBD (8.2); second-seat review counts only against a contract named by content hash (4, 5);
 decimals as strings stated as a rule (8); AER-1 read-only, never emitted (14). A `0.1.0-draft`
 receipt does not verify under `0.1.0-draft.2` (its `spec` string and missing `scope` both fail).
+
+Further `draft.2` review fixes (applied to the same `spec` string while the draft is unmerged): labels
+never claim more than the checks prove. Independence by signing keys, not names (4); verified-against-
+contract needs a supplied contract file with a matching digest, else capped at executed with `contract
+not supplied` or `digest unmatched` (4); `portable, signed` only for a signer in the trust roots (11);
+`block`, `hold`, and a failed contract never count as verified-against-contract (4); `hold` added to the
+review verdicts, meaning not yet acceptable, named fixes required (4); the status line now says this is
+public draft PR #711.

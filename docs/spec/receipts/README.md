@@ -1,9 +1,9 @@
-# HoloScript Receipt Spec (0.1.0-draft.2, unpublished)
+# HoloScript Receipt Spec (0.1.0-draft.2, public draft PR #711)
 
 > A receipt says what was proven, under which assumptions, and what wasn't.
 
-This folder holds the open receipt specification. Publishing it as a public spec
-needs Joseph's own yes.
+This folder holds the open receipt specification. Published as public draft PR #711, with Joseph's
+approval. No npm publish. Merge only through the Release gate (plus a second seat).
 
 | File | What it is |
 |---|---|

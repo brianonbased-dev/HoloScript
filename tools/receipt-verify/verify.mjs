@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// HoloScript receipt verifier, 0.1.0-draft.2. UNPUBLISHED DRAFT.
+// HoloScript receipt verifier, 0.1.0-draft.2. Public draft (PR #711, opened with Joseph's approval); no npm publish; merge only through the Release gate.
 //
 // Offline and zero-dependency: Node built-ins only (node:crypto, node:fs,
 // node:path, node:url). No network access, ever.
@@ -43,7 +43,16 @@ export const AER1_LABEL = 'integrity only, outcome unproven';
 
 // Scope (SPEC section 8.1): does the receipt leave the machine it was issued on?
 export const SCOPES = ['local-only', 'portable'];
-export const SCOPE_LABELS = { local: 'local-only', portable: 'portable, signed' };
+// 'portable, signed' is printed ONLY when the signer is in the trust roots handed to the verifier.
+export const SCOPE_LABELS = {
+  local: 'local-only',
+  portable_trusted: 'portable, signed',
+  portable_untrusted: 'portable, signature valid, signer not in trust roots (trust unproven)',
+};
+// Labels a claim can carry when its evidence proves less than its words (SPEC 4).
+export const LABEL_NAMES_ONLY = 'independence unproven (names only)';
+export const REVIEW_VERDICTS = ['clear', 'clear-with-notes', 'block', 'hold'];
+const B64_KEY_RE = /^[A-Za-z0-9+/]{43}=$/;
 
 // Verdict codes, in precedence order (the first one found is the verdict).
 export const CODES = [
@@ -401,6 +410,8 @@ export function verifyReceiptText(text, ctx = {}) {
 
   // -- claims and evidence: what level does the recorded evidence support?
   const issuerAgent = isObj(issuer) ? issuer.agent : null;
+  // The only key the verifier has actually checked: the one whose signature verified over this receipt.
+  const issuerKey = out.integrity.signature.startsWith('valid') ? integ.signature.public_key : null;
   const seenHere = isObj(integ) && DIGEST_RE.test(integ.hash || '') ? new Set([...seen, integ.hash]) : seen;
   let supported = out.integrity.hash === 'match' ? 0 : -1;
   if (Array.isArray(r.proven)) {
@@ -409,12 +420,13 @@ export function verifyReceiptText(text, ctx = {}) {
         add('INVALID_SCHEMA', `proven[${i}] needs claim and evidence.kind`);
         continue;
       }
-      const res = judgeEvidence(p.evidence, { subj, issuerAgent, files, trust, depth, seen: seenHere, add, i });
+      const res = judgeEvidence(p.evidence, { subj, issuerAgent, issuerKey, files, trust, depth, seen: seenHere, add, i });
       const c = {
         index: i,
         claim: p.claim,
         evidence_kind: p.evidence.kind,
         supports: res.supports === null ? 'nothing' : LEVELS[res.supports],
+        labels: res.labels || [],
         checks: res.checks,
       };
       if (p.level !== undefined) {
@@ -437,9 +449,27 @@ export function verifyReceiptText(text, ctx = {}) {
   return finish(out, problems);
 }
 
+// Independence is claimed ONLY when the signing keys differ. Names alone prove nothing: anyone can
+// write any name. `key` is the key the evidence says the reviewer/reproducer signs with (recorded, not
+// itself verified); `issuerKey` is the key whose signature verified over this receipt (null if unsigned).
+function independence(key, issuerKey, who) {
+  if (key === undefined) {
+    return { proven: false, label: LABEL_NAMES_ONLY, check: `${LABEL_NAMES_ONLY}: the ${who} is named by a string and no ${who}_key is recorded` };
+  }
+  if (!issuerKey) {
+    return { proven: false, label: 'independence unproven (issuer signing key unknown)', check: `independence unproven: the receipt carries no valid signature, so there is no issuer key to compare the ${who}_key with` };
+  }
+  if (key === issuerKey) {
+    return { proven: false, label: 'independence unproven (same signing key as the issuer)', check: `independence unproven: the ${who}_key is the issuer's own signing key` };
+  }
+  return { proven: true, label: `independent by declared key (${who} signature not checked)`, check: `independent by declared key: the ${who}_key differs from the issuer's verified signing key (${who} signature not checked)` };
+}
+
 function judgeEvidence(e, env) {
-  const { subj, issuerAgent, files, trust, depth, seen, add, i } = env;
+  const { subj, issuerAgent, issuerKey, files, trust, depth, seen, add, i } = env;
   const checks = [];
+  const labels = [];
+  const done = (supports) => ({ supports, checks, labels });
   const bad = (msg) => add('INVALID_SCHEMA', `proven[${i}].evidence: ${msg}`);
   const fileCheck = (field) => {
     const d = e[field];
@@ -462,48 +492,91 @@ function judgeEvidence(e, env) {
         return bad('sim-contract needs contract_id, result pass|fail, report_digest'), { supports: null, checks };
       }
       checks.push(`recorded: contract ${e.contract_id} result ${e.result}; this verifier did not re-run it`);
-      return { supports: 2, checks };
+      if (e.result === 'fail') {
+        labels.push('contract check failed');
+        checks.push('a failed contract check never counts as verified-against-contract; it supports nothing');
+        return done(null);
+      }
+      return done(2);
     case 'second-seat-review': {
       if (!isStr(e.reviewer) || !GIT_SHA_RE.test(e.reviewed_sha || '') ||
-          !['clear', 'clear-with-notes', 'block'].includes(e.verdict) || !fileCheck('report_digest')) {
-        return bad('second-seat-review needs reviewer, reviewed_sha, verdict clear|clear-with-notes|block, report_digest'), { supports: null, checks };
+          !REVIEW_VERDICTS.includes(e.verdict) || !fileCheck('report_digest')) {
+        return bad(`second-seat-review needs reviewer, reviewed_sha, verdict ${REVIEW_VERDICTS.join('|')}, report_digest`), { supports: null, checks };
+      }
+      if (e.reviewer_key !== undefined && !(typeof e.reviewer_key === 'string' && B64_KEY_RE.test(e.reviewer_key))) {
+        return bad('second-seat-review reviewer_key must be a base64 32-byte ed25519 public key'), { supports: null, checks };
+      }
+      if (e.verdict === 'hold' && !(Array.isArray(e.required_fixes) && e.required_fixes.length > 0 && e.required_fixes.every(isStr))) {
+        return bad('a hold verdict needs required_fixes: a non-empty list of named fixes (hold means not yet acceptable; named fixes required)'), { supports: null, checks };
       }
       checks.push(`recorded: ${e.reviewer} reviewed ${e.reviewed_sha.slice(0, 12)} verdict ${e.verdict}`);
+      // A seat that said no never counts toward a level, whoever the seat was.
+      if (e.verdict === 'block') {
+        labels.push('review failed');
+        checks.push('verdict is block: the review failed; it never counts as verified-against-contract and supports nothing');
+        return done(null);
+      }
+      if (e.verdict === 'hold') {
+        labels.push('review on hold (not yet acceptable; named fixes required)');
+        for (const f of e.required_fixes) checks.push(`required fix: ${f}`);
+        checks.push('verdict is hold: it never counts as verified-against-contract and supports nothing');
+        return done(null);
+      }
       if (!isObj(subj) || subj.git_sha !== e.reviewed_sha) {
         checks.push('review is not at the subject\'s exact git_sha, so it supports nothing for this subject');
-        return { supports: null, checks };
+        return done(null);
       }
       if (e.reviewer === issuerAgent) {
         checks.push('reviewer is the issuer, so this is not a second seat');
-        return { supports: null, checks };
+        return done(null);
       }
       if (e.contract === undefined) {
         checks.push('review names no written contract or spec by content hash, so it cannot count as verified-against-contract; it supports nothing (SPEC 4)');
-        return { supports: null, checks };
+        return done(null);
       }
       if (!isObj(e.contract) || !isStr(e.contract.name) || !DIGEST_RE.test(e.contract.digest || '')) {
         return bad('second-seat-review contract needs name and digest ("sha256:" + 64 lowercase hex)'), { supports: null, checks };
       }
-      checks.push(files.has(e.contract.digest)
-        ? `checked against written contract "${e.contract.name}"; contract digest matches supplied file ${files.get(e.contract.digest).path}`
-        : `checked against written contract "${e.contract.name}" (digest recorded; no supplied file has it, not checked)`);
+      // Level rule: verified-against-contract needs (1) a SUPPLIED contract file whose digest matches
+      // and (2) independence shown by DIFFERENT SIGNING KEYS. Otherwise the review is capped at executed.
+      let cap = 2;
+      if (files.has(e.contract.digest)) {
+        checks.push(`checked against written contract "${e.contract.name}"; contract digest matches supplied file ${files.get(e.contract.digest).path}`);
+      } else {
+        cap = 1;
+        const why = files.size === 0 ? 'contract not supplied' : 'digest unmatched';
+        labels.push(why);
+        checks.push(`${why}: "${e.contract.name}" (${e.contract.digest.slice(0, 19)}...) is not among the supplied files, so the review is capped at executed`);
+      }
+      const ind = independence(e.reviewer_key, issuerKey, 'reviewer');
+      labels.push(ind.label);
+      checks.push(ind.check);
+      if (!ind.proven) cap = Math.min(cap, 1);
       checks.push('a second-seat review never supports independently-reproduced');
-      return { supports: 2, checks };
+      return done(cap);
     }
-    case 'reproduction':
+    case 'reproduction': {
       if (!isStr(e.reproducer) || !DIGEST_RE.test(e.original_digest || '') || !DIGEST_RE.test(e.reproduced_digest || '')) {
         return bad('reproduction needs reproducer, original_digest, reproduced_digest'), { supports: null, checks };
       }
+      if (e.reproducer_key !== undefined && !(typeof e.reproducer_key === 'string' && B64_KEY_RE.test(e.reproducer_key))) {
+        return bad('reproduction reproducer_key must be a base64 32-byte ed25519 public key'), { supports: null, checks };
+      }
       if (e.reproducer === issuerAgent) {
         checks.push('reproducer is the issuer, so this is not independent');
-        return { supports: null, checks };
+        return done(null);
       }
       if (e.original_digest !== e.reproduced_digest) {
         checks.push('reproduced output digest differs from the original');
-        return { supports: null, checks };
+        return done(null);
       }
       checks.push(`recorded: ${e.reproducer} reproduced the same output digest`);
-      return { supports: 3, checks };
+      const ind = independence(e.reproducer_key, issuerKey, 'reproducer');
+      labels.push(ind.label);
+      checks.push(ind.check);
+      if (!ind.proven) checks.push('independence is not shown, so this is capped at executed (a reproduction is recorded, not shown to be independent)');
+      return done(ind.proven ? 3 : 1);
+    }
     case 'receipt': {
       if (!DIGEST_RE.test(e.receipt_hash || '')) return bad('receipt evidence needs receipt_hash'), { supports: null, checks };
       const rec = indexReceipts(files).get(e.receipt_hash);
@@ -535,7 +608,9 @@ function finish(out, problems) {
     out.verdict = 'VALID';
     out.label = LEVEL_LABELS[out.claimed_level];
     if (out.mode === 'holoscript') {
-      out.scope_label = out.scope === 'portable' && out.integrity.signature.startsWith('valid') ? SCOPE_LABELS.portable : SCOPE_LABELS.local;
+      out.scope_label = out.scope !== 'portable' ? SCOPE_LABELS.local
+        : out.integrity.signature === 'valid, trusted key' ? SCOPE_LABELS.portable_trusted
+          : SCOPE_LABELS.portable_untrusted;
     }
   } else {
     out.verdict = CODES.find((c) => problems.some((p) => p.code === c));
@@ -878,6 +953,7 @@ export function render(res, file) {
     if (!res.claims.length) L.push('  (no claims)');
     for (const c of res.claims) {
       L.push(`  ${c.index + 1}. ${c.claim} [${c.evidence_kind} -> supports ${c.supports}]`);
+      for (const l of c.labels) L.push(`       label: ${l}`);
       for (const k of c.checks) L.push(`       ${k}`);
     }
     L.push('Under these assumptions:');

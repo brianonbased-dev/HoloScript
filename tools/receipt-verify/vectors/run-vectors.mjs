@@ -27,6 +27,9 @@ function check(res, exp) {
     } else if (k === 'reason_includes') {
       const texts = (res.reasons || []).map((r) => (typeof r === 'string' ? r : r.reason));
       for (const w of want) if (!texts.some((t) => t.includes(w))) bad.push(`no reason contains "${w}" (got ${JSON.stringify(texts)})`);
+    } else if (k === 'claim_labels_include') {
+      const labels = (res.claims || []).flatMap((c) => c.labels || []);
+      for (const w of want) if (!labels.includes(w)) bad.push(`no claim carries label "${w}" (got ${JSON.stringify(labels)})`);
     } else if (k === 'not_proven_includes') {
       const whats = (Array.isArray(res.not_proven) ? res.not_proven : []).map((n) => n.what);
       for (const w of want) if (!whats.includes(w)) bad.push(`not_proven lacks "${w}"`);
