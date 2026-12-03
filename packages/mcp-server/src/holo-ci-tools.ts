@@ -476,8 +476,10 @@ function prologue(repo: string, sha: string, workspaceRoot: string): string {
     `git checkout --quiet --force ${sha}`,
     'corepack enable >/dev/null 2>&1 || true',
     // --ignore-scripts: a dispatched job must not run the repo's install scripts (preinstall,
-    // postinstall, prepare) before any gate has looked at the commit. The shared HoloCI catalog's
-    // PNPM_INSTALL fragment says the same. A gate that genuinely needs a native build runs it itself.
+    // postinstall, prepare) or a dependency's before any gate has looked at the commit.
+    // Gates here do not rebuild native addons, so a gate that needs one (for example
+    // better-sqlite3 or a tree-sitter grammar) skips or fails until it gets an explicit
+    // `pnpm rebuild <pkg>` step.
     'pnpm install --frozen-lockfile --ignore-scripts',
   ].join('\n');
 }
