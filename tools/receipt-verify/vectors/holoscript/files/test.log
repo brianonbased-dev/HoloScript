@@ -1,0 +1,3 @@
+pnpm --filter @holoscript/core test -- receipt
+  42 passed, 0 failed
+exit 0

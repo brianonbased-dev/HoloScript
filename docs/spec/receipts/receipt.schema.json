@@ -1,0 +1,143 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://holoscript.dev/schema/receipt/0.1.0-draft.2/receipt.schema.json",
+  "title": "HoloScript receipt 0.1.0-draft.2 (UNPUBLISHED DRAFT)",
+  "description": "A receipt says what was proven, under which assumptions, and what wasn't. Shape only: the hash, the signature, and level consistency are checked by tools/receipt-verify/verify.mjs, not by this schema. Unknown top-level members are allowed so newer receipts stay readable; they are covered by the hash and never raise a level. Numbers in hashed content MUST be integers in +/-(2^53 - 1); decimals are written as strings (SPEC 8). A receipt with scope \"portable\" MUST carry an ed25519 signature (SPEC 8.1). HoloScript reads AER-1 receipts and never emits them; this schema is not AER-1.",
+  "type": "object",
+  "required": ["spec", "id", "scope", "subject", "issuer", "issued_at", "claim_level", "proven", "assumptions", "not_proven", "integrity"],
+  "properties": {
+    "spec": { "const": "holoscript-receipt/0.1.0-draft.2" },
+    "scope": { "enum": ["local-only", "portable"], "description": "Whether this receipt may leave the machine it was issued on (SPEC 8.1). portable requires integrity.signature; an unsigned receipt is labelled local-only." },
+    "id": { "type": "string", "minLength": 1, "description": "Producer-chosen identifier. Not a proof of anything; the integrity.hash is the receipt's real name." },
+    "subject": {
+      "type": "object",
+      "description": "The artifact the receipt is about, named by content hash.",
+      "required": ["kind", "digest"],
+      "properties": {
+        "kind": { "type": "string", "minLength": 1, "examples": ["git-commit", "patch", "file", "build-output", "simulation-run"] },
+        "name": { "type": "string" },
+        "digest": { "$ref": "#/$defs/digest" },
+        "git_sha": { "$ref": "#/$defs/gitSha" },
+        "patch_id": { "type": "string", "pattern": "^[0-9a-f]{40}$", "description": "git patch-id --stable, when the subject is a change." }
+      }
+    },
+    "issuer": {
+      "type": "object",
+      "required": ["agent"],
+      "properties": {
+        "agent": { "type": "string", "minLength": 1 },
+        "role": { "type": "string" },
+        "public_key": { "$ref": "#/$defs/ed25519PublicKey" }
+      }
+    },
+    "issued_at": { "type": "string", "format": "date-time", "description": "RFC 3339. Stated by the issuer; not proof of time." },
+    "claim_level": { "$ref": "#/$defs/level" },
+    "proven": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["claim", "evidence"],
+        "properties": {
+          "claim": { "type": "string", "minLength": 1 },
+          "level": { "$ref": "#/$defs/level" },
+          "evidence": { "$ref": "#/$defs/evidence" }
+        }
+      }
+    },
+    "assumptions": {
+      "type": "object",
+      "required": ["environment", "inputs", "versions", "trust_roots", "taken_on_faith"],
+      "properties": {
+        "environment": { "$ref": "#/$defs/listOrUnknown" },
+        "inputs": { "$ref": "#/$defs/listOrUnknown" },
+        "versions": { "$ref": "#/$defs/listOrUnknown" },
+        "trust_roots": { "$ref": "#/$defs/listOrUnknown" },
+        "taken_on_faith": { "$ref": "#/$defs/listOrUnknown" }
+      }
+    },
+    "not_proven": {
+      "type": "object",
+      "required": ["items"],
+      "properties": {
+        "items": {
+          "oneOf": [
+            { "const": "unknown" },
+            {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["what"],
+                "properties": {
+                  "what": { "type": "string", "minLength": 1 },
+                  "status": { "enum": ["unproven", "unknown"] },
+                  "why": { "type": "string" }
+                }
+              }
+            }
+          ]
+        },
+        "empty_statement": { "type": "string", "minLength": 1, "description": "Required when items is an empty list: the positive statement that nothing in scope is unproven." }
+      },
+      "if": { "properties": { "items": { "type": "array", "maxItems": 0 } } },
+      "then": { "required": ["empty_statement"] }
+    },
+    "links": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["rel", "receipt_hash"],
+        "properties": {
+          "rel": { "enum": ["previous", "supersedes", "depends-on", "reviews"] },
+          "receipt_hash": { "$ref": "#/$defs/digest" }
+        }
+      }
+    },
+    "integrity": {
+      "type": "object",
+      "required": ["canonicalization", "hash"],
+      "properties": {
+        "canonicalization": { "const": "jcs-rfc8785-int" },
+        "hash": { "$ref": "#/$defs/digest" },
+        "signature": {
+          "type": "object",
+          "required": ["alg", "public_key", "value"],
+          "properties": {
+            "alg": { "const": "ed25519" },
+            "public_key": { "$ref": "#/$defs/ed25519PublicKey" },
+            "value": { "type": "string", "pattern": "^[A-Za-z0-9+/]{86}==$" }
+          }
+        }
+      }
+    }
+  },
+  "allOf": [
+    { "if": { "properties": { "scope": { "const": "portable" } }, "required": ["scope"] },
+      "then": { "properties": { "integrity": { "required": ["signature"] } } } }
+  ],
+  "$defs": {
+    "digest": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+    "gitSha": { "type": "string", "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$" },
+    "ed25519PublicKey": { "type": "string", "pattern": "^[A-Za-z0-9+/]{43}=$", "description": "Raw 32-byte Ed25519 public key, standard base64." },
+    "level": { "enum": ["integrity-only", "executed", "verified-against-contract", "independently-reproduced"] },
+    "listOrUnknown": { "oneOf": [{ "type": "array" }, { "const": "unknown" }] },
+    "evidence": {
+      "type": "object",
+      "required": ["kind"],
+      "properties": { "kind": { "type": "string", "minLength": 1 } },
+      "allOf": [
+        { "if": { "properties": { "kind": { "const": "hash-integrity" } } },
+          "then": { "required": ["target", "digest"], "properties": { "target": { "type": "string", "minLength": 1 }, "digest": { "$ref": "#/$defs/digest" } } } },
+        { "if": { "properties": { "kind": { "const": "test-run" } } },
+          "then": { "required": ["command", "exit_code", "log_digest"], "properties": { "command": { "type": "string", "minLength": 1 }, "exit_code": { "type": "integer" }, "log_digest": { "$ref": "#/$defs/digest" } } } },
+        { "if": { "properties": { "kind": { "const": "sim-contract" } } },
+          "then": { "required": ["contract_id", "result", "report_digest"], "properties": { "contract_id": { "type": "string", "minLength": 1 }, "result": { "enum": ["pass", "fail"] }, "report_digest": { "$ref": "#/$defs/digest" } } } },
+        { "if": { "properties": { "kind": { "const": "second-seat-review" } } },
+          "then": { "required": ["reviewer", "reviewed_sha", "verdict", "report_digest"], "properties": { "reviewer": { "type": "string", "minLength": 1 }, "reviewed_sha": { "$ref": "#/$defs/gitSha" }, "verdict": { "enum": ["clear", "clear-with-notes", "block"] }, "report_digest": { "$ref": "#/$defs/digest" }, "contract": { "type": "object", "required": ["name", "digest"], "description": "The named written contract or spec the seat checked against, by content hash. Without it the review supports no level; with it, at most verified-against-contract (never independently-reproduced).", "properties": { "name": { "type": "string", "minLength": 1 }, "digest": { "$ref": "#/$defs/digest" } } } } } },
+        { "if": { "properties": { "kind": { "const": "reproduction" } } },
+          "then": { "required": ["reproducer", "original_digest", "reproduced_digest"], "properties": { "reproducer": { "type": "string", "minLength": 1 }, "original_digest": { "$ref": "#/$defs/digest" }, "reproduced_digest": { "$ref": "#/$defs/digest" } } } },
+        { "if": { "properties": { "kind": { "const": "receipt" } } },
+          "then": { "required": ["receipt_hash"], "properties": { "receipt_hash": { "$ref": "#/$defs/digest" } } } }
+      ]
+    }
+  }
+}

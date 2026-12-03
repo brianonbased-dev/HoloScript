@@ -1,0 +1,72 @@
+{
+  "spec": "holoscript-receipt/0.1.0-draft.2",
+  "id": "hsr-example-0004",
+  "scope": "local-only",
+  "subject": {
+    "kind": "git-commit",
+    "name": "packages/core receipt helpers",
+    "digest": "sha256:9b852626f7b8adcb045db7621b6f45e4940425cce1d897479797049a76de2587",
+    "git_sha": "1111111111111111111111111111111111111111"
+  },
+  "issuer": {
+    "agent": "conformance-agent",
+    "role": "Conformance"
+  },
+  "issued_at": "2026-12-01T16:00:00Z",
+  "claim_level": "independently-reproduced",
+  "proven": [
+    {
+      "claim": "the receipt helper tests pass",
+      "level": "executed",
+      "evidence": {
+        "kind": "test-run",
+        "command": "pnpm --filter @holoscript/core test -- receipt",
+        "exit_code": 0,
+        "log_digest": "sha256:2a9f187e5f1c0c1a8760fd9a1710c0a23ef32782ea3eeccf22fd533f95542700"
+      }
+    },
+    {
+      "claim": "the bridge composition meets contract bridge-static-load-v1",
+      "level": "verified-against-contract",
+      "evidence": {
+        "kind": "sim-contract",
+        "contract_id": "bridge-static-load-v1",
+        "result": "pass",
+        "report_digest": "sha256:b1deebaca25bb6ca38213512485200c11078b031740d130c1d84d8f676e8bec5"
+      }
+    },
+    {
+      "claim": "a second machine reproduced the build output byte for byte",
+      "level": "independently-reproduced",
+      "evidence": {
+        "kind": "reproduction",
+        "reproducer": "hardware-agent",
+        "original_digest": "sha256:9b852626f7b8adcb045db7621b6f45e4940425cce1d897479797049a76de2587",
+        "reproduced_digest": "sha256:9b852626f7b8adcb045db7621b6f45e4940425cce1d897479797049a76de2587"
+      }
+    }
+  ],
+  "assumptions": {
+    "environment": [
+      "linux x64 box, Node 20"
+    ],
+    "inputs": [
+      "artifact.bin as supplied"
+    ],
+    "versions": [
+      "verifier 0.1.0-draft.2"
+    ],
+    "trust_roots": [],
+    "taken_on_faith": [
+      "the issuer clock (issued_at)"
+    ]
+  },
+  "not_proven": {
+    "items": [],
+    "empty_statement": "Within this subject, every claim above is backed by the listed evidence; nothing else is claimed."
+  },
+  "integrity": {
+    "canonicalization": "jcs-rfc8785-int",
+    "hash": "sha256:f7db2fc606758f24dcfed40a8f48890ef3f505238185800b4d36205228da0b95"
+  }
+}

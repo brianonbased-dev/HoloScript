@@ -1,0 +1,8 @@
+{
+  "type": "verifiable-workflow-receipt",
+  "version": "1",
+  "workflow_id": "7a1f6a3e-2b7c-4c1e-9a0b-3e8f7d6c5b4a",
+  "receipt_id": "8b1f6a3e-2b7c-4c1e-9a0b-3e8f7d6c5b4a",
+  "steps": [],
+  "merkle_root": "0000000000000000000000000000000000000000000000000000000000000000"
+}

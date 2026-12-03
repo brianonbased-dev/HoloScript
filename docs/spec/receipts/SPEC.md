@@ -1,0 +1,408 @@
+# HoloScript Receipt Specification
+
+**Version 0.1.0-draft.2. UNPUBLISHED. Do not publish, post, or merge without Joseph's own yes.**
+Drafted 2026-12-01 for the Chief Linguist (language team). Status: proposal under review.
+draft.2 (2026-12-01) applies the CoS rulings from the record (see [`proposals/holoscript-receipt-spec.md`](../../../proposals/holoscript-receipt-spec.md), "Rulings").
+
+> **A receipt says what was proven, under which assumptions, and what wasn't.**
+> (HoloScript North Star line, ratified by Joseph 2026-10-23.)
+
+Claims rise only as the evidence rises. "Unknown" is a legitimate answer. Until a layer is proven, a
+receipt names the gap.
+
+---
+
+## 1. What a receipt is
+
+A receipt is a small JSON file that travels with a piece of work: a commit, a patch, a build output,
+a simulation run. It answers three questions in plain words:
+
+1. **What was proven?** Each claim names the evidence behind it, such as a test run, a simulation
+   contract, a second-seat review at an exact commit, or a byte-for-byte reproduction.
+2. **Under which assumptions?** The environment, the inputs, the versions, the keys trusted, and
+   anything simply taken on faith.
+3. **What wasn't proven?** An explicit list. An empty list has to come with a sentence that states
+   it. "unknown" is allowed.
+
+A receipt also says **what** it is about (by content hash), **who** issued it, and **when**. It
+carries a fingerprint of itself (a hash) so any change shows. It says whether it may leave the
+machine it was made on; if it may, it MUST carry a signature.
+
+Anyone can check a receipt offline with `tools/receipt-verify/verify.mjs`. The verifier never trusts a level the
+evidence does not support.
+
+## 2. Words used here
+
+- **MUST / MUST NOT / SHOULD / MAY**: requirement words, as in BCP 14 (RFC 2119, RFC 8174), only
+  when written in capitals.
+- **Issuer**: the agent or person who wrote the receipt.
+- **Subject**: the artifact the receipt is about.
+- **Evidence**: the record that backs one claim.
+- **Level**: how strong a claim is, on the ladder in Section 5.
+- **Verifier**: a program that checks a receipt. It re-runs nothing.
+
+## 3. The parts of a receipt
+
+| Member | Required | What it holds |
+|---|---|---|
+| `spec` | yes | Exactly `"holoscript-receipt/0.1.0-draft.2"`. |
+| `scope` | yes | `"local-only"` or `"portable"`: whether the receipt may leave the machine it was issued on (Section 8.1). |
+| `id` | yes | A name the issuer picks. It is a label, not proof. The receipt's real name is its hash. |
+| `subject` | yes | What the receipt is about: `kind` (for example `git-commit`, `patch`, `file`, `build-output`, `simulation-run`), `digest` (`"sha256:"` + 64 lowercase hex of the artifact's bytes), and optionally `name`, `git_sha` (40 or 64 hex), `patch_id` (`git patch-id --stable`). |
+| `issuer` | yes | `agent` (who wrote it), optional `role`, optional `public_key` (must match the signing key if both are present). |
+| `issued_at` | yes | RFC 3339 time, for example `2026-12-01T16:00:00Z`. The issuer states it; nothing here proves the clock. |
+| `claim_level` | yes | The level the issuer claims for the receipt as a whole (Section 5). |
+| `proven` | yes | A list of claims. Each has `claim` (one sentence), `evidence` (Section 4) and optionally its own `level`. The list may be empty. |
+| `assumptions` | yes | Section 6. |
+| `not_proven` | yes | Section 7. |
+| `links` | no | References to other receipts (Section 9). |
+| `integrity` | yes | The hash, and the signature (required when `scope` is `portable`) (Section 8). |
+
+Any other top-level member is allowed (Section 10).
+
+## 4. Evidence kinds
+
+Each claim in `proven` carries one evidence record with a `kind`. The kind decides the **highest
+level** that claim can support. A verifier checks that the record is complete and consistent; it
+does **not** re-run the work. When it is handed the files (`--with <dir>`), it also checks that each
+recorded digest matches a supplied file.
+
+| `kind` | Required fields | Supports at most | Extra rule |
+|---|---|---|---|
+| `hash-integrity` | `target`, `digest` | integrity-only | none |
+| `test-run` | `command`, `exit_code` (integer), `log_digest` | executed | The log is named by its hash. |
+| `sim-contract` | `contract_id`, `result` (`pass` or `fail`), `report_digest` | verified-against-contract | `contract_id` is the HoloScript `sim_contract` / `ContractedSimulation` contract id. |
+| `second-seat-review` | `reviewer`, `reviewed_sha`, `verdict` (`clear`, `clear-with-notes`, `block`), `report_digest`, and `contract` (`name`, `digest`) to count | verified-against-contract, never higher | Counts only if all three hold: `reviewed_sha` equals `subject.git_sha` exactly; the reviewer is not the issuer; and the seat checked against a **named written contract or spec**, referenced by content hash in `contract: {"name": ..., "digest": "sha256:..."}`. Without `contract` it supports nothing. It never supports independently-reproduced: a reviewer reads, it does not reproduce. |
+| `reproduction` | `reproducer`, `original_digest`, `reproduced_digest` | independently-reproduced | Counts only if the reproducer is not the issuer and the two digests are equal. |
+| `receipt` | `receipt_hash` | the level the cited receipt was verified at | Counts only if the cited receipt is supplied and verifies VALID. Otherwise it supports nothing (Section 9). |
+| anything else | `kind` | nothing | Reported as "not recognised; not interpreted". |
+
+Why the contract reference: a review is only "against a contract" if there is a written contract
+to point at. Naming it by content hash means anyone can fetch the same bytes and see what the seat
+was asked to check. A review that names no contract is an opinion on the record; it is kept, shown,
+and supports no level.
+
+A `fail` result or a `block` verdict is still evidence: the claim must say what it shows (for
+example "the bridge composition fails contract bridge-static-load-v1").
+
+## 5. Claim levels: they only rise with evidence
+
+The ladder, lowest to highest:
+
+1. **integrity-only**: the subject is named by its digest and the receipt has not been changed.
+   Nothing about whether the work is right.
+2. **executed**: something was run and its result was recorded (a command, its exit code, its log).
+   Not checked against a contract.
+3. **verified-against-contract**: the result was checked against a stated contract: a simulation
+   contract, or a second-seat review at the exact commit that checked against a named written
+   contract or spec (referenced by content hash).
+4. **independently-reproduced**: someone other than the issuer reproduced the same output.
+
+Rules:
+
+- **L1.** A claim's `level`, if given, MUST NOT be above what its own evidence supports.
+- **L2.** `claim_level` MUST NOT be above the highest level supported by any claim's evidence.
+  integrity-only is supported whenever the receipt's own hash checks out.
+- **L3.** A verifier MUST NOT raise a level beyond the evidence present. Not for a signature, not for
+  a link, not for an unknown evidence kind, not for an unknown member.
+- **L4.** A level describes the evidence **as recorded**. A signature from a trusted key tells you who
+  recorded it. Neither tells you the recorded work was right beyond what the evidence kind means.
+- An overclaim is not "partly valid". The receipt is `INVALID_OVERCLAIM`. The issuer fixes it by
+  lowering the level or adding evidence.
+
+## 6. Assumptions
+
+`assumptions` is an object with five members. Each is a list (of plain strings or small objects) or
+the string `"unknown"`. All five MUST be present; an empty list means "none".
+
+| Member | Write here |
+|---|---|
+| `environment` | Machine, OS, runtime, hardware tier, network state. |
+| `inputs` | Data, fixtures, seeds, prompts, configuration. |
+| `versions` | Tool, compiler, package and model versions, commit SHAs of tools. |
+| `trust_roots` | Keys, registries, or people whose word was trusted. |
+| `taken_on_faith` | Anything assumed without checking (for example "the issuer clock", "the CI runner was not tampered with"). |
+
+## 7. What was not proven
+
+`not_proven` is an object with `items`:
+
+- `items` is a list of entries. Each entry has `what` (one sentence), and optionally `status`
+  (`unproven` or `unknown`) and `why`.
+- Or `items` is the string `"unknown"`: the issuer does not know what it left unproven. That is
+  allowed and is shown as such.
+- If `items` is an empty list, `empty_statement` is REQUIRED: one sentence that states nothing in
+  scope is left unproven. An empty list with no statement is `INVALID_MISSING_NOT_PROVEN`.
+
+A missing `not_proven` is `INVALID_MISSING_NOT_PROVEN`.
+
+## 8. Integrity: the canonical form, the hash, the signature
+
+**Canonical form.** To hash a receipt, take every member except `integrity` and write it in the JSON
+Canonicalization Scheme (RFC 8785), named here `jcs-rfc8785-int` because of one restriction:
+**every number MUST be an integer between -(2^53 - 1) and 2^53 - 1.**
+
+**Decimals as strings.** Integers stay JSON numbers (`"exit_code": 0`). Any non-integer value in
+hashed content MUST be written as a JSON string holding its decimal form (`"duration_seconds":
+"12.75"`, `"energy_drift": "-0.0003"`), as MUST an integer outside the safe range. Producers SHOULD
+write decimal strings as `-?(0|[1-9][0-9]*)(\.[0-9]+)?` (plain decimal, no exponent, no `+`) and
+SHOULD keep a value's precision as measured (`"1.0"` and `"1"` are different strings and hash
+differently; the verifier does not normalise them). A raw non-integer number (`0.5`) is rejected as
+`INVALID_SCHEMA`, and the message names this rule. The verifier does not read a decimal string as a
+number; the meaning of the value belongs to the evidence kind that carries it. This keeps the bytes the same in every language without a
+float printer; HoloScript's Python receipt code already rejects floats for the same reason
+(`packages/holoserve-py/tests/test_workspace_probe.py:2027`). In plain terms: member names sorted,
+no spaces, strings escaped the way JavaScript's `JSON.stringify` does. Strings MUST NOT contain lone
+surrogates. A receipt whose text repeats a member name MUST be rejected (`INVALID_MALFORMED`),
+because a parser would silently keep one of the values.
+
+**Hash.** `integrity.hash` is `"sha256:"` + the lowercase hex SHA-256 of the canonical bytes.
+`integrity.canonicalization` is exactly `"jcs-rfc8785-int"`.
+
+**Signature.** `integrity.signature` is
+`{"alg": "ed25519", "public_key": <base64 of the 32-byte key>, "value": <base64 of the 64-byte signature>}`,
+made over the same canonical bytes. Ed25519 (RFC 8032) is suggested because:
+
+- signing is deterministic, so there is no per-signature random number to get wrong;
+- keys (32 bytes) and signatures (64 bytes) are small enough to sit inside a JSON receipt;
+- it ships in Node's built-in `node:crypto`, Python's `cryptography`, Go's standard library,
+  libsodium, OpenSSH and git, so a zero-dependency verifier is possible;
+- one fixed algorithm means no algorithm negotiation and no downgrade.
+
+A signature proves which **key** signed. It proves which **agent** signed only if the verifier is
+given that key as a trust root (`--trust`). A receipt cannot vouch for its own key. Without a
+signature, the origin is self-asserted, and the verifier says so.
+
+### 8.1 Scope: receipts that leave the machine are signed
+
+A receipt **leaves the machine** when any copy of it, or of a file that contains it, goes anywhere
+other than the machine it was issued on: pushed to a git remote, attached to or quoted in a pull
+request, issue, or comment, posted or published, uploaded, sent to another agent or person, or
+written to storage another machine reads. Keeping it on the issuing machine (its disk, its local
+git objects) is not leaving.
+
+The issuer says which it is in the top-level `scope` member, which is covered by the hash:
+
+- `"scope": "portable"`: the receipt may leave the machine. It **MUST** carry a valid Ed25519
+  `integrity.signature`. An unsigned portable receipt is `INVALID_UNSIGNED_PORTABLE`.
+- `"scope": "local-only"`: the receipt stays on the issuing machine. A signature is optional. An
+  unsigned receipt is valid, and for any VALID local-only receipt the verifier's scope label is
+  exactly `local-only`.
+
+Because `scope` is hashed, a local-only receipt cannot be relabelled portable after the fact (the
+hash breaks). To send a local-only receipt off the machine, issue a new receipt with
+`"scope": "portable"`, sign it, and point back with `links: [{"rel": "supersedes", ...}]`. A tool
+that moves receipts off the machine SHOULD refuse any receipt whose scope label is `local-only`.
+
+A signature on a portable receipt proves which key signed (Section 8). Who may hold signing keys,
+and which keys a verifier should trust, is open (Section 8.2).
+
+### 8.2 Trust roots (TBD)
+
+**Trust roots and key holders are TBD, pending a keys decision by Joseph.** This draft does not
+name any trust root, does not say which agents or people hold signing keys, and does not mint any
+key. No real key appears anywhere in this draft.
+
+Until that decision:
+
+- The only trust input is the file a verifier is handed with `--trust` (`[{"agent", "public_key"}]`).
+  `valid, trusted key` means "the key is in the file you passed", nothing more.
+- A portable receipt signed by a key outside that file still verifies as signed
+  (`valid, key not in trust roots`); the verifier adds a notice that the signer is not established.
+- The keys in `tools/receipt-verify/vectors/holoscript/` are **test-only**: generated deterministically from public
+  strings (`tools/receipt-verify/vectors/holoscript/TEST-KEYS.md`), so anyone can sign with them. They exist to test the
+  signature code and MUST NOT be trusted for anything.
+
+What the decision needs to settle: which keys are roots, who holds each, how a key is rotated or
+revoked, and how a verifier gets the root list (shipped file, repo path, or something else).
+
+## 9. Chains: how one receipt refers to another
+
+A receipt refers to another receipt by the other's `integrity.hash`. There are two ways:
+
+- **As evidence**: a `proven` entry with `{"kind": "receipt", "receipt_hash": "sha256:..."}`. The
+  verifier counts it only if the cited receipt file is supplied, its hash matches, and it verifies
+  VALID on its own. It then supports the cited receipt's `claim_level`, no more. If the cited
+  receipt is missing, the reference supports nothing and is reported as "not checked".
+- **As a link**: `links: [{"rel": "previous" | "supersedes" | "depends-on" | "reviews", "receipt_hash": "sha256:..."}]`.
+  Links are for navigation and history. **A link never transfers a level**, in either direction.
+
+Cycles and chains deeper than 8 are not followed. A receipt that `supersedes` another does not
+delete it; both stay readable.
+
+## 10. Unknown members
+
+A newer producer may add members this version does not know. They are allowed, they are covered by
+the hash (so they cannot be added or removed unnoticed), they are listed as "unrecognized, not
+interpreted", and they never raise a level. An unknown evidence `kind` supports nothing.
+
+## 11. The verifier
+
+`node tools/receipt-verify/verify.mjs <receipt.json>` checks, in this order:
+
+1. The text is JSON, is an object, and repeats no member name.
+2. Every required member is present with the right shape (the JSON Schema in
+   `receipt.schema.json` in this directory describes the shape).
+3. `assumptions` has all five members; `not_proven` is present and not silently empty.
+4. The canonical hash matches `integrity.hash` (a raw non-integer number stops here, Section 8).
+5. If there is a signature, it verifies over the canonical bytes, and `issuer.public_key` (if
+   given) is the same key.
+6. If `scope` is `portable`, a signature is present (Section 8.1).
+7. Each claim's evidence is complete; the level each claim supports is worked out (Section 4); each
+   claim's `level` and the receipt's `claim_level` are not above it (Section 5).
+
+**Verdict codes.** If several problems are found, all are listed, and the verdict is the first in
+this order:
+
+| Code | Meaning |
+|---|---|
+| `VALID` | All checks passed. |
+| `INVALID_MALFORMED` | Not JSON, not an object, or a member name repeated. |
+| `INVALID_SCHEMA` | A required member (including `scope`) is missing or the wrong shape, or a number is not a safe integer (decimals belong in strings). |
+| `INVALID_MISSING_ASSUMPTIONS` | `assumptions`, or one of its five members, is missing. |
+| `INVALID_MISSING_NOT_PROVEN` | `not_proven` is missing, or empty without `empty_statement`. |
+| `INVALID_HASH` | The receipt was changed after it was hashed. |
+| `INVALID_SIGNATURE` | The signature does not verify, or the issuer key does not match. |
+| `INVALID_UNSIGNED_PORTABLE` | `scope` is `portable` but the receipt carries no signature. |
+| `INVALID_OVERCLAIM` | A level is above what the evidence supports. |
+
+**Labels.** For a VALID receipt the verifier prints exactly one of these labels:
+
+| `claim_level` | Label |
+|---|---|
+| integrity-only | `integrity only, outcome unproven` |
+| executed | `executed, outcome recorded but not checked against a contract` |
+| verified-against-contract | `verified against contract, not independently reproduced` |
+| independently-reproduced | `independently reproduced` |
+
+For anything else the label is `not verified: <CODE>`.
+
+**Scope label.** For a VALID receipt the verifier also prints a scope label: exactly `local-only`
+when `scope` is `local-only` (signed or not), and `portable, signed` when `scope` is `portable`.
+A receipt that is not VALID has no scope label.
+
+**Signature status** is exactly one of: `absent`, `invalid`, `valid, key not in trust roots`,
+`valid, trusted key`.
+
+**Output.** Plain English by default; `--json` prints the full result (verdict, label, reasons with
+codes, claimed and supported level, per-claim checks, assumptions, not_proven, links, unknown members,
+notices). Exit code 0 means VALID, 1 means not valid, 2 means a usage or file error.
+
+**Options.** `--with <dir>` lets the verifier hash supplied files (logs, reports, cited receipts).
+`--trust <keys.json>` gives trusted keys as `[{"agent": "...", "public_key": "..."}]`. `--aer1` reads
+an AER-1 receipt instead (Section 14).
+
+## 12. Example
+
+```json
+{
+  "spec": "holoscript-receipt/0.1.0-draft.2",
+  "id": "hsr-example-0002",
+  "scope": "portable",
+  "subject": { "kind": "git-commit", "name": "packages/core receipt helpers",
+               "digest": "sha256:<64 hex of the artifact>", "git_sha": "<40 hex>" },
+  "issuer": { "agent": "conformance-agent", "role": "Conformance" },
+  "issued_at": "2026-12-01T16:00:00Z",
+  "claim_level": "executed",
+  "proven": [
+    { "claim": "the receipt helper tests pass", "level": "executed",
+      "evidence": { "kind": "test-run", "command": "pnpm --filter @holoscript/core test -- receipt",
+                    "exit_code": 0, "log_digest": "sha256:<64 hex of the log>" } }
+  ],
+  "assumptions": {
+    "environment": ["linux x64 box, Node 20"], "inputs": ["artifact.bin as supplied"],
+    "versions": ["verifier 0.1.0-draft.2"], "trust_roots": [], "taken_on_faith": ["the issuer clock (issued_at)"]
+  },
+  "not_proven": { "items": [
+    { "what": "that the tests cover the behaviour that matters", "status": "unknown" },
+    { "what": "any simulation contract", "status": "unproven" } ] },
+  "integrity": { "canonicalization": "jcs-rfc8785-int", "hash": "sha256:<64 hex>",
+                 "signature": { "alg": "ed25519", "public_key": "<base64>", "value": "<base64>" } }
+}
+```
+
+The full, hash-correct versions are in `tools/receipt-verify/vectors/holoscript/` (`valid-executed-signed-trusted.receipt.json`).
+
+## 13. What this spec does not do
+
+- It does not make work right. A receipt reports evidence; it is not the evidence's judge.
+- The verifier re-runs nothing: no tests, no simulations, no reviews. It checks that what is written
+  is complete, consistent, unchanged, and not overclaimed.
+- It does not prove time. `issued_at` is the issuer's statement.
+- It does not prove identity without a trust root. A self-signed key proves only that the same key
+  signed.
+- It does not define a transparency log, a timestamping service, or a public URL scheme. A receipt
+  hash can be anchored elsewhere (HoloScript already does OpenTimestamps anchoring in
+  `scripts/webgpu-capture/sign-receipt.mjs`); anchoring proves the hash existed by a time, nothing
+  more.
+- It does not replace the existing receipt types in HoloScript (Section 15). It is the shared
+  envelope they can be carried in.
+- It does not keep secrets. Do not put secrets, keys, or private data in a receipt.
+- It does not define how a contract or review is run, only how its outcome is recorded.
+
+## 14. Relation to AER-1
+
+AER-1 (draft-zambo-aer1-26, B. Zambo, Informational Internet-Draft, 22 October 2026; repository
+https://github.com/zambodotdev/aer-1, MIT licensed) records one AI agent tool call as a portable
+receipt. What it defines, in its own words:
+
+- The receipt "answers a narrow question: what did this system record for this execution? It does
+  not prove an external business outcome the system did not observe" (Section 1).
+- The output commitment is SHA-256 over the exact canonical bytes the producer kept (Sections 3, 4);
+  from schema 0.4, a `metadata_hash` binds id, time, tool and provenance class to it (Section 3.1).
+- A passing hash "confirms the bytes match the commitment; it does not confirm anything the system
+  did not observe" (Section 6, step 5).
+- "Issuer authentication is not part of this specification ... this specification defines no
+  signature scheme" (Section 13).
+- Anchors and chains bind records "for integrity checking" and "do not transfer claims" (Sections
+  7.3, 8.4, 10, 10.2).
+- Optional members such as `execution_context`, `negative_record` and `readback` are
+  producer-asserted and outside the hashes (Sections 3.2, 3.4).
+
+AER-1 is careful and honest about this scope, and its conformance corpus is public. The two formats
+answer different questions. AER-1: was this record of one tool call changed? This spec: what was
+proven about a piece of work, under which assumptions, and what wasn't? Each AER-1 receipt maps to
+the bottom rung of our ladder, **integrity-only**.
+
+**HoloScript reads AER-1 and never emits it.** No HoloScript producer writes AER-1 receipts, and
+this spec defines no AER-1 output. `tools/receipt-verify/verify.mjs --aer1` checks an AER-1 receipt by AER-1's
+own single-receipt rules (Sections 3 to 6) and then reports it as `integrity only, outcome unproven`,
+listing what an AER-1 receipt does not carry. That reader is interop. It shows the gap; it is not
+adoption. Parts of AER-1 it does not implement (public URL resolution, job timelines, workflow
+receipts, anchor proofs) are reported as not checked, never as passing. See [`proposals/holoscript-receipt-spec.md`](../../../proposals/holoscript-receipt-spec.md) for the
+exact list.
+
+## 15. Relation to existing HoloScript receipts
+
+HoloScript already has many receipt types (simulation contracts, Paper 37 hash chains, bench
+receipts, HoloShell stage receipts, secret-grant receipts). This spec builds on them instead of
+replacing them:
+
+- `sha256:<hex>` digests and "canonical JSON, keys sorted" hashing come from
+  `packages/framework/src/board/receipt-hashing.ts` (lines 3-26). On every vector body in 0.1.0-draft (23
+  bodies), that file's `stableStringify` output was byte-identical to this spec's canonical form
+  (not re-run for draft.2).
+- The chain shape (`prev`/`receipt_hash`, verify by recomputing) follows
+  `packages/secrets-broker/src/receipt-chain.ts` (lines 22-62).
+- The "a proven badge needs its not-proven wall" rule is HoloNews's G.910.01 invariant
+  (`packages/plugins/holonews-plugin/src/traits/proof-adjacency-guard.mjs`, lines 4-96), generalised
+  into `not_proven`.
+- `sim-contract` evidence points at `sim_contract { ... receipt { ... } }` blocks
+  (`packages/core/src/parser/HoloCompositionTypes.ts`, lines 2398-2425) and `ContractedSimulation`
+  contract ids (`packages/engine/src/simulation/SimulationContract.ts`).
+- Honest-scope wording follows `WorldModelReceipt` (`SimulationContract.ts`, lines 441-544), which
+  already says what its hash does not prove.
+
+Existing producers keep working unchanged. Wrapping one of them in this envelope is optional and is
+proposed per producer, not imposed.
+
+## 16. Versioning
+
+`0.1.0-draft.2` is a draft. Any change to the canonical form, the hash input, the level ladder, or a
+verdict code changes the `spec` string. A verifier MUST reject a `spec` string it does not implement.
+
+Changes from `0.1.0-draft` to `0.1.0-draft.2` (CoS rulings from the record, Dec 1): required
+`scope` member and signed portable receipts (8.1, new code `INVALID_UNSIGNED_PORTABLE`); trust roots
+marked TBD (8.2); second-seat review counts only against a contract named by content hash (4, 5);
+decimals as strings stated as a rule (8); AER-1 read-only, never emitted (14). A `0.1.0-draft`
+receipt does not verify under `0.1.0-draft.2` (its `spec` string and missing `scope` both fail).

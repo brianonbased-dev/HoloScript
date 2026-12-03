@@ -1,0 +1,523 @@
+{
+  "suite": "holoscript-receipt 0.1.0-draft.2 conformance vectors",
+  "origin": "hand-built by HoloScript (ours)",
+  "test_keys": {
+    "warning": "TEST-ONLY. Deterministic from public strings; the private halves are reproducible by anyone. Never trust these keys. Real trust roots and key holders are TBD pending a keys decision by Joseph.",
+    "derivation": "ed25519 seed = sha256(utf8(\"holoscript-receipt-spec TEST KEY <label> - never trust\"))",
+    "A": "7ZB0AwESyG+Wshm/A66603d4iFXHpFR0ZAZkq/1SnGM=",
+    "B": "XXophhJZ8Dpf0VkexftkAENV7GXxGehewjpPo/7L524="
+  },
+  "vectors": [
+    {
+      "name": "valid-integrity-only",
+      "note": "Smallest valid receipt: subject digest only.",
+      "file": "valid-integrity-only.receipt.json",
+      "args": [
+        "--with",
+        "files"
+      ],
+      "expect": {
+        "verdict": "VALID",
+        "label": "integrity only, outcome unproven",
+        "supported_level": "integrity-only",
+        "integrity.signature": "absent",
+        "scope_label": "local-only"
+      }
+    },
+    {
+      "name": "valid-executed-signed-trusted",
+      "note": "Test-run evidence, signed, key in the trust file.",
+      "file": "valid-executed-signed-trusted.receipt.json",
+      "args": [
+        "--with",
+        "files",
+        "--trust",
+        "trust.json"
+      ],
+      "expect": {
+        "verdict": "VALID",
+        "label": "executed, outcome recorded but not checked against a contract",
+        "supported_level": "executed",
+        "integrity.signature": "valid, trusted key",
+        "scope_label": "portable, signed"
+      }
+    },
+    {
+      "name": "signed-untrusted-key",
+      "note": "Same receipt, no trust file: signature verifies but the signer is not established.",
+      "file": "signed-untrusted-key.receipt.json",
+      "args": [
+        "--with",
+        "files"
+      ],
+      "expect": {
+        "verdict": "VALID",
+        "label": "executed, outcome recorded but not checked against a contract",
+        "supported_level": "executed",
+        "integrity.signature": "valid, key not in trust roots",
+        "scope_label": "portable, signed"
+      }
+    },
+    {
+      "name": "valid-contract-and-review",
+      "note": "Simulation contract plus a second seat at the exact sha, checked against a named written contract.",
+      "file": "valid-contract-and-review.receipt.json",
+      "args": [
+        "--with",
+        "files"
+      ],
+      "expect": {
+        "verdict": "VALID",
+        "label": "verified against contract, not independently reproduced",
+        "supported_level": "verified-against-contract",
+        "integrity.signature": "absent",
+        "scope_label": "local-only"
+      }
+    },
+    {
+      "name": "valid-reproduced",
+      "note": "An independent reproducer got the same output digest.",
+      "file": "valid-reproduced.receipt.json",
+      "args": [
+        "--with",
+        "files"
+      ],
+      "expect": {
+        "verdict": "VALID",
+        "label": "independently reproduced",
+        "supported_level": "independently-reproduced",
+        "integrity.signature": "absent",
+        "scope_label": "local-only"
+      }
+    },
+    {
+      "name": "tampered-hash",
+      "note": "exit_code changed after sealing; hash and signature no longer match.",
+      "file": "tampered-hash.receipt.json",
+      "args": [
+        "--with",
+        "files"
+      ],
+      "expect": {
+        "verdict": "INVALID_HASH",
+        "label": "not verified: INVALID_HASH",
+        "reason_codes": [
+          "INVALID_HASH",
+          "INVALID_SIGNATURE"
+        ]
+      }
+    },
+    {
+      "name": "level-overclaim",
+      "note": "Claims verified-against-contract with only a test run.",
+      "file": "level-overclaim.receipt.json",
+      "args": [
+        "--with",
+        "files"
+      ],
+      "expect": {
+        "verdict": "INVALID_OVERCLAIM",
+        "supported_level": "executed",
+        "reason_codes": [
+          "INVALID_OVERCLAIM"
+        ]
+      }
+    },
+    {
+      "name": "overclaim-review-wrong-sha",
+      "note": "Second-seat review was at a different sha than the subject.",
+      "file": "overclaim-review-wrong-sha.receipt.json",
+      "args": [
+        "--with",
+        "files"
+      ],
+      "expect": {
+        "verdict": "INVALID_OVERCLAIM",
+        "supported_level": "integrity-only",
+        "reason_codes": [
+          "INVALID_OVERCLAIM"
+        ]
+      }
+    },
+    {
+      "name": "overclaim-self-review",
+      "note": "The \"second seat\" is the issuer itself.",
+      "file": "overclaim-self-review.receipt.json",
+      "args": [
+        "--with",
+        "files"
+      ],
+      "expect": {
+        "verdict": "INVALID_OVERCLAIM",
+        "supported_level": "integrity-only"
+      }
+    },
+    {
+      "name": "missing-not-proven",
+      "note": "not_proven omitted (hash recomputed so only that defect shows).",
+      "file": "missing-not-proven.receipt.json",
+      "args": [
+        "--with",
+        "files"
+      ],
+      "expect": {
+        "verdict": "INVALID_MISSING_NOT_PROVEN",
+        "reason_codes": [
+          "INVALID_MISSING_NOT_PROVEN"
+        ]
+      }
+    },
+    {
+      "name": "empty-not-proven-without-statement",
+      "note": "Empty list with no positive statement.",
+      "file": "empty-not-proven-without-statement.receipt.json",
+      "args": [
+        "--with",
+        "files"
+      ],
+      "expect": {
+        "verdict": "INVALID_MISSING_NOT_PROVEN"
+      }
+    },
+    {
+      "name": "not-proven-unknown",
+      "note": "\"unknown\" is a legitimate answer.",
+      "file": "not-proven-unknown.receipt.json",
+      "args": [
+        "--with",
+        "files"
+      ],
+      "expect": {
+        "verdict": "VALID",
+        "label": "integrity only, outcome unproven",
+        "supported_level": "integrity-only",
+        "integrity.signature": "absent",
+        "scope_label": "local-only"
+      }
+    },
+    {
+      "name": "missing-assumptions",
+      "note": "assumptions omitted.",
+      "file": "missing-assumptions.receipt.json",
+      "args": [
+        "--with",
+        "files"
+      ],
+      "expect": {
+        "verdict": "INVALID_MISSING_ASSUMPTIONS",
+        "reason_codes": [
+          "INVALID_MISSING_ASSUMPTIONS"
+        ]
+      }
+    },
+    {
+      "name": "missing-assumption-key",
+      "note": "assumptions.trust_roots omitted (write \"unknown\" instead).",
+      "file": "missing-assumption-key.receipt.json",
+      "args": [
+        "--with",
+        "files"
+      ],
+      "expect": {
+        "verdict": "INVALID_MISSING_ASSUMPTIONS"
+      }
+    },
+    {
+      "name": "bad-signature",
+      "note": "Hash intact, one signature bit flipped.",
+      "file": "bad-signature.receipt.json",
+      "args": [
+        "--with",
+        "files"
+      ],
+      "expect": {
+        "verdict": "INVALID_SIGNATURE",
+        "integrity.signature": "invalid",
+        "integrity.hash": "match"
+      }
+    },
+    {
+      "name": "signature-wrong-key",
+      "note": "Signature from key A presented with key B.",
+      "file": "signature-wrong-key.receipt.json",
+      "args": [
+        "--with",
+        "files"
+      ],
+      "expect": {
+        "verdict": "INVALID_SIGNATURE"
+      }
+    },
+    {
+      "name": "chain-ref-resolved",
+      "note": "Cites another receipt; the cited receipt is supplied and verifies.",
+      "file": "chain-ref-resolved.receipt.json",
+      "args": [
+        "--with",
+        "files"
+      ],
+      "expect": {
+        "verdict": "VALID",
+        "label": "executed, outcome recorded but not checked against a contract",
+        "supported_level": "executed",
+        "integrity.signature": "absent",
+        "scope_label": "local-only"
+      }
+    },
+    {
+      "name": "chain-ref-unresolved",
+      "note": "Same receipt, cited receipt not supplied: nothing supports \"executed\".",
+      "file": "chain-ref-unresolved.receipt.json",
+      "args": [],
+      "expect": {
+        "verdict": "INVALID_OVERCLAIM",
+        "supported_level": "integrity-only"
+      }
+    },
+    {
+      "name": "unknown-fields",
+      "note": "Unknown top-level member and unknown evidence kind: allowed, reported, no level gained.",
+      "file": "unknown-fields.receipt.json",
+      "args": [
+        "--with",
+        "files"
+      ],
+      "expect": {
+        "verdict": "VALID",
+        "label": "integrity only, outcome unproven",
+        "supported_level": "integrity-only",
+        "integrity.signature": "absent",
+        "scope_label": "local-only",
+        "unknown_members": [
+          "x_team_note"
+        ]
+      }
+    },
+    {
+      "name": "unknown-evidence-overclaim",
+      "note": "Unknown evidence kind cannot raise the level.",
+      "file": "unknown-evidence-overclaim.receipt.json",
+      "args": [
+        "--with",
+        "files"
+      ],
+      "expect": {
+        "verdict": "INVALID_OVERCLAIM",
+        "supported_level": "integrity-only"
+      }
+    },
+    {
+      "name": "per-claim-overclaim",
+      "note": "A single claim marks itself independently-reproduced on test-run evidence.",
+      "file": "per-claim-overclaim.receipt.json",
+      "args": [
+        "--with",
+        "files"
+      ],
+      "expect": {
+        "verdict": "INVALID_OVERCLAIM",
+        "supported_level": "executed"
+      }
+    },
+    {
+      "name": "seat-with-contract-ref",
+      "note": "Second seat at the exact sha, contract named by content hash: verified-against-contract allowed.",
+      "file": "seat-with-contract-ref.receipt.json",
+      "args": [
+        "--with",
+        "files"
+      ],
+      "expect": {
+        "verdict": "VALID",
+        "label": "verified against contract, not independently reproduced",
+        "supported_level": "verified-against-contract",
+        "integrity.signature": "absent",
+        "scope_label": "local-only"
+      }
+    },
+    {
+      "name": "seat-without-contract-ref-overclaim",
+      "note": "Second seat at the exact sha, no contract reference, claims verified-against-contract.",
+      "file": "seat-without-contract-ref-overclaim.receipt.json",
+      "args": [
+        "--with",
+        "files"
+      ],
+      "expect": {
+        "verdict": "INVALID_OVERCLAIM",
+        "supported_level": "integrity-only",
+        "reason_codes": [
+          "INVALID_OVERCLAIM"
+        ]
+      }
+    },
+    {
+      "name": "seat-claims-reproduced-overclaim",
+      "note": "Second seat with a contract reference claims independently-reproduced.",
+      "file": "seat-claims-reproduced-overclaim.receipt.json",
+      "args": [
+        "--with",
+        "files"
+      ],
+      "expect": {
+        "verdict": "INVALID_OVERCLAIM",
+        "supported_level": "verified-against-contract",
+        "reason_codes": [
+          "INVALID_OVERCLAIM"
+        ]
+      }
+    },
+    {
+      "name": "seat-contract-ref-malformed",
+      "note": "Contract reference present but its digest is not a sha256 content hash.",
+      "file": "seat-contract-ref-malformed.receipt.json",
+      "args": [
+        "--with",
+        "files"
+      ],
+      "expect": {
+        "verdict": "INVALID_SCHEMA"
+      }
+    },
+    {
+      "name": "decimal-as-string",
+      "note": "A decimal written as a string (\"12.75\") is ordinary string content and hashes fine.",
+      "file": "decimal-as-string.receipt.json",
+      "args": [
+        "--with",
+        "files"
+      ],
+      "expect": {
+        "verdict": "VALID",
+        "label": "executed, outcome recorded but not checked against a contract",
+        "supported_level": "executed",
+        "integrity.signature": "absent",
+        "scope_label": "local-only"
+      }
+    },
+    {
+      "name": "scope-portable-signed",
+      "note": "scope \"portable\", signed with TEST KEY A: valid, labelled \"portable, signed\".",
+      "file": "scope-portable-signed.receipt.json",
+      "args": [
+        "--with",
+        "files",
+        "--trust",
+        "trust.json"
+      ],
+      "expect": {
+        "verdict": "VALID",
+        "label": "integrity only, outcome unproven",
+        "supported_level": "integrity-only",
+        "integrity.signature": "valid, trusted key",
+        "scope_label": "portable, signed"
+      }
+    },
+    {
+      "name": "scope-local-only-unsigned",
+      "note": "scope \"local-only\", unsigned: valid, labelled exactly \"local-only\".",
+      "file": "scope-local-only-unsigned.receipt.json",
+      "args": [
+        "--with",
+        "files"
+      ],
+      "expect": {
+        "verdict": "VALID",
+        "label": "integrity only, outcome unproven",
+        "supported_level": "integrity-only",
+        "integrity.signature": "absent",
+        "scope_label": "local-only"
+      }
+    },
+    {
+      "name": "scope-portable-unsigned",
+      "note": "scope \"portable\" with no signature: fails.",
+      "file": "scope-portable-unsigned.receipt.json",
+      "args": [
+        "--with",
+        "files"
+      ],
+      "expect": {
+        "verdict": "INVALID_UNSIGNED_PORTABLE",
+        "label": "not verified: INVALID_UNSIGNED_PORTABLE",
+        "reason_codes": [
+          "INVALID_UNSIGNED_PORTABLE"
+        ],
+        "scope_label": null
+      }
+    },
+    {
+      "name": "scope-flipped-after-sealing",
+      "note": "A local-only receipt relabelled \"portable\" afterwards: scope is hashed, so the hash breaks (and it is unsigned).",
+      "file": "scope-flipped-after-sealing.receipt.json",
+      "args": [
+        "--with",
+        "files"
+      ],
+      "expect": {
+        "verdict": "INVALID_HASH",
+        "reason_codes": [
+          "INVALID_HASH",
+          "INVALID_UNSIGNED_PORTABLE"
+        ]
+      }
+    },
+    {
+      "name": "scope-missing",
+      "note": "scope omitted: the receipt must say whether it may leave the machine.",
+      "file": "scope-missing.receipt.json",
+      "args": [
+        "--with",
+        "files"
+      ],
+      "expect": {
+        "verdict": "INVALID_SCHEMA",
+        "reason_includes": [
+          "scope is missing"
+        ]
+      }
+    },
+    {
+      "name": "duplicate-member",
+      "note": "claim_level appears twice; JSON.parse would keep the last.",
+      "file": "duplicate-member.receipt.json",
+      "args": [
+        "--with",
+        "files"
+      ],
+      "expect": {
+        "verdict": "INVALID_MALFORMED"
+      }
+    },
+    {
+      "name": "non-integer-number",
+      "note": "A raw non-integer number is rejected; the message points to the decimals-as-strings rule.",
+      "file": "non-integer-number.receipt.json",
+      "args": [
+        "--with",
+        "files"
+      ],
+      "expect": {
+        "verdict": "INVALID_SCHEMA",
+        "reason_includes": [
+          "number 0.5 is not an integer; decimals MUST be written as strings in hashed content"
+        ]
+      }
+    },
+    {
+      "name": "unsafe-integer",
+      "note": "An integer beyond 2^53 - 1 is rejected; it must be written as a decimal string.",
+      "file": "unsafe-integer.receipt.json",
+      "args": [
+        "--with",
+        "files"
+      ],
+      "expect": {
+        "verdict": "INVALID_SCHEMA",
+        "reason_includes": [
+          "outside the safe range"
+        ]
+      }
+    }
+  ]
+}

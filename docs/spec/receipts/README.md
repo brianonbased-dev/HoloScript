@@ -1,0 +1,39 @@
+# HoloScript Receipt Spec (0.1.0-draft.2, unpublished)
+
+> A receipt says what was proven, under which assumptions, and what wasn't.
+
+This folder holds the open receipt specification. Publishing it as a public spec
+needs Joseph's own yes.
+
+| File | What it is |
+|---|---|
+| [`SPEC.md`](SPEC.md) | The receipt spec, in plain words. |
+| [`receipt.schema.json`](receipt.schema.json) | JSON Schema (2020-12) for the receipt's shape. |
+| [`../../../tools/receipt-verify/`](../../../tools/receipt-verify/) | Offline, zero-dependency Node verifier, conformance vectors, and the AER-1 reader. |
+| [`../../../proposals/holoscript-receipt-spec.md`](../../../proposals/holoscript-receipt-spec.md) | The proposal: what, why, examples, CoS rulings, the open question. |
+
+## Run the verifier
+
+From the repository root, with Node 18 or newer (tested on v20.19.2). No install, no network.
+
+```
+node tools/receipt-verify/vectors/run-vectors.mjs
+python3 tools/receipt-verify/vectors/tools/check-hashes.py
+node tools/receipt-verify/verify.mjs [--aer1] [--json] <receipt.json>
+```
+
+See [`tools/receipt-verify/README.md`](../../../tools/receipt-verify/README.md) for the short run notes.
+
+## In one paragraph
+
+Every receipt has a subject (by hash), an issuer, a time, a `scope`, and three required parts:
+**proven** (each claim with its evidence kind), **assumptions**, and **not_proven** (an empty
+list must be stated in words; "unknown" is allowed). Claims sit on a ladder: integrity-only <
+executed < verified-against-contract < independently-reproduced. A `portable` receipt must be
+Ed25519-signed; an unsigned one is valid but labelled exactly `local-only`. Trust roots and key
+holders are TBD; the keys in the vectors are test-only. Decimals are written as strings. The
+verifier works out the highest level the recorded evidence supports and rejects any receipt that
+claims more. It re-runs nothing.
+
+**AER-1: read only, never emit.** HoloScript reads AER-1 receipts with `--aer1` and never emits
+them. A passing AER-1 receipt is labelled exactly `integrity only, outcome unproven`.
