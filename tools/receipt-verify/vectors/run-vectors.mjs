@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { runCli } from '../verify.mjs';
+import { runCli, SIGNATURE_STATUSES } from '../verify.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const VERIFY = join(HERE, '..', 'verify.mjs');
@@ -111,41 +111,116 @@ for (const s of smoke) {
 }
 
 
-// B1: every .json in the tree (including the schema) must parse. This is how the unescaped-quote
-// schema bug is kept from coming back. notes/ is skipped (research copies, not this draft).
-function detectTree() {
-  const prSchema = join(HERE, '..', '..', '..', 'docs', 'spec', 'receipts', 'receipt.schema.json');
-  const origSchema = join(HERE, '..', 'schema', 'receipt.schema.json');
-  if (existsSync(prSchema)) return { root: join(HERE, '..', '..', '..'), schema: prSchema };
-  if (existsSync(origSchema)) return { root: join(HERE, '..'), schema: origSchema };
-  throw new Error('cannot find receipt.schema.json from ' + HERE);
+// B2: parse only the PR's own JSON, resolved from this file (import.meta.url), never from cwd
+// and never the rest of the monorepo. Allowlisted roots:
+//   PR / full repo: tools/receipt-verify/, docs/spec/receipts/, and proposals/
+//   original standalone layout: vectors/ and schema/ (the same files, different paths);
+//   proposals/ is included when present. The walk does not depend on the repo around us.
+const EXPECTED_JSON_FILES = 129;
+function receiptJsonRoots() {
+  const prVerify = join(HERE, '..');
+  const prDocs = join(HERE, '..', '..', '..', 'docs', 'spec', 'receipts');
+  const prProposals = join(HERE, '..', '..', '..', 'proposals');
+  const origSchema = join(HERE, '..', 'schema');
+  const origProposals = join(HERE, '..', 'proposals');
+  if (existsSync(join(prDocs, 'receipt.schema.json')) && existsSync(join(prVerify, 'verify.mjs'))) {
+    if (!existsSync(prProposals)) {
+      throw new Error('expected proposals/ at ' + prProposals);
+    }
+    return [
+      { label: 'tools/receipt-verify', dir: prVerify },
+      { label: 'docs/spec/receipts', dir: prDocs },
+      { label: 'proposals', dir: prProposals },
+    ];
+  }
+  if (existsSync(join(origSchema, 'receipt.schema.json'))) {
+    const roots = [
+      { label: 'vectors (tools/receipt-verify equivalent)', dir: HERE },
+      { label: 'schema (docs/spec/receipts equivalent)', dir: origSchema },
+    ];
+    if (existsSync(origProposals)) roots.push({ label: 'proposals', dir: origProposals });
+    else console.log('JSON parse roots: proposals/ is absent in this standalone layout (no .json expected)');
+    return roots;
+  }
+  throw new Error('cannot locate receipt-spec JSON roots from ' + HERE);
 }
 function listJson(dir, acc) {
   for (const name of readdirSync(dir).sort()) {
-    if (name === 'notes' || name === 'node_modules' || name === '.git') continue;
+    // Safety only, if these names ever appear *inside* an allowlisted root.
+    if (name === 'node_modules' || name === '.git') continue;
     const p = join(dir, name);
     const st = statSync(p);
     if (st.isDirectory()) listJson(p, acc);
     else if (name.endsWith('.json')) acc.push(p);
   }
 }
+function findSpec() {
+  const pr = join(HERE, '..', '..', '..', 'docs', 'spec', 'receipts', 'SPEC.md');
+  const orig = join(HERE, '..', 'SPEC.md');
+  if (existsSync(pr)) return pr;
+  if (existsSync(orig)) return orig;
+  throw new Error('cannot locate SPEC.md from ' + HERE);
+}
 {
-  const tree = detectTree();
+  const roots = receiptJsonRoots();
+  console.log('JSON parse roots (from import.meta.url, not cwd):');
+  for (const r of roots) console.log(`  ${r.label}: ${r.dir}`);
   const files = [];
-  listJson(tree.root, files);
-  files.sort((a, b) => (a === tree.schema ? -1 : 0) || (b === tree.schema ? 1 : 0) || (a < b ? -1 : a > b ? 1 : 0));
-  console.log(`\n== JSON parse check (schema + every .json in the tree) (${files.length} files)`);
+  const seen = new Set();
+  for (const r of roots) {
+    const acc = [];
+    listJson(r.dir, acc);
+    for (const f of acc) {
+      if (seen.has(f)) continue;
+      seen.add(f);
+      files.push(f);
+    }
+  }
+  files.sort();
+  console.log(`\n== JSON parse check (schema + .json under receipt-spec paths) (${files.length} files)`);
+  if (files.length !== EXPECTED_JSON_FILES) {
+    fail++;
+    const msg = `json count: expected ${EXPECTED_JSON_FILES} files under the allowlisted roots, found ${files.length}`;
+    failures.push(msg);
+    console.log(`FAIL ${msg}`);
+  }
   for (const f of files) {
-    const rel = relative(tree.root, f);
+    const root = roots.find((r) => f === r.dir || f.startsWith(r.dir + '/') || f.startsWith(r.dir + '\\'));
+    const rel = root ? relative(root.dir, f) : f;
+    const shown = root ? `${root.label}/${rel}` : f;
     try {
       JSON.parse(readFileSync(f, 'utf8'));
       pass++;
-      console.log(`pass json ${rel}`);
+      console.log(`pass json ${shown}`);
     } catch (e) {
       fail++;
-      failures.push(`json ${rel}: ${e.message}`);
-      console.log(`FAIL json ${rel}  ${e.message}`);
+      failures.push(`json ${shown}: ${e.message}`);
+      console.log(`FAIL json ${shown}  ${e.message}`);
     }
+  }
+
+  // N16: SPEC's signature-status list must match the values verify.mjs can emit.
+  const statuses = SIGNATURE_STATUSES;
+  const verifySrc = readFileSync(VERIFY, 'utf8');
+  const assigned = new Set([...verifySrc.matchAll(/integrity\.signature = '([^']+)'/g)].map((m) => m[1]));
+  assigned.add('absent'); // default before any signature is seen
+  const specText = readFileSync(findSpec(), 'utf8');
+  const m = specText.match(/\*\*Signature status\*\* is exactly one of:([^\n]+\n[^\n]+)/);
+  const specList = m
+    ? [...m[0].matchAll(/`([^`]+)`/g)].map((x) => x[1]).filter((s) => s !== 'Signature status')
+    : [];
+  const same = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
+  const n16bad = [];
+  if (!same(statuses, [...assigned])) n16bad.push(`verify.mjs assignments ${[...assigned].join(' | ')} !== SIGNATURE_STATUSES ${statuses.join(' | ')}`);
+  if (!same(statuses, specList)) n16bad.push(`SPEC lists ${specList.join(' | ')} !== SIGNATURE_STATUSES ${statuses.join(' | ')}`);
+  if (n16bad.length) {
+    fail++;
+    for (const x of n16bad) {
+      failures.push('signature-status: ' + x);
+      console.log('FAIL signature-status: ' + x);
+    }
+  } else {
+    console.log(`ok signature statuses (${statuses.length}): ${statuses.join('; ')} (SPEC matches verify.mjs)`);
   }
 }
 

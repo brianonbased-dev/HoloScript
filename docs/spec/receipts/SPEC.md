@@ -308,7 +308,7 @@ For anything else the label is `not verified: <CODE>`.
 has no scope label.
 
 **Signature status** is exactly one of: `absent`, `invalid`, `valid, key not in trust roots`,
-`valid, trusted key`.
+`valid, trusted key`, `valid, trusted for a different agent`.
 
 **Output.** Plain English by default; `--json` prints the full result (verdict, label, reasons with
 codes, claimed and supported level, per-claim checks, assumptions, not_proven, links, unknown members,

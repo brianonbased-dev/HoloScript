@@ -1,4 +1,4 @@
-9c9dc4e5fb78566d72781fa38d8714fd39d70ca80e8521a7b854e7d3082ca2de  ./README.md
+68992d1d75beea6428e4627ded73c0a9ee5af2cb3a505c9162b7d65cc3c3f240  ./README.md
 132de17a427137b16543ca5a98ecefb99d3cbba2d9b50a7f6024e194c9b1a8ee  ./vectors/aer1/manifest.json
 341f7da759d51096af65fc7fb6d362ecf3f110b1cd786bdd99a2757609fc004b  ./vectors/aer1/ours/logged-by-agent-valid.json
 8f7b07b019eced25ae3cf3fe67ea71f28990e03106f82ea01d551023f65a588d  ./vectors/aer1/ours/metadata-tampered-created-at.json
@@ -136,8 +136,8 @@ b107d0df906768ea4b2f298feec9c911db8ec6f21ba2639c19523224cc7fcbf2  ./vectors/holo
 4d42e5642fb3a95a93d890931da666ac7e9289ea68e5efe9e45aac35f38870d6  ./vectors/holoscript/valid-executed-signed-trusted.receipt.json
 a97027cce0ef2b1f847183c2062f59c18708bf6c7c8313d862dcc827f092db05  ./vectors/holoscript/valid-integrity-only.receipt.json
 33b240ac01cd00ddbdf50969181a3c855e3dcff22d3e3df00a7dd053057e49e3  ./vectors/holoscript/valid-reproduced.receipt.json
-6f55f3f729a004625f9f82e05f90cb0794bd94066bdb243265fc7e9c932230aa  ./vectors/run-vectors.mjs
+8d28f3f26385c6470ab34eb7ed510ef4e906d30ad42935f3e6d2ec8048f62e95  ./vectors/run-vectors.mjs
 545bae91adc1a6709ce192e7a6a6a4342aeb85620c470f45f83b47a9f7790453  ./vectors/tools/check-hashes.py
 116bdf4c32c96ba8691c7f2c9264167626a22448b80ad6f69e61b8c7e343bb03  ./vectors/tools/make-aer1-vectors.py
 5edd03ceda7f629048a51fbcfd1d70ff1a7a4eb5acf904b87fa1fb30fdb5ca85  ./vectors/tools/make-vectors.mjs
-08b291697863ebec75d34b74f48b8b239a084338ab765d5946dd4b3c5c4b6660  ./verify.mjs
+9c7abc6a52d268cd1b26c2a184545b700b015818ac62b0e667c6cfa46dc158fc  ./verify.mjs

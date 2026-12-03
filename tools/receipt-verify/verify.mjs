@@ -41,6 +41,16 @@ export const LEVEL_LABELS = {
 };
 export const AER1_LABEL = 'integrity only, outcome unproven';
 
+// Every value out.integrity.signature can be. Keep in sync with SPEC section 11.
+export const SIGNATURE_STATUSES = [
+  'absent',
+  'invalid',
+  'valid, key not in trust roots',
+  'valid, trusted key',
+  'valid, trusted for a different agent',
+];
+
+
 // Scope (SPEC section 8.1): does the receipt leave the machine it was issued on?
 export const SCOPES = ['local-only', 'portable'];
 // 'portable, signed' is printed ONLY when the signer is in the trust roots handed to the verifier.

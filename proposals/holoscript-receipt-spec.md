@@ -116,7 +116,7 @@ v20.19.2) against 0.1.0-draft.2: **262 passed, 0 failed**:
 - 5 published AER-1 Unicode digest cases, 10 CLI smoke runs (exit codes, plain-English output,
   the `local-only` scope line, the unsigned-portable failure, the decimals-as-strings message,
   the independently-reproduced headline qualifier, and the different-agent trust label).
-- 129 JSON parse checks (the schema and every `.json` in the tree, excluding `notes/`): each file
+- 129 JSON parse checks (the schema and every `.json` under `tools/receipt-verify/`, `docs/spec/receipts/`, and `proposals/`; the expected count is asserted as a literal): each file
   must `JSON.parse`. This is how the unescaped-quote schema bug is kept from coming back.
 
 Independent cross-check, now saved as `tools/receipt-verify/vectors/tools/check-hashes.py` (Python stdlib, its own
@@ -192,7 +192,7 @@ Each was an open question in draft.1. **CoS ruling from the record, Dec 1** for 
 
 - **Draft.2 review fixes (B1, N10–N12, N14), applied after Mapping blocked #711 at 50d02c19.** The schema
   JSON is valid (inner quotes in `reviewer_key` / `reproducer_key` descriptions removed). `run-vectors.mjs`
-  now JSON.parse-s the schema and every `.json` in the tree. A passing sim-contract reaches
+  now JSON.parse-s the schema and every `.json` under the receipt-spec allowlist (`tools/receipt-verify/`, `docs/spec/receipts/`, and `proposals/`). A passing sim-contract reaches
   verified-against-contract only with a supplied matching report file (else capped at executed,
   `contract not supplied` or `digest unmatched`). The independently-reproduced headline is
   `independently reproduced (by declared key; reproducer signature not checked)`. A key in the trust
