@@ -190,11 +190,15 @@ be compiled this way later.
 
 ## Known gaps
 
-- **`HS1011` is enforced by this layer only.** Core's canonical validator
-  (`holoscript validate`, MCP `validate_holoscript`, the LSP) does not run it
-  yet and accepts the `invalid/likeness-*` files;
-  `src/validation/__tests__/rejection-corpus.test.ts` lists them as
-  strict-layer-only and fails once the canonical path refuses them.
+- **`HS1011` runs on both paths.** Core's canonical validator
+  (`holoscript validate`, MCP `validate_holoscript`, the LSP) runs the same
+  check as this layer (`packages/core/src/validation/LikenessCheck.ts`, wired
+  into the canonical validator by PR #590) and refuses the
+  `invalid/likeness-*` files at the same positions;
+  `src/validation/__tests__/rejection-corpus.test.ts` asserts the canonical
+  refusal, and `inspector-fault-suite.test.ts` beside it grades the full
+  fault suite by name. (This entry previously listed canonical enforcement
+  as missing; that was true when written and stopped being true with #590.)
 - **Custom block keywords are accepted.** `blorp Thing { position: [0, 1, 0] }`
   passes: core's grammar accepts any word as the keyword of a domain block
   (`HoloDomainType` includes `'custom'`, "any user-defined block keyword"), so

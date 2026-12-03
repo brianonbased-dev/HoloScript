@@ -387,6 +387,26 @@ describe('owner checks on graphs, query and projects', () => {
     expect(graphIds(await call(listGraphs, { userId: CALLER_A }))).toEqual(before);
   });
 
+  it('a graph with no owner is not visible on these routes', async () => {
+    // NO FREE PATHS (#617): a scan with no account is refused, so no
+    // ownerless graph is saved. The id below was never saved by anyone.
+    const refused = await call(scan, { body: { path: '/repo/owner-check-none', shallow: true } });
+    expect(refused._status).toBe(401);
+    const ownerless = 'graph-ownerless-never-saved';
+
+    for (const userId of [CALLER_A, CALLER_B, undefined] as const) {
+      const listed = await call(listGraphs, userId === undefined ? {} : { userId });
+      expect(graphIds(listed)).not.toContain(ownerless);
+    }
+
+    for (const userId of [CALLER_A, CALLER_B]) {
+      const missing = await call(query, queryReq(MISSING_GRAPH, userId));
+      const denied = await call(query, queryReq(ownerless, userId));
+      expect(querySignature(denied)).toBe(querySignature(missing));
+      expect(denied._json).toEqual({ error: 'Graph not found', graphId: ownerless });
+    }
+  });
+
   it('a project with no owner is not visible and is not deleted', async () => {
     const legacyId = 'cccccccc-dddd-4eee-8fff-000000000000';
     harness.projects.push({
