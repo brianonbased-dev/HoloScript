@@ -1,5 +1,21 @@
 # North Star -- HoloScript
 
+Anyone can help build powerful realities, but no one is forced to live inside a reality they cannot understand, question, or change.
+
+HoloScript is a contract for executable intent: claims rise only as evidence rises, and "unknown" is a legitimate answer. AI proposes and implements; humans decide.
+
+Humans decide only when there is no reference and no way to figure it out without human input, so agents work from existing evidence first.
+
+> Every agent can have a face its human chose, and the face never lies about the agent: it shows what the agent is allowed to do, and the human can change it, revoke it, or take it anywhere.
+
+The owner edits the avatar. The agent may edit its own avatar only with the owner's okay. Other people can remix it as their own copy, and the original stays unchanged.
+
+Builders bring all their agents here, and they get better together.
+
+HoloScript suggests what each piece of your hardware should do.
+
+HoloShell makes each agent's computer mirror its human's hardware.
+
 **Role**: General-purpose semantic systems programming language and its sovereign compiler/runtime stack.
 **Upstream oracle**: `~/.ai-ecosystem/NORTH_STAR.md` (read that for decision trees, workflow patterns, cost thresholds)
 **No local STRATEGY.md or SYSTEM_MAP.md**: ratified-directions and system-map content live upstream at `~/.ai-ecosystem/STRATEGY.md` and `~/.ai-ecosystem/SYSTEM_MAP.md` — cross-repo citations naming those files unqualified mean the ai-ecosystem repo, not this one.
