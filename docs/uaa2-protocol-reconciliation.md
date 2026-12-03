@@ -23,16 +23,16 @@ truth only; it changes no code.
 
 ## Phase mapping — V4.1's 8 ↔ HoloScript
 
-| V4.1 (AI_Workspace docs) | agent-protocol `ProtocolPhase` | uaal VM cycle | Verdict |
-|---|---|---|---|
-| 0. INTAKE | INTAKE (0) | `0x10` | kept |
-| 1. REFLECT | REFLECT (1) | `0x11` | kept |
-| 2. EXECUTE | EXECUTE (2) | `0x14` | kept |
-| 3. COMPRESS | COMPRESS (3) | `0x12` | kept |
-| 4. GROW | GROW (5) | `0x16` | kept, one step later |
-| 5. RE-INTAKE | REINTAKE (4), display name **DREAMING** | `0x15` REINTAKE | kept, display-renamed, one step earlier |
-| 6. EVOLVE | EVOLVE (6) | `0x17` | kept |
-| 7. AUTONOMIZE | AUTONOMIZE (7) | — no opcode | in the spec; outside the VM cycle |
+| V4.1 (AI_Workspace docs) | agent-protocol `ProtocolPhase`          | uaal VM cycle   | Verdict                                 |
+| ------------------------ | --------------------------------------- | --------------- | --------------------------------------- |
+| 0. INTAKE                | INTAKE (0)                              | `0x10`          | kept                                    |
+| 1. REFLECT               | REFLECT (1)                             | `0x11`          | kept                                    |
+| 2. EXECUTE               | EXECUTE (2)                             | `0x14`          | kept                                    |
+| 3. COMPRESS              | COMPRESS (3)                            | `0x12`          | kept                                    |
+| 4. GROW                  | GROW (5)                                | `0x16`          | kept, one step later                    |
+| 5. RE-INTAKE             | REINTAKE (4), display name **DREAMING** | `0x15` REINTAKE | kept, display-renamed, one step earlier |
+| 6. EVOLVE                | EVOLVE (6)                              | `0x17`          | kept                                    |
+| 7. AUTONOMIZE            | AUTONOMIZE (7)                          | — no opcode     | in the spec; outside the VM cycle       |
 
 ## The RE-INTAKE question
 
@@ -61,7 +61,7 @@ directly: "ABI name retained; agent-facing display phase is DREAMING."
 boundary section says "7/8-phase protocol contracts" — both counts are
 known and scoped by the authors. (3) Enum, compiler, and both READMEs
 encode the same order and alias at v8.10.0. Honest residue: the
-reorder's *rationale* is recorded nowhere (changelogs are version-group
+reorder's _rationale_ is recorded nowhere (changelogs are version-group
 boilerplate), and agent-protocol's README header still says "7-Phase"
 over an "8-Phase" table — labeling sloppiness its own limitations note
 already flags for correction.
@@ -73,8 +73,8 @@ type contract, and reversing it would be a behavior change dressed as
 a cleanup. Do not add an AUTONOMIZE opcode — the VM cannot execute
 self-directed goal synthesis inside a cycle that ends at HALT; it
 belongs to the runtime, where the spec already holds its place.
-Estate wording going forward: the *protocol* is 8-phase; *uaal's
-cycle* is 7-phase; RE-INTAKE's display name is DREAMING.
+Estate wording going forward: the _protocol_ is 8-phase; _uaal's
+cycle_ is 7-phase; RE-INTAKE's display name is DREAMING.
 
 ## "MESH" — three systems, three names (map §3.5)
 

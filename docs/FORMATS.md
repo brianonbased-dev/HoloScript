@@ -35,14 +35,14 @@ unknowns must not silently succeed — see the gap list.
 non-programmer-adjacent reader (or an AI) can survey whole. Verbosity is
 accepted as the price of fine-grained control.
 
-**Relation.** `.holo` *contains and binds*: it imports `.hsplus` components and
+**Relation.** `.holo` _contains and binds_: it imports `.hsplus` components and
 calls `.hs` policy.
 
 ## `.hsplus` — the behavior
 
 **Purpose.** Typed behavior and effects — the TypeScript-like semantic surface
 where state, traits, actions, events, reactions, state machines, modules, and
-agent cognition live. If it *reacts*, it's `.hsplus`.
+agent cognition live. If it _reacts_, it's `.hsplus`.
 
 **Scope in.** Everything Spec v0.1 measures the Plus reader accepting:
 compositions of components, templates with `@trait(...)` config, reactive
@@ -57,15 +57,15 @@ keep that).
 bodies, types where they carry meaning, and the `HSP###` error system as the
 standard every reader should meet.
 
-**Relation.** `.hsplus` *behaves*: it is imported and bound by `.holo`, and it
+**Relation.** `.hsplus` _behaves_: it is imported and bound by `.holo`, and it
 calls `.hs` for deterministic decisions.
 
 ## `.hs` — the logic
 
 **Purpose.** Deterministic typed logic and policy — small, headless, verifiable
 computation: typed functions, object-graph declarations, and policy that must
-execute identically natively and on the VM. If it must be *provably the same
-every run*, it's `.hs`.
+execute identically natively and on the VM. If it must be _provably the same
+every run_, it's `.hs`.
 
 **The definition.** The Rust/WASM reader that Spec v0.1 names is the definition
 of `.hs`; its `validate_detailed` is the definition of "accepts".
@@ -76,13 +76,13 @@ blocks; typed `function` / `enum` / `struct`; `state_machine`; `on_*` blocks;
 
 **Scope out.** Quoted object names; top-level `pipeline` / `brain` / `zone` /
 `spatial` (already rejected). Interactive scene authoring is not a `.hs` use
-case — scenes are `.holo`'s job; a `.hs` object-graph may *describe* objects,
+case — scenes are `.holo`'s job; a `.hs` object-graph may _describe_ objects,
 but `.hs` is not the scene format.
 
 **Authoring posture.** Terse, typed, deterministic — written to be checked, not
 to be looked at.
 
-**Relation.** `.hs` *decides*: it is the leaf of the triad — called by the other
+**Relation.** `.hs` _decides_: it is the leaf of the triad — called by the other
 two, containing neither.
 
 ## Ratified decisions
@@ -90,7 +90,7 @@ two, containing neither.
 1. **What `.hs` is** — deterministic typed logic/policy, per the definition
    above (research Choice 1, Option A). The older stories — `.hs` as beginner
    scenes, `.hs` as the pipeline format — are retired.
-2. **Pipelines** — a *construct*, not a format (research Choice 2, Option A).
+2. **Pipelines** — a _construct_, not a format (research Choice 2, Option A).
    The `pipeline { source → transform → sink }` block is legal inside `.holo`
    (whole-system) and `.hsplus` (component) files, as the Composition and Plus
    readers already implement. The `examples/pipelines/*.hs` corpus is re-homed;

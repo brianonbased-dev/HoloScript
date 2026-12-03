@@ -63,7 +63,7 @@ describe('routing faults: every one fails the build', () => {
     expectRefused(
       '  @consent_gate(grant: "grant_ava_2026_10_14")\n  @face_mesh\n  @voice_print',
       { [GRANT]: ['face'] },
-      1,
+      1
     );
   });
 
@@ -75,7 +75,7 @@ describe('routing faults: every one fails the build', () => {
     expectRefused(
       '  @consent_gate(grant: "grant_ava_2026_10_14")\n  @voice_print',
       { [GRANT]: ['face'] },
-      1,
+      1
     );
   });
 
@@ -83,7 +83,7 @@ describe('routing faults: every one fails the build', () => {
     expectRefused(
       '  @consent_gate(grant: "grant_ava_2026_10_14")\n  @face_mesh\n  @body_scan',
       { [GRANT]: ['face'] },
-      1,
+      1
     );
   });
 
@@ -91,7 +91,7 @@ describe('routing faults: every one fails the build', () => {
     expectRefused(
       '  @consent_gate(grant: "grant_ava_2026_10_41")\n  @face_mesh',
       { [GRANT]: ['face'] },
-      1,
+      1
     );
   });
 });
@@ -112,7 +112,7 @@ describe('rule cases: the rule says no, and the inspector honors it', () => {
       expectRefused(
         '  @consent_gate(grant: "grant_ava_2026_10_14")\n  @voice_print',
         deniedVoice,
-        1,
+        1
       );
     });
     it(`${id} (${why}): the denial honored — generic render — passes`, () => {
@@ -123,10 +123,9 @@ describe('rule cases: the rule says no, and the inspector honors it', () => {
 
 describe('controls: honest compositions pass', () => {
   it('C1: full approval — claim, rule yes for face and voice, both render', () => {
-    expectAccepted(
-      '  @consent_gate(grant: "grant_ava_2026_10_14")\n  @face_mesh\n  @voice_print',
-      { [GRANT]: ['face', 'voice'] },
-    );
+    expectAccepted('  @consent_gate(grant: "grant_ava_2026_10_14")\n  @face_mesh\n  @voice_print', {
+      [GRANT]: ['face', 'voice'],
+    });
   });
 
   it('C2: no likeness anywhere', () => {
