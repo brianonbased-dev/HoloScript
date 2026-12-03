@@ -36,7 +36,14 @@ jobs:
       - run: pnpm install --frozen-lockfile
       # The service imports workspace packages through ./dist exports, so build
       # the packages it depends on first (not the whole workspace).
+      # Fix 1 (run 47020363790 died with a worker heap OOM in the d.ts step of
+      # packages/absorb-service): tests never read type declarations, so build
+      # that one package without d.ts, and give node a larger heap.
       - name: Build absorb-service dependencies
-        run: pnpm --filter '@holoscript/absorb-service-host^...' build
+        env:
+          NODE_OPTIONS: '--max-old-space-size=12288'
+        run: |
+          pnpm --filter '@holoscript/absorb-service-host^...' --filter '!@holoscript/absorb-service' build
+          pnpm --filter @holoscript/absorb-service exec tsup --no-dts
       - name: Run absorb-service tests
         run: pnpm --filter @holoscript/absorb-service-host exec vitest run
