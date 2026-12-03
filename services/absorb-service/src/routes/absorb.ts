@@ -5,10 +5,11 @@ import { z } from 'zod';
 import { getDb } from '../db/client.js';
 import type { AuthenticatedRequest } from '../middleware/auth.js';
 import { userUuid } from '../middleware/auth.js';
-import { cloneRepo, CloneRefusal } from '../lib/absorb/clone-from-url.js';
+import { cloneRepo, CloneRefusal, normalizeRepoUrl, resolveCommitSha } from '../lib/absorb/clone-from-url.js';
 import {
   CLAIM_HEARTBEAT_MS,
   MemoryImportClaimStore,
+  commitImportId,
   PostgresImportClaimStore,
   RefusingImportClaimStore,
   databaseRequiredRefusal,
@@ -58,7 +59,7 @@ const ScanRequestSchema = z
     path: ['importId'],
   });
 
-type ScanBody = z.infer<typeof ScanRequestSchema>;
+type ScanBody = z.infer<typeof ScanRequestSchema> & { commitSha?: string; clientImportId?: string };
 type ScanOutcome = { status: number; json: Record<string, unknown> };
 
 // URL imports running on THIS instance, per (account, importId): two requests
@@ -80,9 +81,16 @@ function importClaimStore(): ImportClaimStore {
   );
 }
 
+/** Test seam: forget saved graphs only, as a restart does (claims survive). */
+export function __dropGraphsForTests(): void {
+  graphStore.clear();
+}
+
 /** Test seam: forget remembered imports and saved scans. */
 export function __resetImportsForTests(): void {
   graphStore.clear();
+  scanSlots.clear();
+  parallelScanCap = ABSORB_MAX_PARALLEL_SCANS_PER_ACCOUNT;
   memoryClaims.clear();
   importsInFlight.clear();
 }
@@ -128,6 +136,20 @@ router.post('/scan', async (req: Request, res: Response) => {
   }
 });
 
+/**
+ * Credits first (Treasurer, #617), shared by URL imports and folder scans
+ * (#623 merge): a balance that cannot cover the scan, or one that is owed past
+ * the cap, is refused (402) before any claim, ls-remote, clone or scan. The
+ * charge itself still happens after the scan, under the claim.
+ */
+async function creditsFirst(account: string, shallow?: boolean): Promise<ScanOutcome | null> {
+  const creditsModule = await loadCredits();
+  const { requireCredits, isCreditError } = (creditsModule as any).default || creditsModule;
+  const pre = await requireCredits(account, shallow ? 'absorb_shallow' : 'absorb_deep');
+  if (isCreditError(pre)) return paidStartRefusal(pre as Record<string, unknown>);
+  return owedCapRefusal(pre as Record<string, unknown>);
+}
+
 const replayed = (o: ScanOutcome): ScanOutcome => ({
   status: o.status,
   json: { ...o.json, cost: 0, costCents: 0, replayed: true },
@@ -137,8 +159,10 @@ const replayed = (o: ScanOutcome): ScanOutcome => ({
 async function scanFromUrlOnce(req: Request, body: ScanBody): Promise<ScanOutcome> {
   const account = userUuid(req);
   // No account: nobody could be charged, so a URL import is refused before
-  // any clone (Mapping N2, #617). A URL scan is never free.
-  if (!account) {
+  // any clone (Mapping N2, #617). A URL scan is never free. Checked before
+  // ls-remote and the clone (#617 N3): an unauthenticated caller makes absorb
+  // do no outbound git work at all.
+  if (!(req as AuthenticatedRequest).authenticated || !account) {
     return {
       status: 401,
       json: {
@@ -147,18 +171,43 @@ async function scanFromUrlOnce(req: Request, body: ScanBody): Promise<ScanOutcom
       },
     };
   }
-  const importId = body.importId as string; // required with repoUrl (schema)
-  // The repo and branch are part of the in-process key, so a reused importId
-  // for another repo never shares this run; the claim refuses it (409).
-  const key = `${account}:${importId}:${body.repoUrl}#${body.branch ?? ''}`;
+  // Credits first (Treasurer, #617): a balance that cannot cover the scan is
+  // refused (402) before the claim, the ls-remote and the clone, so a broke
+  // account never makes absorb do outbound git work. The charge itself still
+  // happens after the scan, under the claim.
+  {
+    const refused = await creditsFirst(account, body.shallow);
+    if (refused) return refused;
+  }
+  // One charge per user + repo + commit SHA (CoS/Treasurer, #617): the claim
+  // key is derived from the commit the branch points at, not from the
+  // client's importId. A reload after a 502 sends a new importId for the same
+  // commit and gets the first import back instead of a second charge.
+  let repoUrl: string;
+  let commitSha: string;
+  try {
+    repoUrl = normalizeRepoUrl(body.repoUrl);
+    // The normalized URL (#617 F5): ls-remote sees the same repo the key names.
+    commitSha = await resolveCommitSha(repoUrl, body.branch);
+  } catch (err) {
+    if (err instanceof CloneRefusal) return cloneRefusalOutcome(err);
+    throw err;
+  }
+  // Keyed on the scan options too (#617 H1): shallow and deep are separate imports.
+  const importId = commitImportId(repoUrl, commitSha, { shallow: body.shallow, languages: body.languages });
+  const keyed: ScanBody = { ...body, repoUrl, importId, commitSha, clientImportId: body.importId };
+  const key = `${account}:${importId}`;
 
   const running = importsInFlight.get(key);
   if (running) return replayed(await running);
+  // A commit-keyed claim: the key already names repo + commit, so the
+  // branch name used to reach that commit is not part of its identity.
   const p = claimAndScan(
     account,
     importId,
-    { repoUrl: body.repoUrl as string, branch: body.branch ?? null },
-    (beforeCharge, chargeGuard) => scanFromUrl(req, body, beforeCharge, chargeGuard)
+    { repoUrl: keyed.repoUrl as string, branch: keyed.commitSha ? null : (keyed.branch ?? null) },
+    (beforeCharge, chargeGuard) => scanFromUrl(req, keyed, beforeCharge, chargeGuard),
+    (outcome) => replayOrRehydrate(req, keyed, outcome)
   );
   importsInFlight.set(key, p);
   try {
@@ -181,7 +230,10 @@ async function claimAndScan(
   run: (
     beforeCharge: () => Promise<boolean>,
     chargeGuard: (tx: unknown) => Promise<boolean>
-  ) => Promise<ScanOutcome>
+  ) => Promise<ScanOutcome>,
+  // A finished import: URL imports replay or rehydrate (#617 H1); folder
+  // scans replay their first result.
+  onDone?: (outcome: ScanOutcome) => Promise<ScanOutcome>
 ): Promise<ScanOutcome> {
   const store = importClaimStore();
   let claim;
@@ -207,7 +259,7 @@ async function claimAndScan(
       },
     };
   }
-  if (claim.kind === 'done') return replayed(claim.outcome);
+  if (claim.kind === 'done') return onDone ? onDone(claim.outcome) : replayed(claim.outcome);
   if (claim.kind === 'charged') {
     return {
       status: 409,
@@ -272,34 +324,56 @@ async function claimAndScan(
     clearInterval(heartbeat);
   }
 }
+/**
+ * A finished import replays its first result (#617 H1). The graph itself lives
+ * in this instance's memory (graphStore), so after a restart, or on another
+ * instance, the stored graphId points at nothing. Then the import is scanned
+ * again under the SAME graphId and the existing claim, with no credit check
+ * and no debit: it was paid for once. The claim row is not touched.
+ */
+async function replayOrRehydrate(req: Request, body: ScanBody, outcome: ScanOutcome): Promise<ScanOutcome> {
+  const graphId = outcome.json?.graphId;
+  if (outcome.status !== 200 || typeof graphId !== 'string' || graphStore.has(graphId)) {
+    return replayed(outcome);
+  }
+  const fresh = await scanFromUrl(req, body, undefined, undefined, graphId);
+  if (fresh.status !== 200) return fresh; // nothing charged; the paid claim stays done
+  return { status: 200, json: { ...replayed(fresh).json, rehydrated: true } };
+}
+
+function cloneRefusalOutcome(err: CloneRefusal): ScanOutcome {
+  const status =
+    err.code === 'repo_url_not_allowed' || err.code === 'branch_not_allowed'
+      ? 400
+      : err.code === 'clone_too_large'
+        ? 413
+        : err.code === 'clone_timeout'
+          ? 504
+          : 502;
+  console.error(`[absorb/scan] clone refused (${err.code}): ${err.message}`);
+  return { status, json: { error: err.code, message: err.message } };
+}
+
 async function scanFromUrl(
   req: Request,
   body: ScanBody,
   beforeCharge?: () => Promise<boolean>,
-  chargeGuard?: (tx: unknown) => Promise<boolean>
+  chargeGuard?: (tx: unknown) => Promise<boolean>,
+  rehydrateGraphId?: string
 ): Promise<ScanOutcome> {
   let repo;
   try {
-    repo = await cloneRepo(body.repoUrl, body.branch);
+    // Pinned to the SHA the charge is keyed on (#617): a branch that moved
+    // since ls-remote cannot change what is scanned for this charge.
+    repo = await cloneRepo(body.repoUrl, body.branch, body.commitSha ? { expectedSha: body.commitSha } : {});
   } catch (err) {
-    if (err instanceof CloneRefusal) {
-      const status =
-        err.code === 'repo_url_not_allowed' || err.code === 'branch_not_allowed'
-          ? 400
-          : err.code === 'clone_too_large'
-            ? 413
-            : err.code === 'clone_timeout'
-              ? 504
-              : 502;
-      console.error(`[absorb/scan] clone refused (${err.code}): ${err.message}`);
-      return { status, json: { error: err.code, message: err.message } };
-    }
+    if (err instanceof CloneRefusal) return cloneRefusalOutcome(err);
     throw err;
   }
   try {
     // The clone dir is ours (made just now under absorb's clone root), so the
     // caller-path root check does not apply. The URL is the cache identity.
-    return await scanAndCharge(req, body, repo.dir, `${body.repoUrl}#${body.branch ?? ''}`, beforeCharge, chargeGuard);
+    return await scanAndCharge(req, body, repo.dir, `${body.repoUrl}#${body.branch ?? ''}${body.commitSha ? `@${body.commitSha}` : ''}`, beforeCharge, chargeGuard, rehydrateGraphId);
   } finally {
     await repo.cleanup();
   }
@@ -337,7 +411,15 @@ async function scanPathOnce(req: Request, body: ScanBody): Promise<ScanOutcome> 
       },
     };
   }
+  // Without an importId nothing is claimed; scanAndCharge checks credits
+  // before the scan runs.
   if (!body.importId) return scanPath(req, body);
+  // Credits first (#617), inside the no-free-scan rule (#623): nothing is
+  // claimed or scanned for an account whose balance cannot cover the scan.
+  {
+    const refused = await creditsFirst(account, body.shallow);
+    if (refused) return refused;
+  }
   const importId = body.importId;
   // N18 (#623): one folder, one ref: resolved (no ./, .., or trailing
   // separator), so the same folder spelled two ways cannot get two claims.
@@ -374,15 +456,146 @@ async function scanPath(
   return scanAndCharge(req, body, scanRoot, scanRoot, beforeCharge, chargeGuard);
 }
 
+/**
+ * Overdraft cap (#617 N4). requireCredits only looks at the balance, and the
+ * settle allows overdraft, so N parallel scans by one account could each pass
+ * the check before any debit and leave the account N-1 prices short.
+ *
+ * At most ABSORB_MAX_PARALLEL_SCANS_PER_ACCOUNT charged scans per account run
+ * at once on this instance; the next one waits for a slot, and its balance
+ * check then runs after the earlier debits have landed. requireCredits refuses
+ * (402) any balance that cannot cover the price, which includes one that is
+ * already negative. So the most one account can owe is
+ * (cap - 1) x one scan price per absorb instance. With the default 1 the scans
+ * are serialized and the overdraft from parallel scans is zero per instance.
+ * A rehydrate (#617 H1, no charge) takes no slot.
+ *
+ * PENDING TREASURER: the number is Treasurer's to set. Default 1 (serialized).
+ */
+export const ABSORB_MAX_PARALLEL_SCANS_PER_ACCOUNT = 1; // provisional pending Joseph (CoS no-schema fallback, #617)
+
+/**
+ * Ceiling on what an account may owe, in credits (1 credit = 1 cent):
+ * 100 = $1.00. PROVISIONAL PENDING JOSEPH (CoS ruling, #617). On the
+ * no-schema fallback it is held by two rules, not by a reservation ledger:
+ * one paid scan in flight per account, and no new paid start while any
+ * balance is owed. So the most an account can owe is one scan's price,
+ * which is at most this ceiling.
+ */
+export const MAX_BALANCE_OWED_CREDITS = 100; // provisional pending Joseph
+
+/**
+ * Enforces MAX_BALANCE_OWED_CREDITS at a paid start (#617 F2): 402 when the
+ * price would push the amount owed past the cap. Reads the balance the credit
+ * check saw (balanceCents) and the price (costCents).
+ */
+export function owedCapRefusal(check: Record<string, unknown>): ScanOutcome | null {
+  const bal = typeof check.balanceCents === 'number' ? check.balanceCents : null;
+  const price = typeof check.costCents === 'number' ? check.costCents : 0;
+  if (bal === null) return null;
+  const owedAfter = Math.max(0, price - bal);
+  if (owedAfter <= MAX_BALANCE_OWED_CREDITS) return null;
+  return {
+    status: 402,
+    json: {
+      error: 'balance_owed_cap',
+      required: price,
+      balance: bal,
+      maxBalanceOwedCredits: MAX_BALANCE_OWED_CREDITS,
+      message: 'This scan would leave the account owing more than the allowed balance. Add credits first.',
+    },
+  };
+}
+
+/** 402 for a paid start: a balance is owed, or the balance does not cover the scan. */
+function paidStartRefusal(check: Record<string, unknown>): ScanOutcome {
+  const bal = typeof check.balance === 'number' ? check.balance : null;
+  if (bal !== null && bal < 0) {
+    return {
+      status: 402,
+      json: {
+        ...check,
+        error: 'balance_owed',
+        balanceOwedCents: -bal,
+        message: 'This account owes a balance. Add credits before starting another paid scan.',
+      },
+    };
+  }
+  return { status: 402, json: check };
+}
+let parallelScanCap = ABSORB_MAX_PARALLEL_SCANS_PER_ACCOUNT;
+/** Test seam: run with another cap. */
+export function __setParallelScanCapForTests(n: number): void {
+  parallelScanCap = n;
+}
+
+const scanSlots = new Map<string, { running: number; waiting: Array<() => void> }>();
+
+async function takeScanSlot(uid: string): Promise<() => void> {
+  let s = scanSlots.get(uid);
+  if (!s) scanSlots.set(uid, (s = { running: 0, waiting: [] }));
+  const slots = s;
+  if (slots.running >= Math.max(1, parallelScanCap)) {
+    await new Promise<void>((resolve) => slots.waiting.push(resolve));
+  } else {
+    slots.running += 1;
+  }
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    const next = slots.waiting.shift();
+    if (next) next(); // the slot passes straight to the next waiter
+    else {
+      slots.running -= 1;
+      if (slots.running === 0) scanSlots.delete(uid);
+    }
+  };
+}
+
 async function scanAndCharge(
   req: Request,
   body: ScanBody,
   rootDir: string,
   cacheKey: string,
   beforeCharge?: () => Promise<boolean>,
-  chargeGuard?: (tx: unknown) => Promise<boolean>
+  chargeGuard?: (tx: unknown) => Promise<boolean>,
+  rehydrateGraphId?: string
+): Promise<ScanOutcome> {
+  const uid = userUuid(req);
+  if (!uid || rehydrateGraphId) {
+    return scanAndChargeNow(req, body, rootDir, cacheKey, beforeCharge, chargeGuard, rehydrateGraphId);
+  }
+  const release = await takeScanSlot(uid);
+  try {
+    return await scanAndChargeNow(req, body, rootDir, cacheKey, beforeCharge, chargeGuard);
+  } finally {
+    release();
+  }
+}
+
+async function scanAndChargeNow(
+  req: Request,
+  body: ScanBody,
+  rootDir: string,
+  cacheKey: string,
+  beforeCharge?: () => Promise<boolean>,
+  chargeGuard?: (tx: unknown) => Promise<boolean>,
+  rehydrateGraphId?: string
 ): Promise<ScanOutcome> {
   const shallow = body.shallow;
+  const rehydrate = typeof rehydrateGraphId === 'string';
+  // NO FREE PATHS (#617 N2, CoS/Treasurer): every scan, folder or URL, with
+  // or without a projectId, is charged to the signed-in account. No account
+  // (unauthenticated, or an id that is not a user uuid) is refused before
+  // the scan starts. There is no fallback to a server or project key.
+  const scanUserId = userUuid(req);
+  if (!(req as AuthenticatedRequest).authenticated || !scanUserId) {
+    return {
+      status: 401,
+      json: { error: 'account_required', message: 'A scan is charged to a signed-in account. Sign in and retry.' },
+    };
+  }
   // A saved scan is reused only for the account that paid for it.
   // The id is the same one the charge uses (a user uuid). Matching on
   // the folder alone handed that scan to anyone, free, for 5 minutes,
@@ -393,7 +606,7 @@ async function scanAndCharge(
   const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
   const now = new Date();
   const callerId = userUuid(req);
-  if (callerId) {
+  if (callerId && !rehydrate) {
     for (const [id, entry] of graphStore.entries()) {
       if (entry.ownerId === callerId && entry.path === cacheKey && entry.shallow === shallow) {
         if (now.getTime() - entry.createdAt.getTime() < CACHE_TTL_MS) {
@@ -414,6 +627,25 @@ async function scanAndCharge(
     }
   }
 
+  // Reserve before the scan: a balance that cannot cover the price is refused
+  // (402) before any work runs. The settle after the scan always lands
+  // (allowOverdraft): a scan that was allowed to start finishes, and if the
+  // balance dropped meanwhile (a concurrent scan) the account is left owing.
+  const creditsModule = await loadCredits();
+  const { requireCredits, isCreditError, deductCredits, CHARGE_GUARD_REFUSED } =
+    (creditsModule as any).default || creditsModule;
+  const opType = shallow ? 'absorb_shallow' : 'absorb_deep';
+  // A rehydrate (#617 H1) re-runs an import that was already paid: no check, no debit.
+  let creditCheck: any = null;
+  if (!rehydrate) {
+    creditCheck = await requireCredits(scanUserId, opType);
+    if (isCreditError(creditCheck)) {
+      return paidStartRefusal(creditCheck as Record<string, unknown>);
+    }
+    const capped = owedCapRefusal(creditCheck as Record<string, unknown>);
+    if (capped) return capped;
+  }
+
   // Lazy import to avoid loading heavy modules at startup
   const engineModule = await loadEngine();
   const { CodebaseScanner, CodebaseGraph } = (engineModule as any).default || engineModule;
@@ -430,7 +662,7 @@ async function scanAndCharge(
   const graph = new CodebaseGraph();
   graph.buildFromScanResult(scanResult);
 
-  const graphId = uuidv4();
+  const graphId = rehydrateGraphId ?? uuidv4();
 
   // Build in-degree map for topological intelligence
   const inDegree: Record<string, number> = {};
@@ -449,26 +681,13 @@ async function scanAndCharge(
     .map((f: any) => f.path)
     .sort((a: string, b: string) => (inDegree[a] ?? 0) - (inDegree[b] ?? 0));
 
-  // Deduct credits if authenticated.
-  //
-  // Two faults lived here until 2026-09-21. The userId fell back to the
-  // literal 'anonymous', which entry-lookup.ts defines as the id every
-  // UNAUTHENTICATED caller carries — so an authenticated caller with no id
-  // spent from, and was billed against, the bucket that belongs to nobody.
-  // And the charge is gated on body.projectId while the response below
-  // reported `cost: 10` or `cost: 50` unconditionally, so a scan with no
-  // projectId told the client it had been billed when nothing was taken.
+  // Charge the signed-in account (scanUserId, a user uuid, checked above).
+  // Every scan is charged; there is no projectId gate and no free path, and
+  // the cost reported below is the amount actually debited.
   let chargedCents = 0;
   // Set only after the charge lands, so a refused scan is not saved
   // for a free replay, and an unpaid scan is not saved under an account.
   let cacheOwnerId: string | null = null;
-  // userUuid(), not a truthiness test. middleware/auth.ts sets
-  // userId = `orchestrator:${key}` for an orchestrator caller: authenticated,
-  // truthy, and not a uuid. It would flow into requireCredits -> checkBalance
-  // -> getOrCreateAccount, which queries a uuid column and throws, 500-ing an
-  // orchestrator scan. This guard is new in this change and chose the weaker
-  // predicate when the right one was already imported.
-  const scanUserId = userUuid(req);
   // Built BEFORE the charge (Mapping H1), so nothing that can throw runs
   // between the debit and the delivered result.
   const topology = {
@@ -479,24 +698,13 @@ async function scanAndCharge(
     durationMs: scanResult.stats.durationMs ?? 0,
   };
 
-  // A URL import (repoUrl) is charged to the signed-in user whatever projectId
-  // says (Mapping N2, #617): gating it on projectId let a URL scan run free.
-  // A server-folder scan keeps main's rule (charged only with a projectId);
-  // this PR makes no pricing change for folder scans.
-  if ((req as AuthenticatedRequest).authenticated && scanUserId && (body.repoUrl || body.projectId)) {
-    const creditsModule = await loadCredits();
-    const { requireCredits, isCreditError, deductCredits, CHARGE_GUARD_REFUSED } =
-      (creditsModule as any).default || creditsModule;
+  let balanceAfterCents: number | null = null;
+  if (rehydrate) {
+    // Already charged once for this import (its claim is done); not again.
+    cacheOwnerId = scanUserId;
+  } else {
     const userId = scanUserId;
-    const opType = shallow ? 'absorb_shallow' : 'absorb_deep';
-    
-    // @ts-ignore - Automatic remediation for TS18046
-    const creditCheck = await requireCredits(userId, opType);
-    // @ts-ignore - Automatic remediation for TS18046
-    if (isCreditError(creditCheck)) {
-      return { status: 402, json: creditCheck as Record<string, unknown> };
-    }
-    
+
     // requireCredits only looks. Two scans can both be told the balance
     // covers them before either charge lands. deductCredits is the charge:
     // it returns empty when the balance is no longer enough, and it does
@@ -532,8 +740,14 @@ async function scanAndCharge(
         userId,
         creditCheck.costCents,
         `Codebase scan: ${cacheKey}`,
-        { graphId, shallow, importId: body.importId ?? null },
-        chargeGuard ? { guard: chargeGuard } : undefined
+        {
+          graphId,
+          shallow,
+          importId: body.importId ?? null,
+          ...(body.commitSha ? { commitSha: body.commitSha, clientImportId: body.clientImportId ?? null } : {}),
+          ...(body.projectId ? { projectId: body.projectId } : {}),
+        },
+        chargeGuard ? { guard: chargeGuard, allowOverdraft: true } : { allowOverdraft: true }
       );
     } catch (err) {
       // The guard ran in the debit's transaction and found the claim gone:
@@ -547,6 +761,7 @@ async function scanAndCharge(
     }
     chargedCents = creditCheck.costCents;
     cacheOwnerId = userId;
+    balanceAfterCents = typeof debit.balanceCents === 'number' ? debit.balanceCents : null;
   }
 
   graphStore.set(graphId, {
@@ -572,6 +787,9 @@ async function scanAndCharge(
     costCents: chargedCents,
     cached: false,
     topology,
+    // The scan was allowed to start and finished; the settle left the account
+    // short (a concurrent spend). The amount is owed, never forgiven.
+    ...(balanceAfterCents !== null && balanceAfterCents < 0 ? { balanceOwedCents: -balanceAfterCents } : {}),
     },
   };
 
