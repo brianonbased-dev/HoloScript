@@ -1,3 +1,4 @@
+import * as nodePath from 'path';
 import { Router, Request, Response } from 'express';
 import { v4 as uuidv4 } from 'uuid';
 import { z } from 'zod';
@@ -127,13 +128,27 @@ router.post('/scan', async (req: Request, res: Response) => {
     throw error;
   }
   try {
-    const outcome = body.repoUrl ? await scanFromUrlOnce(req, body) : await scanPath(req, body);
+    const outcome = body.repoUrl ? await scanFromUrlOnce(req, body) : await scanPathOnce(req, body);
     res.status(outcome.status).json(outcome.json);
   } catch (error: any) {
     console.error('[absorb/scan] Error:', error.message);
     res.status(500).json({ error: 'Scan failed', message: error.message });
   }
 });
+
+/**
+ * Credits first (Treasurer, #617), shared by URL imports and folder scans
+ * (#623 merge): a balance that cannot cover the scan, or one that is owed past
+ * the cap, is refused (402) before any claim, ls-remote, clone or scan. The
+ * charge itself still happens after the scan, under the claim.
+ */
+async function creditsFirst(account: string, shallow?: boolean): Promise<ScanOutcome | null> {
+  const creditsModule = await loadCredits();
+  const { requireCredits, isCreditError } = (creditsModule as any).default || creditsModule;
+  const pre = await requireCredits(account, shallow ? 'absorb_shallow' : 'absorb_deep');
+  if (isCreditError(pre)) return paidStartRefusal(pre as Record<string, unknown>);
+  return owedCapRefusal(pre as Record<string, unknown>);
+}
 
 const replayed = (o: ScanOutcome): ScanOutcome => ({
   status: o.status,
@@ -161,12 +176,8 @@ async function scanFromUrlOnce(req: Request, body: ScanBody): Promise<ScanOutcom
   // account never makes absorb do outbound git work. The charge itself still
   // happens after the scan, under the claim.
   {
-    const creditsModule = await loadCredits();
-    const { requireCredits, isCreditError } = (creditsModule as any).default || creditsModule;
-    const pre = await requireCredits(account, body.shallow ? 'absorb_shallow' : 'absorb_deep');
-    if (isCreditError(pre)) return paidStartRefusal(pre as Record<string, unknown>);
-    const capped = owedCapRefusal(pre as Record<string, unknown>);
-    if (capped) return capped;
+    const refused = await creditsFirst(account, body.shallow);
+    if (refused) return refused;
   }
   // One charge per user + repo + commit SHA (CoS/Treasurer, #617): the claim
   // key is derived from the commit the branch points at, not from the
@@ -189,7 +200,15 @@ async function scanFromUrlOnce(req: Request, body: ScanBody): Promise<ScanOutcom
 
   const running = importsInFlight.get(key);
   if (running) return replayed(await running);
-  const p = claimAndScan(req, keyed, account, importId);
+  // A commit-keyed claim: the key already names repo + commit, so the
+  // branch name used to reach that commit is not part of its identity.
+  const p = claimAndScan(
+    account,
+    importId,
+    { repoUrl: keyed.repoUrl as string, branch: keyed.commitSha ? null : (keyed.branch ?? null) },
+    (beforeCharge, chargeGuard) => scanFromUrl(req, keyed, beforeCharge, chargeGuard),
+    (outcome) => replayOrRehydrate(req, keyed, outcome)
+  );
   importsInFlight.set(key, p);
   try {
     return await p;
@@ -205,20 +224,21 @@ async function scanFromUrlOnce(req: Request, body: ScanBody): Promise<ScanOutcom
  * whose stale claim was taken over changes nothing.
  */
 async function claimAndScan(
-  req: Request,
-  body: ScanBody,
   account: string,
-  importId: string
+  importId: string,
+  ref: { repoUrl: string; branch: string | null },
+  run: (
+    beforeCharge: () => Promise<boolean>,
+    chargeGuard: (tx: unknown) => Promise<boolean>
+  ) => Promise<ScanOutcome>,
+  // A finished import: URL imports replay or rehydrate (#617 H1); folder
+  // scans replay their first result.
+  onDone?: (outcome: ScanOutcome) => Promise<ScanOutcome>
 ): Promise<ScanOutcome> {
   const store = importClaimStore();
   let claim;
   try {
-    // A commit-keyed claim: the key already names repo + commit, so the
-    // branch name used to reach that commit is not part of its identity.
-    claim = await store.claim(account, importId, {
-      repoUrl: body.repoUrl as string,
-      branch: body.commitSha ? null : (body.branch ?? null),
-    });
+    claim = await store.claim(account, importId, ref);
   } catch (err) {
     // Fail closed: without the claim a retry elsewhere could be charged again.
     console.error('[absorb/scan] import guard unavailable:', (err as Error)?.message);
@@ -239,7 +259,7 @@ async function claimAndScan(
       },
     };
   }
-  if (claim.kind === 'done') return replayOrRehydrate(req, body, claim.outcome);
+  if (claim.kind === 'done') return onDone ? onDone(claim.outcome) : replayed(claim.outcome);
   if (claim.kind === 'charged') {
     return {
       status: 409,
@@ -282,7 +302,7 @@ async function claimAndScan(
   try {
     let outcome: ScanOutcome;
     try {
-      outcome = await scanFromUrl(req, body, stillHolder, chargeGuard);
+      outcome = await run(stillHolder, chargeGuard);
     } catch (err) {
       await store.release(account, importId, holder).catch(() => undefined);
       throw err;
@@ -359,7 +379,72 @@ async function scanFromUrl(
   }
 }
 
-async function scanPath(req: Request, body: ScanBody): Promise<ScanOutcome> {
+/**
+ * Folder scan that will be charged (signed-in user + projectId) and carries an
+ * importId: at most once per (account, importId), through the same durable
+ * claim as URL imports (#617 follow-up). The claim's repo_url is the folder,
+ * prefixed `path:`, so an importId reused for another folder is refused
+ * (409 import_id_reused). No schema change. Without an importId, or when it
+ * would not be charged, the folder scan is unchanged.
+ */
+async function scanPathOnce(req: Request, body: ScanBody): Promise<ScanOutcome> {
+  const account = userUuid(req);
+  // No free scans (CoS, #623): a folder scan that would not be charged is
+  // refused before anything runs, instead of running at cost 0. A service or
+  // orchestrator key alone names nobody to charge (401); a signed-in user
+  // must name the project it is charged to (400).
+  if (!(req as AuthenticatedRequest).authenticated || !account) {
+    return {
+      status: 401,
+      json: {
+        error: 'account_required',
+        message: 'A folder scan is charged to a signed-in account. Sign in and retry.',
+      },
+    };
+  }
+  if (!body.projectId) {
+    return {
+      status: 400,
+      json: {
+        error: 'project_required',
+        message: 'A folder scan is charged to a project. Send projectId.',
+      },
+    };
+  }
+  // Without an importId nothing is claimed; scanAndCharge checks credits
+  // before the scan runs.
+  if (!body.importId) return scanPath(req, body);
+  // Credits first (#617), inside the no-free-scan rule (#623): nothing is
+  // claimed or scanned for an account whose balance cannot cover the scan.
+  {
+    const refused = await creditsFirst(account, body.shallow);
+    if (refused) return refused;
+  }
+  const importId = body.importId;
+  // N18 (#623): one folder, one ref: resolved (no ./, .., or trailing
+  // separator), so the same folder spelled two ways cannot get two claims.
+  // Case is left as is (the code does not fold case anywhere else).
+  const ref = { repoUrl: `path:${nodePath.resolve(body.path as string)}`, branch: null };
+  const key = `${account}:${importId}:${ref.repoUrl}#`;
+  const running = importsInFlight.get(key);
+  if (running) return replayed(await running);
+  const p = claimAndScan(account, importId, ref, (beforeCharge, chargeGuard) =>
+    scanPath(req, body, beforeCharge, chargeGuard)
+  );
+  importsInFlight.set(key, p);
+  try {
+    return await p;
+  } finally {
+    importsInFlight.delete(key);
+  }
+}
+
+async function scanPath(
+  req: Request,
+  body: ScanBody,
+  beforeCharge?: () => Promise<boolean>,
+  chargeGuard?: (tx: unknown) => Promise<boolean>
+): Promise<ScanOutcome> {
   const scanRoot = body.path as string;
   // The scan root must sit inside the folders this server may scan; before
   // 2026-10-04 any authenticated caller could map any server directory here.
@@ -368,7 +453,7 @@ async function scanPath(req: Request, body: ScanBody): Promise<ScanOutcome> {
   if (rootRefusal) {
     return { status: 403, json: { error: 'path_not_allowed', message: rootRefusal } };
   }
-  return scanAndCharge(req, body, scanRoot, scanRoot);
+  return scanAndCharge(req, body, scanRoot, scanRoot, beforeCharge, chargeGuard);
 }
 
 /**
