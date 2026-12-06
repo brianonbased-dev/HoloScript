@@ -689,14 +689,21 @@ export function readGroupBlocksAsSpatialGroups(composition: HoloComposition): Ho
   };
 }
 
-/** Public compile entry points gated for @house_tape on targets without the validator (R18). */
-const HOUSE_TAPE_GATED_ENTRIES: ReadonlySet<string> = new Set([
+/**
+ * Public compile entry points gated for @house_tape on targets without the validator (R18).
+ * compileAll (NextJSAPICompiler: a list of compositions) and compileWithReceipt
+ * (GaussianSplattingCompiler) read a composition without going through compile(), so they are
+ * gated by name too (r5 gate-coverage test).
+ */
+export const HOUSE_TAPE_GATED_ENTRIES: ReadonlySet<string> = new Set([
   'compile',
   'compileToBundle',
   'compileModule',
   'compileAST',
   'compileDetailed',
   'compileToFiles',
+  'compileAll',
+  'compileWithReceipt',
 ]);
 
 export abstract class CompilerBase implements ICompiler {
@@ -733,7 +740,9 @@ export abstract class CompilerBase implements ICompiler {
               if (isAsync) return Promise.reject(e);
               throw e;
             }
-            return inner.apply(this, args);
+            // Run the body on the raw instance: `this.x` reads inside the method then skip the
+            // Proxy (N-r4-1). Direct calls only; any other receiver is passed through as is.
+            return inner.apply(this === receiver ? obj : this, args);
           };
           wrapped.set(value, gate);
           return gate;

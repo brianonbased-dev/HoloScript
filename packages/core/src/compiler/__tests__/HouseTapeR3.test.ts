@@ -773,14 +773,14 @@ ${TAPE()}${PRICE}${PERF()}
     bothThrow(
       desk(`
   object "l" { @link { href: "javascript:alert(1)" content: "x" } }`),
-      /\[HT_NETWORK\]/
+      /\[HT_LINK\]/
     );
   });
   it('A10 negative: data: href is a compile error', () => {
     bothThrow(
       desk(`
   object "l" { @link { href: "data:text/html,hi" content: "x" } }`),
-      /\[HT_NETWORK\]/
+      /\[HT_LINK\]/
     );
   });
   it('A10 negative: href to a denied host is HT_DENIED', () => {

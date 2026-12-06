@@ -20,6 +20,7 @@ import type { SurfaceTwinProjection } from '../reconstruction/SurfaceTwinReceipt
 import {
   assertHouseTapeComposition,
   assertHouseTapeJsx,
+  houseTapeHrefStatus,
   compositionHasHouseTape,
   HOUSE_TAPE_PANEL_TAGS,
   HOUSE_TAPE_STYLE_ALLOWLIST,
@@ -1511,7 +1512,7 @@ export default ${safeName}Component;${contractExport}
     const layout = this.houseTapeLayoutStyle(traits.layout);
     if (Object.keys(layout).length) props += this.houseTapeStyle(layout, isReact);
     if (traits.link) {
-      if (typeof traits.link.href === 'string') props += attr('href', traits.link.href);
+      if (houseTapeHrefStatus(traits.link.href) === 'ok') props += attr('href', traits.link.href);
       if (traits.link.target === '_blank') props += ` target="_blank" rel="noopener noreferrer"`;
     }
     if (traits.house_tape) {

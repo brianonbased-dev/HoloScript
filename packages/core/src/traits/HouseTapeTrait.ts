@@ -170,7 +170,13 @@ export const HOUSE_TAPE_MESSAGES = Object.freeze({
   trigger: (word: string) =>
     `This text uses the word "${word}". Rephrase it, or put the figure inside @tape_performance.`,
   src: "An absolute src on an image, media or iframe makes a network request. This composition's only network source is the tape's reader address.",
-  href: "A link in a tape composition may only be http or https to a host that isn't denied.",
+  href: "A link in a tape composition may only be a full http or https address to a host that isn't denied, or a path on this site that starts with a single / and uses only letters, digits and - . _ ~ / ? # = & % +.",
+  shape: (where: string) =>
+    `This tape composition has a malformed ${where}. Trait lists and child lists must be arrays of objects (the shape the parser writes), and names must be text.`,
+  limit:
+    'This tape composition is too large to check (more than 200000 nodes), so it will not build.',
+  state:
+    'A state name in a tape composition must start with a lowercase letter, use only letters, digits and _ (32 characters at most), and not be a JavaScript reserved word.',
   legend: "HoloScript writes the legend inside @tape_performance. Don't write a legend yourself.",
   performanceFields:
     '@tape_performance takes no figure, n or period in v1. It shows UNKNOWN with the legend and label until house-computed numbers exist.',
@@ -893,7 +899,7 @@ const ZERO_WIDTH = /[\u00AD\u200B-\u200F\u2060\uFEFF]/g;
  * wouldve, paper(s). Linear: no nested quantifiers; input is normalised first.
  */
 const TRIGGER =
-  /(?:^|[^a-z0-9])((?:profits?|profitable|loss(?:es)?|returns?|returned|roi|apy|gains?|p ?\/ ?l|p ?& ?l|pn ?l|back ?test(?:ed|ing|s)?|win ?rate|hit ?rate|would have|would've|wouldve|papers?))(?![a-z0-9])/;
+  /(?:^|[^a-z0-9])((?:profits?|profitable|loss(?:es)?|returns?|returned|roi|apy|gain(?:s|ed)?|simulated|outperform(?:s|ed|ing)?|p ?\/ ?l|p ?& ?l|pn ?l|back ?test(?:ed|ing|s)?|win ?rate|hit ?rate|would have|would've|wouldve|papers?))(?![a-z0-9])/;
 
 function normalizeText(s: string): string {
   return s
@@ -1174,30 +1180,74 @@ export interface HouseTapeTraitSite {
   node: unknown;
 }
 
+/**
+ * Node cap for the VALIDATION walk only (N-r4-1, ruled r5). The detection walk
+ * (houseTapeTraitSites, houseTapeIn, compositionHasHouseTape) has no cap.
+ */
+export const HOUSE_TAPE_WALK_LIMIT = 200_000;
+
+/** A trait name over the R12 host cap can be neither a tape trait nor an allowed one: shorten it. */
+const capTraitName = (raw: string): string => {
+  const head = raw.length > HOUSE_TAPE_LIMITS.host ? raw.slice(0, 64) + '\u2026' : raw;
+  return head.replace(/^@/, '').toLowerCase();
+};
+
 const traitNameOf = (v: unknown): string | null => {
-  if (typeof v === 'string') return v.replace(/^@/, '').toLowerCase();
+  if (typeof v === 'string') return capTraitName(v);
   if (v && typeof v === 'object' && typeof (v as Cfg).name === 'string') {
-    return String((v as Cfg).name)
-      .replace(/^@/, '')
-      .toLowerCase();
+    return capTraitName((v as Cfg).name as string);
   }
   return null;
 };
 
+/** Binary data (ArrayBuffer views, Buffers, ArrayBuffers) is never walked. */
+const isBinary = (v: object): boolean =>
+  ArrayBuffer.isView(v) ||
+  v instanceof ArrayBuffer ||
+  (typeof SharedArrayBuffer !== 'undefined' && v instanceof SharedArrayBuffer);
+
+/** Result of a walk. */
+export interface HouseTapeWalk {
+  sites: HouseTapeTraitSite[];
+  /** True when the walk stopped at its node limit (only the validation walk has one). */
+  truncated: boolean;
+}
+
 /**
- * Every trait attachment anywhere under `roots` (R18). One iterative pass over the whole AST,
- * whatever the node kind: objects, ui elements, spatial groups, scenes, conditionals,
- * iterators, worlds, zones, composition-level traits, templates, HSPlus directives and Maps.
- * Cycle-safe and linear in the AST size.
+ * DETECTION walk: every trait attachment anywhere under `roots` (R18). One iterative pass over
+ * the whole AST, whatever the node kind: objects, ui elements, spatial groups, scenes,
+ * conditionals, iterators, worlds, zones, composition-level traits, templates, HSPlus
+ * directives and Maps. Uncapped, cycle-safe and linear in the AST size; binary data is skipped,
+ * so a tape trait cannot hide behind filler (N-r4-1, ruled r5).
  */
 export function houseTapeTraitSites(...roots: unknown[]): HouseTapeTraitSite[] {
+  return houseTapeWalkTo(Infinity, roots).sites;
+}
+
+/**
+ * VALIDATION walk: the same pass, stopped at HOUSE_TAPE_WALK_LIMIT nodes, and reporting whether
+ * it stopped (N-r4-1). Nodes are visited in document order. Below the cap the result is exactly
+ * the full walk.
+ */
+export function houseTapeWalk(...roots: unknown[]): HouseTapeWalk {
+  return houseTapeWalkTo(HOUSE_TAPE_WALK_LIMIT, roots);
+}
+
+function houseTapeWalkTo(limit: number, roots: unknown[]): HouseTapeWalk {
   const sites: HouseTapeTraitSite[] = [];
   const seen = new Set<unknown>();
   const recorded = new Set<unknown>();
-  const stack: Array<[unknown, string, unknown]> = roots.map((r) => [r, '', null]);
+  const stack: Array<[unknown, string, unknown]> = [];
+  for (let i = roots.length - 1; i >= 0; i--) stack.push([roots[i], '', null]);
+  let visited = 0;
+  let truncated = false;
   while (stack.length) {
     const [v, key, parent] = stack.pop()!;
-    if (!v || typeof v !== 'object' || seen.has(v)) continue;
+    if (!v || typeof v !== 'object' || seen.has(v) || isBinary(v)) continue;
+    if (++visited > limit) {
+      truncated = true;
+      break;
+    }
     seen.add(v);
     const owner =
       parent && typeof parent === 'object' && typeof (parent as Cfg).name === 'string'
@@ -1205,12 +1255,13 @@ export function houseTapeTraitSites(...roots: unknown[]): HouseTapeTraitSite[] {
         : '';
     const listed = TRAIT_LIST_KEYS.has(key);
     if (v instanceof Map) {
-      for (const [k, val] of v) {
+      const entries = [...v];
+      for (const [k, val] of entries) {
         if (listed && typeof k === 'string') {
-          sites.push({ name: k.replace(/^@/, '').toLowerCase(), list: v, owner, node: parent });
+          sites.push({ name: capTraitName(k), list: v, owner, node: parent });
         }
-        stack.push([val, '', parent]);
       }
+      for (let i = entries.length - 1; i >= 0; i--) stack.push([entries[i][1], '', parent]);
       continue;
     }
     if (Array.isArray(v)) {
@@ -1222,15 +1273,15 @@ export function houseTapeTraitSites(...roots: unknown[]): HouseTapeTraitSite[] {
             if (el && typeof el === 'object') recorded.add(el);
           }
         }
-        stack.push([el, listed ? '#trait' : key, parent]);
       }
+      for (let i = v.length - 1; i >= 0; i--) stack.push([v[i], listed ? '#trait' : key, parent]);
       continue;
     }
     const o = v as Cfg;
     if (listed) {
       // Object-map form: traits: { house_tape: {...} }.
       for (const k of Object.keys(o)) {
-        sites.push({ name: k.replace(/^@/, '').toLowerCase(), list: o, owner, node: parent });
+        sites.push({ name: capTraitName(k), list: o, owner, node: parent });
       }
     } else if (
       !recorded.has(o) &&
@@ -1238,19 +1289,179 @@ export function houseTapeTraitSites(...roots: unknown[]): HouseTapeTraitSite[] {
       /trait|directive|decorator/i.test(o.type) &&
       typeof o.name === 'string'
     ) {
-      sites.push({
-        name: String(o.name).replace(/^@/, '').toLowerCase(),
-        list: o,
-        owner,
-        node: parent,
-      });
+      sites.push({ name: capTraitName(String(o.name)), list: o, owner, node: parent });
+    }
+    // Parser shapes outside traits[]/directives[] (r5 parser check, ruled r5):
+    //  - the composition parser writes a trait on a `light` as a LightProperty { key: 'house_tape' };
+    //  - an instanced_object names traits in instanceMetadata.sourceTrait / instanceTraits[].
+    // These carry no placement the emitters know, so `node` is the entry itself (HT_PLACEMENT).
+    if (o.type === 'LightProperty' && typeof o.key === 'string') {
+      const n = capTraitName(o.key);
+      if (TAPE_TRAITS.has(n)) sites.push({ name: n, list: o, owner, node: o });
+    } else if (o.type === 'InstancedObjectMetadata') {
+      if (typeof o.sourceTrait === 'string') {
+        sites.push({ name: capTraitName(o.sourceTrait), list: o, owner, node: o });
+      }
+      if (Array.isArray(o.instanceTraits)) {
+        for (const t of o.instanceTraits) {
+          if (typeof t === 'string') sites.push({ name: capTraitName(t), list: o, owner, node: o });
+        }
+      }
     }
     const next = key === '#trait' ? parent : o;
-    for (const [k, val] of Object.entries(o)) {
+    const kids = Object.entries(o);
+    for (let i = kids.length - 1; i >= 0; i--) {
+      const [k, val] = kids[i];
       if (val && typeof val === 'object') stack.push([val, k, next]);
     }
   }
-  return sites;
+  return { sites, truncated };
+}
+
+/** Keys whose value is a list of child nodes or entries (parser shape: an array of objects). */
+const SHAPE_LIST_KEYS: ReadonlySet<string> = new Set([
+  'children',
+  'objects',
+  'elements',
+  'spatialGroups',
+  'templates',
+  'scenes',
+  'conditionals',
+  'iterators',
+  'worlds',
+  'zones',
+]);
+
+/**
+ * Keys whose value is an object that carries a `properties` array the emitters iterate
+ * (composition.state.properties, composition.environment.properties). Other `properties` fields
+ * are records in parser output (norms, instanced_object metadata), so they are not checked.
+ */
+const SHAPE_PROPS_HOLDERS: ReadonlySet<string> = new Set(['state', 'environment']);
+
+/** Keys the shape walk does not enter: trait configs and property values are free-form. */
+const SHAPE_SKIP_KEYS: ReadonlySet<string> = new Set(['config', 'value']);
+
+const shapeSeg = (s: string): string => (s.length > 32 ? s.slice(0, 32) + '\u2026' : s);
+
+/**
+ * N-r4-4 (ruled r5): the structural contract the emitters rely on. In a tape composition every
+ * trait list ('traits', 'directives', 'decorators') is an array of objects with a text name,
+ * every child or entry list is an array of objects, and every node name is text. Returns one
+ * entry per malformed place (at most 20), as short paths; empty when the shape is sound.
+ * Iterative and cycle-safe, so a hostile AST gets a plain HT_SHAPE and never a TypeError.
+ */
+export function houseTapeShapeIssues(composition: unknown, objects?: unknown): string[] {
+  const issues: string[] = [];
+  const add = (where: string) => {
+    if (issues.length < 20 && !issues.includes(where)) issues.push(where);
+  };
+  const seen = new Set<unknown>();
+  const stack: Array<[unknown, string, boolean]> = [];
+  if (composition !== undefined && composition !== null) {
+    if (typeof composition !== 'object' || Array.isArray(composition)) add('composition');
+    else stack.push([composition, 'composition', true]);
+  }
+  if (objects !== undefined && objects !== null) {
+    if (!Array.isArray(objects)) add('objects argument');
+    else
+      for (let i = objects.length - 1; i >= 0; i--) {
+        const o = objects[i];
+        if (!o || typeof o !== 'object' || Array.isArray(o)) add('objects argument entry');
+        else stack.push([o, 'objects argument', true]);
+      }
+  }
+  while (stack.length && issues.length < 20) {
+    const [v, path, isNode] = stack.pop()!;
+    if (seen.has(v)) continue;
+    seen.add(v);
+    if (v instanceof Map) {
+      // A Map is never a valid container here; the key that held it reports it.
+      continue;
+    }
+    const o = v as Cfg;
+    if (isNode && o.name !== undefined && typeof o.name !== 'string') add(`${path} name`);
+    for (const k of Object.keys(o)) {
+      const val = o[k];
+      if (val === null || val === undefined || typeof val !== 'object') {
+        if (TRAIT_LIST_KEYS.has(k) && val !== null && val !== undefined)
+          add(`${shapeSeg(path)} ${k}`);
+        else if (SHAPE_LIST_KEYS.has(k) && val !== null && val !== undefined) {
+          add(`${shapeSeg(path)} ${k}`);
+        }
+        continue;
+      }
+      if (isBinary(val) || SHAPE_SKIP_KEYS.has(k)) continue;
+      if (SHAPE_PROPS_HOLDERS.has(k) && !Array.isArray(val)) {
+        const props = (val as Cfg).properties;
+        if (props !== undefined && props !== null) {
+          if (!Array.isArray(props)) add(`${shapeSeg(path)} ${k} properties`);
+          else if (props.some((e) => !e || typeof e !== 'object' || Array.isArray(e))) {
+            add(`${shapeSeg(path)} ${k} properties entry`);
+          }
+        }
+      }
+      if (TRAIT_LIST_KEYS.has(k)) {
+        // Parser shapes: an array of { name, config } objects or of plain names (domain blocks,
+        // norms), or HoloScript+'s Map keyed by trait name. Anything else is malformed.
+        if (val instanceof Map) {
+          for (const mk of val.keys())
+            if (typeof mk !== 'string') add(`${shapeSeg(path)} ${k} key`);
+          continue;
+        }
+        if (!Array.isArray(val)) {
+          add(`${shapeSeg(path)} ${k}`);
+          continue;
+        }
+        for (const e of val) {
+          const bad =
+            typeof e === 'string'
+              ? false
+              : !e || typeof e !== 'object' || Array.isArray(e) || (e as Cfg).name === null
+                ? true
+                : (e as Cfg).name !== undefined && typeof (e as Cfg).name !== 'string';
+          if (bad) add(`${shapeSeg(path)} ${k} entry`);
+        }
+        // Trait entries are walked too (a trait can carry nested nodes), but they are not nodes.
+        for (let i = val.length - 1; i >= 0; i--) {
+          const e = val[i];
+          if (e && typeof e === 'object' && !Array.isArray(e))
+            stack.push([e, `${path} ${k}`, false]);
+        }
+        continue;
+      }
+      if (SHAPE_LIST_KEYS.has(k)) {
+        if (!Array.isArray(val)) {
+          add(`${shapeSeg(path)} ${k}`);
+          continue;
+        }
+        for (let i = val.length - 1; i >= 0; i--) {
+          const e = val[i];
+          if (!e || typeof e !== 'object' || Array.isArray(e)) {
+            add(`${shapeSeg(path)} ${k} entry`);
+            continue;
+          }
+          const nm = (e as Cfg).name;
+          stack.push([
+            e,
+            `${path} ${k}${typeof nm === 'string' ? ' "' + shapeSeg(nm) + '"' : ''}`,
+            true,
+          ]);
+        }
+        continue;
+      }
+      if (Array.isArray(val)) {
+        for (let i = val.length - 1; i >= 0; i--) {
+          const e = val[i];
+          if (e && typeof e === 'object' && !Array.isArray(e))
+            stack.push([e, `${path} ${k}`, false]);
+        }
+      } else {
+        stack.push([val, `${path} ${k}`, false]);
+      }
+    }
+  }
+  return issues;
 }
 
 /** Does any of these ASTs (any node kind) attach @house_tape, @tape_price or @tape_performance? */
@@ -1268,13 +1479,26 @@ function isAbsoluteUrl(s: string): boolean {
   return v.startsWith('//') || /^[a-z][a-z0-9+.-]*:/i.test(v);
 }
 
-/** href: only http(s) to a host that is not denied; javascript: and data: are errors (A10). */
-function hrefStatus(s: string): 'ok' | 'denied' | 'bad' {
-  const v = s.trim();
-  if (!v || !isAbsoluteUrl(v)) return 'ok';
+/** R19: any control, space or C1 character, or a backslash, anywhere in an href rejects it, before any trim. */
+const HREF_CONTROL_CHARS = /[\u0000-\u0020\u007f-\u009f\\]/;
+/** R19: a fragment-only href: '#' then up to 64 of [A-Za-z0-9_-]. */
+const HREF_FRAGMENT = /^#[A-Za-z0-9_-]{0,64}$/;
+/** R19(b): a same-site path. One leading slash (no //), a fixed safe alphabet, nothing else. */
+const HREF_SAME_SITE_PATH = /^\/(?!\/)[A-Za-z0-9\-._~/?#=&%+]*$/;
+
+/**
+ * R19: an href is either (a) a URL that parses as absolute http: or https: to a host that is not
+ * denied, or (b) a same-site path. Everything else is 'bad' (HT_LINK): protocol-relative //,
+ * javascript:, data:, vbscript:, mailto:, bare relative paths, and anything with a control,
+ * space or C1 character (checked first, before any trimming).
+ */
+export function houseTapeHrefStatus(s: unknown): 'ok' | 'denied' | 'bad' {
+  if (typeof s !== 'string' || HREF_CONTROL_CHARS.test(s)) return 'bad';
+  if (HREF_SAME_SITE_PATH.test(s) || HREF_FRAGMENT.test(s)) return 'ok';
+  if (!/^https?:\/\//i.test(s)) return 'bad';
   let url: URL;
   try {
-    url = new URL(v.startsWith('//') ? 'https:' + v : v);
+    url = new URL(s);
   } catch {
     return 'bad';
   }
@@ -1282,6 +1506,19 @@ function hrefStatus(s: string): 'ok' | 'denied' | 'bad' {
   if (hostDenied(url.hostname)) return 'denied';
   return 'ok';
 }
+const hrefStatus = houseTapeHrefStatus;
+
+/** R20: a state key under an active tape composition. */
+export const HOUSE_TAPE_STATE_KEY = /^[a-z][A-Za-z0-9_]{0,31}$/;
+/** Reserved words (ES2023 keywords, literals, strict-mode and module reserved words). */
+const JS_RESERVED_WORDS: ReadonlySet<string> = new Set(
+  (
+    'break case catch class const continue debugger default delete do else enum export extends ' +
+    'false finally for function if import in instanceof new null return super switch this throw ' +
+    'true try typeof var void while with yield let static implements interface package private ' +
+    'protected public await eval arguments'
+  ).split(' ')
+);
 
 /** Tape object names (R16): also what the emitter writes into data attributes. */
 export const HOUSE_TAPE_NAME_PATTERN = /^[a-z][a-z0-9_]{0,31}$/;
@@ -1407,16 +1644,41 @@ export function checkHouseTapeComposition(
   options: { surface?: HouseTapeSurface; objects?: unknown[] } = {}
 ): HouseTapePlan {
   const surface = options.surface ?? 'visual';
+  // Detection walk (uncapped): is there a tape trait anywhere? Non-tape compositions of any
+  // size leave here exactly as before.
+  if (!houseTapeIn(composition, options.objects)) {
+    return { active: false, tapes: [], diagnostics: [], spokenLegends: [] };
+  }
+  // Validation walk (capped at HOUSE_TAPE_WALK_LIMIT).
+  const walked = houseTapeWalk(composition, options.objects);
+  const sites = walked.sites;
+  const plan: HouseTapePlan = { active: true, tapes: [], diagnostics: [], spokenLegends: [] };
+  // N-r4-1: a tape composition larger than the validation cap cannot be fully checked. Fail closed.
+  if (walked.truncated) {
+    plan.diagnostics.push({
+      code: 'HT_LIMIT',
+      object: String((composition as Cfg | null)?.name ?? ''),
+      message: HOUSE_TAPE_MESSAGES.limit,
+    });
+    return plan;
+  }
+  // N-r4-4: a malformed shape gets a plain HT_SHAPE, before any later check can trip on it.
+  const shapeIssues = houseTapeShapeIssues(composition, options.objects);
+  if (shapeIssues.length) {
+    for (const where of shapeIssues) {
+      plan.diagnostics.push({
+        code: 'HT_SHAPE',
+        object: String(
+          typeof (composition as Cfg | null)?.name === 'string' ? (composition as Cfg).name : ''
+        ),
+        message: HOUSE_TAPE_MESSAGES.shape(where),
+      });
+    }
+    return plan;
+  }
   const nodes = walk(rootsOf(composition, options.objects));
-  const sites = houseTapeTraitSites(composition, options.objects);
   const tapes = nodes.filter((n) => n.traits.has(HOUSE_TAPE_TRAIT));
-  const plan: HouseTapePlan = {
-    active: sites.some((s) => TAPE_TRAITS.has(s.name)),
-    tapes: tapes.map((t) => t.name),
-    diagnostics: [],
-    spokenLegends: [],
-  };
-  if (!plan.active) return plan;
+  plan.tapes = tapes.map((t) => t.name);
   // Linear de-dupe (R8 addition).
   const seenDiag = new Set<string>();
   const diag = (code: string, n: { name: string }, message: string) => {
@@ -1627,7 +1889,7 @@ export function checkHouseTapeComposition(
         if (kl === 'href') {
           const st = hrefStatus(s);
           if (st === 'denied') diag('HT_DENIED', n, HOUSE_TAPE_MESSAGES.denied);
-          else if (st === 'bad') diag('HT_NETWORK', n, HOUSE_TAPE_MESSAGES.href);
+          else if (st === 'bad') diag('HT_LINK', n, HOUSE_TAPE_MESSAGES.href);
         }
         if (isOwnTapeCfg || (isComponentCfg && kl === 'tape') || (isComponentCfg && kl === 'field'))
           continue;
@@ -1677,7 +1939,7 @@ export function checkHouseTapeComposition(
       if (key.toLowerCase() === 'href') {
         const st = hrefStatus(s);
         if (st === 'denied') diag('HT_DENIED', n, HOUSE_TAPE_MESSAGES.denied);
-        else if (st === 'bad') diag('HT_NETWORK', n, HOUSE_TAPE_MESSAGES.href);
+        else if (st === 'bad') diag('HT_LINK', n, HOUSE_TAPE_MESSAGES.href);
       }
       const toks = tokenize(s.length > 65_536 ? '' : s);
       const exprToks = BIND_KEYS.has(key.toLowerCase())
@@ -1696,21 +1958,36 @@ export function checkHouseTapeComposition(
     ) {
       diag('HT_STYLE', n, HOUSE_TAPE_MESSAGES.style);
     }
-    scanState(n, n.obj.state);
+    scanState(n, n.obj.state, true);
   }
 
   // A10: composition.state, environment and template state are walked for triggers, ${},
   // endpoint keys and the src/href rules, so a state string cannot bypass R8.
-  scanState(compNode, comp.state);
+  scanState(compNode, comp.state, true);
   scanState(compNode, comp.environment);
   for (const t of (Array.isArray(comp.templates) ? comp.templates : []) as Cfg[]) {
-    scanState({ name: String(t.name ?? 'template') }, t.state);
+    scanState({ name: String(t.name ?? 'template') }, t.state, true);
   }
 
   return plan;
 
-  function scanState(n: { name: string }, v: unknown) {
+  function scanState(n: { name: string }, v: unknown, checkKeys = false) {
     if (v == null) return;
+    if (checkKeys) {
+      // R20: Native2D turns each state key into a React hook binding, so a key must be a plain
+      // identifier that is not a reserved word.
+      const props = (v as Cfg).properties;
+      const keys: unknown[] = Array.isArray(props)
+        ? props.map((p) => (p as Cfg | null)?.key)
+        : Array.isArray(v)
+          ? (v as Cfg[]).map((p) => p?.key)
+          : Object.keys(v as object).filter((k) => k !== 'type');
+      for (const k of keys) {
+        if (typeof k !== 'string' || !HOUSE_TAPE_STATE_KEY.test(k) || JS_RESERVED_WORDS.has(k)) {
+          diag('HT_STATE', n, HOUSE_TAPE_MESSAGES.state);
+        }
+      }
+    }
     // HoloState is { type: 'State', properties: [{ key, value }] }; walk by property key
     // so endpoint/src/href names are visible (a raw object walk would see only "value").
     const props = (v as Cfg).properties;
@@ -1731,7 +2008,7 @@ export function checkHouseTapeComposition(
       if (kl === 'href') {
         const st = hrefStatus(s);
         if (st === 'denied') diag('HT_DENIED', n, HOUSE_TAPE_MESSAGES.denied);
-        else if (st === 'bad') diag('HT_NETWORK', n, HOUSE_TAPE_MESSAGES.href);
+        else if (st === 'bad') diag('HT_LINK', n, HOUSE_TAPE_MESSAGES.href);
       }
     }
   }
@@ -1789,14 +2066,25 @@ let tsParserCache: HouseTapeTsParser | null | undefined;
  * Load the TypeScript parser for R16 without a static import (core also runs in browsers).
  * Returns null when it cannot be loaded; callers then fail closed.
  */
+/** Test hook (R21): forget the cached parser lookup. */
+export function resetHouseTapeTsParserCache(): void {
+  tsParserCache = undefined;
+}
+
 export function loadHouseTapeTsParser(): HouseTapeTsParser | null {
   if (tsParserCache !== undefined) return tsParserCache;
   tsParserCache = null;
   try {
     const proc = (globalThis as { process?: Record<string, any> }).process;
-    const mod = proc?.getBuiltinModule?.('node:module') as
-      | { createRequire?: (from: string) => (id: string) => unknown }
-      | undefined;
+    // R21: process.getBuiltinModule needs Node 20.16+/22.3+. Where it is missing, fall back to a
+    // CommonJS `require` when the build has one (it reaches node:module the same way). With
+    // neither, there is no synchronous way to resolve the parser, and callers fail closed.
+    let mod: { createRequire?: (from: string) => (id: string) => unknown } | undefined;
+    if (typeof proc?.getBuiltinModule === 'function') {
+      mod = proc.getBuiltinModule('node:module');
+    } else if (typeof require === 'function') {
+      mod = require('node:module');
+    }
     if (mod?.createRequire) {
       const bases: string[] = [];
       try {
