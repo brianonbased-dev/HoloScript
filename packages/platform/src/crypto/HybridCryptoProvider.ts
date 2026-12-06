@@ -103,7 +103,10 @@ export interface HybridCryptoConfig {
   keyExchangeAlgorithm?: ClassicalAlgorithm;
   /** Post-quantum algorithm for key exchange (default: 'ml-kem-768') */
   pqKeyExchangeAlgorithm?: PQAlgorithm;
-  /** Whether to require both algorithms to pass (default: true) */
+  /**
+   * Accepted for compatibility. Composite verify always requires both
+   * halves; this flag cannot re-enable the insecure OR path.
+   */
   requireBoth?: boolean;
   /** Logging function for audit trail */
   logger?: (message: string) => void;
@@ -549,7 +552,9 @@ export class HybridCryptoProvider {
       pqValid = false;
     }
 
-    const valid = this.config.requireBoth ? classicalValid && pqValid : classicalValid || pqValid;
+    // Always AND. requireBoth:false used to OR the halves, which defeats
+    // post-quantum protection if the classical algorithm is forgeable.
+    const valid = classicalValid && pqValid;
 
     return {
       valid,
