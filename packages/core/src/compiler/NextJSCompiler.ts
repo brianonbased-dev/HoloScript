@@ -155,6 +155,8 @@ export class NextJSCompiler extends CompilerBase {
     };
 
     const elements = composition.ui?.elements || composition.objects || [];
+    // @house_tape (R1): generateReactComponent runs the shared validator and only then stamps.
+    // Do not add a second generator path that skips it.
     const componentCode = compiler.generateReactComponent(
       composition.name,
       elements,

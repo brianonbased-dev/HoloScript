@@ -19,8 +19,10 @@ import {
 import type { SurfaceTwinProjection } from '../reconstruction/SurfaceTwinReceipt';
 import {
   assertHouseTapeComposition,
+  compositionHasHouseTape,
   houseTapeDescriptor,
-  houseTapeLegendOf,
+  houseTapeInjectionFor,
+  HOUSE_TAPE_MESSAGES,
 } from '../traits/HouseTapeTrait';
 import type {
   HoloComposition,
@@ -49,10 +51,6 @@ export class Native2DCompiler extends CompilerBase {
   ): string | any {
     // 1. Validate permissions
     this.validateCompilerAccess(agentToken, outputPath);
-
-    // 1b. @house_tape rules (read-only bridge tape + 4.41(b) legend). A composition with no
-    // @house_tape is untouched; any violation is a compile error in plain words.
-    this._houseTapeActive = assertHouseTapeComposition(composition, { surface: 'visual' }).active;
 
     const isReact = options?.format === 'react';
 
@@ -145,6 +143,23 @@ export class Native2DCompiler extends CompilerBase {
     generative: '✦',
   };
 
+  /**
+   * Shared @house_tape validator (Chief Linguist R1). Runs on every emit path that can
+   * produce Native2D output — generateReactComponent (used by compile(), NextJSCompiler
+   * and compile-view-registry) and generateHTMLPage. The tape stamp is added only after
+   * this returns. A path that cannot pass a composition refuses the trait.
+   */
+  private activateHouseTape(composition?: HoloComposition, objects?: unknown[]): void {
+    if (composition) {
+      this._houseTapeActive = assertHouseTapeComposition(composition, { surface: 'visual' }).active;
+      return;
+    }
+    if (compositionHasHouseTape(undefined, objects)) {
+      throw new Error(`@house_tape [HT_PATH] ${HOUSE_TAPE_MESSAGES.pathUnvalidated}`);
+    }
+    this._houseTapeActive = false;
+  }
+
   generateReactComponent(
     name: string,
     objects: HoloObjectDecl[] | HoloUIElement[] | Record<string, unknown>[],
@@ -159,6 +174,8 @@ export class Native2DCompiler extends CompilerBase {
     this._hookCalls = [];
     this._computedBindings = [];
     this._options = options || {};
+    // @house_tape (R1): validate before any stamp or legend is emitted.
+    this.activateHouseTape(composition, objects);
     // Honest mode: composition-level `@honest` trait turns on the no-unsourced-pixel gate.
     this._honestMode = (
       (composition as { traits?: Array<{ name?: string }> } | undefined)?.traits ?? []
@@ -206,7 +223,8 @@ export class Native2DCompiler extends CompilerBase {
           }
         }
         for (const t of (o.traits as
-          Array<{ name?: string; config?: Record<string, unknown> }> | undefined) ?? []) {
+          | Array<{ name?: string; config?: Record<string, unknown> }>
+          | undefined) ?? []) {
           if (t?.name === 'fetch') {
             const into = (t.config as { into?: unknown } | undefined)?.into;
             this._projectionRoots.add(typeof into === 'string' && into ? into : 'data');
@@ -659,10 +677,9 @@ export default ${safeName}Component;${contractExport}
     if (traits.input?.step != null) props += ` step="${String(traits.input.step)}"`;
     if (traits.button?.type) props += ` type="${traits.button.type}"`;
     // @house_tape: machine-readable stamp (label + ", ungraded", source class bridge, provenance).
-    if (traits.house_tape) {
+    if (traits.house_tape && this._houseTapeActive) {
       props += ` data-holo-house-tape={${JSON.stringify(JSON.stringify(houseTapeDescriptor(traits.house_tape)))}}`;
     }
-    const legendMarkup = this.buildHouseTapeLegendMarkup(traits, true);
 
     const childrenMarkup = ((obj.children || obj.objects || []) as Record<string, unknown>[])
       .map((child: Record<string, unknown>) => this.generateReactNode(child))
@@ -712,18 +729,11 @@ export default ${safeName}Component;${contractExport}
       element = `<${tag}${props}${keyProp} />`;
     } else {
       element = `<${tag}${props}${keyProp}>
-      ${safeContent}${legendMarkup ? `\n      ${legendMarkup}` : ''}
+      ${safeContent}
       ${childrenMarkup}
     </${tag}>`;
     }
-    // A legend on a non-container element (chart, sparkline, img, …) still renders in the same
-    // block: wrap the element and the legend together.
-    if (legendMarkup && !element.includes('data-holo-legend=')) {
-      element = `<div data-holo-legend-block${keyProp}>
-      ${element}
-      ${legendMarkup}
-    </div>`;
-    }
+    element = this.appendInjectedHouseTapeLegend(obj, element, true, keyProp);
 
     // @each wraps the element in a `.map` over the bound array (applied first so
     // the conditional, if any, gates the whole iteration).
@@ -751,6 +761,8 @@ export default ${safeName}Component;${contractExport}
   // ============================================================================
 
   generateHTMLPage(name: string, objects: unknown[], composition: HoloComposition): string {
+    // @house_tape (R1): validate before any stamp or legend is emitted.
+    this.activateHouseTape(composition, objects);
     const content = objects.map((obj) => this.generateHTMLNode(obj)).join('\n      ');
 
     // Resolve theme: dark by default; only use light when explicitly declared
@@ -926,6 +938,20 @@ export default ${safeName}Component;${contractExport}
       .focus\\:ring-2:focus { box-shadow: 0 0 0 2px rgba(99,102,241,0.5); }
       .focus\\:ring-indigo-500:focus { box-shadow: 0 0 0 2px #6366f1; }
       /* --- Opacity --- */
+      .holo-legend, .holo-legend-context {
+        display: block !important;
+        opacity: 1 !important;
+        visibility: visible !important;
+        font-size: inherit !important;
+        line-height: inherit !important;
+        color: inherit !important;
+        position: static !important;
+        transform: none !important;
+        height: auto !important;
+        max-height: none !important;
+        width: auto !important;
+        overflow: visible !important;
+      }
       .opacity-50 { opacity: 0.5; }
       .opacity-75 { opacity: 0.75; }
       /* --- Overflow --- */
@@ -1328,10 +1354,9 @@ export default ${safeName}Component;${contractExport}
       props += ` data-holo-fetch="${fEndpoint}" data-holo-into="${fInto}" data-holo-method="${fMethod}"`;
     }
 
-    if (traits.house_tape) {
+    if (traits.house_tape && this._houseTapeActive) {
       props += ` data-holo-house-tape="${this.escapeHouseTapeHtml(JSON.stringify(houseTapeDescriptor(traits.house_tape)))}"`;
     }
-    const legendMarkup = this.buildHouseTapeLegendMarkup(traits, false);
 
     const children = (node.children || node.objects || []) as unknown[];
     const childrenMarkup = children
@@ -1345,37 +1370,43 @@ export default ${safeName}Component;${contractExport}
       : traits.text?.content || traits.button?.content || traits.link?.content || traits.icon?.name;
 
     if (tag === 'img' || tag === 'input') {
-      return legendMarkup
-        ? `<div data-holo-legend-block>\n      <${tag}${props}>\n      ${legendMarkup}\n    </div>`
-        : `<${tag}${props}>`;
+      return this.appendInjectedHouseTapeLegend(node, `<${tag}${props}>`, false, '');
     }
 
-    return `<${tag}${props}>
-      ${content ? content : ''}${legendMarkup ? `\n      ${legendMarkup}` : ''}
+    return this.appendInjectedHouseTapeLegend(
+      node,
+      `<${tag}${props}>
+      ${content ? content : ''}
       ${childrenMarkup}
-    </${tag}>`;
+    </${tag}>`,
+      false,
+      ''
+    );
   }
 
   /**
-   * @house_tape legend (17 CFR 4.41(b)(1)(i)): the stdlib text plus n, the period and the house
-   * stamp, emitted INSIDE the element that carries the `legend` field, so it renders in the same
-   * block as the figure, open, at the element's own size. Only active when the composition
-   * declares a @house_tape (placement was already checked by assertHouseTapeComposition).
+   * @house_tape legend (R5): injected as the immediate NEXT SIBLING of a triggering figure,
+   * with fixed styling no user trait can change, inheriting the figure's @when so it renders
+   * whenever the figure renders.
    */
-  private buildHouseTapeLegendMarkup(traits: Record<string, any>, isReact: boolean): string {
-    if (!this._houseTapeActive) return '';
-    const legend = houseTapeLegendOf(traits);
-    if (!legend) return '';
-    if (isReact) {
-      return (
-        `<span className="holo-legend block" data-holo-legend="17cfr4.41b1i">{${JSON.stringify(legend.legend)}}</span>` +
-        `<span className="holo-legend-context block">{${JSON.stringify(legend.context)}}</span>`
-      );
-    }
-    return (
-      `<span class="holo-legend block" data-holo-legend="17cfr4.41b1i">${this.escapeHouseTapeHtml(legend.legend)}</span>` +
-      `<span class="holo-legend-context block">${this.escapeHouseTapeHtml(legend.context)}</span>`
-    );
+  private appendInjectedHouseTapeLegend(
+    obj: unknown,
+    element: string,
+    isReact: boolean,
+    keyProp: string
+  ): string {
+    if (!this._houseTapeActive) return element;
+    const inj = houseTapeInjectionFor(obj);
+    if (!inj) return element;
+    // Sibling, not a child: generateReactNode/@each/@when wrap this combined string, so the
+    // legend inherits the figure's @when and @each (it renders whenever the figure does).
+    const legend = isReact
+      ? `<span className="holo-legend" data-holo-legend="17cfr4.41b1i"${keyProp}>{${JSON.stringify(inj.legend)}}</span>` +
+        `<span className="holo-legend-context"${keyProp}>{${JSON.stringify(inj.context)}}</span>`
+      : `<span class="holo-legend" data-holo-legend="17cfr4.41b1i">${this.escapeHouseTapeHtml(inj.legend)}</span>` +
+        `<span class="holo-legend-context">${this.escapeHouseTapeHtml(inj.context)}</span>`;
+    return `${element}
+      ${legend}`;
   }
 
   private escapeHouseTapeHtml(s: string): string {

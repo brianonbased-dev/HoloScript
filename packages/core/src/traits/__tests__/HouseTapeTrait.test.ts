@@ -20,7 +20,9 @@ const load = async (): Promise<any> => import(/* @vite-ignore */ MOD);
 
 const LEGEND_SHA256 = '78c874ee772f296cb1d93c77198c65ec4ef2dbc0aba6e9650d4ecab3adf73810';
 const READER = 'https://tape.example.net/health';
-const LABEL = 'wrapped-BTC pool price (house-computed from uniswap-v3)';
+const LABEL = 'wrapped-BTC pool price (from your reader, unverified)';
+const OUTPUT_LABEL = `${LABEL}, ungraded`;
+const POOL = 'ethereum:0x1F98431c8aD98523631AE4a59f267346ea31F984';
 
 /** Harbor /health body (reader.py make_handler), BTC only. */
 function health(btc: Record<string, unknown> | null, extra: Record<string, unknown> = {}) {
@@ -70,6 +72,13 @@ describe('stdlib legend constant (Lawyer, 17 CFR 4.41(b)(1)(i))', () => {
     const src = readFileSync(resolve(__dirname, '../HouseTapeTrait.ts'), 'utf8');
     expect(src).not.toContain('LEGEND_PENDING_LAWYER');
   });
+
+  it('R-N2 readHouseTape is exported from the traits barrel (compiled output still does not call it)', () => {
+    const barrel = readFileSync(resolve(__dirname, '../index.ts'), 'utf8');
+    expect(barrel).toMatch(/export \{ readHouseTape \} from '\.\/HouseTapeTrait'/);
+    const compiler = readFileSync(resolve(__dirname, '../../compiler/Native2DCompiler.ts'), 'utf8');
+    expect(compiler).not.toMatch(/\breadHouseTape\s*\(/);
+  });
 });
 
 describe('runtime read: ok path (§8 positive)', () => {
@@ -90,7 +99,7 @@ describe('runtime read: ok path (§8 positive)', () => {
   it('R-RT2 output is always labelled bridge + ungraded (Q5), even when ok', async () => {
     const m = await load();
     const r = m.readHouseTape(health(OK), { readerUrl: READER, label: LABEL });
-    expect(r.label).toBe(`${LABEL}, ungraded`);
+    expect(r.label).toBe(OUTPUT_LABEL);
     expect(r.source).toBe('bridge');
     expect(r.grade).toBe('ungraded');
     expect(r.asset).toBe('BTC');
@@ -124,7 +133,7 @@ describe('runtime read: UNKNOWN with a reason, value null (§3, §8, Q2)', () =>
       expect(r.reason).toBe(reason);
       expect(r.pool_median).toBeNull();
       expect(r.twap_15m).toBeNull();
-      expect(r.label).toBe(`${LABEL}, ungraded`);
+      expect(r.label).toBe(OUTPUT_LABEL);
     });
   }
 
@@ -241,7 +250,7 @@ describe('runtime deny-list and endpoint (Lawyer #6, §4, Q1)', () => {
       expect(r.status).toBe('unknown');
       expect(r.pool_median).toBeNull();
       expect(r.reason).toBe(
-        'Kalshi and Coinbase cannot be used as a source for this tape. Point it at your own node or RPC.'
+        'Kalshi and Coinbase cannot be used as a source for this tape. Point it at your reader address.'
       );
     });
   }
@@ -249,10 +258,18 @@ describe('runtime deny-list and endpoint (Lawyer #6, §4, Q1)', () => {
     const m = await load();
     const r = m.readHouseTape(health(OK), { readerUrl: '', label: LABEL });
     expect(r.status).toBe('unknown');
-    expect(r.reason).toBe(
-      'This tape needs your own node or RPC address. HoloScript does not ship one.'
-    );
+    expect(r.reason).toBe('This tape needs your reader address. HoloScript does not ship one.');
   });
+  it('R-RT11b positive: a loopback reader URL is allowed (R3 sovereign case)', async () => {
+    const m = await load();
+    const r = m.readHouseTape(health(OK), {
+      readerUrl: 'http://127.0.0.1:8080/health',
+      label: LABEL,
+    });
+    expect(r.status).toBe('ok');
+    expect(r.pool_median).toBe('97123.45');
+  });
+
   it('R-RT11 the module ships no default endpoint (no URL literal other than the eCFR cite)', () => {
     const src = readFileSync(resolve(__dirname, '../HouseTapeTrait.ts'), 'utf8');
     const urls = (src.match(/[a-z]+:\/\/[^\s'"`)]+/gi) ?? []).filter(
@@ -276,12 +293,11 @@ describe('Lawyer #1: no publish/feed API on the trait', () => {
 describe('Lawyer oral surfaces: voice and video must speak the legend (v1)', () => {
   const src = (spoken: string) => `composition "Desk" {
   object "btc_tape" {
-    @house_tape { asset: "BTC" reader_url: { ref: "user.harbor_reader" } label: "${LABEL}" source: "bridge" }
+    @house_tape { asset: "BTC" reader_url: { ref: "user.harbor_reader" } source: "bridge" pool: "${POOL}" }
   }
   object "card" {
     @panel { tag: "section" }
-    object "fig" { @text { content: "would have made 4.2%" } }
-    object "leg" { @text { legend: "HYPOTHETICAL_PERFORMANCE_LEGEND_17CFR441" n: 12 period: "Nov 2026" ${spoken} } }
+    object "fig" { @text { content: "would have made 4.2%" n: 12 period: "Nov 2026" ${spoken} } }
   }
 }`;
   const ast = (s: string) => {
@@ -301,7 +317,7 @@ describe('Lawyer oral surfaces: voice and video must speak the legend (v1)', () 
       const plan = m.assertHouseTapeComposition(ast(src('spoken: true')), { surface });
       expect(plan.spokenLegends.length).toBe(1);
       expect(plan.spokenLegends[0].text).toContain(m.HYPOTHETICAL_PERFORMANCE_LEGEND_17CFR441);
-      expect(plan.spokenLegends[0].text).toContain('house-computed, ungraded');
+      expect(plan.spokenLegends[0].text).toContain('from your reader, unverified; ungraded');
     });
   }
   it('R-L7c positive: the visual surface does not require spoken', async () => {
