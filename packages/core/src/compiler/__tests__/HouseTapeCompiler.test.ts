@@ -543,12 +543,12 @@ describe('Lawyer: n, the period and the label sit next to the legend (R7 label, 
     bothThrow(comp(tape() + perf('P&L +3', 'n: 12')), /\[HT_LEGEND\]/);
   });
 
-  it('R-L6c positive: "n=12; period …; <label>" is emitted right after the legend', () => {
+  it('R-L6c positive: "n=12; period …; entered by author; <label>" is emitted right after the legend', () => {
     const { h, r } = bothCompile(comp(tape() + perf('P&L +3')));
     for (const out of [h, r]) {
       const b = performanceBlock(out);
       const legendAt = b.indexOf(LEGEND_HEAD);
-      const ctxAt = b.indexOf(`n=12; period ${PERIOD}; ${OUTPUT_LABEL}`);
+      const ctxAt = b.indexOf(`n=12; period ${PERIOD}; entered by author; ${OUTPUT_LABEL}`);
       expect(legendAt).toBeGreaterThan(0);
       expect(ctxAt).toBeGreaterThan(legendAt);
     }

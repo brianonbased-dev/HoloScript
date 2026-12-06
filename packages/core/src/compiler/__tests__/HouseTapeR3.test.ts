@@ -575,7 +575,8 @@ describe('Release r2 residuals', () => {
   });
   it('N16 negative: no user-facing message says RPC or own node (copy)', () => {
     for (const m of Object.values(HT.HOUSE_TAPE_MESSAGES)) {
-      expect(String(m)).not.toMatch(/\bRPC\b|own node/i);
+      const text = typeof m === 'function' ? m('x') : String(m);
+      expect(text).not.toMatch(/\bRPC\b|own node/i);
     }
   });
 });
@@ -611,5 +612,185 @@ describe('R14: generateReactComponent validates its objects; other targets rejec
         ''
       )
     ).toBe('ok');
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+describe('Chief Linguist r3 assumption rulings (A1, A4, A7, A10)', () => {
+  const rephrase = /Rephrase it, or put the figure inside @tape_performance/;
+  const throwWording = (src: string, word: string) => {
+    for (const run of [html, react]) {
+      let msg = '';
+      try {
+        run(src);
+      } catch (e) {
+        msg = String(e);
+      }
+      expect(msg, 'expected a compile error').toMatch(/\[HT_TRIGGER\]/);
+      expect(msg).toContain(`word "${word}"`);
+      expect(msg).toMatch(rephrase);
+    }
+  };
+
+  it('A1 negative: position() is a compile error (short stem, whole segment)', () => {
+    bothThrow(
+      desk(`
+  object "b" { @button { content: "Go" onClick: "ui.position()" } }`),
+      /\[HT_READ_ONLY\]/
+    );
+  });
+  it('A1 negative: positionSize() is a compile error (segment "position")', () => {
+    bothThrow(
+      desk(`
+  object "b" { @button { content: "Go" onClick: "ui.positionSize()" } }`),
+      /\[HT_READ_ONLY\]/
+    );
+  });
+  it('A1 positive: reposition() compiles (not a whole-segment match)', () => {
+    expect(() =>
+      html(
+        desk(`
+  object "b" { @button { content: "Go" onClick: "ui.reposition()" } }`)
+      )
+    ).not.toThrow();
+  });
+  it('A1 positive: positioned() compiles (not a whole-segment match)', () => {
+    expect(() =>
+      html(
+        desk(`
+  object "b" { @button { content: "Go" onClick: "ui.positioned()" } }`)
+      )
+    ).not.toThrow();
+  });
+
+  it('A4 negative: "Return home" names the word "return" and tells the author to rephrase', () => {
+    throwWording(
+      desk(`
+  object "t" { @text { content: "Return home" } }`),
+      'return'
+    );
+    expect(() =>
+      html(
+        desk(`
+  object "t" { @text { content: "Return home" } }`)
+      )
+    ).toThrow(rephrase);
+  });
+  it('A4 negative: "paper towels" names the word "paper" and tells the author to rephrase', () => {
+    throwWording(
+      desk(`
+  object "t" { @text { content: "paper towels" } }`),
+      'paper'
+    );
+    expect(() =>
+      html(
+        desk(`
+  object "t" { @text { content: "paper towels" } }`)
+      )
+    ).toThrow(rephrase);
+  });
+
+  const authorRe = /n=12; period [^;]+; entered by author/;
+  it('A7 positive: React output says "entered by author" next to n and period', () => {
+    expect(react(desk())).toMatch(authorRe);
+  });
+  it('A7 positive: HTML output says "entered by author" next to n and period', () => {
+    expect(html(desk())).toMatch(authorRe);
+  });
+  it('A7 positive: spoken output says "entered by author" next to n and period', () => {
+    const src = `composition "Desk" {${TAPE()}${PRICE}${PERF('Paper P&L: +4.2%', 'spoken: true')}
+}`;
+    const plan = HT.assertHouseTapeComposition(parse(src), { surface: 'voice' });
+    expect(plan.spokenLegends).toHaveLength(1);
+    expect(plan.spokenLegends[0].text).toMatch(authorRe);
+  });
+
+  const stateDesk = (state: string, body: string) => `composition "Desk" {
+  state { ${state} }
+${TAPE()}${PRICE}${PERF()}
+  ${body}
+}`;
+
+  it('A10 negative: composition.state "profit 40%" bound to @text is a compile error (R8, no bypass)', () => {
+    bothThrow(
+      stateDesk(
+        'headline: "profit 40%"',
+        'object "t" { @bind { state: "headline" } @text { content: "x" } }'
+      ),
+      /\[HT_TRIGGER\][\s\S]*word "profit"/
+    );
+  });
+  it('A10 negative: composition.state with ${} is HT_NETWORK', () => {
+    bothThrow(
+      stateDesk('path: "/x/${id}"', 'object "t" { @text { content: "x" } }'),
+      /\[HT_NETWORK\]/
+    );
+  });
+  it('A10 negative: composition.state endpoint key is HT_NETWORK', () => {
+    bothThrow(
+      stateDesk('endpoint: "https://example.com/api"', 'object "t" { @text { content: "x" } }'),
+      /\[HT_NETWORK\]/
+    );
+  });
+  it('A10 negative: composition.state denied href is HT_DENIED', () => {
+    bothThrow(
+      stateDesk('href: "https://kalshi.com/x"', 'object "t" { @text { content: "x" } }'),
+      /\[HT_DENIED\]/
+    );
+  });
+  it('A10 negative: absolute src on @image is HT_NETWORK', () => {
+    bothThrow(
+      desk(`
+  object "img" { @image { src: "https://example.com/a.png" alt: "a" } }`),
+      /\[HT_NETWORK\]/
+    );
+  });
+  it('A10 negative: absolute src on @media is HT_NETWORK', () => {
+    bothThrow(
+      desk(`
+  object "m" { @media { src: "https://example.com/a.mp4" } }`),
+      /\[HT_NETWORK\]/
+    );
+  });
+  it('A10 negative: absolute src on @iframe is HT_NETWORK', () => {
+    bothThrow(
+      desk(`
+  object "f" { @iframe { src: "https://example.com/" } }`),
+      /\[HT_NETWORK\]/
+    );
+  });
+  it('A10 negative: javascript: href is a compile error', () => {
+    bothThrow(
+      desk(`
+  object "l" { @link { href: "javascript:alert(1)" content: "x" } }`),
+      /\[HT_NETWORK\]/
+    );
+  });
+  it('A10 negative: data: href is a compile error', () => {
+    bothThrow(
+      desk(`
+  object "l" { @link { href: "data:text/html,hi" content: "x" } }`),
+      /\[HT_NETWORK\]/
+    );
+  });
+  it('A10 negative: href to a denied host is HT_DENIED', () => {
+    bothThrow(
+      desk(`
+  object "l" { @link { href: "https://kalshi.com" content: "x" } }`),
+      /\[HT_DENIED\]/
+    );
+    bothThrow(
+      desk(`
+  object "l" { @link { href: "https://www.coinbase.com/price" content: "x" } }`),
+      /\[HT_DENIED\]/
+    );
+  });
+  it('A10 positive: http(s) href to a host that is not denied compiles', () => {
+    expect(() =>
+      html(
+        desk(`
+  object "l" { @link { href: "https://example.org/docs" content: "docs" } }`)
+      )
+    ).not.toThrow();
   });
 });

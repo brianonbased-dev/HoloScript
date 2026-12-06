@@ -317,7 +317,7 @@ describe('Lawyer oral surfaces: voice and video must speak the legend (v1)', () 
       expect(plan.spokenLegends.length).toBe(1);
       expect(plan.spokenLegends[0].text).toContain(m.HYPOTHETICAL_PERFORMANCE_LEGEND_17CFR441);
       expect(plan.spokenLegends[0].text).toContain(
-        'n=12; period Nov 2026; wrapped-BTC pool price (from your reader, unverified), ungraded'
+        'n=12; period Nov 2026; entered by author; wrapped-BTC pool price (from your reader, unverified), ungraded'
       );
     });
   }

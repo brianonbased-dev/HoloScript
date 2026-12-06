@@ -306,27 +306,27 @@ describe('B5: legend injection, carriers, tape-object figures, wider trigger', (
     @house_tape { ${tapeFields()} }
     @text { content: "P&L +4%" }
   }`);
-    bothThrow(src, /legend|n and the period|hypothetical/i);
+    bothThrow(src, /\[HT_TRIGGER\]|\[HT_VALUE\]/);
   });
 
   it('B5f negative: a "win rate" figure without n/period is a compile error (widened trigger)', () => {
     const src = comp(tape() + figure('win rate 61%'));
-    bothThrow(src, /legend|n and the period|hypothetical/i);
+    bothThrow(src, /\[HT_TRIGGER\]|\[HT_VALUE\]/);
   });
 
   it('B5g negative: a "would\'ve" figure without n/period is a compile error', () => {
     const src = comp(tape() + figure("would've made 4%"));
-    bothThrow(src, /legend|n and the period|hypothetical/i);
+    bothThrow(src, /\[HT_TRIGGER\]|\[HT_VALUE\]/);
   });
 
   it('B5h negative: a "paper return" figure without n/period is a compile error', () => {
     const src = comp(tape() + figure('paper return 3%'));
-    bothThrow(src, /legend|n and the period|hypothetical/i);
+    bothThrow(src, /\[HT_TRIGGER\]|\[HT_VALUE\]/);
   });
 
   it('B5i negative: a "backtest" figure without n/period is a compile error', () => {
     const src = comp(tape() + figure('backtest result +2%'));
-    bothThrow(src, /legend|n and the period|hypothetical/i);
+    bothThrow(src, /\[HT_TRIGGER\]|\[HT_VALUE\]/);
   });
 
   it('B5j negative: user styling on a legend (variant caption) is a compile error', () => {

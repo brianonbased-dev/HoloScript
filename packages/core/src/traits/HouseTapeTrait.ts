@@ -95,8 +95,9 @@ export const HOUSE_TAPE_FLOOR = Object.freeze({ pools: 3, wrappers: 2, quoteLegs
 
 /**
  * Read-only stems (R6 and its amendment). Matched case-insensitively per identifier segment
- * (camelCase, _ and - split): short stems (HOUSE_TAPE_SHORT_STEMS) match a whole segment only,
- * longer stems match a segment prefix. Checked on trait names and keys on the tape object and on
+ * (camelCase, _ and - split): short stems (HOUSE_TAPE_SHORT_STEMS, including position) match a
+ * whole segment only, so reposition and positioned are allowed; position and positionSize are
+ * not. Longer stems match a segment prefix. Checked on trait names and keys on the tape object and on
  * every called member name in a tape composition. Text content is not checked.
  */
 export const HOUSE_TAPE_BANNED_STEMS: readonly string[] = [
@@ -157,8 +158,10 @@ export const HOUSE_TAPE_MESSAGES = Object.freeze({
   componentTape:
     'This tape component must name a @house_tape object in this composition (tape: "<name>").',
   componentField: '@tape_price can show field "pool_median" or "twap_15m".',
-  trigger:
-    'Simulated figures (P&L, profit, loss, return, ROI, backtest, win or hit rate, "would have", paper) can only appear in @tape_performance, which adds the legend, n, period and label.',
+  trigger: (word: string) =>
+    `This text uses the word "${word}". Rephrase it, or put the figure inside @tape_performance.`,
+  src: "An absolute src on an image, media or iframe makes a network request. This composition's only network source is the tape's reader address.",
+  href: "A link in a tape composition may only be http or https to a host that isn't denied.",
   legend:
     'HoloScript writes the legend inside @tape_performance. Give it a figure, n (a positive whole number) and a period; do not write a legend yourself.',
   legendSpoken:
@@ -869,7 +872,7 @@ const ZERO_WIDTH = /[\u00AD\u200B-\u200F\u2060\uFEFF]/g;
  * wouldve, paper(s). Linear: no nested quantifiers; input is normalised first.
  */
 const TRIGGER =
-  /(?:^|[^a-z0-9])(?:profits?|loss(?:es)?|returns?|roi|p ?\/ ?l|p ?& ?l|pnl|back ?test(?:ed|ing|s)?|win ?rate|hit ?rate|would have|would've|wouldve|papers?)(?![a-z0-9])/;
+  /(?:^|[^a-z0-9])((?:profits?|loss(?:es)?|returns?|roi|p ?\/ ?l|p ?& ?l|pnl|back ?test(?:ed|ing|s)?|win ?rate|hit ?rate|would have|would've|wouldve|papers?))(?![a-z0-9])/;
 
 function normalizeText(s: string): string {
   return s
@@ -881,8 +884,14 @@ function normalizeText(s: string): string {
     .replace(/[_\-\s]+/g, ' ');
 }
 
+/** The trigger word matched in `s`, or null. The compile error names this word (A4). */
+export function houseTapeTriggerMatch(s: string): string | null {
+  const m = normalizeText(s).match(TRIGGER);
+  return m ? m[1] : null;
+}
+
 export function houseTapeTriggerHit(s: string): boolean {
-  return TRIGGER.test(normalizeText(s));
+  return houseTapeTriggerMatch(s) !== null;
 }
 
 // ── Identifier scanning (R6 amendment, R8) — single pass, linear ───────────────────────────────
@@ -942,6 +951,7 @@ export const HOUSE_TAPE_SHORT_STEMS: readonly string[] = [
   'long',
   'short',
   'fill',
+  'position',
 ];
 
 function segments(ident: string): string[] {
@@ -1050,8 +1060,11 @@ export function houseTapeDescriptor(cfg: Record<string, unknown>): Record<string
 }
 
 /** The line HoloScript prints under the legend in @tape_performance: n, period and the label. */
+/** Marks n and period as author-typed, not house-computed (A7). */
+export const HOUSE_TAPE_AUTHOR_NOTE = 'entered by author';
+
 export function houseTapeLegendContext(cfg: { n?: unknown; period?: unknown }): string {
-  return `n=${String(cfg.n)}; period ${String(cfg.period)}; ${HOUSE_TAPE_OUTPUT_LABEL}`;
+  return `n=${String(cfg.n)}; period ${String(cfg.period)}; ${HOUSE_TAPE_AUTHOR_NOTE}; ${HOUSE_TAPE_OUTPUT_LABEL}`;
 }
 
 /** What the compiler renders for one @tape_performance (after validation). */
@@ -1112,6 +1125,26 @@ export function compositionHasHouseTape(composition: unknown, objects?: unknown[
  * Compile-time rules for a composition that declares @house_tape (R8–R14 allow-lists, plus the
  * tape config rules from §3/§4, Q1, R2, R3, R6, R11). Returns every diagnostic; the caller decides.
  */
+function isAbsoluteUrl(s: string): boolean {
+  const v = s.trim();
+  return v.startsWith('//') || /^[a-z][a-z0-9+.-]*:/i.test(v);
+}
+
+/** href: only http(s) to a host that is not denied; javascript: and data: are errors (A10). */
+function hrefStatus(s: string): 'ok' | 'denied' | 'bad' {
+  const v = s.trim();
+  if (!v || !isAbsoluteUrl(v)) return 'ok';
+  let url: URL;
+  try {
+    url = new URL(v.startsWith('//') ? 'https:' + v : v);
+  } catch {
+    return 'bad';
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') return 'bad';
+  if (hostDenied(url.hostname)) return 'denied';
+  return 'ok';
+}
+
 export function checkHouseTapeComposition(
   composition: unknown,
   options: { surface?: HouseTapeSurface; objects?: unknown[] } = {}
@@ -1200,7 +1233,10 @@ export function checkHouseTapeComposition(
     const performance = n.traits.get(HOUSE_TAPE_PERFORMANCE_TRAIT);
 
     // 2. Object names (R8 trigger list includes pnl_* identifiers).
-    if (houseTapeTriggerHit(n.name)) diag('HT_TRIGGER', n, HOUSE_TAPE_MESSAGES.trigger);
+    {
+      const word = houseTapeTriggerMatch(n.name);
+      if (word) diag('HT_TRIGGER', n, HOUSE_TAPE_MESSAGES.trigger(word));
+    }
 
     // 3. Owned components (R8, R9, R13).
     if (price || performance) {
@@ -1296,15 +1332,17 @@ export function checkHouseTapeComposition(
       for (const [key, s] of entries) {
         const kl = key.toLowerCase();
         if (s.includes('${')) diag('HT_NETWORK', n, HOUSE_TAPE_MESSAGES.network);
-        if (
-          !(traitName === HOUSE_TAPE_PERFORMANCE_TRAIT && kl === 'figure') &&
-          houseTapeTriggerHit(s)
-        ) {
-          diag('HT_TRIGGER', n, HOUSE_TAPE_MESSAGES.trigger);
+        if (!(traitName === HOUSE_TAPE_PERFORMANCE_TRAIT && kl === 'figure')) {
+          const word = houseTapeTriggerMatch(s);
+          if (word) diag('HT_TRIGGER', n, HOUSE_TAPE_MESSAGES.trigger(word));
         }
-        if ((kl === 'src' || kl === 'href') && /^(?:[a-z][a-z0-9+.-]*:)?\/\//i.test(s.trim())) {
-          const c = classifyHouseTapeUrl(s);
-          if (!c.ok && c.issue === 'denied') diag('HT_DENIED', n, HOUSE_TAPE_MESSAGES.denied);
+        if (kl === 'src' && isAbsoluteUrl(s)) {
+          diag('HT_NETWORK', n, HOUSE_TAPE_MESSAGES.src);
+        }
+        if (kl === 'href') {
+          const st = hrefStatus(s);
+          if (st === 'denied') diag('HT_DENIED', n, HOUSE_TAPE_MESSAGES.denied);
+          else if (st === 'bad') diag('HT_NETWORK', n, HOUSE_TAPE_MESSAGES.href);
         }
         if (isOwnTapeCfg || (isComponentCfg && kl === 'tape') || (isComponentCfg && kl === 'field'))
           continue;
@@ -1328,7 +1366,18 @@ export function checkHouseTapeComposition(
     for (const [key, s] of propertyStrings(n)) {
       if (s.includes('${')) diag('HT_NETWORK', n, HOUSE_TAPE_MESSAGES.network);
       if (NETWORK_KEYS.has(key.toLowerCase())) diag('HT_NETWORK', n, HOUSE_TAPE_MESSAGES.network);
-      if (houseTapeTriggerHit(s)) diag('HT_TRIGGER', n, HOUSE_TAPE_MESSAGES.trigger);
+      {
+        const word = houseTapeTriggerMatch(s);
+        if (word) diag('HT_TRIGGER', n, HOUSE_TAPE_MESSAGES.trigger(word));
+      }
+      if (key.toLowerCase() === 'src' && isAbsoluteUrl(s)) {
+        diag('HT_NETWORK', n, HOUSE_TAPE_MESSAGES.src);
+      }
+      if (key.toLowerCase() === 'href') {
+        const st = hrefStatus(s);
+        if (st === 'denied') diag('HT_DENIED', n, HOUSE_TAPE_MESSAGES.denied);
+        else if (st === 'bad') diag('HT_NETWORK', n, HOUSE_TAPE_MESSAGES.href);
+      }
       const toks = tokenize(s.length > 65_536 ? '' : s);
       for (const tn of tapeNames)
         if (mentionsIdent(toks, tn)) diag('HT_VALUE', n, HOUSE_TAPE_MESSAGES.value);
@@ -1343,9 +1392,57 @@ export function checkHouseTapeComposition(
     ) {
       diag('HT_STYLE', n, HOUSE_TAPE_MESSAGES.style);
     }
+    scanState(n, n.obj.state);
+  }
+
+  // A10: composition.state (and template state) is walked for triggers, ${}, endpoint keys
+  // and the src/href deny-list, so a state string cannot bypass R8.
+  const comp = (composition ?? {}) as Cfg;
+  const stateOwner: Node = {
+    obj: comp,
+    name: String(comp.name ?? 'state'),
+    traits: new Map(),
+    parent: null,
+  };
+  scanState(stateOwner, comp.state);
+  for (const t of (Array.isArray(comp.templates) ? comp.templates : []) as Cfg[]) {
+    const tn: Node = {
+      obj: t,
+      name: String(t.name ?? 'template'),
+      traits: new Map(),
+      parent: null,
+    };
+    scanState(tn, t.state);
   }
 
   return plan;
+
+  function scanState(n: Node, v: unknown) {
+    if (v == null) return;
+    // HoloState is { type: 'State', properties: [{ key, value }] }; walk by property key
+    // so endpoint/src/href names are visible (a raw object walk would see only "value").
+    const props = (v as Cfg).properties;
+    const entries: Array<[string, string]> = Array.isArray(props)
+      ? props.flatMap((p) =>
+          p && typeof p === 'object'
+            ? stringEntries((p as Cfg).value, String((p as Cfg).key ?? ''))
+            : []
+        )
+      : stringEntries(v);
+    for (const [key, s] of entries) {
+      const kl = key.toLowerCase();
+      if (s.includes('${')) diag('HT_NETWORK', n, HOUSE_TAPE_MESSAGES.network);
+      if (NETWORK_KEYS.has(kl)) diag('HT_NETWORK', n, HOUSE_TAPE_MESSAGES.network);
+      const word = houseTapeTriggerMatch(s);
+      if (word) diag('HT_TRIGGER', n, HOUSE_TAPE_MESSAGES.trigger(word));
+      if (kl === 'src' && isAbsoluteUrl(s)) diag('HT_NETWORK', n, HOUSE_TAPE_MESSAGES.src);
+      if (kl === 'href') {
+        const st = hrefStatus(s);
+        if (st === 'denied') diag('HT_DENIED', n, HOUSE_TAPE_MESSAGES.denied);
+        else if (st === 'bad') diag('HT_NETWORK', n, HOUSE_TAPE_MESSAGES.href);
+      }
+    }
+  }
 }
 
 /** Same as checkHouseTapeComposition, but any diagnostic is a compile error (thrown). */
