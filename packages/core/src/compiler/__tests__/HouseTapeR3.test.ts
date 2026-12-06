@@ -40,8 +40,9 @@ const TAPE = (extra = '', more = '') => `
   }`;
 const PRICE = `
   object "price" { @tape_price { tape: "btc_tape" field: "pool_median" } }`;
-const PERF = (figure = 'Paper P&L: +4.2%', extra = '') => `
-  object "sim" { @tape_performance { tape: "btc_tape" figure: "${figure}" n: 12 period: "2026-11-01 to 2026-11-30" ${extra} } }`;
+/** A7 revised (9:50 PM MST): @tape_performance takes no figure, n or period in v1. */
+const PERF = (extra = '') => `
+  object "sim" { @tape_performance { tape: "btc_tape" ${extra} } }`;
 const desk = (body = '', tapeExtra = '', tapeMore = '') => `composition "Desk" {${TAPE(
   tapeExtra,
   tapeMore
@@ -115,23 +116,22 @@ describe('R8/R13 positive: compiler-owned @tape_price and @tape_performance', ()
     expect(tsxDiagnostics(react(desk()))).toEqual([]);
   });
 
-  it('P3 React: @tape_performance is ONE element holding figure, legend, n, period and label', () => {
+  it('P3 React: @tape_performance is ONE element holding UNKNOWN, the legend and the label (A7 revised)', () => {
     const blocks = jsxBlocks(react(desk()), 'data-holo-tape-performance');
     expect(blocks.length).toBe(1);
     const b = blocks[0];
-    expect(b).toContain('Paper P&L: +4.2%');
+    expect(b).toContain('UNKNOWN');
     expect(b).toContain(LEGEND);
-    expect(b).toContain('n=12');
-    expect(b).toContain('2026-11-01 to 2026-11-30');
     expect(b).toContain(OUTPUT_LABEL);
+    expect(b).not.toMatch(/n=\d/);
   });
 
-  it('P4 HTML: @tape_performance is ONE element holding figure, legend, n, period and label', () => {
+  it('P4 HTML: @tape_performance is ONE element holding UNKNOWN, the legend and the label (A7 revised)', () => {
     const b = htmlBlock(html(desk()), 'data-holo-tape-performance');
-    expect(b).toContain('Paper P&amp;L: +4.2%');
+    expect(b).toContain('UNKNOWN');
     expect(b).toContain(LEGEND);
-    expect(b).toContain('n=12');
     expect(b).toContain(OUTPUT_LABEL);
+    expect(b).not.toMatch(/n=\d/);
   });
 
   it('P5 the legend carries fixed inline styles (fixed font size, no inherit) in both outputs', () => {
@@ -177,11 +177,10 @@ describe('R8/R13 positive: compiler-owned @tape_price and @tape_performance', ()
     }
   });
 
-  it('P10 R6 amendment: short stems match whole segments only (beta, shortcut, longform compile)', () => {
-    for (const m of ['ui.beta()', 'ui.shortcut()', 'ui.longform()', 'ui.betaTest()']) {
-      const src = desk(`
-  object "b" { @button { content: "Go" onClick: "${m}" } }`);
-      expect(() => html(src)).not.toThrow();
+  it('P10 R6 amendment: short stems match whole segments only (beta, shortcut, longform, betaTest are not stems)', () => {
+    // R15 removed handlers from tape compositions, so this is checked on the stem matcher itself.
+    for (const m of ['beta', 'shortcut', 'longform', 'betaTest']) {
+      expect(HT.identHasBannedStem(m)).toBe(false);
     }
   });
 });
@@ -437,9 +436,16 @@ describe('Mapping B5(a) / R8: tape values only through owned components', () => 
       /\[HT_LEGEND\]/
     );
   });
-  it('R8 negative: @tape_performance without n or period is a compile error', () => {
-    const src = desk().replace(' n: 12 period: "2026-11-01 to 2026-11-30"', '');
-    bothThrow(src, /\[HT_LEGEND\]/);
+  it('R8 negative (A7 revised): @tape_performance WITH a figure, n or period is a compile error', () => {
+    for (const f of ['figure: "+4.2%"', 'n: 12', 'period: "2026-11-01 to 2026-11-30"']) {
+      bothThrow(
+        desk().replace(
+          '@tape_performance { tape: "btc_tape"',
+          `@tape_performance { tape: "btc_tape" ${f}`
+        ),
+        /\[HT_LEGEND\]/
+      );
+    }
   });
   it('R8 negative: @tape_price on an unknown field or missing tape is a compile error', () => {
     bothThrow(desk().replace('field: "pool_median"', 'field: "spot"'), /\[HT_VALUE\]/);
@@ -646,21 +652,13 @@ describe('Chief Linguist r3 assumption rulings (A1, A4, A7, A10)', () => {
       /\[HT_READ_ONLY\]/
     );
   });
-  it('A1 positive: reposition() compiles (not a whole-segment match)', () => {
-    expect(() =>
-      html(
-        desk(`
-  object "b" { @button { content: "Go" onClick: "ui.reposition()" } }`)
-      )
-    ).not.toThrow();
+  it('A1 positive: reposition is not a stem (whole-segment match; checked on the matcher since R15 removes handlers)', () => {
+    expect(HT.identHasBannedStem('reposition')).toBe(false);
+    expect(HT.identHasBannedStem('ui.reposition'.split('.')[1])).toBe(false);
   });
-  it('A1 positive: positioned() compiles (not a whole-segment match)', () => {
-    expect(() =>
-      html(
-        desk(`
-  object "b" { @button { content: "Go" onClick: "ui.positioned()" } }`)
-      )
-    ).not.toThrow();
+  it('A1 positive: positioned is not a stem (whole-segment match; checked on the matcher since R15 removes handlers)', () => {
+    expect(HT.identHasBannedStem('positioned')).toBe(false);
+    expect(HT.identHasBannedStem('ui.positioned'.split('.')[1])).toBe(false);
   });
 
   it('A4 negative: "Return home" names the word "return" and tells the author to rephrase', () => {
@@ -690,19 +688,31 @@ describe('Chief Linguist r3 assumption rulings (A1, A4, A7, A10)', () => {
     ).toThrow(rephrase);
   });
 
-  const authorRe = /n=12; period [^;]+; entered by author/;
-  it('A7 positive: React output says "entered by author" next to n and period', () => {
-    expect(react(desk())).toMatch(authorRe);
+  // A7 revised (9:50 PM MST): no author-typed figure, n or period; UNKNOWN + legend + label.
+  it('A7r positive: React @tape_performance shows UNKNOWN, the legend and the label, and no "entered by author"', () => {
+    const b = jsxBlocks(react(desk()), 'data-holo-tape-performance')[0] ?? '';
+    expect(b).toContain('UNKNOWN');
+    expect(b).toContain(LEGEND);
+    expect(b).toContain(OUTPUT_LABEL);
+    expect(b).not.toContain('entered by author');
   });
-  it('A7 positive: HTML output says "entered by author" next to n and period', () => {
-    expect(html(desk())).toMatch(authorRe);
+  it('A7r positive: HTML @tape_performance shows UNKNOWN, the legend and the label, and no "entered by author"', () => {
+    const b = htmlBlock(html(desk()), 'data-holo-tape-performance');
+    expect(b).toContain('UNKNOWN');
+    expect(b).toContain(LEGEND);
+    expect(b).toContain(OUTPUT_LABEL);
+    expect(b).not.toContain('entered by author');
   });
-  it('A7 positive: spoken output says "entered by author" next to n and period', () => {
-    const src = `composition "Desk" {${TAPE()}${PRICE}${PERF('Paper P&L: +4.2%', 'spoken: true')}
+  it('A7r positive: spoken @tape_performance says UNKNOWN, the legend and the label', () => {
+    const src = `composition "Desk" {${TAPE()}${PRICE}${PERF('spoken: true')}
 }`;
     const plan = HT.assertHouseTapeComposition(parse(src), { surface: 'voice' });
     expect(plan.spokenLegends).toHaveLength(1);
-    expect(plan.spokenLegends[0].text).toMatch(authorRe);
+    const t = plan.spokenLegends[0].text;
+    expect(t.startsWith('UNKNOWN.')).toBe(true);
+    expect(t).toContain(LEGEND);
+    expect(t).toContain(OUTPUT_LABEL);
+    expect(t).not.toContain('entered by author');
   });
 
   const stateDesk = (state: string, body: string) => `composition "Desk" {

@@ -296,7 +296,7 @@ describe('Lawyer oral surfaces: voice and video must speak the legend (v1)', () 
     @house_tape { asset: "BTC" reader_url: { ref: "user.harbor_reader" } source: "bridge" pool: "${POOL}" }
   }
   object "fig" {
-    @tape_performance { tape: "btc_tape" figure: "would have made 4.2%" n: 12 period: "Nov 2026" ${spoken} }
+    @tape_performance { tape: "btc_tape" ${spoken} }
   }
 }`;
   const ast = (s: string) => {
@@ -316,9 +316,12 @@ describe('Lawyer oral surfaces: voice and video must speak the legend (v1)', () 
       const plan = m.assertHouseTapeComposition(ast(src('spoken: true')), { surface });
       expect(plan.spokenLegends.length).toBe(1);
       expect(plan.spokenLegends[0].text).toContain(m.HYPOTHETICAL_PERFORMANCE_LEGEND_17CFR441);
+      // A7 revised (9:50 PM MST): UNKNOWN + legend + label; no author figure, n or period.
+      expect(plan.spokenLegends[0].text.startsWith('UNKNOWN.')).toBe(true);
       expect(plan.spokenLegends[0].text).toContain(
-        'n=12; period Nov 2026; entered by author; wrapped-BTC pool price (from your reader, unverified), ungraded'
+        'wrapped-BTC pool price (from your reader, unverified), ungraded'
       );
+      expect(plan.spokenLegends[0].text).not.toContain('entered by author');
     });
   }
   it('R-L7c positive: the visual surface does not require spoken', async () => {

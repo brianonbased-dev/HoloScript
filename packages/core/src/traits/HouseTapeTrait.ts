@@ -121,6 +121,15 @@ export const HOUSE_TAPE_BANNED_STEMS: readonly string[] = [
   'send',
   'deposit',
   'withdraw',
+  // R6 reconciled (9:50 PM MST): defence in depth once R15 removes handlers.
+  'bridge',
+  'lend',
+  'borrow',
+  'leverage',
+  'margin',
+  'liquidate',
+  'redeem',
+  'settle',
   // Proposal §4 names mint, burn, seed_liquidity and pull_liquidity.
   'mint',
   'burn',
@@ -162,8 +171,20 @@ export const HOUSE_TAPE_MESSAGES = Object.freeze({
     `This text uses the word "${word}". Rephrase it, or put the figure inside @tape_performance.`,
   src: "An absolute src on an image, media or iframe makes a network request. This composition's only network source is the tape's reader address.",
   href: "A link in a tape composition may only be http or https to a host that isn't denied.",
-  legend:
-    'HoloScript writes the legend inside @tape_performance. Give it a figure, n (a positive whole number) and a period; do not write a legend yourself.',
+  legend: "HoloScript writes the legend inside @tape_performance. Don't write a legend yourself.",
+  performanceFields:
+    '@tape_performance takes no figure, n or period in v1. It shows UNKNOWN with the legend and label until house-computed numbers exist.',
+  trait: (name: string) =>
+    `This tape composition can't use @${name}. In v1 it may use only @house_tape, @tape_price, @tape_performance, @panel, @layout, @tailwind, @text and @link.`,
+  handler: (key: string) =>
+    `This tape composition can't have the handler "${key}". In v1 it is a read-only display with no interactivity.`,
+  tapeName:
+    'A tape name must start with a lowercase letter and use only lowercase letters, digits and _ (32 characters at most).',
+  types:
+    'Each layout, style, text and link setting must be the documented type: a string, or the documented number or choice. Lists, objects and unknown settings are not allowed.',
+  emit: 'HoloScript could not check the code it built for this tape composition, so it will not build it.',
+  emitUnavailable:
+    'This build cannot check tape output (the TypeScript parser is not available), so it cannot build a tape composition.',
   legendSpoken:
     'A voice or video target must speak the legend. Set spoken: true on @tape_performance, or this target cannot build.',
   placement:
@@ -872,7 +893,7 @@ const ZERO_WIDTH = /[\u00AD\u200B-\u200F\u2060\uFEFF]/g;
  * wouldve, paper(s). Linear: no nested quantifiers; input is normalised first.
  */
 const TRIGGER =
-  /(?:^|[^a-z0-9])((?:profits?|loss(?:es)?|returns?|roi|p ?\/ ?l|p ?& ?l|pnl|back ?test(?:ed|ing|s)?|win ?rate|hit ?rate|would have|would've|wouldve|papers?))(?![a-z0-9])/;
+  /(?:^|[^a-z0-9])((?:profits?|profitable|loss(?:es)?|returns?|returned|roi|apy|gains?|p ?\/ ?l|p ?& ?l|pn ?l|back ?test(?:ed|ing|s)?|win ?rate|hit ?rate|would have|would've|wouldve|papers?))(?![a-z0-9])/;
 
 function normalizeText(s: string): string {
   return s
@@ -887,7 +908,10 @@ function normalizeText(s: string): string {
 /** The trigger word matched in `s`, or null. The compile error names this word (A4). */
 export function houseTapeTriggerMatch(s: string): string | null {
   const m = normalizeText(s).match(TRIGGER);
-  return m ? m[1] : null;
+  if (m) return m[1];
+  // R8 addition: split camelCase before matching (pnlCard, winRate, returnedValue).
+  const split = normalizeText(s.replace(/([a-z0-9])([A-Z])/g, '$1 $2')).match(TRIGGER);
+  return split ? split[1] : null;
 }
 
 export function houseTapeTriggerHit(s: string): boolean {
@@ -997,7 +1021,23 @@ export function identHasBannedStem(ident: string): boolean {
  * Member names a code string calls: `a.b(`, `a?.b(`, `a["b"](`, a[`b`](, a['s'+'wap'](, and
  * bare calls `name(`. Parenthesised receivers and whitespace are normalised by the tokenizer.
  */
-function calledNames(toks: Tok[]): string[] {
+/** Optional chaining normalised (R6 reconciled): a?.b → a.b, f?.( → f(, a?.[ → a[. */
+function dropOptionalChaining(toks: Tok[]): Tok[] {
+  const out: Tok[] = [];
+  for (let i = 0; i < toks.length; i++) {
+    const t = toks[i];
+    if (t.k === 'p' && t.v === '?' && toks[i + 1]?.k === 'p' && toks[i + 1].v === '.') {
+      const after = toks[i + 2];
+      if (after && after.k === 'p' && (after.v === '(' || after.v === '[')) i++;
+      continue;
+    }
+    out.push(t);
+  }
+  return out;
+}
+
+function calledNames(rawToks: Tok[]): string[] {
+  const toks = dropOptionalChaining(rawToks);
   const out: string[] = [];
   for (let i = 0; i < toks.length; i++) {
     const t = toks[i];
@@ -1020,6 +1060,11 @@ function calledNames(toks: Tok[]): string[] {
   return out;
 }
 
+/** Names called in a code string, after optional-chaining normalization (R6, N-new-4). */
+export function houseTapeCalledNames(code: string): string[] {
+  return calledNames(tokenize(code));
+}
+
 function mentionsIdent(toks: Tok[], name: string): boolean {
   const lower = name.toLowerCase();
   for (const t of toks) if (t.k === 'id' && t.v.toLowerCase() === lower) return true;
@@ -1030,12 +1075,6 @@ function mentionsValueSlot(toks: Tok[]): boolean {
   for (const t of toks) if (t.k === 'id' && HOUSE_TAPE_VALUE_SLOT_PATTERN.test(t.v)) return true;
   for (const t of toks) if (t.k === 'str' && HOUSE_TAPE_VALUE_SLOT_PATTERN.test(t.v)) return true;
   return false;
-}
-
-function classesOf(cfg: Cfg | undefined): string[] {
-  if (!cfg) return [];
-  const raw = cfg.classes ?? cfg.value ?? cfg._arg0;
-  return typeof raw === 'string' ? raw.split(/\s+/).filter(Boolean) : [];
 }
 
 function tagOf(n: Node): string {
@@ -1059,13 +1098,11 @@ export function houseTapeDescriptor(cfg: Record<string, unknown>): Record<string
   };
 }
 
-/** The line HoloScript prints under the legend in @tape_performance: n, period and the label. */
-/** Marks n and period as author-typed, not house-computed (A7). */
-export const HOUSE_TAPE_AUTHOR_NOTE = 'entered by author';
-
-export function houseTapeLegendContext(cfg: { n?: unknown; period?: unknown }): string {
-  return `n=${String(cfg.n)}; period ${String(cfg.period)}; ${HOUSE_TAPE_AUTHOR_NOTE}; ${HOUSE_TAPE_OUTPUT_LABEL}`;
-}
+/**
+ * A7 revised (9:50 PM MST): @tape_performance takes no author-typed figure, n or period in v1.
+ * It renders UNKNOWN, the legend and the label until house-computed wiring exists (gap, with N2).
+ */
+export const HOUSE_TAPE_PERFORMANCE_VALUE = 'UNKNOWN';
 
 /** What the compiler renders for one @tape_performance (after validation). */
 export function houseTapePerformanceBlock(cfg: Cfg): {
@@ -1076,9 +1113,9 @@ export function houseTapePerformanceBlock(cfg: Cfg): {
 } {
   return {
     tape: String(cfg.tape ?? ''),
-    figure: String(cfg.figure ?? ''),
+    figure: HOUSE_TAPE_PERFORMANCE_VALUE,
     legend: HYPOTHETICAL_PERFORMANCE_LEGEND_17CFR441,
-    context: houseTapeLegendContext(cfg),
+    context: HOUSE_TAPE_OUTPUT_LABEL,
   };
 }
 
@@ -1103,28 +1140,129 @@ export function houseTapePriceBlock(cfg: Cfg): {
 const isTapeComponent = (n: Node) =>
   n.traits.has(HOUSE_TAPE_PRICE_TRAIT) || n.traits.has(HOUSE_TAPE_PERFORMANCE_TRAIT);
 
-/** Does this composition (or these objects) declare a @house_tape or a tape component? */
-export function compositionHasHouseTape(composition: unknown, objects?: unknown[]): boolean {
-  const stack = rootsOf(composition, objects);
-  while (stack.length) {
-    const o = stack.pop()!;
-    const t = traitsOf(o);
-    if (
-      t.has(HOUSE_TAPE_TRAIT) ||
-      t.has(HOUSE_TAPE_PRICE_TRAIT) ||
-      t.has(HOUSE_TAPE_PERFORMANCE_TRAIT)
-    ) {
-      return true;
-    }
-    for (const ch of childrenOf(o)) if (ch && typeof ch === 'object') stack.push(ch);
-  }
-  return false;
+// ── Shared AST walk (R18) ───────────────────────────────────────────────────────────────────────
+
+const TAPE_TRAITS: ReadonlySet<string> = new Set([
+  HOUSE_TAPE_TRAIT,
+  HOUSE_TAPE_PRICE_TRAIT,
+  HOUSE_TAPE_PERFORMANCE_TRAIT,
+]);
+
+/** The only traits a @house_tape composition may use (R15). */
+export const HOUSE_TAPE_ALLOWED_TRAITS: ReadonlySet<string> = new Set([
+  HOUSE_TAPE_TRAIT,
+  HOUSE_TAPE_PRICE_TRAIT,
+  HOUSE_TAPE_PERFORMANCE_TRAIT,
+  'panel',
+  'layout',
+  'tailwind',
+  'text',
+  'link',
+]);
+
+/** Keys under which an AST node lists its traits (HoloComposition, HSPlus, decorators). */
+const TRAIT_LIST_KEYS: ReadonlySet<string> = new Set(['traits', 'directives', 'decorators']);
+
+/** One trait attachment found anywhere in an AST. */
+export interface HouseTapeTraitSite {
+  name: string;
+  /** The array, Map or object that lists the trait (identity used for placement checks). */
+  list: unknown;
+  /** Name of the node that carries the trait, when it has one. */
+  owner: string;
+  /** The AST node that carries the trait (identity used for placement checks). */
+  node: unknown;
 }
 
+const traitNameOf = (v: unknown): string | null => {
+  if (typeof v === 'string') return v.replace(/^@/, '').toLowerCase();
+  if (v && typeof v === 'object' && typeof (v as Cfg).name === 'string') {
+    return String((v as Cfg).name)
+      .replace(/^@/, '')
+      .toLowerCase();
+  }
+  return null;
+};
+
 /**
- * Compile-time rules for a composition that declares @house_tape (R8–R14 allow-lists, plus the
- * tape config rules from §3/§4, Q1, R2, R3, R6, R11). Returns every diagnostic; the caller decides.
+ * Every trait attachment anywhere under `roots` (R18). One iterative pass over the whole AST,
+ * whatever the node kind: objects, ui elements, spatial groups, scenes, conditionals,
+ * iterators, worlds, zones, composition-level traits, templates, HSPlus directives and Maps.
+ * Cycle-safe and linear in the AST size.
  */
+export function houseTapeTraitSites(...roots: unknown[]): HouseTapeTraitSite[] {
+  const sites: HouseTapeTraitSite[] = [];
+  const seen = new Set<unknown>();
+  const recorded = new Set<unknown>();
+  const stack: Array<[unknown, string, unknown]> = roots.map((r) => [r, '', null]);
+  while (stack.length) {
+    const [v, key, parent] = stack.pop()!;
+    if (!v || typeof v !== 'object' || seen.has(v)) continue;
+    seen.add(v);
+    const owner =
+      parent && typeof parent === 'object' && typeof (parent as Cfg).name === 'string'
+        ? String((parent as Cfg).name)
+        : '';
+    const listed = TRAIT_LIST_KEYS.has(key);
+    if (v instanceof Map) {
+      for (const [k, val] of v) {
+        if (listed && typeof k === 'string') {
+          sites.push({ name: k.replace(/^@/, '').toLowerCase(), list: v, owner, node: parent });
+        }
+        stack.push([val, '', parent]);
+      }
+      continue;
+    }
+    if (Array.isArray(v)) {
+      for (const el of v) {
+        if (listed) {
+          const name = traitNameOf(el);
+          if (name) {
+            sites.push({ name, list: v, owner, node: parent });
+            if (el && typeof el === 'object') recorded.add(el);
+          }
+        }
+        stack.push([el, listed ? '#trait' : key, parent]);
+      }
+      continue;
+    }
+    const o = v as Cfg;
+    if (listed) {
+      // Object-map form: traits: { house_tape: {...} }.
+      for (const k of Object.keys(o)) {
+        sites.push({ name: k.replace(/^@/, '').toLowerCase(), list: o, owner, node: parent });
+      }
+    } else if (
+      !recorded.has(o) &&
+      typeof o.type === 'string' &&
+      /trait|directive|decorator/i.test(o.type) &&
+      typeof o.name === 'string'
+    ) {
+      sites.push({
+        name: String(o.name).replace(/^@/, '').toLowerCase(),
+        list: o,
+        owner,
+        node: parent,
+      });
+    }
+    const next = key === '#trait' ? parent : o;
+    for (const [k, val] of Object.entries(o)) {
+      if (val && typeof val === 'object') stack.push([val, k, next]);
+    }
+  }
+  return sites;
+}
+
+/** Does any of these ASTs (any node kind) attach @house_tape, @tape_price or @tape_performance? */
+export function houseTapeIn(...roots: unknown[]): boolean {
+  return houseTapeTraitSites(...roots).some((s) => TAPE_TRAITS.has(s.name));
+}
+
+/** Does this composition (or these objects) declare a @house_tape or a tape component? */
+export function compositionHasHouseTape(composition: unknown, objects?: unknown[]): boolean {
+  return houseTapeIn(composition, objects);
+}
+
 function isAbsoluteUrl(s: string): boolean {
   const v = s.trim();
   return v.startsWith('//') || /^[a-z][a-z0-9+.-]*:/i.test(v);
@@ -1145,32 +1283,176 @@ function hrefStatus(s: string): 'ok' | 'denied' | 'bad' {
   return 'ok';
 }
 
+/** Tape object names (R16): also what the emitter writes into data attributes. */
+export const HOUSE_TAPE_NAME_PATTERN = /^[a-z][a-z0-9_]{0,31}$/;
+
+/** Text variants @text accepts in a tape composition (R17). */
+const TEXT_VARIANTS: ReadonlySet<string> = new Set([
+  'h1',
+  'h2',
+  'h3',
+  'subtitle',
+  'body',
+  'caption',
+]);
+
+/** Display traits whose strings are text, not bindings (refined A3). */
+const DISPLAY_TRAITS: ReadonlySet<string> = new Set([
+  HOUSE_TAPE_TRAIT,
+  HOUSE_TAPE_PRICE_TRAIT,
+  HOUSE_TAPE_PERFORMANCE_TRAIT,
+  'panel',
+  'layout',
+  'tailwind',
+  'text',
+  'link',
+]);
+/** Keys that bind or evaluate a value; a tape-name mention there is HT_VALUE (refined A3). */
+const BIND_KEYS: ReadonlySet<string> = new Set([
+  'state',
+  'path',
+  'bind',
+  'from',
+  'data',
+  'items',
+  'value',
+  'ref',
+  'expr',
+  'expression',
+  'when',
+  'if',
+  'each',
+  'model',
+  'source',
+  'into',
+]);
+
+/** `{...}`, `{{...}}` and `${...}` segments of a string, linear (refined A3). */
+function expressionSegments(s: string): string[] {
+  const out: string[] = [];
+  let depth = 0;
+  let start = -1;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (c === '{') {
+      if (depth === 0) start = i + 1;
+      depth++;
+    } else if (c === '}' && depth > 0) {
+      depth--;
+      if (depth === 0 && start >= 0) {
+        out.push(s.slice(start, i));
+        start = -1;
+      }
+    }
+  }
+  if (depth > 0 && start >= 0) out.push(s.slice(start));
+  return out;
+}
+
+/** Allowed keys and types per display trait (R17). Anything else is HT_STYLE. */
+function typesOk(traitName: string, cfg: Cfg): boolean {
+  const str = (v: unknown) => typeof v === 'string';
+  for (const [k, v] of Object.entries(cfg)) {
+    if (k === 'loc' || k === 'type') continue;
+    switch (traitName) {
+      case 'tailwind':
+        if (!(k === 'classes' || k === '_arg0' || k === 'value') || !str(v)) return false;
+        break;
+      case 'panel':
+        if (k !== 'tag' || !str(v)) return false;
+        break;
+      case 'text':
+        if (k === 'content') {
+          if (!str(v)) return false;
+        } else if (k === 'variant') {
+          if (!str(v) || !TEXT_VARIANTS.has(String(v))) return false;
+        } else return false;
+        break;
+      case 'link':
+        if (k === 'href' || k === 'content') {
+          if (!str(v)) return false;
+        } else if (k === 'target') {
+          if (v !== '_blank' && v !== '_self') return false;
+        } else return false;
+        break;
+      case HOUSE_TAPE_PRICE_TRAIT:
+        if (!((k === 'tape' || k === 'field') && str(v))) return false;
+        break;
+      case HOUSE_TAPE_PERFORMANCE_TRAIT:
+        if (k === 'tape') {
+          if (!str(v)) return false;
+        } else if (k === 'spoken') {
+          if (typeof v !== 'boolean') return false;
+        } else if (k !== 'figure' && k !== 'n' && k !== 'period' && k !== 'legend') return false;
+        break;
+      default:
+        break;
+    }
+  }
+  return true;
+}
+
+function classesOf(cfg: Cfg | undefined): string[] {
+  if (!cfg) return [];
+  const raw = cfg.classes ?? cfg.value ?? cfg._arg0;
+  return typeof raw === 'string' ? raw.split(/\s+/).filter(Boolean) : [];
+}
+
+/**
+ * Compile-time rules for a composition that declares @house_tape (R8–R18 allow-lists, plus the
+ * tape config rules from §3/§4, Q1, R2, R3, R6, R11). Returns every diagnostic; the caller decides.
+ */
 export function checkHouseTapeComposition(
   composition: unknown,
   options: { surface?: HouseTapeSurface; objects?: unknown[] } = {}
 ): HouseTapePlan {
   const surface = options.surface ?? 'visual';
   const nodes = walk(rootsOf(composition, options.objects));
+  const sites = houseTapeTraitSites(composition, options.objects);
   const tapes = nodes.filter((n) => n.traits.has(HOUSE_TAPE_TRAIT));
   const plan: HouseTapePlan = {
-    active: tapes.length > 0 || nodes.some(isTapeComponent),
+    active: sites.some((s) => TAPE_TRAITS.has(s.name)),
     tapes: tapes.map((t) => t.name),
     diagnostics: [],
     spokenLegends: [],
   };
   if (!plan.active) return plan;
-  const diag = (code: string, n: Node, message: string) => {
-    if (
-      !plan.diagnostics.some((d) => d.code === code && d.object === n.name && d.message === message)
-    ) {
-      plan.diagnostics.push({ code, object: n.name, message });
-    }
+  // Linear de-dupe (R8 addition).
+  const seenDiag = new Set<string>();
+  const diag = (code: string, n: { name: string }, message: string) => {
+    const k = `${code}\u0000${n.name}\u0000${message}`;
+    if (seenDiag.has(k)) return;
+    seenDiag.add(k);
+    plan.diagnostics.push({ code, object: n.name, message });
   };
   const tapeNames = new Set(tapes.map((t) => t.name));
+  const comp = (composition ?? {}) as Cfg;
+  const compNode = { name: String(comp.name ?? '') };
 
-  // 1. The tape itself (§3/§4, Q1, R2, R3, R10, R11).
+  // 0. R15 trait allow-list and R18 placement, over every node kind.
+  // Objects carry their traits twice (traits[] and the directives[] mirror); placement is judged
+  // by the carrying node, not the list.
+  const walkedNodes = new Set<unknown>(nodes.map((n) => n.obj));
+  for (const site of sites) {
+    const at = { name: site.owner || compNode.name };
+    if (!HOUSE_TAPE_ALLOWED_TRAITS.has(site.name)) {
+      diag('HT_TRAIT', at, HOUSE_TAPE_MESSAGES.trait(site.name));
+    } else if (TAPE_TRAITS.has(site.name) && !walkedNodes.has(site.node)) {
+      diag('HT_PLACEMENT', at, HOUSE_TAPE_MESSAGES.placement);
+    }
+  }
+
+  // Composition name (Mapping N-new-2): scanned like any text; escaped by the emitter (R16).
+  {
+    const word = houseTapeTriggerMatch(compNode.name);
+    if (word) diag('HT_TRIGGER', compNode, HOUSE_TAPE_MESSAGES.trigger(word));
+    if (compNode.name.includes('${')) diag('HT_NETWORK', compNode, HOUSE_TAPE_MESSAGES.network);
+  }
+
+  // 1. The tape itself (§3/§4, Q1, R2, R3, R10, R11, R16 name).
   for (const t of tapes) {
     const cfg = t.traits.get(HOUSE_TAPE_TRAIT)!;
+    if (!HOUSE_TAPE_NAME_PATTERN.test(t.name)) diag('HT_NAME', t, HOUSE_TAPE_MESSAGES.tapeName);
     if (typeof cfg.asset !== 'string' || !HOUSE_TAPE_ASSETS.includes(cfg.asset)) {
       diag('HT_ASSET', t, HOUSE_TAPE_MESSAGES.asset);
     }
@@ -1178,6 +1460,7 @@ export function checkHouseTapeComposition(
     const isRef =
       !!r &&
       typeof r === 'object' &&
+      !Array.isArray(r) &&
       typeof (r as Cfg).ref === 'string' &&
       !!String((r as Cfg).ref).trim();
     if (typeof r === 'string') {
@@ -1232,13 +1515,13 @@ export function checkHouseTapeComposition(
     const price = n.traits.get(HOUSE_TAPE_PRICE_TRAIT);
     const performance = n.traits.get(HOUSE_TAPE_PERFORMANCE_TRAIT);
 
-    // 2. Object names (R8 trigger list includes pnl_* identifiers).
+    // 2. Object names (R8 trigger list includes pnl_* identifiers, camelCase split).
     {
       const word = houseTapeTriggerMatch(n.name);
       if (word) diag('HT_TRIGGER', n, HOUSE_TAPE_MESSAGES.trigger(word));
     }
 
-    // 3. Owned components (R8, R9, R13).
+    // 3. Owned components (R8, R9, R13, A7 revised).
     if (price || performance) {
       const cfg = (price ?? performance)!;
       const tapeRef = cfg.tape;
@@ -1250,15 +1533,13 @@ export function checkHouseTapeComposition(
       }
       if (performance) {
         if (n.parent !== null) diag('HT_PLACEMENT', n, HOUSE_TAPE_MESSAGES.placement);
-        const figure = performance.figure;
-        const nOk =
-          typeof performance.n === 'number' && Number.isInteger(performance.n) && performance.n > 0;
-        const periodOk =
-          typeof performance.period === 'string' &&
-          !!performance.period.trim() &&
-          performance.period.length <= 128;
-        const figureOk = typeof figure === 'string' && !!figure.trim() && figure.length <= 512;
-        if (!nOk || !periodOk || !figureOk) diag('HT_LEGEND', n, HOUSE_TAPE_MESSAGES.legend);
+        if (
+          performance.figure !== undefined ||
+          performance.n !== undefined ||
+          performance.period !== undefined
+        ) {
+          diag('HT_LEGEND', n, HOUSE_TAPE_MESSAGES.performanceFields);
+        }
         if (surface !== 'visual') {
           if (performance.spoken !== true)
             diag('HT_LEGEND_SPOKEN', n, HOUSE_TAPE_MESSAGES.legendSpoken);
@@ -1267,7 +1548,7 @@ export function checkHouseTapeComposition(
             plan.spokenLegends.push({
               figure: n.name,
               legend: b.legend,
-              text: `${b.legend} ${b.context}`,
+              text: `${b.figure}. ${b.legend} ${b.context}`,
             });
           }
         }
@@ -1294,15 +1575,18 @@ export function checkHouseTapeComposition(
       }
     }
 
-    // 4. Per-trait rules: network (R10), style (R9), legend (R8), values (R8), verbs (R6).
+    // 4. Per-trait rules: handlers (R15), network (R10), style and types (R9, R17), legend (R8),
+    //    values (R8, refined A3), verbs (R6).
     for (const [traitName, cfg] of n.traits) {
       const isOwnTapeCfg = traitName === HOUSE_TAPE_TRAIT && cfg === ownTape;
       const isComponentCfg =
         traitName === HOUSE_TAPE_PRICE_TRAIT || traitName === HOUSE_TAPE_PERFORMANCE_TRAIT;
+      const isDisplay = DISPLAY_TRAITS.has(traitName);
 
       if (NETWORK_TRAITS.has(traitName.toLowerCase()))
         diag('HT_NETWORK', n, HOUSE_TAPE_MESSAGES.network);
       if (traitName === 'theme') diag('HT_STYLE', n, HOUSE_TAPE_MESSAGES.style);
+      if (isDisplay && !typesOk(traitName, cfg)) diag('HT_STYLE', n, HOUSE_TAPE_MESSAGES.types);
       if (traitName === 'tailwind') {
         for (const cls of classesOf(cfg)) {
           if (!HOUSE_TAPE_STYLE_ALLOWLIST.has(cls)) {
@@ -1314,17 +1598,18 @@ export function checkHouseTapeComposition(
       if (traitName === 'layout' && !layoutOk(cfg)) diag('HT_STYLE', n, HOUSE_TAPE_MESSAGES.style);
       if (
         traitName === 'panel' &&
-        typeof cfg.tag === 'string' &&
-        !HOUSE_TAPE_PANEL_TAGS.has(cfg.tag.toLowerCase())
+        cfg.tag !== undefined &&
+        !(typeof cfg.tag === 'string' && HOUSE_TAPE_PANEL_TAGS.has(cfg.tag.toLowerCase()))
       ) {
         diag('HT_STYLE', n, HOUSE_TAPE_MESSAGES.style);
       }
 
       for (const k of keyNames(cfg)) {
         const kl = k.toLowerCase();
+        if (/^on[a-z_]/i.test(k)) diag('HT_TRAIT', n, HOUSE_TAPE_MESSAGES.handler(k));
         if (STYLE_KEYS.has(kl)) diag('HT_STYLE', n, HOUSE_TAPE_MESSAGES.style);
-        if (NETWORK_KEYS.has(kl) && !isOwnTapeCfg)
-          diag('HT_NETWORK', n, HOUSE_TAPE_MESSAGES.network);
+        // Mapping N-new-3: no self-exemption; reader_url is not a NETWORK_KEYS entry.
+        if (NETWORK_KEYS.has(kl)) diag('HT_NETWORK', n, HOUSE_TAPE_MESSAGES.network);
         if (kl === 'legend') diag('HT_LEGEND', n, HOUSE_TAPE_MESSAGES.legend);
       }
 
@@ -1332,7 +1617,7 @@ export function checkHouseTapeComposition(
       for (const [key, s] of entries) {
         const kl = key.toLowerCase();
         if (s.includes('${')) diag('HT_NETWORK', n, HOUSE_TAPE_MESSAGES.network);
-        if (!(traitName === HOUSE_TAPE_PERFORMANCE_TRAIT && kl === 'figure')) {
+        {
           const word = houseTapeTriggerMatch(s);
           if (word) diag('HT_TRIGGER', n, HOUSE_TAPE_MESSAGES.trigger(word));
         }
@@ -1350,19 +1635,35 @@ export function checkHouseTapeComposition(
           diag('HT_VALUE', n, HOUSE_TAPE_MESSAGES.value);
           continue;
         }
+        // Refined A3: a tape-name mention is HT_VALUE only in a binding or expression position:
+        // any string of a non-display trait, a binding key, or a {…} / ${…} segment.
+        const bindingPosition = !isDisplay || BIND_KEYS.has(kl);
         const toks = tokenize(s);
+        const exprToks = bindingPosition ? toks : tokenize(expressionSegments(s).join(' '));
         for (const tn of tapeNames) {
-          if (mentionsIdent(toks, tn)) diag('HT_VALUE', n, HOUSE_TAPE_MESSAGES.value);
+          if (mentionsIdent(exprToks, tn)) diag('HT_VALUE', n, HOUSE_TAPE_MESSAGES.value);
         }
-        if (!TEXT_KEYS.has(kl)) {
+        if (!TEXT_KEYS.has(kl) || !isDisplay) {
           if (mentionsValueSlot(toks)) diag('HT_VALUE', n, HOUSE_TAPE_MESSAGES.value);
           if (calledNames(toks).some(identHasBannedStem))
             diag('HT_READ_ONLY', n, HOUSE_TAPE_MESSAGES.readOnly);
+        } else if (mentionsValueSlot(exprToks)) {
+          diag('HT_VALUE', n, HOUSE_TAPE_MESSAGES.value);
         }
       }
     }
 
-    // 5. Object properties count as configuration too (Mapping r2 B3(c)).
+    // 5. Object properties count as configuration too (Mapping r2 B3(c)). They are never
+    //    rendered in a tape composition (R16 emitter), but they are still checked.
+    for (const k of keyNames(n.obj.properties)) {
+      if (/^on[a-z_]/i.test(k)) diag('HT_TRAIT', n, HOUSE_TAPE_MESSAGES.handler(k));
+    }
+    if (Array.isArray(n.obj.properties)) {
+      for (const p of n.obj.properties as Cfg[]) {
+        const k = String(p?.key ?? '');
+        if (/^on[a-z_]/i.test(k)) diag('HT_TRAIT', n, HOUSE_TAPE_MESSAGES.handler(k));
+      }
+    }
     for (const [key, s] of propertyStrings(n)) {
       if (s.includes('${')) diag('HT_NETWORK', n, HOUSE_TAPE_MESSAGES.network);
       if (NETWORK_KEYS.has(key.toLowerCase())) diag('HT_NETWORK', n, HOUSE_TAPE_MESSAGES.network);
@@ -1379,8 +1680,11 @@ export function checkHouseTapeComposition(
         else if (st === 'bad') diag('HT_NETWORK', n, HOUSE_TAPE_MESSAGES.href);
       }
       const toks = tokenize(s.length > 65_536 ? '' : s);
+      const exprToks = BIND_KEYS.has(key.toLowerCase())
+        ? toks
+        : tokenize(expressionSegments(s).join(' '));
       for (const tn of tapeNames)
-        if (mentionsIdent(toks, tn)) diag('HT_VALUE', n, HOUSE_TAPE_MESSAGES.value);
+        if (mentionsIdent(exprToks, tn)) diag('HT_VALUE', n, HOUSE_TAPE_MESSAGES.value);
     }
 
     // 6. Any other style-bearing tag (<style>, <script>…) via theme/panel/type.
@@ -1395,29 +1699,17 @@ export function checkHouseTapeComposition(
     scanState(n, n.obj.state);
   }
 
-  // A10: composition.state (and template state) is walked for triggers, ${}, endpoint keys
-  // and the src/href deny-list, so a state string cannot bypass R8.
-  const comp = (composition ?? {}) as Cfg;
-  const stateOwner: Node = {
-    obj: comp,
-    name: String(comp.name ?? 'state'),
-    traits: new Map(),
-    parent: null,
-  };
-  scanState(stateOwner, comp.state);
+  // A10: composition.state, environment and template state are walked for triggers, ${},
+  // endpoint keys and the src/href rules, so a state string cannot bypass R8.
+  scanState(compNode, comp.state);
+  scanState(compNode, comp.environment);
   for (const t of (Array.isArray(comp.templates) ? comp.templates : []) as Cfg[]) {
-    const tn: Node = {
-      obj: t,
-      name: String(t.name ?? 'template'),
-      traits: new Map(),
-      parent: null,
-    };
-    scanState(tn, t.state);
+    scanState({ name: String(t.name ?? 'template') }, t.state);
   }
 
   return plan;
 
-  function scanState(n: Node, v: unknown) {
+  function scanState(n: { name: string }, v: unknown) {
     if (v == null) return;
     // HoloState is { type: 'State', properties: [{ key, value }] }; walk by property key
     // so endpoint/src/href names are visible (a raw object walk would see only "value").
@@ -1462,11 +1754,94 @@ export function assertHouseTapeComposition(
 }
 
 /**
- * R14: a compile target without the shared validator calls this first. Any @house_tape,
- * @tape_price or @tape_performance makes the target refuse with a plain error.
+ * R14 / R18: a compile target without the shared validator calls this first, with every argument
+ * of the entry point. Any @house_tape, @tape_price or @tape_performance anywhere in any of them
+ * (any node kind) makes the target refuse with a plain error.
  */
-export function rejectHouseTapeForTarget(composition: unknown, target: string): void {
-  if (compositionHasHouseTape(composition)) {
+export function rejectHouseTapeForTarget(
+  composition: unknown,
+  target: string,
+  ...more: unknown[]
+): void {
+  if (houseTapeIn(composition, ...more)) {
     throw new Error(`@house_tape [HT_TARGET] ${target}: ${HOUSE_TAPE_MESSAGES.target}`);
   }
+}
+
+// ── Compile-time JSX check (R16) ────────────────────────────────────────────────────────────────
+
+/** Minimal shape of the TypeScript module this check uses. */
+export interface HouseTapeTsParser {
+  createSourceFile: (
+    fileName: string,
+    text: string,
+    languageVersion: number,
+    setParentNodes?: boolean,
+    scriptKind?: number
+  ) => unknown;
+  ScriptTarget: { Latest: number };
+  ScriptKind: { TSX: number };
+}
+
+let tsParserCache: HouseTapeTsParser | null | undefined;
+
+/**
+ * Load the TypeScript parser for R16 without a static import (core also runs in browsers).
+ * Returns null when it cannot be loaded; callers then fail closed.
+ */
+export function loadHouseTapeTsParser(): HouseTapeTsParser | null {
+  if (tsParserCache !== undefined) return tsParserCache;
+  tsParserCache = null;
+  try {
+    const proc = (globalThis as { process?: Record<string, any> }).process;
+    const mod = proc?.getBuiltinModule?.('node:module') as
+      | { createRequire?: (from: string) => (id: string) => unknown }
+      | undefined;
+    if (mod?.createRequire) {
+      const bases: string[] = [];
+      try {
+        const metaUrl = (import.meta as { url?: string }).url;
+        if (metaUrl) bases.push(metaUrl);
+      } catch {
+        /* no import.meta in this build */
+      }
+      if (typeof proc?.cwd === 'function') bases.push(`${proc.cwd()}/`);
+      for (const base of bases) {
+        try {
+          const ts = mod.createRequire(base)('typescript') as HouseTapeTsParser;
+          if (ts && typeof ts.createSourceFile === 'function') {
+            tsParserCache = ts;
+            break;
+          }
+        } catch {
+          /* try the next base */
+        }
+      }
+    }
+  } catch {
+    tsParserCache = null;
+  }
+  return tsParserCache;
+}
+
+/**
+ * R16: parse emitted tape-composition JSX with the TypeScript parser. Any parse diagnostic, or no
+ * parser at all, is a compile error (fail closed).
+ */
+export function checkHouseTapeJsx(code: string, ts: HouseTapeTsParser | null): void {
+  if (!ts) throw new Error(`@house_tape [HT_EMIT] output: ${HOUSE_TAPE_MESSAGES.emitUnavailable}`);
+  const sf = ts.createSourceFile(
+    'tape.tsx',
+    code,
+    ts.ScriptTarget.Latest,
+    false,
+    ts.ScriptKind.TSX
+  ) as { parseDiagnostics?: unknown[] };
+  if ((sf.parseDiagnostics ?? []).length > 0) {
+    throw new Error(`@house_tape [HT_EMIT] output: ${HOUSE_TAPE_MESSAGES.emit}`);
+  }
+}
+
+export function assertHouseTapeJsx(code: string): void {
+  checkHouseTapeJsx(code, loadHouseTapeTsParser());
 }

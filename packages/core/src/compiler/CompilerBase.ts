@@ -689,32 +689,56 @@ export function readGroupBlocksAsSpatialGroups(composition: HoloComposition): Ho
   };
 }
 
+/** Public compile entry points gated for @house_tape on targets without the validator (R18). */
+const HOUSE_TAPE_GATED_ENTRIES: ReadonlySet<string> = new Set([
+  'compile',
+  'compileToBundle',
+  'compileModule',
+  'compileAST',
+  'compileDetailed',
+  'compileToFiles',
+]);
+
 export abstract class CompilerBase implements ICompiler {
   protected rbac = getRBAC();
 
   constructor() {
-    // @house_tape (Chief Linguist R14): a target without the shared tape validator refuses
-    // @house_tape / @tape_price / @tape_performance with a plain error before compiling.
+    // @house_tape (Chief Linguist R14, R18): a target without the shared tape validator refuses
+    // @house_tape / @tape_price / @tape_performance with a plain error on EVERY public compile
+    // entry point (compile, compileToBundle, compileModule, compileAST, compileDetailed,
+    // compileToFiles), whether it is a prototype method, an async method or an arrow-function
+    // field assigned after this constructor runs. The returned Proxy wraps the entry on every
+    // read, so later reassignment cannot drop the gate.
     if (!this.handlesHouseTape()) {
-      const self = this as unknown as { compile: (...args: unknown[]) => unknown };
-      const inner = self.compile;
       const target = new.target?.name || 'CompilerBase';
-      const isAsync = inner?.constructor?.name === 'AsyncFunction';
-      if (typeof inner === 'function') {
-        Object.defineProperty(this, 'compile', {
-          configurable: true,
-          writable: true,
-          value: function (this: unknown, composition: unknown, ...rest: unknown[]) {
+      const wrapped = new WeakMap<object, unknown>();
+      return new Proxy(this, {
+        get(obj, prop, receiver) {
+          const value = Reflect.get(obj, prop, receiver);
+          if (
+            typeof prop !== 'string' ||
+            !HOUSE_TAPE_GATED_ENTRIES.has(prop) ||
+            typeof value !== 'function'
+          ) {
+            return value;
+          }
+          const cached = wrapped.get(value);
+          if (cached) return cached;
+          const inner = value as (...args: unknown[]) => unknown;
+          const isAsync = inner.constructor?.name === 'AsyncFunction';
+          const gate = function (this: unknown, ...args: unknown[]) {
             try {
-              rejectHouseTapeForTarget(composition, target);
+              rejectHouseTapeForTarget(args[0], target, ...args.slice(1));
             } catch (e) {
               if (isAsync) return Promise.reject(e);
               throw e;
             }
-            return inner.call(this, composition, ...rest);
-          },
-        });
-      }
+            return inner.apply(this, args);
+          };
+          wrapped.set(value, gate);
+          return gate;
+        },
+      });
     }
   }
 

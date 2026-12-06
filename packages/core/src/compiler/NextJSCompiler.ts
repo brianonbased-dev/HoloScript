@@ -14,6 +14,11 @@
 
 import { CompilerBase, type CapabilityTokenCredential } from './CompilerBase';
 import { Native2DCompiler, type Native2DCompilerOptions } from './Native2DCompiler';
+import {
+  assertHouseTapeComposition,
+  assertHouseTapeJsx,
+  compositionHasHouseTape,
+} from '../traits/HouseTapeTrait';
 import type { HoloComposition, HoloObjectTrait } from '../parser/HoloCompositionTypes';
 import type { JsonLdSceneGraph } from './SemanticSceneGraph';
 
@@ -117,6 +122,16 @@ export class NextJSCompiler extends CompilerBase {
   }
 
   private buildNextRoute(composition: HoloComposition): NextJSCompileResult {
+    // @house_tape (R18): validate before ANY branch, including the redirect page below.
+    const houseTape = compositionHasHouseTape(composition);
+    if (houseTape) assertHouseTapeComposition(composition, { surface: 'visual' });
+    const result = this.buildNextRouteUnchecked(composition);
+    // R16: the final page is ts-parsed at compile time for a tape composition.
+    if (houseTape) assertHouseTapeJsx(result.code);
+    return result;
+  }
+
+  private buildNextRouteUnchecked(composition: HoloComposition): NextJSCompileResult {
     const compiler = new Native2DCompiler();
 
     // Extract @page and @metadata traits

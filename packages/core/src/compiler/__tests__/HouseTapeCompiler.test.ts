@@ -266,11 +266,11 @@ describe('§4/§6 deny-list: Kalshi and Coinbase hosts (Lawyer #6)', () => {
     });
   }
 
-  it('R4.2 positive: a @wallet provider named "coinbase" elsewhere is not banned (host-based list)', () => {
+  it('R4.2 positive: the word "coinbase" in plain text is not banned (host-based list; R15 made @wallet itself HT_TRAIT)', () => {
     const src = comp(
       tape() +
         `
-  object "w" { @wallet { provider: "coinbase" } }`
+  object "w" { @text { content: "coinbase" } }`
     );
     expect(() => bothCompile(src)).not.toThrow();
   });
@@ -345,11 +345,12 @@ describe('Q4: BTC only in v1', () => {
 
 // ---------------------------------------------------------------------------------------------
 // Q6 (CoS) + Lawyer legend section, rebuilt for R8/R9/R13: @tape_performance is the only place a
-// simulated figure may appear; the compiler emits figure + legend + n/period/label as ONE block.
+// simulated figure may appear. A7 revised (9:50 PM MST): v1 takes no figure, n or period; the
+// compiler emits UNKNOWN + legend + label as ONE block.
 // ---------------------------------------------------------------------------------------------
 const PERIOD = '2026-11-01 to 2026-11-30';
-const perf = (figure: string, fields = `n: 12 period: "${PERIOD}"`, extra = '') => `
-  object "sim" { @tape_performance { tape: "btc_tape" figure: "${figure}" ${fields} ${extra} } }`;
+const perf = (fields = '') => `
+  object "sim" { @tape_performance { tape: "btc_tape" ${fields} } }`;
 const plainFigure = (text: string, wrapper = '', objExtra = '') => `
   object "sim_card" {
     ${wrapper}
@@ -371,13 +372,8 @@ describe('Q6 trigger: simulated P&L, hit rate, "would have" only inside @tape_pe
     it(`R-Q6a negative: a ${kind} figure outside @tape_performance is a compile error`, () => {
       bothThrow(comp(tape() + plainFigure(text)), /\[HT_TRIGGER\]/);
     });
-    it(`R-Q6b positive: a ${kind} figure in @tape_performance compiles with the legend in the same element`, () => {
-      const { h, r } = bothCompile(comp(tape() + perf(text)));
-      for (const out of [h, r]) {
-        const b = performanceBlock(out);
-        expect(b).toContain(LEGEND_HEAD);
-        expect(b).toContain('n=12');
-      }
+    it(`R-Q6b negative (A7 revised): a ${kind} figure in @tape_performance is a compile error (no figure in v1)`, () => {
+      bothThrow(comp(tape() + perf(`figure: "${text}"`)), /\[HT_LEGEND\]/);
     });
   }
 
@@ -394,7 +390,7 @@ describe('Q6 trigger: simulated P&L, hit rate, "would have" only inside @tape_pe
     bothThrow(
       comp(
         tape() +
-          perf('Simulated P&L: +$412') +
+          perf() +
           `
   object "l" { @text { legend: "Past results may differ." } }`
       ),
@@ -404,21 +400,22 @@ describe('Q6 trigger: simulated P&L, hit rate, "would have" only inside @tape_pe
 });
 
 describe('Lawyer placement under R8/R9: the legend is inside the @tape_performance element; user legends are errors', () => {
-  it('R-L3a positive: figure, full legend, n, period and label are one element', () => {
-    const { h, r } = bothCompile(comp(tape() + perf('Simulated P&L: +$412')));
+  it('R-L3a positive: UNKNOWN, the full legend and the label are one element (A7 revised)', () => {
+    const { h, r } = bothCompile(comp(tape() + perf()));
     for (const out of [h, r]) {
       const b = performanceBlock(out);
+      expect(b).toContain('UNKNOWN');
       expect(b).toContain(LEGEND_HEAD);
       expect(b).toContain('similar to these being shown.');
-      expect(b).toContain(PERIOD);
       expect(b).toContain(OUTPUT_LABEL);
+      expect(b).not.toContain(PERIOD);
     }
   });
 
   it('R-L3b negative: footer-only user legend is a compile error', () => {
     const src = comp(
       tape() +
-        perf('Simulated P&L: +$412') +
+        perf() +
         `
   object "foot" { @panel { tag: "footer" } object "l" { @text { legend: "${LEGEND_NAME}" } } }`
     );
@@ -429,7 +426,7 @@ describe('Lawyer placement under R8/R9: the legend is inside the @tape_performan
     const src = comp(
       tape() +
         `
-  object "foot" { @panel { tag: "footer" } ${perf('Simulated P&L: +$412')} }`
+  object "foot" { @panel { tag: "footer" } ${perf()} }`
     );
     bothThrow(src, /\[HT_PLACEMENT\]/);
   });
@@ -437,7 +434,7 @@ describe('Lawyer placement under R8/R9: the legend is inside the @tape_performan
   it('R-L3d negative: link-only legend is a compile error', () => {
     const src = comp(
       tape() +
-        perf('Simulated P&L: +$412') +
+        perf() +
         `
   object "l" { @link { href: "/legend" content: "${LEGEND_NAME}" legend: "${LEGEND_NAME}" } }`
     );
@@ -447,7 +444,7 @@ describe('Lawyer placement under R8/R9: the legend is inside the @tape_performan
   it('R-L3e negative: tooltip-only legend is a compile error', () => {
     const src = comp(
       tape() +
-        perf('Simulated P&L: +$412') +
+        perf() +
         `
   object "l" { @text { content: "i" tooltip: { legend: "${LEGEND_NAME}" } } }`
     );
@@ -458,7 +455,7 @@ describe('Lawyer placement under R8/R9: the legend is inside the @tape_performan
     const src = comp(
       tape() +
         `
-  object "legal" { @page { route: "/legal" } ${perf('Simulated P&L: +$412')} }`
+  object "legal" { @page { route: "/legal" } ${perf()} }`
     );
     bothThrow(src, /\[HT_PLACEMENT\]/);
   });
@@ -466,7 +463,7 @@ describe('Lawyer placement under R8/R9: the legend is inside the @tape_performan
   it('R-L3g negative: a user legend elsewhere on the same page is a compile error', () => {
     const src = comp(
       tape() +
-        perf('Simulated P&L: +$412') +
+        perf() +
         `
   object "elsewhere" { @text { legend: "${LEGEND_NAME}" n: 12 period: "${PERIOD}" } }`
     );
@@ -478,7 +475,7 @@ describe('Lawyer legibility under R9: fixed inline styles; style off the allow-l
   it('R-L4a negative: a user variant on a legend is a compile error', () => {
     const src = comp(
       tape() +
-        perf('Simulated P&L: +$412') +
+        perf() +
         `
   object "l" { @text { legend: "${LEGEND_NAME}" variant: "caption" } }`
     );
@@ -488,7 +485,7 @@ describe('Lawyer legibility under R9: fixed inline styles; style off the allow-l
   it('R-L4b negative: opacity-50 anywhere in a tape composition is a compile error', () => {
     const src = comp(
       tape() +
-        perf('Simulated P&L: +$412') +
+        perf() +
         `
   object "x" { @tailwind("opacity-50") }`
     );
@@ -498,18 +495,18 @@ describe('Lawyer legibility under R9: fixed inline styles; style off the allow-l
   it('R-L4c negative: sr-only anywhere in a tape composition is a compile error', () => {
     const src = comp(
       tape() +
-        perf('Simulated P&L: +$412') +
+        perf() +
         `
   object "x" { @tailwind("sr-only") }`
     );
     bothThrow(src, /\[HT_STYLE\]/);
   });
 
-  it('R-L4d positive: the legend and the figure share the same fixed inline font size', () => {
-    const h = html(comp(tape() + perf('Simulated P&L: +$412')));
+  it('R-L4d positive: the legend and the UNKNOWN figure share the same fixed inline font size', () => {
+    const h = html(comp(tape() + perf()));
     const b = performanceBlock(h);
     const sizes = [...b.matchAll(/font-size:(\d+px)/g)].map((m) => m[1]);
-    expect(sizes.length).toBeGreaterThanOrEqual(4);
+    expect(sizes.length).toBeGreaterThanOrEqual(3);
     expect(new Set(sizes)).toEqual(new Set(['16px']));
     expect(b).not.toMatch(/inherit|class=/);
   });
@@ -518,7 +515,7 @@ describe('Lawyer legibility under R9: fixed inline styles; style off the allow-l
     const src = comp(
       tape() +
         `
-  object "sim" { @tape_performance { tape: "btc_tape" figure: "P&L" n: 12 period: "${PERIOD}" } @panel { tag: "section" collapsible: true } }`
+  object "sim" { @tape_performance { tape: "btc_tape" } @panel { tag: "section" collapsible: true } }`
     );
     bothThrow(src, /\[HT_PLACEMENT\]/);
   });
@@ -526,7 +523,7 @@ describe('Lawyer legibility under R9: fixed inline styles; style off the allow-l
   it('R-L5b negative: a <details> panel in a tape composition is a compile error', () => {
     const src = comp(
       tape() +
-        perf('Simulated P&L: +$412') +
+        perf() +
         `
   object "box" { @panel { tag: "details" } }`
     );
@@ -534,23 +531,24 @@ describe('Lawyer legibility under R9: fixed inline styles; style off the allow-l
   });
 });
 
-describe('Lawyer: n, the period and the label sit next to the legend (R7 label, R8 block)', () => {
-  it('R-L6a negative: @tape_performance with no n is a compile error', () => {
-    bothThrow(comp(tape() + perf('P&L +3', `period: "${PERIOD}"`)), /\[HT_LEGEND\]/);
+describe('Lawyer: the label sits next to the legend; A7 revised: no author figure, n or period in v1', () => {
+  it('R-L6a negative (A7 revised): @tape_performance with n is a compile error', () => {
+    bothThrow(comp(tape() + perf('n: 12')), /\[HT_LEGEND\]/);
   });
 
-  it('R-L6b negative: @tape_performance with no period is a compile error', () => {
-    bothThrow(comp(tape() + perf('P&L +3', 'n: 12')), /\[HT_LEGEND\]/);
+  it('R-L6b negative (A7 revised): @tape_performance with a period is a compile error', () => {
+    bothThrow(comp(tape() + perf(`period: "${PERIOD}"`)), /\[HT_LEGEND\]/);
   });
 
-  it('R-L6c positive: "n=12; period …; entered by author; <label>" is emitted right after the legend', () => {
-    const { h, r } = bothCompile(comp(tape() + perf('P&L +3')));
+  it('R-L6c positive: the label is emitted right after the legend, with no "entered by author"', () => {
+    const { h, r } = bothCompile(comp(tape() + perf()));
     for (const out of [h, r]) {
       const b = performanceBlock(out);
       const legendAt = b.indexOf(LEGEND_HEAD);
-      const ctxAt = b.indexOf(`n=12; period ${PERIOD}; entered by author; ${OUTPUT_LABEL}`);
+      const ctxAt = b.indexOf(OUTPUT_LABEL);
       expect(legendAt).toBeGreaterThan(0);
       expect(ctxAt).toBeGreaterThan(legendAt);
+      expect(b).not.toContain('entered by author');
     }
   });
 });
