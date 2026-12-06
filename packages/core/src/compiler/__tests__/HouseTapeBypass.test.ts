@@ -253,7 +253,7 @@ describe('B5: legend injection, carriers, tape-object figures, wider trigger', (
     }
   }`
     );
-    bothThrow(src, /slot|semantic|cannot inject/i);
+    bothThrow(src, /slot|semantic|cannot inject|\[HT_TRIGGER\]/i);
   });
 
   it('B5b negative: a triggering figure inside @semantic_entity is a compile error', () => {
@@ -267,7 +267,7 @@ describe('B5: legend injection, carriers, tape-object figures, wider trigger', (
     }
   }`
     );
-    bothThrow(src, /slot|semantic|cannot inject/i);
+    bothThrow(src, /slot|semantic|cannot inject|\[HT_TRIGGER\]/i);
   });
 
   it('B5c negative: a triggering figure inside @semantic_layout is a compile error', () => {
@@ -281,7 +281,7 @@ describe('B5: legend injection, carriers, tape-object figures, wider trigger', (
     }
   }`
     );
-    bothThrow(src, /slot|semantic|cannot inject/i);
+    bothThrow(src, /slot|semantic|cannot inject|\[HT_TRIGGER\]/i);
   });
 
   it('B5d negative: a legend carrier with @semantic_entity never renders — that is a compile error', () => {
@@ -394,13 +394,13 @@ describe('R6 / Mapping N1: verb stems, case, bracket access; status guard normal
   it('R6k negative: unguarded {btc_tape?.pool_median} is a compile error', () => {
     bothThrow(
       comp(tape() + `\n  object "readout" { @text { content: "{btc_tape?.pool_median}" } }`),
-      /status is ok|Don't show this price/
+      /\[HT_VALUE\]/
     );
   });
   it('R6l negative: unguarded btc_tape["pool_median"] is a compile error', () => {
     bothThrow(
       comp(tape() + `\n  object "readout" { @text { content: "{btc_tape[\\"pool_median\\"]}" } }`),
-      /status is ok|Don't show this price/
+      /\[HT_VALUE\]/
     );
   });
   it('R6m negative: unguarded pool_median_series is a compile error', () => {
@@ -408,7 +408,7 @@ describe('R6 / Mapping N1: verb stems, case, bracket access; status guard normal
       comp(
         tape() + `\n  object "chart" { @bind { state: "btc_tape", path: "pool_median_series" } }`
       ),
-      /status is ok|Don't show this price/
+      /\[HT_VALUE\]/
     );
   });
   it('R6n negative: an @each alias of a tape value without a status guard is a compile error', () => {
@@ -421,7 +421,7 @@ describe('R6 / Mapping N1: verb stems, case, bracket access; status guard normal
     object "cell" { @bind { state: "p", path: "pool_median" } }
   }`
       ),
-      /status is ok|Don't show this price/
+      /\[HT_VALUE\]/
     );
   });
 });

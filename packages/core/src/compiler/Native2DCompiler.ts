@@ -21,8 +21,8 @@ import {
   assertHouseTapeComposition,
   compositionHasHouseTape,
   houseTapeDescriptor,
-  houseTapeInjectionFor,
-  HOUSE_TAPE_MESSAGES,
+  houseTapePerformanceBlock,
+  houseTapePriceBlock,
 } from '../traits/HouseTapeTrait';
 import type {
   HoloComposition,
@@ -79,7 +79,7 @@ export class Native2DCompiler extends CompilerBase {
   private _computedBindings: Array<{ name: string; expr: string; from?: string; uses: string[] }> =
     [];
   private _options: Native2DCompilerOptions = {};
-  /** True while compiling a composition that declares a @house_tape (set in compile()). */
+  /** True only after the shared @house_tape validator passed for the current emit call. */
   private _houseTapeActive = false;
   /** Honest mode (composition-level `@honest`): every data-bound element MUST carry
    *  `@provenance_bound` or the compiler refuses to emit it (HONEST-UNSOURCED). This is
@@ -143,21 +143,24 @@ export class Native2DCompiler extends CompilerBase {
     generative: '✦',
   };
 
+  /** Native2D runs the shared @house_tape validator itself (R14), so CompilerBase does not refuse. */
+  protected handlesHouseTape(): boolean {
+    return true;
+  }
+
   /**
-   * Shared @house_tape validator (Chief Linguist R1). Runs on every emit path that can
-   * produce Native2D output — generateReactComponent (used by compile(), NextJSCompiler
-   * and compile-view-registry) and generateHTMLPage. The tape stamp is added only after
-   * this returns. A path that cannot pass a composition refuses the trait.
+   * Shared @house_tape validator (R1, R14). Runs on every emit path (generateReactComponent —
+   * used by compile(), NextJSCompiler and compile-view-registry — and generateHTMLPage). It
+   * checks the composition AND the objects argument. The stamp and the tape components are
+   * emitted only after this passes; a throw leaves the flag off (Mapping r2 D6).
    */
   private activateHouseTape(composition?: HoloComposition, objects?: unknown[]): void {
-    if (composition) {
-      this._houseTapeActive = assertHouseTapeComposition(composition, { surface: 'visual' }).active;
-      return;
-    }
-    if (compositionHasHouseTape(undefined, objects)) {
-      throw new Error(`@house_tape [HT_PATH] ${HOUSE_TAPE_MESSAGES.pathUnvalidated}`);
-    }
     this._houseTapeActive = false;
+    const inComposition = compositionHasHouseTape(composition);
+    const inObjects = compositionHasHouseTape(undefined, objects);
+    if (!inComposition && !inObjects) return;
+    assertHouseTapeComposition(composition, { surface: 'visual', objects });
+    this._houseTapeActive = true;
   }
 
   generateReactComponent(
@@ -174,7 +177,7 @@ export class Native2DCompiler extends CompilerBase {
     this._hookCalls = [];
     this._computedBindings = [];
     this._options = options || {};
-    // @house_tape (R1): validate before any stamp or legend is emitted.
+    // @house_tape (R1, R14): validate before any stamp or tape component is emitted.
     this.activateHouseTape(composition, objects);
     // Honest mode: composition-level `@honest` trait turns on the no-unsourced-pixel gate.
     this._honestMode = (
@@ -372,6 +375,11 @@ export default ${safeName}Component;${contractExport}
 
   private generateReactNode(obj: Record<string, unknown>): string {
     const traits = this.extractTraits(obj);
+
+    // @tape_price / @tape_performance (R8, R13): one compiler-owned element, fixed inline styles.
+    if (this._houseTapeActive && (traits.tape_price || traits.tape_performance)) {
+      return this.houseTapeComponent(traits, true);
+    }
 
     // @slot trait: mount a hand-written React component
     if (traits.slot) {
@@ -733,7 +741,6 @@ export default ${safeName}Component;${contractExport}
       ${childrenMarkup}
     </${tag}>`;
     }
-    element = this.appendInjectedHouseTapeLegend(obj, element, true, keyProp);
 
     // @each wraps the element in a `.map` over the bound array (applied first so
     // the conditional, if any, gates the whole iteration).
@@ -761,7 +768,7 @@ export default ${safeName}Component;${contractExport}
   // ============================================================================
 
   generateHTMLPage(name: string, objects: unknown[], composition: HoloComposition): string {
-    // @house_tape (R1): validate before any stamp or legend is emitted.
+    // @house_tape (R1, R14): validate before any stamp or tape component is emitted.
     this.activateHouseTape(composition, objects);
     const content = objects.map((obj) => this.generateHTMLNode(obj)).join('\n      ');
 
@@ -938,20 +945,6 @@ export default ${safeName}Component;${contractExport}
       .focus\\:ring-2:focus { box-shadow: 0 0 0 2px rgba(99,102,241,0.5); }
       .focus\\:ring-indigo-500:focus { box-shadow: 0 0 0 2px #6366f1; }
       /* --- Opacity --- */
-      .holo-legend, .holo-legend-context {
-        display: block !important;
-        opacity: 1 !important;
-        visibility: visible !important;
-        font-size: inherit !important;
-        line-height: inherit !important;
-        color: inherit !important;
-        position: static !important;
-        transform: none !important;
-        height: auto !important;
-        max-height: none !important;
-        width: auto !important;
-        overflow: visible !important;
-      }
       .opacity-50 { opacity: 0.5; }
       .opacity-75 { opacity: 0.75; }
       /* --- Overflow --- */
@@ -1223,6 +1216,11 @@ export default ${safeName}Component;${contractExport}
     const traits = this.extractTraits(obj);
     const nodeType = typeof node.type === 'string' ? node.type.toLowerCase() : undefined;
 
+    // @tape_price / @tape_performance (R8, R13): one compiler-owned element, fixed inline styles.
+    if (this._houseTapeActive && (traits.tape_price || traits.tape_performance)) {
+      return this.houseTapeComponent(traits, false);
+    }
+
     // ── Semantic entity/layout: use the dedicated semantic renderer ──────────────
     if (traits.semantic_entity || traits.semantic_layout) {
       const block = this.generateSemanticHTMLBlock(traits);
@@ -1370,43 +1368,89 @@ export default ${safeName}Component;${contractExport}
       : traits.text?.content || traits.button?.content || traits.link?.content || traits.icon?.name;
 
     if (tag === 'img' || tag === 'input') {
-      return this.appendInjectedHouseTapeLegend(node, `<${tag}${props}>`, false, '');
+      return `<${tag}${props}>`;
     }
 
-    return this.appendInjectedHouseTapeLegend(
-      node,
-      `<${tag}${props}>
+    return `<${tag}${props}>
       ${content ? content : ''}
       ${childrenMarkup}
-    </${tag}>`,
-      false,
-      ''
-    );
+    </${tag}>`;
+  }
+
+  /** Fixed inline styles for tape components (R9, R13): no inherit, no classes, no page CSS. */
+  private static readonly HOUSE_TAPE_BLOCK_STYLE: Record<string, string> = {
+    display: 'block',
+    position: 'static',
+    visibility: 'visible',
+    opacity: '1',
+    transform: 'none',
+    filter: 'none',
+    clipPath: 'none',
+    overflow: 'visible',
+    height: 'auto',
+    maxHeight: 'none',
+    width: 'auto',
+    margin: '0 0 16px 0',
+    padding: '12px',
+    border: '1px solid #111111',
+    backgroundColor: '#ffffff',
+    color: '#111111',
+    fontSize: '16px',
+    lineHeight: '1.5',
+    zIndex: 'auto',
+  };
+  private static readonly HOUSE_TAPE_TEXT_STYLE: Record<string, string> = {
+    display: 'block',
+    position: 'static',
+    visibility: 'visible',
+    opacity: '1',
+    transform: 'none',
+    overflow: 'visible',
+    height: 'auto',
+    maxHeight: 'none',
+    margin: '0 0 8px 0',
+    padding: '0',
+    backgroundColor: '#ffffff',
+    color: '#111111',
+    fontSize: '16px',
+    lineHeight: '1.5',
+    whiteSpace: 'normal',
+  };
+
+  private houseTapeStyle(style: Record<string, string>, isReact: boolean): string {
+    if (isReact) {
+      return ` style={{${Object.entries(style)
+        .map(([k, v]) => `${k}: ${JSON.stringify(v)}`)
+        .join(', ')}}}`;
+    }
+    return ` style="${Object.entries(style)
+      .map(([k, v]) => `${this.camelToKebab(k)}:${v}`)
+      .join(';')}"`;
   }
 
   /**
-   * @house_tape legend (R5): injected as the immediate NEXT SIBLING of a triggering figure,
-   * with fixed styling no user trait can change, inheriting the figure's @when so it renders
-   * whenever the figure renders.
+   * @tape_price / @tape_performance (R8, R13): a single parent element. @tape_performance holds
+   * the figure, the 17 CFR 4.41(b)(1)(i) legend, and n / period / label; @tape_price holds the
+   * value (UNKNOWN until compiled output reads the tape — named gap N2) and the stamped label.
    */
-  private appendInjectedHouseTapeLegend(
-    obj: unknown,
-    element: string,
-    isReact: boolean,
-    keyProp: string
-  ): string {
-    if (!this._houseTapeActive) return element;
-    const inj = houseTapeInjectionFor(obj);
-    if (!inj) return element;
-    // Sibling, not a child: generateReactNode/@each/@when wrap this combined string, so the
-    // legend inherits the figure's @when and @each (it renders whenever the figure does).
-    const legend = isReact
-      ? `<span className="holo-legend" data-holo-legend="17cfr4.41b1i"${keyProp}>{${JSON.stringify(inj.legend)}}</span>` +
-        `<span className="holo-legend-context"${keyProp}>{${JSON.stringify(inj.context)}}</span>`
-      : `<span class="holo-legend" data-holo-legend="17cfr4.41b1i">${this.escapeHouseTapeHtml(inj.legend)}</span>` +
-        `<span class="holo-legend-context">${this.escapeHouseTapeHtml(inj.context)}</span>`;
-    return `${element}
-      ${legend}`;
+  private houseTapeComponent(traits: Record<string, any>, isReact: boolean): string {
+    const block = this.houseTapeStyle(Native2DCompiler.HOUSE_TAPE_BLOCK_STYLE, isReact);
+    const text = this.houseTapeStyle(Native2DCompiler.HOUSE_TAPE_TEXT_STYLE, isReact);
+    const t = (s: string) => (isReact ? `{${JSON.stringify(s)}}` : this.escapeHouseTapeHtml(s));
+    const a = (s: string) => (isReact ? JSON.stringify(s) : `"${this.escapeHouseTapeHtml(s)}"`);
+    if (traits.tape_performance) {
+      const b = houseTapePerformanceBlock(traits.tape_performance);
+      return `<div data-holo-tape-performance=${a(b.tape)}${block}>
+        <p data-holo-tape-figure=""${text}>${t(b.figure)}</p>
+        <p data-holo-legend="17cfr4.41b1i"${text}>${t(b.legend)}</p>
+        <p data-holo-legend-context=""${text}>${t(b.context)}</p>
+      </div>`;
+    }
+    const p = houseTapePriceBlock(traits.tape_price);
+    return `<div data-holo-tape-price=${a(p.tape)} data-holo-tape-field=${a(p.field)} data-holo-provenance=${a(p.provenance)} data-holo-tape-status="unknown"${block}>
+        <span data-holo-tape-value=""${text}>${t(p.value)}</span>
+        <span data-holo-tape-label=""${text}>${t(p.label)}</span>
+      </div>`;
   }
 
   private escapeHouseTapeHtml(s: string): string {

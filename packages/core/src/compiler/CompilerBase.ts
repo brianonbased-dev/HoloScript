@@ -45,6 +45,7 @@ import {
   type TripleOutputGenerationMeta,
 } from './CompilerDocumentationGenerator';
 import type { JsonLdSceneGraph } from './SemanticSceneGraph';
+import { rejectHouseTapeForTarget } from '../traits/HouseTapeTrait';
 
 // ---------------------------------------------------------------------------
 // Dual-mode token types (P3 Migration Bridge)
@@ -690,6 +691,40 @@ export function readGroupBlocksAsSpatialGroups(composition: HoloComposition): Ho
 
 export abstract class CompilerBase implements ICompiler {
   protected rbac = getRBAC();
+
+  constructor() {
+    // @house_tape (Chief Linguist R14): a target without the shared tape validator refuses
+    // @house_tape / @tape_price / @tape_performance with a plain error before compiling.
+    if (!this.handlesHouseTape()) {
+      const self = this as unknown as { compile: (...args: unknown[]) => unknown };
+      const inner = self.compile;
+      const target = new.target?.name || 'CompilerBase';
+      const isAsync = inner?.constructor?.name === 'AsyncFunction';
+      if (typeof inner === 'function') {
+        Object.defineProperty(this, 'compile', {
+          configurable: true,
+          writable: true,
+          value: function (this: unknown, composition: unknown, ...rest: unknown[]) {
+            try {
+              rejectHouseTapeForTarget(composition, target);
+            } catch (e) {
+              if (isAsync) return Promise.reject(e);
+              throw e;
+            }
+            return inner.call(this, composition, ...rest);
+          },
+        });
+      }
+    }
+  }
+
+  /**
+   * True only for targets that run the shared @house_tape validator themselves (Native2D and
+   * Next.js). Every other target refuses the trait (R14).
+   */
+  protected handlesHouseTape(): boolean {
+    return false;
+  }
 
   /**
    * Sanitizes a string value for injection into a specific compiler target language.

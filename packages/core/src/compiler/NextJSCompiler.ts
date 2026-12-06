@@ -74,6 +74,11 @@ export class NextJSCompiler extends CompilerBase {
     super();
   }
 
+  /** Next.js emits through Native2DCompiler.generateReactComponent, which runs the tape validator. */
+  protected handlesHouseTape(): boolean {
+    return true;
+  }
+
   /**
    * Compile HoloComposition AST to Next.js App Router Code
    *

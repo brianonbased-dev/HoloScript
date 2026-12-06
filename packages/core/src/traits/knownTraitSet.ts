@@ -65,6 +65,9 @@ export const NATIVE2D_TRAITS = [
   'metadata',
   // Read-only house BTC tape (traits/HouseTapeTrait.ts), checked and stamped by Native2DCompiler.
   'house_tape',
+  // Compiler-owned tape display components (R8).
+  'tape_price',
+  'tape_performance',
 ] as const;
 
 /**

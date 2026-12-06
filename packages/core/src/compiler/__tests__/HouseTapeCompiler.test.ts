@@ -1,8 +1,10 @@
 /**
  * HouseTapeCompiler.test.ts — spec-vs-compiler proof for the `@house_tape` stdlib trait.
  *
- * Spec: language proposal "read-only house BTC tape" (sha256 1088b47f…), sections 3, 4, 6, 8,
- * Chief Linguist's Q1-Q7 rulings, the CoS Q6 ruling and Lawyer's legend/placement section.
+ * Spec: language proposal "read-only house BTC tape" (sha256 fd9468a6…), sections 3, 4, 6, 8,
+ * Chief Linguist's Q1-Q7 and R1-R14 rulings, the CoS Q6 ruling and Lawyer's legend section.
+ * Since R8 (round 3) tape values and simulated figures reach the screen only through the
+ * compiler-owned @tape_price and @tape_performance.
  * Every test goes through the REAL parser (`parseHolo`) and the REAL `Native2DCompiler`.
  * Test names carry the rule id used in the rule->test table (results/RULE-TEST-TABLE.md).
  *
@@ -24,13 +26,12 @@ const MSG = {
   endpoint: 'This tape needs your reader address. HoloScript does not ship one.',
   label: "Don't write a label for this tape.",
   source:
-    'This tape is a bridge (wrapped-BTC pool data over your RPC), not a native Bitcoin price.',
+    'This tape is a bridge (wrapped-BTC pool data from your reader address), not a native Bitcoin price.',
   denied:
     'Kalshi and Coinbase cannot be used as a source for this tape. Point it at your reader address.',
   readOnly:
     'This tape is read-only. It cannot trade, place an order, bet, swap, or add or pull liquidity.',
-  status:
-    "Don't show this price as live unless its status is ok. When the freeze gate trips or the data is stale, show unknown and the reason.",
+  value: 'Show tape values only with @tape_price or @tape_performance.',
 };
 
 function parse(src: string): HoloComposition {
@@ -66,21 +67,20 @@ const tape = (extra = '', more = '', name = 'btc_tape') => `
 const comp = (body: string) => `composition "Desk" {${body}
 }`;
 
-const GUARDED_READOUT = `
-  object "readout" {
-    @when { state: "btc_tape", path: "status", eq: "ok" }
-    @text { content: "{btc_tape.pool_median}  {btc_tape.label}  age {btc_tape.age_s}s" }
-  }
-  object "paused" {
-    @text { content: "unknown: {btc_tape.reason}" }
-  }`;
+/** The §5 desk under R8: the readout is the compiler-owned @tape_price. */
+const OWNED_READOUT = `
+  object "readout" { @tape_price { tape: "btc_tape" field: "pool_median" } }
+  object "twap" { @tape_price { tape: "btc_tape" field: "twap_15m" } }`;
 
 // ---------------------------------------------------------------------------------------------
 describe('@house_tape — stdlib trait in the existing @trait form (§1)', () => {
-  it('R1.1 positive: the §5 desk (pinned to main @when form) compiles in html and react', () => {
-    const { h, r } = bothCompile(comp(tape() + GUARDED_READOUT));
-    expect(h).toContain('data-holo-house-tape');
-    expect(r).toContain('data-holo-house-tape');
+  it('R1.1 positive: the §5 desk (readout through @tape_price, R8) compiles in html and react', () => {
+    const { h, r } = bothCompile(comp(tape() + OWNED_READOUT));
+    for (const out of [h, r]) {
+      expect(out).toContain('data-holo-house-tape');
+      expect(out).toContain('data-holo-tape-price');
+      expect(out).toContain(OUTPUT_LABEL);
+    }
   });
 
   it('R1.2 positive: the parser knows @house_tape (no HS1006 unknown-trait warning)', () => {
@@ -162,25 +162,25 @@ describe('§3 honest labels and output stamp', () => {
     expect(h).toMatch(/"source":"bridge"|(&quot;|\\")source(&quot;|\\"):(&quot;|\\")bridge/);
   });
 
-  it('R3.8 negative: @text showing pool_median with no status guard is a compile error (§3, §6)', () => {
+  it('R3.8 negative: @text showing pool_median outside @tape_price is a compile error (R8)', () => {
     const src = comp(
       tape() +
         `
   object "readout" { @text { content: "{btc_tape.pool_median}" } }`
     );
-    bothThrow(src, MSG.status);
+    bothThrow(src, MSG.value);
   });
 
-  it('R3.9 negative: @bind of twap_15m with no status guard is a compile error', () => {
+  it('R3.9 negative: @bind of twap_15m is a compile error (R8)', () => {
     const src = comp(
       tape() +
         `
   object "twap" { @bind { state: "btc_tape", path: "twap_15m" } }`
     );
-    bothThrow(src, MSG.status);
+    bothThrow(src, MSG.value);
   });
 
-  it('R3.10 negative: a guard on the wrong value (eq "stale") does not count as a status guard', () => {
+  it('R3.10 negative: a value under a wrong guard (eq "stale") is a compile error (R8)', () => {
     const src = comp(
       tape() +
         `
@@ -189,10 +189,10 @@ describe('§3 honest labels and output stamp', () => {
     @text { content: "{btc_tape.pool_median}" }
   }`
     );
-    bothThrow(src, MSG.status);
+    bothThrow(src, MSG.value);
   });
 
-  it('R3.11 positive: a value under a parent guarded on status eq "ok" compiles', () => {
+  it('R3.11 negative: a value under a parent guarded on status eq "ok" is still a compile error (R8: only owned components show values)', () => {
     const src = comp(
       tape() +
         `
@@ -201,7 +201,7 @@ describe('§3 honest labels and output stamp', () => {
     object "v" { @text { content: "{btc_tape.twap_15m}" } }
   }`
     );
-    expect(() => bothCompile(src)).not.toThrow();
+    bothThrow(src, MSG.value);
   });
 });
 
@@ -344,245 +344,213 @@ describe('Q4: BTC only in v1', () => {
 });
 
 // ---------------------------------------------------------------------------------------------
-// Q6 (CoS) + Lawyer legend section: the compiler enforces the 17 CFR 4.41(b)(1)(i) legend.
+// Q6 (CoS) + Lawyer legend section, rebuilt for R8/R9/R13: @tape_performance is the only place a
+// simulated figure may appear; the compiler emits figure + legend + n/period/label as ONE block.
 // ---------------------------------------------------------------------------------------------
-const LEGEND_FIELDS = (extra = '') =>
-  `legend: "${LEGEND_NAME}" n: 12 period: "2026-11-01 to 2026-11-30" ${extra}`;
-
-/** A section block holding a simulated figure and (optionally) a sibling legend object. */
-const figureBlock = (
-  figureText: string,
-  legendObj = '',
-  figureExtra = '',
-  blockExtra = '',
-  withContext = true
-) => {
-  const ctx =
-    withContext && !/\bn\s*:/.test(figureExtra) ? 'n: 12 period: "2026-11-01 to 2026-11-30"' : '';
-  return `
+const PERIOD = '2026-11-01 to 2026-11-30';
+const perf = (figure: string, fields = `n: 12 period: "${PERIOD}"`, extra = '') => `
+  object "sim" { @tape_performance { tape: "btc_tape" figure: "${figure}" ${fields} ${extra} } }`;
+const plainFigure = (text: string, wrapper = '', objExtra = '') => `
   object "sim_card" {
-    @panel { tag: "section" }
-    ${blockExtra}
-    object "sim_figure" {
-      @when { state: "btc_tape", path: "status", eq: "ok" }
-      @text { content: "${figureText}" ${ctx} ${figureExtra} }
-    }
-    ${legendObj}
+    ${wrapper}
+    object "sim_figure" { @text { content: "${text}" } ${objExtra} }
   }`;
-};
-const siblingLegend = (extra = '', objExtra = '') => `
-    object "sim_legend" {
-      @text { legend: "${LEGEND_NAME}" n: 12 period: "2026-11-01 to 2026-11-30" ${extra} }
-      ${objExtra}
-    }`;
+/** The first `<div data-holo-tape-performance` … `</div>` block (it has no inner div). */
+function performanceBlock(out: string): string {
+  const i = out.indexOf('<div data-holo-tape-performance');
+  return i < 0 ? '' : out.slice(i, out.indexOf('</div>', i) + 6);
+}
 
-describe('Q6 trigger: simulated P&L, hit rate, "would have" need the legend (n and period on the figure; compiler injects)', () => {
+describe('Q6 trigger: simulated P&L, hit rate, "would have" only inside @tape_performance (R8)', () => {
   const figures: Array<[string, string]> = [
-    ['simulated P&L', 'simulated P&L {btc_tape.pool_median}'],
-    ['hit rate', 'hit rate 61% on {btc_tape.pool_median}'],
-    ['"would have"', 'would have made 4.2% at {btc_tape.twap_15m}'],
+    ['simulated P&L', 'Simulated P&L: +$412'],
+    ['hit rate', 'Hit rate 61% over the window'],
+    ['"would have"', 'You would have made 4.2%'],
   ];
   for (const [kind, text] of figures) {
-    it(`R-Q6a negative: a ${kind} figure with no n/period is a compile error`, () => {
-      bothThrow(
-        comp(tape() + figureBlock(text, '', '', '', false)),
-        /show n and the period|hypothetical-performance legend/
-      );
+    it(`R-Q6a negative: a ${kind} figure outside @tape_performance is a compile error`, () => {
+      bothThrow(comp(tape() + plainFigure(text)), /\[HT_TRIGGER\]/);
     });
-    it(`R-Q6b positive: a ${kind} figure with n/period compiles and the compiler injects the legend as the next sibling`, () => {
-      const { h, r } = bothCompile(comp(tape() + figureBlock(text)));
+    it(`R-Q6b positive: a ${kind} figure in @tape_performance compiles with the legend in the same element`, () => {
+      const { h, r } = bothCompile(comp(tape() + perf(text)));
       for (const out of [h, r]) {
-        const at = out.indexOf(text.includes('{') ? text.split('{')[0].trim() : text);
-        expect(at).toBeGreaterThan(-1);
-        const after = out.slice(at);
-        // Injected as a sibling after the figure's closing tag, not a footer/link.
-        expect(after).toContain(LEGEND_HEAD);
-        expect(after).toContain('data-holo-legend="17cfr4.41b1i"');
+        const b = performanceBlock(out);
+        expect(b).toContain(LEGEND_HEAD);
+        expect(b).toContain('n=12');
       }
     });
   }
 
-  it('R-Q6c positive: n/period on the figure itself injects the legend as the next sibling, not inside the figure element', () => {
-    const src = comp(tape() + figureBlock('would have made 4.2%'));
-    const { h } = bothCompile(src);
-    const figAt = h.indexOf('would have made 4.2%');
-    expect(figAt).toBeGreaterThan(-1);
-    const close = h.indexOf('</p>', figAt);
-    const inside = h.slice(figAt, close);
-    expect(inside).not.toContain(LEGEND_HEAD);
-    expect(h.indexOf(LEGEND_HEAD, close)).toBeGreaterThan(close);
+  it('R-Q6c negative: n/period on a plain figure no longer makes it legal (the compiler does not inject outside @tape_performance)', () => {
+    const src = comp(
+      tape() +
+        `
+  object "sim_figure" { @text { content: "Simulated P&L: +$412" n: 12 period: "${PERIOD}" } }`
+    );
+    bothThrow(src, /\[HT_TRIGGER\]/);
   });
 
-  it('R-Q6d negative: a paraphrased legend (not the stdlib constant) is a compile error', () => {
-    const legend = `
-    object "sim_legend" { @text { legend: "Past results are hypothetical." n: 12 period: "Nov 2026" } }`;
-    bothThrow(comp(tape() + figureBlock('hit rate 61%', legend)), /word for word/);
+  it('R-Q6d negative: a user-written legend (paraphrase or not) is a compile error', () => {
+    bothThrow(
+      comp(
+        tape() +
+          perf('Simulated P&L: +$412') +
+          `
+  object "l" { @text { legend: "Past results may differ." } }`
+      ),
+      /\[HT_LEGEND\]/
+    );
   });
 });
 
-describe('Lawyer placement (R5): compiler injects the next sibling; footer/link/tooltip/page user legends are errors', () => {
-  it('R-L3a positive: injected legend is the next sibling, full text, same @when as the figure', () => {
-    const { h, r } = bothCompile(comp(tape() + figureBlock('hit rate 61%')));
+describe('Lawyer placement under R8/R9: the legend is inside the @tape_performance element; user legends are errors', () => {
+  it('R-L3a positive: figure, full legend, n, period and label are one element', () => {
+    const { h, r } = bothCompile(comp(tape() + perf('Simulated P&L: +$412')));
     for (const out of [h, r]) {
-      const start = out.indexOf('hit rate 61%');
-      expect(start).toBeGreaterThan(-1);
-      const after = out.slice(start);
-      expect(after).toContain(LEGEND_HEAD);
-      expect(after).toContain('similar to these being shown.');
-      expect(after).toContain('under-or over-compensated');
-      expect(after).toContain('data-holo-legend="17cfr4.41b1i"');
+      const b = performanceBlock(out);
+      expect(b).toContain(LEGEND_HEAD);
+      expect(b).toContain('similar to these being shown.');
+      expect(b).toContain(PERIOD);
+      expect(b).toContain(OUTPUT_LABEL);
     }
   });
 
   it('R-L3b negative: footer-only user legend is a compile error', () => {
     const src = comp(
       tape() +
-        figureBlock('hit rate 61%') +
+        perf('Simulated P&L: +$412') +
         `
-  object "page_footer" {
-    @panel { tag: "footer" }
-    object "f_legend" { @text { ${LEGEND_FIELDS()} } }
-  }`
+  object "foot" { @panel { tag: "footer" } object "l" { @text { legend: "${LEGEND_NAME}" } } }`
     );
-    bothThrow(src, /fixed styling|cannot inject|footer/i);
+    bothThrow(src, /\[HT_LEGEND\]/);
   });
 
-  it('R-L3c negative: footer-only legend even when the footer sits inside the same block', () => {
-    const legend = `
-    object "card_footer" {
-      @panel { tag: "footer" }
-      object "f_legend" { @text { ${LEGEND_FIELDS()} } }
-    }`;
-    bothThrow(
-      comp(tape() + figureBlock('hit rate 61%', legend)),
-      /fixed styling|cannot inject|footer/i
+  it('R-L3c negative: @tape_performance inside a footer (not a direct child of the root) is a compile error', () => {
+    const src = comp(
+      tape() +
+        `
+  object "foot" { @panel { tag: "footer" } ${perf('Simulated P&L: +$412')} }`
     );
+    bothThrow(src, /\[HT_PLACEMENT\]/);
   });
 
   it('R-L3d negative: link-only legend is a compile error', () => {
-    const legend = `
-    object "legend_link" {
-      @link { href: "/disclosures" content: "Read the disclosure" }
-      @text { ${LEGEND_FIELDS()} }
-    }`;
-    bothThrow(
-      comp(tape() + figureBlock('hit rate 61%', legend)),
-      /fixed styling|cannot inject|link/i
+    const src = comp(
+      tape() +
+        perf('Simulated P&L: +$412') +
+        `
+  object "l" { @link { href: "/legend" content: "${LEGEND_NAME}" legend: "${LEGEND_NAME}" } }`
     );
+    bothThrow(src, /\[HT_LEGEND\]/);
   });
 
   it('R-L3e negative: tooltip-only legend is a compile error', () => {
-    const tooltip = `tooltip: { ${LEGEND_FIELDS()} }`;
-    bothThrow(
-      comp(tape() + figureBlock('hit rate 61%', '', tooltip)),
-      /fixed styling|tooltip|word for word/i
+    const src = comp(
+      tape() +
+        perf('Simulated P&L: +$412') +
+        `
+  object "l" { @text { content: "i" tooltip: { legend: "${LEGEND_NAME}" } } }`
     );
+    bothThrow(src, /\[HT_LEGEND\]/);
   });
 
-  it('R-L3f negative: legend on a separate page is a compile error', () => {
+  it('R-L3f negative: @tape_performance inside a separate page object is a compile error', () => {
     const src = comp(
       tape() +
         `
-  object "results_page" {
-    @page { path: "/results" }
-    ${figureBlock('would have made 4.2%', '', '', '', false)}
-  }
-  object "legal_page" {
-    @page { path: "/legal" }
-    object "legal_block" {
-      @panel { tag: "section" }
-      object "l" { @text { ${LEGEND_FIELDS()} } }
-    }
-  }`
+  object "legal" { @page { route: "/legal" } ${perf('Simulated P&L: +$412')} }`
     );
-    bothThrow(src, /show n and the period|fixed styling|separate page/i);
+    bothThrow(src, /\[HT_PLACEMENT\]/);
   });
 
-  it('R-L3g negative: a user legend elsewhere on the same page is not the injected sibling', () => {
+  it('R-L3g negative: a user legend elsewhere on the same page is a compile error', () => {
     const src = comp(
       tape() +
-        figureBlock('would have made 4.2%', '', '', '', false) +
+        perf('Simulated P&L: +$412') +
         `
-  object "other_block" {
-    @panel { tag: "section" }
-    object "l" { @text { ${LEGEND_FIELDS()} } }
-  }`
+  object "elsewhere" { @text { legend: "${LEGEND_NAME}" n: 12 period: "${PERIOD}" } }`
     );
-    bothThrow(src, /show n and the period|fixed styling|same block/i);
+    bothThrow(src, /\[HT_LEGEND\]/);
   });
 });
 
-describe('Lawyer legibility (R5): user styling on the legend is a compile error; the compiler uses fixed styling', () => {
-  it('R-L4a negative: user variant on a legend is a compile error', () => {
+describe('Lawyer legibility under R9: fixed inline styles; style off the allow-list is an error', () => {
+  it('R-L4a negative: a user variant on a legend is a compile error', () => {
     const src = comp(
-      tape() + figureBlock('hit rate 61%', siblingLegend('variant: "caption"'), 'variant: "h3"')
+      tape() +
+        perf('Simulated P&L: +$412') +
+        `
+  object "l" { @text { legend: "${LEGEND_NAME}" variant: "caption" } }`
     );
-    bothThrow(src, /fixed styling|easy to read/i);
+    bothThrow(src, /\[HT_LEGEND\]/);
   });
 
-  it('R-L4b negative: a faded legend (opacity-50) is a compile error', () => {
+  it('R-L4b negative: opacity-50 anywhere in a tape composition is a compile error', () => {
     const src = comp(
-      tape() + figureBlock('hit rate 61%', siblingLegend('', '@tailwind { classes: "opacity-50" }'))
+      tape() +
+        perf('Simulated P&L: +$412') +
+        `
+  object "x" { @tailwind("opacity-50") }`
     );
-    bothThrow(src, /fixed styling|easy to read/i);
+    bothThrow(src, /\[HT_STYLE\]/);
   });
 
-  it('R-L4c negative: a hidden legend (sr-only) is a compile error', () => {
+  it('R-L4c negative: sr-only anywhere in a tape composition is a compile error', () => {
     const src = comp(
-      tape() + figureBlock('hit rate 61%', siblingLegend('', '@tailwind { classes: "sr-only" }'))
+      tape() +
+        perf('Simulated P&L: +$412') +
+        `
+  object "x" { @tailwind("sr-only") }`
     );
-    bothThrow(src, /fixed styling|easy to read/i);
+    bothThrow(src, /\[HT_STYLE\]/);
   });
 
-  it('R-L4d positive: a figure with n/period and no user legend styling compiles (fixed injected styling)', () => {
-    const src = comp(tape() + figureBlock('hit rate 61%', '', 'variant: "h3"'));
-    const { h } = bothCompile(src);
-    expect(h).toContain(LEGEND_HEAD);
-    expect(h).toContain('class="holo-legend"');
+  it('R-L4d positive: the legend and the figure share the same fixed inline font size', () => {
+    const h = html(comp(tape() + perf('Simulated P&L: +$412')));
+    const b = performanceBlock(h);
+    const sizes = [...b.matchAll(/font-size:(\d+px)/g)].map((m) => m[1]);
+    expect(sizes.length).toBeGreaterThanOrEqual(4);
+    expect(new Set(sizes)).toEqual(new Set(['16px']));
+    expect(b).not.toMatch(/inherit|class=/);
   });
 
-  it('R-L5a negative: a collapsible legend (collapsible: true) is a compile error', () => {
-    const src = comp(tape() + figureBlock('hit rate 61%', siblingLegend('collapsible: true')));
-    bothThrow(src, /fixed styling|must not be collapsible/i);
-  });
-
-  it('R-L5b negative: a legend inside <details> is a compile error', () => {
-    const legend = `
-    object "more" {
-      @panel { tag: "details" }
-      object "l" { @text { ${LEGEND_FIELDS()} } }
-    }`;
-    bothThrow(
-      comp(tape() + figureBlock('hit rate 61%', legend)),
-      /fixed styling|must not be collapsible|cannot inject/i
+  it('R-L5a negative: other traits on @tape_performance (e.g. a collapsible wrapper) are compile errors', () => {
+    const src = comp(
+      tape() +
+        `
+  object "sim" { @tape_performance { tape: "btc_tape" figure: "P&L" n: 12 period: "${PERIOD}" } @panel { tag: "section" collapsible: true } }`
     );
+    bothThrow(src, /\[HT_PLACEMENT\]/);
+  });
+
+  it('R-L5b negative: a <details> panel in a tape composition is a compile error', () => {
+    const src = comp(
+      tape() +
+        perf('Simulated P&L: +$412') +
+        `
+  object "box" { @panel { tag: "details" } }`
+    );
+    bothThrow(src, /\[HT_STYLE\]/);
   });
 });
 
-describe('Lawyer: keep n, the period and "from your reader, unverified; ungraded" next to the legend (R7 wording)', () => {
-  it('R-L6a negative: a figure with no n is a compile error', () => {
-    bothThrow(
-      comp(tape() + figureBlock('hit rate 61%', '', 'period: "Nov 2026"', '', false)),
-      /show n and the period/
-    );
+describe('Lawyer: n, the period and the label sit next to the legend (R7 label, R8 block)', () => {
+  it('R-L6a negative: @tape_performance with no n is a compile error', () => {
+    bothThrow(comp(tape() + perf('P&L +3', `period: "${PERIOD}"`)), /\[HT_LEGEND\]/);
   });
 
-  it('R-L6b negative: a figure with no period is a compile error', () => {
-    bothThrow(
-      comp(tape() + figureBlock('hit rate 61%', '', 'n: 12', '', false)),
-      /show n and the period/
-    );
+  it('R-L6b negative: @tape_performance with no period is a compile error', () => {
+    bothThrow(comp(tape() + perf('P&L +3', 'n: 12')), /\[HT_LEGEND\]/);
   });
 
-  it('R-L6c positive: n, period and "from your reader, unverified; ungraded" are emitted next to the legend', () => {
-    const { h, r } = bothCompile(comp(tape() + figureBlock('hit rate 61%')));
+  it('R-L6c positive: "n=12; period …; <label>" is emitted right after the legend', () => {
+    const { h, r } = bothCompile(comp(tape() + perf('P&L +3')));
     for (const out of [h, r]) {
-      const at = out.indexOf(LEGEND_HEAD);
-      expect(at).toBeGreaterThan(-1);
-      const near = out.slice(at, at + 1200);
-      expect(near).toContain('n=12');
-      expect(near).toContain('period 2026-11-01 to 2026-11-30');
-      expect(near).toContain('from your reader, unverified; ungraded');
+      const b = performanceBlock(out);
+      const legendAt = b.indexOf(LEGEND_HEAD);
+      const ctxAt = b.indexOf(`n=12; period ${PERIOD}; ${OUTPUT_LABEL}`);
+      expect(legendAt).toBeGreaterThan(0);
+      expect(ctxAt).toBeGreaterThan(legendAt);
     }
   });
 });

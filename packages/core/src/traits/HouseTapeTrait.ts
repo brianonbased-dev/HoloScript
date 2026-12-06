@@ -14,13 +14,18 @@
  * the last live number is never reused.
  *
  * The trait is read-only: it has no write, publish or feed API. The compiler rejects trading
- * stems on identifiers (R6). If a composition holding a tape shows a simulated P&L, hit rate,
- * "would have" or other triggering figure, the compiler INJECTS the 17 CFR 4.41(b)(1)(i)
- * legend as the immediate next sibling of the figure, with fixed styling (R5).
+ * stems on identifiers and member calls (R6 and its amendment).
  *
- * Spec: btc-tape language proposal (sha256 a5b7b662…), including Chief Linguist rulings R1–R7
- * (8:08 PM MST Dec 5, 2026) and Release notes N1–N4. Proving tests: HouseTapeCompiler.test.ts,
- * HouseTapeBypass.test.ts, HouseTapeTrait.test.ts.
+ * Allow-lists, not deny-lists (R8–R14): in a @house_tape composition, tape values reach the
+ * screen only through two compiler-owned stdlib components. `@tape_price` shows the value with
+ * its stamped label; `@tape_performance` (a direct child of the composition root) shows a
+ * simulated figure with the 17 CFR 4.41(b)(1)(i) legend, n, period and label in ONE block with
+ * fixed inline styles. Any other use of a tape value or trigger text, any style utility off the
+ * allow-list, and any network source other than reader_url is a compile error.
+ *
+ * Spec: btc-tape language proposal (sha256 fd9468a6…), Chief Linguist rulings R1–R14 and the R6
+ * amendment (8:55 PM MST Dec 5, 2026). Proving tests: HouseTapeCompiler.test.ts,
+ * HouseTapeBypass.test.ts, HouseTapeR3.test.ts, HouseTapeTrait.test.ts.
  */
 
 // ── Stdlib constants ────────────────────────────────────────────────────────────────────────────
@@ -37,10 +42,15 @@
 export const HYPOTHETICAL_PERFORMANCE_LEGEND_17CFR441 =
   'These results are based on simulated or hypothetical performance results that have certain inherent limitations. Unlike the results shown in an actual performance record, these results do not represent actual trading. Also, because these trades have not actually been executed, these results may have under-or over-compensated for the impact, if any, of certain market factors, such as lack of liquidity. Simulated or hypothetical trading programs in general are also subject to the fact that they are designed with the benefit of hindsight. No representation is being made that any account will or is likely to achieve profits or losses similar to these being shown.';
 
-/** The stdlib name an author may write in a `legend` field to name the constant above. */
+/** The stdlib name of the constant above (authors never write the legend; R8). */
 export const HOUSE_TAPE_LEGEND_NAME = 'HYPOTHETICAL_PERFORMANCE_LEGEND_17CFR441';
 
 export const HOUSE_TAPE_TRAIT = 'house_tape';
+/** Compiler-owned display components (R8). */
+export const HOUSE_TAPE_PRICE_TRAIT = 'tape_price';
+export const HOUSE_TAPE_PERFORMANCE_TRAIT = 'tape_performance';
+/** Fields @tape_price may show. */
+export const HOUSE_TAPE_PRICE_FIELDS: readonly string[] = ['pool_median', 'twap_15m'];
 /** v1 assets (Q4: BTC only; ETH needs its own amendment). */
 export const HOUSE_TAPE_ASSETS: readonly string[] = ['BTC'];
 export const HOUSE_TAPE_SOURCE_CLASS = 'bridge' as const;
@@ -55,8 +65,17 @@ export const HOUSE_TAPE_UNGRADED_SUFFIX = ', ungraded';
 export const HOUSE_TAPE_LABEL = 'wrapped-BTC pool price (from your reader, unverified)';
 export const HOUSE_TAPE_OUTPUT_LABEL = `${HOUSE_TAPE_LABEL}${HOUSE_TAPE_UNGRADED_SUFFIX}`;
 
-/** Validated pool id: a chain name plus a 0x-address (40 hex chars). One line, no spaces (R2). */
-export const HOUSE_TAPE_POOL_PATTERN = /^[a-z][a-z0-9-]*:0x[0-9a-fA-F]{40}$/;
+/** Chains a pool id may name (R11). */
+export const HOUSE_TAPE_CHAINS: readonly string[] = [
+  'ethereum',
+  'base',
+  'arbitrum',
+  'optimism',
+  'polygon',
+];
+/** Validated pool id: an allow-listed chain plus a 0x-address (40 hex chars) (R2, R11). */
+export const HOUSE_TAPE_POOL_PATTERN =
+  /^(?:ethereum|base|arbitrum|optimism|polygon):0x[0-9a-fA-F]{40}$/;
 
 /** Q3: spot is measured (on-chain pool state), TWAP is derived. */
 export const HOUSE_TAPE_PROVENANCE = Object.freeze({
@@ -64,7 +83,7 @@ export const HOUSE_TAPE_PROVENANCE = Object.freeze({
   twap_15m: 'derived',
 } as const);
 
-/** Value slots that may only be shown under a status guard (§3, R6: every pool_median* / twap*). */
+/** Tape value slots (every pool_median* / twap*); only the owned components may show them (R8). */
 export const HOUSE_TAPE_VALUE_SLOT_PATTERN = /^(pool_median|twap)([A-Za-z0-9_]*)$/i;
 
 /** Harbor reader constants (reader.py) the tape mirrors. */
@@ -75,8 +94,10 @@ export const HOUSE_TAPE_FRESH_SAMPLE_S = 30;
 export const HOUSE_TAPE_FLOOR = Object.freeze({ pools: 3, wrappers: 2, quoteLegs: 2 });
 
 /**
- * Read-only stems (R6). Matched case-insensitively as identifier stems (trait names, keys,
- * member and bracket access). Text content is not checked.
+ * Read-only stems (R6 and its amendment). Matched case-insensitively per identifier segment
+ * (camelCase, _ and - split): short stems (HOUSE_TAPE_SHORT_STEMS) match a whole segment only,
+ * longer stems match a segment prefix. Checked on trait names and keys on the tape object and on
+ * every called member name in a tape composition. Text content is not checked.
  */
 export const HOUSE_TAPE_BANNED_STEMS: readonly string[] = [
   'swap',
@@ -93,11 +114,15 @@ export const HOUSE_TAPE_BANNED_STEMS: readonly string[] = [
   'long',
   'short',
   'position',
-  // Proposal §4 also names these; R6 widens the check but does not drop them.
+  // R6 amendment.
+  'approve',
+  'transfer',
+  'send',
+  'deposit',
+  'withdraw',
+  // Proposal §4 names mint, burn, seed_liquidity and pull_liquidity.
   'mint',
   'burn',
-  'seed',
-  'pull',
   'liquidity',
 ];
 /** The only `method` values the tape accepts (§4: "any method other than read/GET"). */
@@ -114,34 +139,39 @@ export const HOUSE_TAPE_DENIED_DOMAINS: readonly string[] = ['kalshi.com', 'coin
 export const HOUSE_TAPE_MESSAGES = Object.freeze({
   endpoint: 'This tape needs your reader address. HoloScript does not ship one.',
   scheme: 'This tape needs an absolute http or https reader address.',
+  tooLong: 'This reader address is too long. Use one under 2048 characters.',
   publicIp:
     'This tape cannot use a public IP address as a source. Point it at your reader address.',
   label:
     "Don't write a label for this tape. HoloScript builds the label from your pool id (a chain and a 0x address).",
-  pool: 'This tape needs a pool id as a chain name and a 0x address (for example ethereum:0x followed by 40 hex digits).',
+  pool: 'This tape needs a pool id on ethereum, base, arbitrum, optimism or polygon, then a 0x address (for example ethereum:0x followed by 40 hex digits).',
   source:
-    'This tape is a bridge (wrapped-BTC pool data over your RPC), not a native Bitcoin price.',
+    'This tape is a bridge (wrapped-BTC pool data from your reader address), not a native Bitcoin price.',
   denied:
     'Kalshi and Coinbase cannot be used as a source for this tape. Point it at your reader address.',
   readOnly:
     'This tape is read-only. It cannot trade, place an order, bet, swap, or add or pull liquidity.',
-  statusGuard:
-    "Don't show this price as live unless its status is ok. When the freeze gate trips or the data is stale, show unknown and the reason.",
   asset: 'This tape is BTC only in v1. ETH (labelled wrapped-ETH) needs its own amendment.',
-  legendMissing:
-    'This figure is a simulated P&L, hit rate or "would have" number, so it needs the hypothetical-performance legend in the same block. Put n and the period on the figure; HoloScript places the legend.',
-  legendText:
-    'The legend must be the stdlib text HYPOTHETICAL_PERFORMANCE_LEGEND_17CFR441, word for word. It cannot be rewritten.',
-  legendStyle:
-    'HoloScript places the legend with fixed styling. Do not add your own style or trait on the legend.',
-  legendCarrier:
-    'A triggering figure cannot sit inside @slot, @semantic_entity or @semantic_layout: those paths cannot inject the legend.',
-  legendContext:
-    'Next to the legend, show n and the period (for example n: 12 period: "2026-11-01 to 2026-11-30"). HoloScript adds "from your reader, unverified; ungraded".',
+  value:
+    'Show tape values only with @tape_price or @tape_performance. Binds, charts, @each, @when and expressions on a tape value are not allowed.',
+  componentTape:
+    'This tape component must name a @house_tape object in this composition (tape: "<name>").',
+  componentField: '@tape_price can show field "pool_median" or "twap_15m".',
+  trigger:
+    'Simulated figures (P&L, profit, loss, return, ROI, backtest, win or hit rate, "would have", paper) can only appear in @tape_performance, which adds the legend, n, period and label.',
+  legend:
+    'HoloScript writes the legend inside @tape_performance. Give it a figure, n (a positive whole number) and a period; do not write a legend yourself.',
   legendSpoken:
-    'A voice or video target must speak the legend. Set spoken: true on the figure, or this target cannot build.',
-  pathUnvalidated:
-    'This path cannot emit a @house_tape composition because it cannot run the shared tape validator.',
+    'A voice or video target must speak the legend. Set spoken: true on @tape_performance, or this target cannot build.',
+  placement:
+    '@tape_performance must sit directly under the composition. Tape components take no other traits or children, and can only sit inside plain layout objects (@panel, @layout, @tailwind).',
+  when: "@when cannot wrap a tape component. The component shows unknown on its own when the tape isn't ok.",
+  style:
+    'A tape composition only accepts the allow-listed layout utilities. Style objects, @theme, <style>, positioning, z-index, transforms, negative margins, overflow or clip, heights, font sizes, colours and opacity are not allowed.',
+  network:
+    "This composition's only network source is the tape's reader address. Remove other fetches, endpoints and ${...} interpolation.",
+  target:
+    'This compile target cannot check @house_tape, so it cannot build a composition that uses it. Use the Native2D (HTML or React) or Next.js target.',
 });
 
 /** Closed runtime reason mapping (proposal §3 and §6; R4 clock invalid). */
@@ -157,37 +187,44 @@ export const HOUSE_TAPE_REASONS = Object.freeze({
   unknownState: (s: string) => `unknown breaker state: ${s}`,
 });
 
-// ── URL / host helpers (R3) ─────────────────────────────────────────────────────────────────────
+// ── URL / host helpers (R3, R12: capped and linear) ─────────────────────────────────────────────
+
+/** Input caps (R12). Anything longer is rejected before it is classified. */
+export const HOUSE_TAPE_LIMITS = Object.freeze({ url: 2048, host: 253, labels: 127 });
 
 function normalizeHost(host: string): string {
-  let h = host.trim().toLowerCase();
-  while (h.endsWith('.')) h = h.slice(0, -1);
-  return h;
+  const h = host.trim().toLowerCase();
+  let end = h.length;
+  while (end > 0 && h.charCodeAt(end - 1) === 46) end--;
+  return h.slice(0, end);
 }
 
-function hostSuffixes(host: string): string[] {
-  const h = normalizeHost(host);
-  if (!h) return [];
-  const labels = h.split('.').filter(Boolean);
-  const out: string[] = [];
-  for (let i = 0; i < labels.length; i++) out.push(labels.slice(i).join('.'));
-  return out;
-}
-
+/** Linear suffix check: the host equals a denied domain or ends with "." + it (R3, R12). */
 function hostDenied(host: string): boolean {
-  const suffixes = new Set(hostSuffixes(host));
-  return HOUSE_TAPE_DENIED_DOMAINS.some((d) => suffixes.has(normalizeHost(d)));
+  const h = normalizeHost(host);
+  return HOUSE_TAPE_DENIED_DOMAINS.some((d) => h === d || h.endsWith('.' + d));
+}
+
+function hostTooBig(host: string): boolean {
+  if (host.length > HOUSE_TAPE_LIMITS.host) return true;
+  let labels = 1;
+  for (let i = 0; i < host.length; i++) if (host.charCodeAt(i) === 46) labels++;
+  return labels > HOUSE_TAPE_LIMITS.labels;
 }
 
 function ipv4Octets(host: string): number[] | null {
-  if (!/^\d{1,3}(?:\.\d{1,3}){3}$/.test(host)) return null;
+  if (host.length > 15 || !/^\d{1,3}(?:\.\d{1,3}){3}$/.test(host)) return null;
   const o = host.split('.').map((n) => Number(n));
   if (o.some((n) => n > 255)) return null;
   return o;
 }
 
+function stripBrackets(h: string): string {
+  return h.startsWith('[') && h.endsWith(']') ? h.slice(1, -1) : h;
+}
+
 function isLoopbackOrPrivateIp(host: string): boolean {
-  const h = normalizeHost(host).replace(/^\[|\]$/g, '');
+  const h = stripBrackets(normalizeHost(host));
   if (h === 'localhost' || h.endsWith('.localhost')) return true;
   const o = ipv4Octets(h);
   if (o) {
@@ -198,34 +235,38 @@ function isLoopbackOrPrivateIp(host: string): boolean {
     return false;
   }
   if (h === '::1' || h === '::') return true;
-  if (/^fe80:/i.test(h) || /^fc/i.test(h) || /^fd/i.test(h)) return true;
-  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(h);
-  if (mapped) return isLoopbackOrPrivateIp(mapped[1]);
+  if (h.startsWith('fe80:') || h.startsWith('fc') || h.startsWith('fd')) return true;
+  if (h.startsWith('::ffff:')) return isLoopbackOrPrivateIp(h.slice(7));
   return false;
 }
 
 function isIpLiteral(host: string): boolean {
-  const h = normalizeHost(host).replace(/^\[|\]$/g, '');
+  const h = stripBrackets(normalizeHost(host));
   if (ipv4Octets(h)) return true;
-  return h.includes(':') && /^[0-9a-f:]+$/i.test(h);
+  return h.includes(':') && h.length <= 45 && /^[0-9a-f:.]+$/i.test(h);
 }
 
-export type HouseTapeUrlIssue = 'scheme' | 'denied' | 'public_ip' | 'malformed';
+export type HouseTapeUrlIssue = 'scheme' | 'denied' | 'public_ip' | 'malformed' | 'too_long';
 
 /**
  * Parse a literal with URL(). Absolute http(s) only. Hosts are lowercased, trailing dots
- * stripped, and IDNA-normalised by URL(). Every host suffix is checked against the deny-list.
- * Loopback and private IPs are allowed; public IP literals are rejected (R3).
+ * stripped, and IDNA-normalised by URL(), then checked against the deny-list (equal or a
+ * subdomain). Loopback and private IPs are allowed; public IP literals are rejected (R3).
+ * Inputs over HOUSE_TAPE_LIMITS are rejected first (R12).
  */
 export function classifyHouseTapeUrl(
   raw: unknown
 ): { ok: true; url: URL; host: string } | { ok: false; issue: HouseTapeUrlIssue } {
-  if (typeof raw !== 'string' || !raw.trim()) return { ok: false, issue: 'malformed' };
+  if (typeof raw !== 'string') return { ok: false, issue: 'malformed' };
+  if (raw.length > HOUSE_TAPE_LIMITS.url) return { ok: false, issue: 'too_long' };
   const s = raw.trim();
+  if (!s) return { ok: false, issue: 'malformed' };
   if (s.startsWith('//') || !/^[a-z][a-z0-9+.-]*:/i.test(s)) {
-    // Still catch a denied host hiding in a schemeless or protocol-relative value.
-    const hostMatch = /(?:\/\/)?([^/:?#]+)/.exec(s);
-    const host = hostMatch ? normalizeHost(hostMatch[1]) : '';
+    // Still name a denied host hiding in a schemeless or protocol-relative value.
+    const body = s.startsWith('//') ? s.slice(2) : s;
+    let end = 0;
+    while (end < body.length && !'/:?#'.includes(body[end])) end++;
+    const host = normalizeHost(body.slice(0, end));
     if (host && hostDenied(host)) return { ok: false, issue: 'denied' };
     return { ok: false, issue: 'scheme' };
   }
@@ -235,12 +276,11 @@ export function classifyHouseTapeUrl(
   } catch {
     return { ok: false, issue: 'malformed' };
   }
-  const earlyHost = normalizeHost(url.hostname);
-  if (earlyHost && hostDenied(earlyHost)) return { ok: false, issue: 'denied' };
-  if (url.protocol !== 'http:' && url.protocol !== 'https:') return { ok: false, issue: 'scheme' };
   const host = normalizeHost(url.hostname);
+  if (host && hostTooBig(host)) return { ok: false, issue: 'too_long' };
+  if (host && hostDenied(host)) return { ok: false, issue: 'denied' };
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') return { ok: false, issue: 'scheme' };
   if (!host) return { ok: false, issue: 'malformed' };
-  if (hostDenied(host)) return { ok: false, issue: 'denied' };
   if (isIpLiteral(host) && !isLoopbackOrPrivateIp(host)) return { ok: false, issue: 'public_ip' };
   return { ok: true, url, host };
 }
@@ -249,29 +289,15 @@ function messageForIssue(issue: HouseTapeUrlIssue): string {
   if (issue === 'denied') return HOUSE_TAPE_MESSAGES.denied;
   if (issue === 'public_ip') return HOUSE_TAPE_MESSAGES.publicIp;
   if (issue === 'scheme') return HOUSE_TAPE_MESSAGES.scheme;
+  if (issue === 'too_long') return HOUSE_TAPE_MESSAGES.tooLong;
   return HOUSE_TAPE_MESSAGES.endpoint;
 }
 
-/** True when `url` points at a denied host (Kalshi or Coinbase, any suffix/subdomain). */
+/** True when `url` points at a denied host (Kalshi or Coinbase, the domain or a subdomain). */
 export function isDeniedHouseTapeHost(url: unknown): boolean {
   if (typeof url !== 'string' || !url) return false;
   const c = classifyHouseTapeUrl(url);
-  if (c.ok) return false;
-  if (c.issue === 'denied') return true;
-  const hostMatch = /(?:[a-z][a-z0-9+.-]*:\/\/|\/\/)?([^/:?#]+)/i.exec(url.trim());
-  const host = hostMatch ? normalizeHost(hostMatch[1]) : '';
-  return !!host && hostDenied(host);
-}
-
-/** A string that should be treated as a URL literal in a tape composition (R3: scan every URL). */
-export function looksLikeUrlLiteral(s: string): boolean {
-  const t = s.trim();
-  if (!t) return false;
-  if (/^https?:\/\//i.test(t) || t.startsWith('//')) return true;
-  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(t)) return true;
-  if (/^(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?(?:[/?#]|$)/i.test(t)) return true;
-  if (/^(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?(?:[/?#]|$)/.test(t)) return true;
-  return false;
+  return !c.ok && c.issue === 'denied';
 }
 
 // ── Runtime read ────────────────────────────────────────────────────────────────────────────────
@@ -315,7 +341,7 @@ interface Normalized {
   wrappers: number | null;
   quoteLegs: number | null;
   ageS: number | null;
-  /** True when an age or clock value was present but non-finite or negative (R4). */
+  /** True when an age or clock value was present but non-finite, negative, or in the future (R4, R14). */
   clockInvalid: boolean;
   version: string | null;
 }
@@ -349,14 +375,15 @@ function normalize(payload: unknown, nowS?: number): Normalized | null {
     let clockInvalid = false;
     let ageS: number | null = null;
     if (nowS !== undefined) {
-      if (typeof nowS !== 'number' || !Number.isFinite(nowS)) {
+      if (typeof nowS !== 'number' || !Number.isFinite(nowS) || nowS < 0) {
         clockInvalid = true;
-      } else if (t === null) {
+      } else if (t === null || t < 0) {
         clockInvalid = true;
       } else {
+        // R14: a future timestamp (negative age) is a clock error, never "fresh".
         const age = nowS - t;
-        if (!Number.isFinite(age)) clockInvalid = true;
-        else ageS = age < 0 ? 0 : age;
+        if (!Number.isFinite(age) || age < 0) clockInvalid = true;
+        else ageS = age;
       }
     }
     const twap = ageOrInvalid(p.twap_age_s);
@@ -472,7 +499,7 @@ export function readHouseTape(payload: unknown, options: HouseTapeReadOptions): 
   };
 }
 
-// ── Compile-time check ──────────────────────────────────────────────────────────────────────────
+// ── Compile-time check (allow-lists, R8–R14) ────────────────────────────────────────────────────
 
 export type HouseTapeSurface = 'visual' | 'voice' | 'video';
 
@@ -483,18 +510,12 @@ export interface HouseTapeDiagnostic {
 }
 
 export interface HouseTapePlan {
-  /** True when the composition declares at least one @house_tape. */
+  /** True when the composition declares a @house_tape or a tape component. */
   active: boolean;
   tapes: string[];
   diagnostics: HouseTapeDiagnostic[];
-  /** Voice/video only: the script each figure's legend must speak (constant + n/period + stamp). */
+  /** Voice/video only: the script each @tape_performance must speak (legend + n/period + label). */
   spokenLegends: Array<{ figure: string; legend: string; text: string }>;
-}
-
-export interface HouseTapeInjection {
-  legend: string;
-  context: string;
-  when: { state: string; path: string; eq: unknown } | null;
 }
 
 type Cfg = Record<string, unknown>;
@@ -503,82 +524,9 @@ interface Node {
   name: string;
   traits: Map<string, Cfg>;
   parent: Node | null;
-  page: Node | null;
 }
 
-/** Widened trigger list (R5). Case-insensitive. */
-const TRIGGER = new RegExp(
-  [
-    String.raw`\bp\s*&\s*l\b`,
-    String.raw`\bpnl\b`,
-    String.raw`\bprofit\b`,
-    String.raw`\bloss\b`,
-    String.raw`\breturn\b`,
-    String.raw`\bbacktest\b`,
-    String.raw`\bwin[\s_-]*rate\b`,
-    String.raw`\bhit[\s_-]*rate\b`,
-    String.raw`\bhitrate\b`,
-    String.raw`\bwould[\s_\-]*have\b`,
-    String.raw`\bwould've\b`,
-    String.raw`\bwould\u2019ve\b`,
-    String.raw`\bpaper\b`,
-  ].join('|'),
-  'i'
-);
-
-const LEGEND_KEYS = new Set(['legend', 'n', 'period', 'spoken']);
-
-const HIDE_TOKENS = new Set([
-  'hidden',
-  'sr-only',
-  'invisible',
-  'collapse',
-  'opacity-0',
-  'scale-0',
-  'scale-x-0',
-  'scale-y-0',
-  'h-0',
-  'w-0',
-  'size-0',
-  'max-h-0',
-  'max-w-0',
-  'text-transparent',
-  'text-opacity-0',
-]);
-
-function classHides(c: string): boolean {
-  const token = c.split(':').pop() ?? c;
-  if (HIDE_TOKENS.has(token) || HIDE_TOKENS.has(c)) return true;
-  if (/^opacity-\[0*\.?0*\]$/.test(token)) return true;
-  if (/^text-\[0*1px\]$/.test(token)) return true;
-  if (/(?:^|-)(?:left|top|right|bottom)-\[-?\d{4,}px\]$/.test(token)) return true;
-  if (/^-?translate-(?:x-|y-)?full$/.test(token)) return true;
-  return false;
-}
-
-function identHasBannedStem(ident: string): boolean {
-  if (!ident) return false;
-  const parts = ident
-    .split(/[^A-Za-z0-9]+|(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])/)
-    .filter(Boolean)
-    .map((p) => p.toLowerCase());
-  const whole = ident.toLowerCase();
-  return HOUSE_TAPE_BANNED_STEMS.some(
-    (stem) => parts.some((p) => p === stem || p.startsWith(stem)) || whole.startsWith(stem)
-  );
-}
-
-function keysHaveBannedStem(v: unknown, depth = 0): boolean {
-  if (depth > 8 || !v || typeof v !== 'object') return false;
-  if (Array.isArray(v)) return v.some((x) => keysHaveBannedStem(x, depth + 1));
-  for (const [k, val] of Object.entries(v as Cfg)) {
-    if (identHasBannedStem(k)) return true;
-    if (keysHaveBannedStem(val, depth + 1)) return true;
-  }
-  return false;
-}
-
-/** traitsOf: keep string configs and @tailwind("cls") / { _arg0 } the way extractTraits does (N1). */
+/** traitsOf: keep string configs and @tailwind("cls") / { _arg0 } the way extractTraits does. */
 function asTraitConfig(name: string, config: unknown): Cfg {
   if (typeof config === 'string') {
     return name === 'tailwind' ? { classes: config } : { value: config };
@@ -607,124 +555,482 @@ function childrenOf(obj: Cfg): Cfg[] {
   return Array.isArray(c) ? (c as Cfg[]) : [];
 }
 
-function walk(roots: Cfg[]): Node[] {
-  const out: Node[] = [];
-  const visit = (obj: Cfg, parent: Node | null) => {
-    const traits = traitsOf(obj);
-    const node: Node = { obj, name: String(obj.name ?? ''), traits, parent, page: null };
-    node.page = traits.has('page') || traits.has('route') ? node : (parent?.page ?? null);
-    out.push(node);
-    for (const ch of childrenOf(obj)) visit(ch, node);
+function rootsOf(composition: unknown, objects?: unknown[]): Cfg[] {
+  const c = (composition ?? {}) as Cfg;
+  const ui = c.ui as Cfg | undefined;
+  const out: Cfg[] = [];
+  const seen = new Set<unknown>();
+  const add = (xs: unknown) => {
+    if (!Array.isArray(xs)) return;
+    for (const x of xs) {
+      if (x && typeof x === 'object' && !seen.has(x)) {
+        seen.add(x);
+        out.push(x as Cfg);
+      }
+    }
   };
-  for (const r of roots) if (r && typeof r === 'object') visit(r, null);
+  add(ui?.elements);
+  add(c.objects);
+  for (const g of (Array.isArray(c.spatialGroups) ? c.spatialGroups : []) as Cfg[]) {
+    add(g?.objects);
+  }
+  add(objects);
   return out;
 }
 
-function strings(v: unknown, skipKeys?: Set<string>, acc: string[] = []): string[] {
-  if (typeof v === 'string') acc.push(v);
-  else if (Array.isArray(v)) for (const x of v) strings(x, skipKeys, acc);
-  else if (v && typeof v === 'object') {
-    for (const [k, x] of Object.entries(v as Cfg)) {
-      if (skipKeys?.has(k)) continue;
-      strings(x, skipKeys, acc);
+function walk(roots: Cfg[]): Node[] {
+  const out: Node[] = [];
+  const visit = (obj: Cfg, parent: Node | null) => {
+    const node: Node = { obj, name: String(obj.name ?? ''), traits: traitsOf(obj), parent };
+    out.push(node);
+    for (const ch of childrenOf(obj)) if (ch && typeof ch === 'object') visit(ch, node);
+  };
+  for (const r of roots) visit(r, null);
+  return out;
+}
+
+/** Every (key, string) pair under `v`, iteratively (no recursion depth limit to hit). */
+function stringEntries(v: unknown, key = ''): Array<[string, string]> {
+  const out: Array<[string, string]> = [];
+  const stack: Array<[string, unknown]> = [[key, v]];
+  while (stack.length) {
+    const [k, x] = stack.pop()!;
+    if (typeof x === 'string') out.push([k, x]);
+    else if (Array.isArray(x)) for (const y of x) stack.push([k, y]);
+    else if (x && typeof x === 'object') {
+      for (const [kk, y] of Object.entries(x as Cfg)) stack.push([kk, y]);
     }
   }
-  return acc;
+  return out;
+}
+
+/** Every key name under `v` (iterative). */
+function keyNames(v: unknown): string[] {
+  const out: string[] = [];
+  const stack: unknown[] = [v];
+  while (stack.length) {
+    const x = stack.pop();
+    if (Array.isArray(x)) for (const y of x) stack.push(y);
+    else if (x && typeof x === 'object') {
+      for (const [kk, y] of Object.entries(x as Cfg)) {
+        out.push(kk);
+        stack.push(y);
+      }
+    }
+  }
+  return out;
+}
+
+function propertyStrings(n: Node): Array<[string, string]> {
+  const props = n.obj.properties as unknown;
+  if (!Array.isArray(props)) return [];
+  const out: Array<[string, string]> = [];
+  for (const p of props as Cfg[]) {
+    if (p && typeof p === 'object') {
+      for (const e of stringEntries(p.value, String(p.key ?? ''))) out.push(e);
+    }
+  }
+  return out;
+}
+
+// ── Allow-lists (R9, R10) ───────────────────────────────────────────────────────────────────────
+
+const SPACING = [
+  '0',
+  '0.5',
+  '1',
+  '1.5',
+  '2',
+  '2.5',
+  '3',
+  '3.5',
+  '4',
+  '5',
+  '6',
+  '8',
+  '10',
+  '12',
+  '16',
+];
+
+function buildStyleAllowlist(): string[] {
+  const out: string[] = [
+    'block',
+    'flex',
+    'grid',
+    'flex-row',
+    'flex-col',
+    'flex-wrap',
+    'flex-1',
+    'items-start',
+    'items-center',
+    'items-end',
+    'items-stretch',
+    'items-baseline',
+    'justify-start',
+    'justify-center',
+    'justify-end',
+    'justify-between',
+    'justify-around',
+    'justify-evenly',
+    'self-start',
+    'self-center',
+    'self-end',
+    'self-stretch',
+    'mx-auto',
+    'w-full',
+    'w-auto',
+    'min-w-0',
+    'text-left',
+    'text-center',
+    'text-right',
+    'font-normal',
+    'font-medium',
+    'font-semibold',
+    'font-bold',
+    'tabular-nums',
+    'rounded',
+    'rounded-none',
+    'rounded-sm',
+    'rounded-md',
+    'rounded-lg',
+    'rounded-xl',
+    'rounded-2xl',
+    'rounded-full',
+    'border',
+    'border-0',
+    'border-2',
+    'shadow',
+    'shadow-sm',
+    'shadow-md',
+    'shadow-lg',
+  ];
+  for (const n of ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12']) {
+    out.push(`grid-cols-${n}`);
+  }
+  for (const s of [
+    'sm',
+    'md',
+    'lg',
+    'xl',
+    '2xl',
+    '3xl',
+    '4xl',
+    '5xl',
+    '6xl',
+    '7xl',
+    'full',
+    'prose',
+  ]) {
+    out.push(`max-w-${s}`);
+  }
+  for (const p of [
+    'p',
+    'px',
+    'py',
+    'pt',
+    'pb',
+    'pl',
+    'pr',
+    'm',
+    'mx',
+    'my',
+    'mt',
+    'mb',
+    'ml',
+    'mr',
+  ]) {
+    for (const s of SPACING) out.push(`${p}-${s}`);
+  }
+  for (const g of ['gap', 'gap-x', 'gap-y', 'space-x', 'space-y']) {
+    for (const s of SPACING) out.push(`${g}-${s}`);
+  }
+  return out;
+}
+
+/**
+ * The only utility classes a @house_tape composition accepts (R9), exact match, no variant
+ * prefixes (md:, hover:), no `!`, no arbitrary `[...]` values. Layout, spacing (non-negative),
+ * alignment, font weight, borders, rounding and shadows only: no positioning, z-index,
+ * transforms, negative margins, overflow/clip/line-clamp, heights, font sizes, colours or opacity.
+ */
+export const HOUSE_TAPE_STYLE_ALLOWLIST: ReadonlySet<string> = new Set(buildStyleAllowlist());
+
+/** @panel tags a tape composition accepts (R9). `style`, `script`, `iframe`, `details`… are not. */
+export const HOUSE_TAPE_PANEL_TAGS: ReadonlySet<string> = new Set([
+  'div',
+  'section',
+  'article',
+  'header',
+  'footer',
+  'main',
+  'aside',
+  'nav',
+  'ul',
+  'ol',
+  'li',
+  'p',
+  'span',
+  'h1',
+  'h2',
+  'h3',
+  'h4',
+]);
+
+const LAYOUT_ENUMS: Record<string, ReadonlySet<string>> = {
+  flex: new Set(['row', 'column']),
+  justify: new Set([
+    'start',
+    'center',
+    'end',
+    'flex-start',
+    'flex-end',
+    'space-between',
+    'space-around',
+    'space-evenly',
+  ]),
+  align: new Set(['start', 'center', 'end', 'flex-start', 'flex-end', 'stretch', 'baseline']),
+};
+
+function layoutOk(cfg: Cfg): boolean {
+  for (const [k, v] of Object.entries(cfg)) {
+    if (k in LAYOUT_ENUMS) {
+      if (typeof v !== 'string' || !LAYOUT_ENUMS[k].has(v)) return false;
+    } else if (k === 'grid') {
+      if (v !== true) return false;
+    } else if (k === 'columns') {
+      if (typeof v !== 'number' || !Number.isInteger(v) || v < 1 || v > 12) return false;
+    } else if (k === 'gap' || k === 'padding') {
+      if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > 64) return false;
+    } else {
+      return false;
+    }
+  }
+  return true;
+}
+
+/** Trait names that open a second network source (R10). */
+const NETWORK_TRAITS: ReadonlySet<string> = new Set([
+  'fetch',
+  'http',
+  'http_client',
+  'httpclient',
+  'websocket',
+  'socket',
+  'sse',
+  'eventsource',
+  'graphql',
+  'rpc',
+  'api',
+  'request',
+  'xhr',
+]);
+/** Config keys that name a network endpoint (R10). Only @house_tape `reader_url` is allowed. */
+const NETWORK_KEYS: ReadonlySet<string> = new Set([
+  'endpoint',
+  'endpoints',
+  'url',
+  'uri',
+  'rpc',
+  'base_rpc',
+  'ws',
+  'wss',
+  'websocket',
+  'socket',
+  'api',
+  'api_url',
+  'base_url',
+  'baseurl',
+]);
+const STYLE_KEYS: ReadonlySet<string> = new Set(['style', 'styles', 'classname', 'class', 'css']);
+/** Keys whose strings are display text: no verb or value-slot check on them (R6). */
+const TEXT_KEYS: ReadonlySet<string> = new Set([
+  'content',
+  'text',
+  'title',
+  'placeholder',
+  'alt',
+  'description',
+  'caption',
+  'aria_label',
+  'figure',
+  'period',
+  'note',
+]);
+/** Traits an ancestor of @tape_price may carry (plain layout only, R9). */
+const ANCESTOR_TRAITS: ReadonlySet<string> = new Set(['panel', 'layout', 'tailwind']);
+
+// ── Triggers (R8) ───────────────────────────────────────────────────────────────────────────────
+
+const ZERO_WIDTH = /[\u00AD\u200B-\u200F\u2060\uFEFF]/g;
+/**
+ * Case-insensitive simulated-performance trigger (R8): profit(s), loss(es), return(s), ROI, P/L,
+ * P&L, PnL / pnl_*, backtest(ed|ing|s) incl. back-test, win/hit rate, would have / would've /
+ * wouldve, paper(s). Linear: no nested quantifiers; input is normalised first.
+ */
+const TRIGGER =
+  /(?:^|[^a-z0-9])(?:profits?|loss(?:es)?|returns?|roi|p ?\/ ?l|p ?& ?l|pnl|back ?test(?:ed|ing|s)?|win ?rate|hit ?rate|would have|would've|wouldve|papers?)(?![a-z0-9])/;
+
+function normalizeText(s: string): string {
+  return s
+    .normalize('NFKC')
+    .replace(ZERO_WIDTH, '')
+    .replace(/&amp;|&#0*38;|&#x0*26;/gi, '&')
+    .replace(/[\u2018\u2019\u02BC]/g, "'")
+    .toLowerCase()
+    .replace(/[_\-\s]+/g, ' ');
+}
+
+export function houseTapeTriggerHit(s: string): boolean {
+  return TRIGGER.test(normalizeText(s));
+}
+
+// ── Identifier scanning (R6 amendment, R8) — single pass, linear ───────────────────────────────
+
+interface Tok {
+  k: 'id' | 'str' | 'p';
+  v: string;
+}
+
+function tokenize(s: string): Tok[] {
+  const out: Tok[] = [];
+  const n = s.length;
+  let i = 0;
+  while (i < n) {
+    const c = s.charCodeAt(i);
+    const ch = s[i];
+    if ((c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 95 || c === 36) {
+      let j = i + 1;
+      while (j < n) {
+        const d = s.charCodeAt(j);
+        if (
+          (d >= 65 && d <= 90) ||
+          (d >= 97 && d <= 122) ||
+          (d >= 48 && d <= 57) ||
+          d === 95 ||
+          d === 36
+        )
+          j++;
+        else break;
+      }
+      out.push({ k: 'id', v: s.slice(i, j) });
+      i = j;
+    } else if (ch === '"' || ch === "'" || ch === '`') {
+      let j = i + 1;
+      while (j < n && s[j] !== ch) j += s[j] === '\\' ? 2 : 1;
+      out.push({ k: 'str', v: s.slice(i + 1, Math.min(j, n)) });
+      i = j + 1;
+    } else if (c <= 32) {
+      i++;
+    } else if (c >= 48 && c <= 57) {
+      let j = i + 1;
+      while (j < n && /[0-9.]/.test(s[j])) j++;
+      i = j;
+    } else {
+      out.push({ k: 'p', v: ch });
+      i++;
+    }
+  }
+  return out;
+}
+
+/** Short stems match whole identifier segments only; longer stems match a segment prefix. */
+export const HOUSE_TAPE_SHORT_STEMS: readonly string[] = [
+  'bet',
+  'buy',
+  'bid',
+  'long',
+  'short',
+  'fill',
+];
+
+function segments(ident: string): string[] {
+  const out: string[] = [];
+  let cur = '';
+  for (let i = 0; i < ident.length; i++) {
+    const ch = ident[i];
+    const isUpper = ch >= 'A' && ch <= 'Z';
+    const isLower = ch >= 'a' && ch <= 'z';
+    if (!isUpper && !isLower) {
+      if (cur) out.push(cur);
+      cur = '';
+      continue;
+    }
+    if (isUpper && cur) {
+      const prev = ident[i - 1];
+      const next = ident[i + 1];
+      const prevLower = prev >= 'a' && prev <= 'z';
+      const nextLower = next !== undefined && next >= 'a' && next <= 'z';
+      const prevUpper = prev >= 'A' && prev <= 'Z';
+      if (prevLower || (prevUpper && nextLower)) {
+        out.push(cur);
+        cur = '';
+      }
+    }
+    cur += ch;
+  }
+  if (cur) out.push(cur);
+  return out.map((x) => x.toLowerCase());
+}
+
+export function identHasBannedStem(ident: string): boolean {
+  for (const seg of segments(ident)) {
+    for (const stem of HOUSE_TAPE_BANNED_STEMS) {
+      const short = HOUSE_TAPE_SHORT_STEMS.includes(stem);
+      if (short ? seg === stem : seg.startsWith(stem)) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Member names a code string calls: `a.b(`, `a?.b(`, `a["b"](`, a[`b`](, a['s'+'wap'](, and
+ * bare calls `name(`. Parenthesised receivers and whitespace are normalised by the tokenizer.
+ */
+function calledNames(toks: Tok[]): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < toks.length; i++) {
+    const t = toks[i];
+    if (t.k === 'id' && toks[i + 1]?.k === 'p' && toks[i + 1].v === '(') out.push(t.v);
+    if (t.k === 'p' && t.v === '[') {
+      let j = i + 1;
+      let name = '';
+      let ok = false;
+      while (j < toks.length) {
+        const u = toks[j];
+        if (u.k === 'str') {
+          name += u.v;
+          ok = true;
+        } else if (!(u.k === 'p' && u.v === '+')) break;
+        j++;
+      }
+      if (ok && toks[j]?.k === 'p' && toks[j].v === ']' && toks[j + 1]?.v === '(') out.push(name);
+    }
+  }
+  return out;
+}
+
+function mentionsIdent(toks: Tok[], name: string): boolean {
+  const lower = name.toLowerCase();
+  for (const t of toks) if (t.k === 'id' && t.v.toLowerCase() === lower) return true;
+  return false;
+}
+
+function mentionsValueSlot(toks: Tok[]): boolean {
+  for (const t of toks) if (t.k === 'id' && HOUSE_TAPE_VALUE_SLOT_PATTERN.test(t.v)) return true;
+  for (const t of toks) if (t.k === 'str' && HOUSE_TAPE_VALUE_SLOT_PATTERN.test(t.v)) return true;
+  return false;
+}
+
+function classesOf(cfg: Cfg | undefined): string[] {
+  if (!cfg) return [];
+  const raw = cfg.classes ?? cfg.value ?? cfg._arg0;
+  return typeof raw === 'string' ? raw.split(/\s+/).filter(Boolean) : [];
 }
 
 function tagOf(n: Node): string {
   const t = n.traits.get('panel')?.tag ?? n.traits.get('theme')?.tag ?? n.obj.type;
   return typeof t === 'string' ? t.toLowerCase() : '';
-}
-
-function classesOf(n: Node): string[] {
-  const out: string[] = [];
-  const tw = n.traits.get('tailwind');
-  if (typeof tw?.classes === 'string') out.push(...tw.classes.split(/\s+/));
-  else if (typeof tw?._arg0 === 'string') out.push(...String(tw._arg0).split(/\s+/));
-  const th = n.traits.get('theme');
-  if (typeof th?.className === 'string') out.push(...th.className.split(/\s+/));
-  return out.filter(Boolean);
-}
-
-function isHiddenClassed(n: Node): boolean {
-  return classesOf(n).some(classHides);
-}
-
-function isStyledLegend(n: Node, cfg: Cfg): boolean {
-  const allowedOnText = new Set(['legend', 'n', 'period', 'spoken', 'content']);
-  for (const k of Object.keys(cfg)) {
-    if (!allowedOnText.has(k)) return true;
-  }
-  if (
-    n.traits.has('tailwind') ||
-    n.traits.has('theme') ||
-    n.traits.has('link') ||
-    n.traits.has('panel')
-  ) {
-    return true;
-  }
-  for (const name of n.traits.keys()) {
-    if (name !== 'text' && name !== 'when' && name !== HOUSE_TAPE_TRAIT) return true;
-  }
-  if (isHiddenClassed(n)) return true;
-  return false;
-}
-
-function isSlotOrSemantic(n: Node): boolean {
-  return n.traits.has('slot') || n.traits.has('semantic_entity') || n.traits.has('semantic_layout');
-}
-
-function isForbiddenCarrier(n: Node): boolean {
-  const tag = tagOf(n);
-  if (isSlotOrSemantic(n)) return true;
-  if (n.traits.has('link') || tag === 'a' || tag === 'link') return true;
-  if (tag === 'footer' || tag === 'details' || tag === 'summary') return true;
-  return false;
-}
-
-function ancestorHas(n: Node, pred: (x: Node) => boolean, includeSelf = true): boolean {
-  for (let x: Node | null = includeSelf ? n : n.parent; x; x = x.parent) if (pred(x)) return true;
-  return false;
-}
-
-function contextOk(cfg: Cfg): boolean {
-  const n = cfg.n;
-  const nOk =
-    (typeof n === 'number' && Number.isInteger(n) && n >= 0) ||
-    (typeof n === 'string' && /^\d+$/.test(n));
-  const p = cfg.period;
-  return nOk && typeof p === 'string' && p.trim().length > 0;
-}
-
-function contextFrom(node: Node): Cfg | null {
-  for (const cfg of node.traits.values()) {
-    if (contextOk(cfg)) return cfg;
-  }
-  return null;
-}
-
-/** The line kept next to the legend: n, the period, and the R7 stamp. */
-export function houseTapeLegendContext(cfg: { n?: unknown; period?: unknown }): string {
-  return `n=${String(cfg.n)}; period ${String(cfg.period)}; from your reader, unverified; ungraded`;
-}
-
-function nestedLegendCfgs(cfg: Cfg, acc: Cfg[] = []): Cfg[] {
-  if ('legend' in cfg) acc.push(cfg);
-  for (const k of ['tooltip', 'title']) {
-    const sub = cfg[k];
-    if (sub && typeof sub === 'object') nestedLegendCfgs(sub as Cfg, acc);
-  }
-  return acc;
-}
-
-function legendTextOk(v: unknown): boolean {
-  if (v === HOUSE_TAPE_LEGEND_NAME) return true;
-  if (v && typeof v === 'object') {
-    const ref = (v as Cfg).ref;
-    return ref === HOUSE_TAPE_LEGEND_NAME || ref === `stdlib.${HOUSE_TAPE_LEGEND_NAME}`;
-  }
-  return false;
 }
 
 /** Machine-readable stamp the compiler puts on a tape element after validation (R1, R7). */
@@ -743,136 +1049,78 @@ export function houseTapeDescriptor(cfg: Record<string, unknown>): Record<string
   };
 }
 
-function whenOf(n: Node): { state: string; path: string; eq: unknown } | null {
-  const w = n.traits.get('when');
-  if (!w || typeof w.state !== 'string') return null;
-  return { state: String(w.state), path: String(w.path ?? ''), eq: w.eq };
+/** The line HoloScript prints under the legend in @tape_performance: n, period and the label. */
+export function houseTapeLegendContext(cfg: { n?: unknown; period?: unknown }): string {
+  return `n=${String(cfg.n)}; period ${String(cfg.period)}; ${HOUSE_TAPE_OUTPUT_LABEL}`;
 }
 
-/**
- * After validation has passed: the injection the compiler emits as the immediate next sibling
- * of a triggering figure (R5). Returns null when the object does not carry n/period.
- */
-export function houseTapeInjectionFor(obj: unknown): HouseTapeInjection | null {
-  const traits = traitsOf((obj ?? {}) as Cfg);
-  const fake: Node = {
-    obj: (obj ?? {}) as Cfg,
-    name: String(((obj ?? {}) as Cfg).name ?? ''),
-    traits,
-    parent: null,
-    page: null,
-  };
-  const ctx = contextFrom(fake);
-  if (!ctx) return null;
-  const hasLegend = [...traits.values()].some((c) => 'legend' in c);
-  const bound = [...traits.values()].some(
-    (c) =>
-      typeof c.path === 'string' &&
-      HOUSE_TAPE_VALUE_SLOT_PATTERN.test(String(c.path).split('.').pop() ?? '')
-  );
-  const textHit = strings(
-    Object.fromEntries([...traits.entries()].filter(([k]) => k !== 'when')),
-    new Set([...LEGEND_KEYS])
-  ).some((s) => TRIGGER.test(s));
-  const nameHit = TRIGGER.test(fake.name);
-  if (!hasLegend && !bound && !textHit && !nameHit) return null;
+/** What the compiler renders for one @tape_performance (after validation). */
+export function houseTapePerformanceBlock(cfg: Cfg): {
+  tape: string;
+  figure: string;
+  legend: string;
+  context: string;
+} {
   return {
+    tape: String(cfg.tape ?? ''),
+    figure: String(cfg.figure ?? ''),
     legend: HYPOTHETICAL_PERFORMANCE_LEGEND_17CFR441,
-    context: houseTapeLegendContext(ctx),
-    when: whenOf(fake),
+    context: houseTapeLegendContext(cfg),
   };
 }
 
-/** Kept for the compiler's "does this composition declare a tape?" check without a full walk. */
+/** What the compiler renders for one @tape_price (after validation). Value is UNKNOWN until wired. */
+export function houseTapePriceBlock(cfg: Cfg): {
+  tape: string;
+  field: string;
+  provenance: string;
+  label: string;
+  value: string;
+} {
+  const field = String(cfg.field ?? '');
+  return {
+    tape: String(cfg.tape ?? ''),
+    field,
+    provenance: (HOUSE_TAPE_PROVENANCE as Record<string, string>)[field] ?? 'unknown',
+    label: HOUSE_TAPE_OUTPUT_LABEL,
+    value: 'UNKNOWN',
+  };
+}
+
+const isTapeComponent = (n: Node) =>
+  n.traits.has(HOUSE_TAPE_PRICE_TRAIT) || n.traits.has(HOUSE_TAPE_PERFORMANCE_TRAIT);
+
+/** Does this composition (or these objects) declare a @house_tape or a tape component? */
 export function compositionHasHouseTape(composition: unknown, objects?: unknown[]): boolean {
-  const c = (composition ?? {}) as Cfg;
-  const ui = c.ui as Cfg | undefined;
-  const roots = ((ui?.elements as Cfg[] | undefined) ??
-    (c.objects as Cfg[] | undefined) ??
-    (objects as Cfg[] | undefined) ??
-    []) as Cfg[];
-  const visit = (o: Cfg): boolean => {
-    if (traitsOf(o).has(HOUSE_TAPE_TRAIT)) return true;
-    return childrenOf(o).some(visit);
-  };
-  return roots.some((o) => o && typeof o === 'object' && visit(o));
-}
-
-function actionMentionsTape(s: string, tapeName: string): boolean {
-  const n = tapeName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const stem = HOUSE_TAPE_BANNED_STEMS.join('|');
-  const forms = [
-    new RegExp(String.raw`\b${n}\s*\??\s*\.\s*(${stem})[A-Za-z0-9_]*\b`, 'i'),
-    new RegExp(String.raw`\b${n}\s*\??\s*\[\s*['"](${stem})[A-Za-z0-9_]*['"]\s*\]`, 'i'),
-  ];
-  return forms.some((re) => re.test(s));
-}
-
-function valueMentionsTape(s: string, tapeName: string, aliases: Set<string>): boolean {
-  const names = [tapeName, ...aliases].map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-  const name = names.join('|');
-  const slot = String.raw`(?:pool_median|twap)[A-Za-z0-9_]*`;
-  const forms = [
-    new RegExp(String.raw`\b(?:${name})\s*\??\s*\.\s*${slot}\b`, 'i'),
-    new RegExp(String.raw`\b(?:${name})\s*\??\s*\[\s*['"]${slot}['"]\s*\]`, 'i'),
-  ];
-  return forms.some((re) => re.test(s));
-}
-
-function eachAliases(nodes: Node[], tapeName: string): Map<Node, Set<string>> {
-  const map = new Map<Node, Set<string>>();
-  for (const n of nodes) {
-    const each = n.traits.get('each');
-    if (!each) continue;
-    const state = String(each.state ?? '');
-    const as = String(each.as ?? 'item');
-    const root = state.split('.')[0];
-    if (root === tapeName) {
-      const set = map.get(n) ?? new Set<string>();
-      set.add(as);
-      map.set(n, set);
+  const stack = rootsOf(composition, objects);
+  while (stack.length) {
+    const o = stack.pop()!;
+    const t = traitsOf(o);
+    if (
+      t.has(HOUSE_TAPE_TRAIT) ||
+      t.has(HOUSE_TAPE_PRICE_TRAIT) ||
+      t.has(HOUSE_TAPE_PERFORMANCE_TRAIT)
+    ) {
+      return true;
     }
-  }
-  for (const n of nodes) {
-    const inherited = new Set<string>();
-    for (let x: Node | null = n; x; x = x.parent) {
-      const s = map.get(x);
-      if (s) for (const a of s) inherited.add(a);
-    }
-    if (inherited.size) map.set(n, inherited);
-  }
-  return map;
-}
-
-function guardedFor(n: Node, tapeName: string): boolean {
-  for (let x: Node | null = n; x; x = x.parent) {
-    const w = x.traits.get('when');
-    if (!w) continue;
-    const state = String(w.state ?? '');
-    const path = String(w.path ?? '');
-    if (state === tapeName && path === 'status' && w.eq === 'ok') return true;
+    for (const ch of childrenOf(o)) if (ch && typeof ch === 'object') stack.push(ch);
   }
   return false;
 }
 
 /**
- * Check a composition against every @house_tape rule. Compositions with no @house_tape are
- * untouched (`active: false`, no diagnostics) — nothing existing changes meaning (§7).
+ * Compile-time rules for a composition that declares @house_tape (R8–R14 allow-lists, plus the
+ * tape config rules from §3/§4, Q1, R2, R3, R6, R11). Returns every diagnostic; the caller decides.
  */
 export function checkHouseTapeComposition(
   composition: unknown,
-  options: { surface?: HouseTapeSurface } = {}
+  options: { surface?: HouseTapeSurface; objects?: unknown[] } = {}
 ): HouseTapePlan {
   const surface = options.surface ?? 'visual';
-  const c = (composition ?? {}) as Cfg;
-  const ui = c.ui as Cfg | undefined;
-  const roots = ((ui?.elements as Cfg[] | undefined) ??
-    (c.objects as Cfg[] | undefined) ??
-    []) as Cfg[];
-  const nodes = walk(roots);
+  const nodes = walk(rootsOf(composition, options.objects));
   const tapes = nodes.filter((n) => n.traits.has(HOUSE_TAPE_TRAIT));
   const plan: HouseTapePlan = {
-    active: tapes.length > 0,
+    active: tapes.length > 0 || nodes.some(isTapeComponent),
     tapes: tapes.map((t) => t.name),
     diagnostics: [],
     spokenLegends: [],
@@ -885,8 +1133,9 @@ export function checkHouseTapeComposition(
       plan.diagnostics.push({ code, object: n.name, message });
     }
   };
+  const tapeNames = new Set(tapes.map((t) => t.name));
 
-  // 1. The tape itself.
+  // 1. The tape itself (§3/§4, Q1, R2, R3, R10, R11).
   for (const t of tapes) {
     const cfg = t.traits.get(HOUSE_TAPE_TRAIT)!;
     if (typeof cfg.asset !== 'string' || !HOUSE_TAPE_ASSETS.includes(cfg.asset)) {
@@ -899,20 +1148,29 @@ export function checkHouseTapeComposition(
       typeof (r as Cfg).ref === 'string' &&
       !!String((r as Cfg).ref).trim();
     if (typeof r === 'string') {
+      if (r.includes('${')) diag('HT_NETWORK', t, HOUSE_TAPE_MESSAGES.network);
       const classified = classifyHouseTapeUrl(r);
       if (!classified.ok) diag('HT_ENDPOINT', t, messageForIssue(classified.issue));
     } else if (!isRef) {
       diag('HT_ENDPOINT', t, HOUSE_TAPE_MESSAGES.endpoint);
     }
     for (const f of ['rpc', 'base_rpc'] as const) {
+      if (cfg[f] === undefined) continue;
+      diag('HT_NETWORK', t, HOUSE_TAPE_MESSAGES.network);
       const v = cfg[f];
-      if (typeof v === 'string' && v.trim()) {
+      if (typeof v === 'string') {
         const classified = classifyHouseTapeUrl(v);
-        if (!classified.ok) diag('HT_ENDPOINT', t, messageForIssue(classified.issue));
+        if (!classified.ok && classified.issue === 'denied') {
+          diag('HT_ENDPOINT', t, HOUSE_TAPE_MESSAGES.denied);
+        }
       }
     }
     if (cfg.label !== undefined) diag('HT_LABEL', t, HOUSE_TAPE_MESSAGES.label);
-    if (typeof cfg.pool !== 'string' || !HOUSE_TAPE_POOL_PATTERN.test(cfg.pool)) {
+    if (
+      typeof cfg.pool !== 'string' ||
+      cfg.pool.length > 128 ||
+      !HOUSE_TAPE_POOL_PATTERN.test(cfg.pool)
+    ) {
       diag('HT_POOL', t, HOUSE_TAPE_MESSAGES.pool);
     }
     if (cfg.source !== undefined && cfg.source !== HOUSE_TAPE_SOURCE_CLASS) {
@@ -927,7 +1185,8 @@ export function checkHouseTapeComposition(
     ) {
       diag('HT_READ_ONLY', t, HOUSE_TAPE_MESSAGES.readOnly);
     }
-    if (keysHaveBannedStem(cfg)) diag('HT_READ_ONLY', t, HOUSE_TAPE_MESSAGES.readOnly);
+    if (keyNames(cfg).some(identHasBannedStem))
+      diag('HT_READ_ONLY', t, HOUSE_TAPE_MESSAGES.readOnly);
     for (const name of t.traits.keys()) {
       if (name !== HOUSE_TAPE_TRAIT && identHasBannedStem(name)) {
         diag('HT_READ_ONLY', t, HOUSE_TAPE_MESSAGES.readOnly);
@@ -935,104 +1194,154 @@ export function checkHouseTapeComposition(
     }
   }
 
-  // 2. Scan every URL literal in the composition (R3).
   for (const n of nodes) {
-    for (const [name, cfg] of n.traits) {
-      if (name === HOUSE_TAPE_TRAIT) continue;
-      for (const s of strings(cfg)) {
-        if (!looksLikeUrlLiteral(s)) continue;
-        const classified = classifyHouseTapeUrl(s);
-        if (!classified.ok) diag('HT_DENIED', n, messageForIssue(classified.issue));
+    const ownTape = n.traits.get(HOUSE_TAPE_TRAIT);
+    const price = n.traits.get(HOUSE_TAPE_PRICE_TRAIT);
+    const performance = n.traits.get(HOUSE_TAPE_PERFORMANCE_TRAIT);
+
+    // 2. Object names (R8 trigger list includes pnl_* identifiers).
+    if (houseTapeTriggerHit(n.name)) diag('HT_TRIGGER', n, HOUSE_TAPE_MESSAGES.trigger);
+
+    // 3. Owned components (R8, R9, R13).
+    if (price || performance) {
+      const cfg = (price ?? performance)!;
+      const tapeRef = cfg.tape;
+      if (typeof tapeRef !== 'string' || !tapeNames.has(tapeRef)) {
+        diag('HT_VALUE', n, HOUSE_TAPE_MESSAGES.componentTape);
+      }
+      if (price && !HOUSE_TAPE_PRICE_FIELDS.includes(String(price.field))) {
+        diag('HT_VALUE', n, HOUSE_TAPE_MESSAGES.componentField);
+      }
+      if (performance) {
+        if (n.parent !== null) diag('HT_PLACEMENT', n, HOUSE_TAPE_MESSAGES.placement);
+        const figure = performance.figure;
+        const nOk =
+          typeof performance.n === 'number' && Number.isInteger(performance.n) && performance.n > 0;
+        const periodOk =
+          typeof performance.period === 'string' &&
+          !!performance.period.trim() &&
+          performance.period.length <= 128;
+        const figureOk = typeof figure === 'string' && !!figure.trim() && figure.length <= 512;
+        if (!nOk || !periodOk || !figureOk) diag('HT_LEGEND', n, HOUSE_TAPE_MESSAGES.legend);
+        if (surface !== 'visual') {
+          if (performance.spoken !== true)
+            diag('HT_LEGEND_SPOKEN', n, HOUSE_TAPE_MESSAGES.legendSpoken);
+          else {
+            const b = houseTapePerformanceBlock(performance);
+            plan.spokenLegends.push({
+              figure: n.name,
+              legend: b.legend,
+              text: `${b.legend} ${b.context}`,
+            });
+          }
+        }
+      }
+      for (const name of n.traits.keys()) {
+        if (name === HOUSE_TAPE_PRICE_TRAIT || name === HOUSE_TAPE_PERFORMANCE_TRAIT) continue;
+        diag(
+          name === 'when' ? 'HT_WHEN' : 'HT_PLACEMENT',
+          n,
+          name === 'when' ? HOUSE_TAPE_MESSAGES.when : HOUSE_TAPE_MESSAGES.placement
+        );
+      }
+      if (price && performance) diag('HT_PLACEMENT', n, HOUSE_TAPE_MESSAGES.placement);
+      if (childrenOf(n.obj).length > 0) diag('HT_PLACEMENT', n, HOUSE_TAPE_MESSAGES.placement);
+      for (let a = n.parent; a; a = a.parent) {
+        for (const name of a.traits.keys()) {
+          if (ANCESTOR_TRAITS.has(name)) continue;
+          diag(
+            name === 'when' ? 'HT_WHEN' : 'HT_PLACEMENT',
+            a,
+            name === 'when' ? HOUSE_TAPE_MESSAGES.when : HOUSE_TAPE_MESSAGES.placement
+          );
+        }
       }
     }
-  }
 
-  // 3. Actions on a tape and unguarded values (R6).
-  for (const t of tapes) {
-    const aliases = eachAliases(nodes, t.name);
-    for (const n of nodes) {
-      for (const [name, cfg] of n.traits) {
-        if (name === 'when') continue;
-        const ss = strings(cfg);
-        if (ss.some((s) => actionMentionsTape(s, t.name))) {
-          diag('HT_READ_ONLY', n, HOUSE_TAPE_MESSAGES.readOnly);
-        }
-        const alias = aliases.get(n) ?? new Set<string>();
-        const bound =
-          typeof cfg.path === 'string' &&
-          HOUSE_TAPE_VALUE_SLOT_PATTERN.test(String(cfg.path).split('.').pop() ?? '') &&
-          (cfg.state === t.name || alias.has(String(cfg.state ?? '')));
-        const mentioned = ss.some((s) => valueMentionsTape(s, t.name, alias));
-        if ((bound || mentioned) && !guardedFor(n, t.name)) {
-          diag('HT_STATUS_GUARD', n, HOUSE_TAPE_MESSAGES.statusGuard);
+    // 4. Per-trait rules: network (R10), style (R9), legend (R8), values (R8), verbs (R6).
+    for (const [traitName, cfg] of n.traits) {
+      const isOwnTapeCfg = traitName === HOUSE_TAPE_TRAIT && cfg === ownTape;
+      const isComponentCfg =
+        traitName === HOUSE_TAPE_PRICE_TRAIT || traitName === HOUSE_TAPE_PERFORMANCE_TRAIT;
+
+      if (NETWORK_TRAITS.has(traitName.toLowerCase()))
+        diag('HT_NETWORK', n, HOUSE_TAPE_MESSAGES.network);
+      if (traitName === 'theme') diag('HT_STYLE', n, HOUSE_TAPE_MESSAGES.style);
+      if (traitName === 'tailwind') {
+        for (const cls of classesOf(cfg)) {
+          if (!HOUSE_TAPE_STYLE_ALLOWLIST.has(cls)) {
+            diag('HT_STYLE', n, HOUSE_TAPE_MESSAGES.style);
+            break;
+          }
         }
       }
-    }
-  }
-
-  // 4. Triggering figures (R5): n/period required; compiler injects; no user style; no slot/semantic.
-  const isFigure = (n: Node): boolean => {
-    if (TRIGGER.test(n.name)) return true;
-    for (const [name, cfg] of n.traits) {
-      if (name === 'when' || name === 'tooltip') continue;
+      if (traitName === 'layout' && !layoutOk(cfg)) diag('HT_STYLE', n, HOUSE_TAPE_MESSAGES.style);
       if (
-        strings(cfg, new Set([...LEGEND_KEYS, 'tooltip', 'title'])).some((s) => TRIGGER.test(s))
+        traitName === 'panel' &&
+        typeof cfg.tag === 'string' &&
+        !HOUSE_TAPE_PANEL_TAGS.has(cfg.tag.toLowerCase())
       ) {
-        return true;
+        diag('HT_STYLE', n, HOUSE_TAPE_MESSAGES.style);
       }
-      if (
-        typeof cfg.path === 'string' &&
-        HOUSE_TAPE_VALUE_SLOT_PATTERN.test(String(cfg.path).split('.').pop() ?? '') &&
-        tapes.some((t) => cfg.state === t.name)
-      ) {
-        return true;
-      }
-    }
-    return false;
-  };
 
-  for (const f of nodes.filter(isFigure)) {
-    if (ancestorHas(f, isSlotOrSemantic, true)) {
-      diag('HT_LEGEND_CARRIER', f, HOUSE_TAPE_MESSAGES.legendCarrier);
-    }
-    const ctx = contextFrom(f);
-    if (!ctx) diag('HT_LEGEND_CONTEXT', f, HOUSE_TAPE_MESSAGES.legendContext);
-    for (const cfg of f.traits.values()) {
-      for (const lc of nestedLegendCfgs(cfg)) {
-        if (!legendTextOk(lc.legend)) diag('HT_LEGEND_TEXT', f, HOUSE_TAPE_MESSAGES.legendText);
-        // A legend nested under tooltip/title is a disallowed placement.
-        if (lc !== cfg || isStyledLegend(f, cfg)) {
-          diag('HT_LEGEND_STYLE', f, HOUSE_TAPE_MESSAGES.legendStyle);
+      for (const k of keyNames(cfg)) {
+        const kl = k.toLowerCase();
+        if (STYLE_KEYS.has(kl)) diag('HT_STYLE', n, HOUSE_TAPE_MESSAGES.style);
+        if (NETWORK_KEYS.has(kl) && !isOwnTapeCfg)
+          diag('HT_NETWORK', n, HOUSE_TAPE_MESSAGES.network);
+        if (kl === 'legend') diag('HT_LEGEND', n, HOUSE_TAPE_MESSAGES.legend);
+      }
+
+      const entries = stringEntries(cfg);
+      for (const [key, s] of entries) {
+        const kl = key.toLowerCase();
+        if (s.includes('${')) diag('HT_NETWORK', n, HOUSE_TAPE_MESSAGES.network);
+        if (
+          !(traitName === HOUSE_TAPE_PERFORMANCE_TRAIT && kl === 'figure') &&
+          houseTapeTriggerHit(s)
+        ) {
+          diag('HT_TRIGGER', n, HOUSE_TAPE_MESSAGES.trigger);
+        }
+        if ((kl === 'src' || kl === 'href') && /^(?:[a-z][a-z0-9+.-]*:)?\/\//i.test(s.trim())) {
+          const c = classifyHouseTapeUrl(s);
+          if (!c.ok && c.issue === 'denied') diag('HT_DENIED', n, HOUSE_TAPE_MESSAGES.denied);
+        }
+        if (isOwnTapeCfg || (isComponentCfg && kl === 'tape') || (isComponentCfg && kl === 'field'))
+          continue;
+        if (s.length > 65_536) {
+          diag('HT_VALUE', n, HOUSE_TAPE_MESSAGES.value);
+          continue;
+        }
+        const toks = tokenize(s);
+        for (const tn of tapeNames) {
+          if (mentionsIdent(toks, tn)) diag('HT_VALUE', n, HOUSE_TAPE_MESSAGES.value);
+        }
+        if (!TEXT_KEYS.has(kl)) {
+          if (mentionsValueSlot(toks)) diag('HT_VALUE', n, HOUSE_TAPE_MESSAGES.value);
+          if (calledNames(toks).some(identHasBannedStem))
+            diag('HT_READ_ONLY', n, HOUSE_TAPE_MESSAGES.readOnly);
         }
       }
     }
-    if (ctx && (surface === 'voice' || surface === 'video')) {
-      const spoken = [...f.traits.values()].some((c) => c.spoken === true);
-      if (!spoken) diag('HT_LEGEND_SPOKEN', f, HOUSE_TAPE_MESSAGES.legendSpoken);
-      else {
-        plan.spokenLegends.push({
-          figure: f.name,
-          legend: '(injected)',
-          text: `${HYPOTHETICAL_PERFORMANCE_LEGEND_17CFR441} ${houseTapeLegendContext(ctx)}`,
-        });
-      }
-    }
-  }
 
-  // User-authored legend objects: styling or a forbidden carrier is an error.
-  for (const n of nodes) {
-    for (const cfg of n.traits.values()) {
-      const lcs = nestedLegendCfgs(cfg);
-      if (lcs.length === 0) continue;
-      for (const lc of lcs) {
-        if (!legendTextOk(lc.legend)) diag('HT_LEGEND_TEXT', n, HOUSE_TAPE_MESSAGES.legendText);
-        if (lc !== cfg || isStyledLegend(n, cfg) || isHiddenClassed(n)) {
-          diag('HT_LEGEND_STYLE', n, HOUSE_TAPE_MESSAGES.legendStyle);
-        }
-      }
-      if (ancestorHas(n, isForbiddenCarrier, true)) {
-        diag('HT_LEGEND_STYLE', n, HOUSE_TAPE_MESSAGES.legendStyle);
-      }
+    // 5. Object properties count as configuration too (Mapping r2 B3(c)).
+    for (const [key, s] of propertyStrings(n)) {
+      if (s.includes('${')) diag('HT_NETWORK', n, HOUSE_TAPE_MESSAGES.network);
+      if (NETWORK_KEYS.has(key.toLowerCase())) diag('HT_NETWORK', n, HOUSE_TAPE_MESSAGES.network);
+      if (houseTapeTriggerHit(s)) diag('HT_TRIGGER', n, HOUSE_TAPE_MESSAGES.trigger);
+      const toks = tokenize(s.length > 65_536 ? '' : s);
+      for (const tn of tapeNames)
+        if (mentionsIdent(toks, tn)) diag('HT_VALUE', n, HOUSE_TAPE_MESSAGES.value);
+    }
+
+    // 6. Any other style-bearing tag (<style>, <script>…) via theme/panel/type.
+    const tag = tagOf(n);
+    if (
+      tag &&
+      !HOUSE_TAPE_PANEL_TAGS.has(tag) &&
+      (n.traits.has('panel') || n.traits.has('theme'))
+    ) {
+      diag('HT_STYLE', n, HOUSE_TAPE_MESSAGES.style);
     }
   }
 
@@ -1042,7 +1351,7 @@ export function checkHouseTapeComposition(
 /** Same as checkHouseTapeComposition, but any diagnostic is a compile error (thrown). */
 export function assertHouseTapeComposition(
   composition: unknown,
-  options: { surface?: HouseTapeSurface } = {}
+  options: { surface?: HouseTapeSurface; objects?: unknown[] } = {}
 ): HouseTapePlan {
   const plan = checkHouseTapeComposition(composition, options);
   if (plan.diagnostics.length > 0) {
@@ -1053,4 +1362,14 @@ export function assertHouseTapeComposition(
     );
   }
   return plan;
+}
+
+/**
+ * R14: a compile target without the shared validator calls this first. Any @house_tape,
+ * @tape_price or @tape_performance makes the target refuse with a plain error.
+ */
+export function rejectHouseTapeForTarget(composition: unknown, target: string): void {
+  if (compositionHasHouseTape(composition)) {
+    throw new Error(`@house_tape [HT_TARGET] ${target}: ${HOUSE_TAPE_MESSAGES.target}`);
+  }
 }
