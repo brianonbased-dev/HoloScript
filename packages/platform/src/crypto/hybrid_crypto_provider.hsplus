@@ -2,7 +2,8 @@
 //
 // Native .hsplus surface for crypto/HybridCryptoProvider.ts (platform).
 //
-// Defense-in-depth: if EITHER classical or post-quantum algorithm is broken, the other holds.
+// Defense-in-depth: if either algorithm family is broken, the other still contributes.
+// Signature verify requires BOTH classical and post-quantum halves to pass.
 // Uses @noble/post-quantum library.
 //
 // ClassicalAlgorithm (HybridCryptoProvider.ts):
@@ -46,7 +47,7 @@
     lib: "@noble/post-quantum"
     kem_algorithms: ["ml-kem-768", "ml-kem-1024"]
     dsa_algorithms: ["ml-dsa-65", "ml-dsa-87"]
-    defense: "hybrid classical+PQ: either can hold if other is broken"
+    defense: "hybrid classical+PQ: verify requires both halves"
     timestamp: now()
   }
 }

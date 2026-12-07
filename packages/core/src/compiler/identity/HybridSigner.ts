@@ -273,7 +273,12 @@ export class HybridSigner {
    * If keyPair is not provided, the signer checks the current key pair
    * first, then falls back to retired key pairs still within their grace
    * period. This enables seamless key rotation: signatures made with the
-   * previous key continue to verify during the grace window.
+   * previous key continue to be checked during the grace window.
+   *
+   * A key is considered a match if either half verifies against it. The
+   * composite is still valid only when BOTH halves pass; a match with a
+   * failing or missing half returns that per-algorithm result rather than
+   * pretending no key was found.
    */
   async verify(
     message: string | Uint8Array,
@@ -284,6 +289,9 @@ export class HybridSigner {
     this._lastVerifyAt = new Date().toISOString();
     const bytes = typeof message === 'string' ? new TextEncoder().encode(message) : message;
 
+    const matchesKey = (result: CompositeVerificationResult): boolean =>
+      result.valid || result.classicalValid || result.pqValid === true;
+
     // If an explicit key pair is provided, just use that.
     if (keyPair) {
       return this.provider.verifyComposite(bytes, signature, keyPair);
@@ -292,14 +300,14 @@ export class HybridSigner {
     // Try current key pair
     if (this.keyPair) {
       const result = await this.provider.verifyComposite(bytes, signature, this.keyPair);
-      if (result.valid) return result;
+      if (matchesKey(result)) return result;
     }
 
     // Try retired key pairs (grace period)
     this.purgeExpiredKeys();
     for (const retired of this.retiredKeyPairs) {
       const result = await this.provider.verifyComposite(bytes, signature, retired.keyPair);
-      if (result.valid) return result;
+      if (matchesKey(result)) return result;
     }
 
     // Nothing verified
@@ -307,6 +315,8 @@ export class HybridSigner {
       valid: false,
       classicalValid: false,
       pqValid: null,
+      ed25519: 'fail',
+      mldsa: 'fail',
       algorithm: signature.algorithm,
       error: 'Signature did not verify against current or any retired key pair',
     };
