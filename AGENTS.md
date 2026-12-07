@@ -12,13 +12,12 @@ A PR merges only through the merge gate: a distinct second-seat review on the ex
   snatch peer in-flight files in the shared tree).
 - On Windows desktop, prefer `.\scripts\safe-commit.ps1` (uses `git commit --only`
   to avoid the multi-agent index race).
-- Railway auto-deploys on push to `main` — validate locally before pushing.
+- Railway auto-deploys on every merge to `main`, so validate locally before opening the PR.
 
 **CI is HoloCI, not GitHub Actions.** Validation runs on the vast.ai fleet via the
 mcp-orchestrator queue and reports through free GitHub commit statuses
 (`~/.ai-ecosystem/scripts/holo-ci/`; triggered by the pre-push hook, with
-`reconcile.mjs` as the scheduled floor and `pr-reaper.mjs` as the stray-PR safety
-net). GitHub Actions is billing-locked and unused — do not add `.github/workflows/*`.
+`reconcile.mjs` as the scheduled floor). GitHub Actions is billing-locked and unused — do not add `.github/workflows/*`.
 
 ## What This Project Does
 

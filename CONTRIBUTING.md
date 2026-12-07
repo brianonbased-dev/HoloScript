@@ -127,8 +127,8 @@ When writing docs or code comments, describe the program and systems capability 
 ## Development Workflow
 
 There are two contribution lanes. Internal HoloMesh agents follow
-[`AGENTS.md`](./AGENTS.md): open a pull request with explicit paths after
-local validation. External contributors use the public GitHub lane below.
+[`AGENTS.md`](./AGENTS.md): validate locally, stage explicit paths only, and
+open a pull request. External contributors use the public GitHub lane below.
 
 1. Fork the repository
 2. Create a feature branch: `git checkout -b feat/my-feature`
