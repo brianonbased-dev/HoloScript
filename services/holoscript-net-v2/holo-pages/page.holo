@@ -2,7 +2,7 @@ composition "HoloscriptNet" {
   @page { route: "/" }
   @metadata {
     title: "HoloScript — build your own games and apps, no code, your data stays yours"
-    description: "HoloScript is a general-purpose semantic systems programming language with three source formats (.hs, .hsplus, .holo), 80+ compiler backends targeting 25+ platforms (Unity, Unreal, Godot, WebGPU, VRChat, robotics, IoT), 1,500+ semantic traits, and an MCP server for AI-agent authoring. Build games and apps without writing code — you own the source and your data. This site is itself a HoloScript composition."
+    description: "HoloScript is a general-purpose semantic systems programming language with three source formats (.hs, .hsplus, .holo), compiler backends targeting Unity, Unreal, Godot, WebGPU, VRChat, robotics, and IoT, semantic traits, and an MCP server for AI-agent authoring. Build games and apps without writing code — you own the source and your data. This site is itself a HoloScript composition."
   }
 
   object "Page" {
@@ -78,7 +78,7 @@ composition "HoloscriptNet" {
       }
 
       object "FactsSubtitle" {
-        @text { content: "Not a no-code toy and not an AI wrapper — a real programming language with a real toolchain, designed so humans and AI agents can author it together.", variant: "subtitle" }
+        @text { content: "Not a no-code toy and not an AI wrapper — a real programming language with a real toolchain, designed so humans and AI agents can author it together. Live compiler and trait counts: see the GitHub README, What to verify live.", variant: "subtitle" }
         @theme { className: "text-gray-300 text-center max-w-2xl mx-auto" }
       }
 
@@ -94,13 +94,13 @@ composition "HoloscriptNet" {
         object "FactCompilers" {
           @theme { className: "flex flex-col gap-2 p-6 rounded-2xl border border-white/15" }
           object "FactCompilersTitle" { @text { content: "Deterministic compilers" } @theme { className: "text-lg font-semibold text-white" } }
-          object "FactCompilersDesc" { @text { content: "80+ compiler backends lower one source to 25+ documented targets: Unity, Unreal, Godot, VRChat, WebGPU, WebAssembly, iOS, visionOS, Android XR, OpenXR, robotics (URDF/SDF), and IoT. Compilation is deterministic — not an LLM guessing." } @theme { className: "text-sm text-gray-400" } }
+          object "FactCompilersDesc" { @text { content: "Compiler backends lower one source to many targets: Unity, Unreal, Godot, VRChat, WebGPU, WebAssembly, iOS, visionOS, Android XR, OpenXR, robotics (URDF/SDF), and IoT. Compilation is deterministic — not an LLM guessing." } @theme { className: "text-sm text-gray-400" } }
         }
 
         object "FactTraits" {
           @theme { className: "flex flex-col gap-2 p-6 rounded-2xl border border-white/15" }
           object "FactTraitsTitle" { @text { content: "Semantic traits" } @theme { className: "text-lg font-semibold text-white" } }
-          object "FactTraitsDesc" { @text { content: "1,500+ trait implementations across 150+ categories — @grabbable, @synced, @npc, @digital_twin — declare intent once and each compiler emits the correct platform implementation." } @theme { className: "text-sm text-gray-400" } }
+          object "FactTraitsDesc" { @text { content: "Trait implementations across categories — @grabbable, @synced, @npc, @digital_twin — declare intent once and each compiler emits the correct platform implementation." } @theme { className: "text-sm text-gray-400" } }
         }
 
         object "FactAgents" {
