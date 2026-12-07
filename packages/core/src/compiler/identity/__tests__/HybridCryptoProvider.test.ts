@@ -5,7 +5,7 @@
  * - Ed25519CryptoProvider: key generation, signing, verification
  * - MLDSACryptoProvider: ML-DSA-65 with dynamic @noble/post-quantum import
  * - HybridCryptoProvider: composite signing/verification with mock PQ provider
- * - Composite verification logic (defense in depth: EITHER signature validates)
+ * - Composite verification logic (BOTH Ed25519 and ML-DSA-65 must verify)
  * - Factory function: createCryptoProvider()
  * - isPostQuantumAvailable() utility
  * - Edge cases: invalid keys, tampered messages, missing PQ provider
@@ -255,18 +255,20 @@ describe('HybridCryptoProvider', () => {
       expect(composite.signedAt).toBeTruthy();
     });
 
-    it('should verify composite with only classical component', async () => {
+    it('should reject a classical-only composite (missing ML-DSA half fails)', async () => {
       const keyPair = await hybrid.generateHybridKeyPair();
       const message = new TextEncoder().encode('verify me');
 
       const composite = await hybrid.signComposite(message, keyPair);
       const result = await hybrid.verifyComposite(message, composite, keyPair);
 
-      expect(result.valid).toBe(true);
+      expect(result.valid).toBe(false);
       expect(result.classicalValid).toBe(true);
       expect(result.pqValid).toBeNull();
+      expect(result.ed25519).toBe('pass');
+      expect(result.mldsa).toBe('fail');
       expect(result.algorithm).toBe('hybrid-ed25519-ml-dsa-65');
-      expect(result.error).toBeUndefined();
+      expect(result.error).toMatch(/missing/i);
     });
 
     it('should fail verification for tampered message', async () => {
@@ -280,7 +282,9 @@ describe('HybridCryptoProvider', () => {
       expect(result.valid).toBe(false);
       expect(result.classicalValid).toBe(false);
       expect(result.pqValid).toBeNull();
-      expect(result.error).toContain('Both classical');
+      expect(result.ed25519).toBe('fail');
+      expect(result.mldsa).toBe('fail');
+      expect(result.error).toMatch(/requires both/i);
     });
 
     it('should implement ICryptoProvider interface (sign/verify)', async () => {
@@ -338,30 +342,32 @@ describe('HybridCryptoProvider', () => {
       expect(result.valid).toBe(true);
       expect(result.classicalValid).toBe(true);
       expect(result.pqValid).toBe(true);
+      expect(result.ed25519).toBe('pass');
+      expect(result.mldsa).toBe('pass');
     });
   });
 
-  describe('defense in depth verification logic', () => {
-    it('should pass when classical valid but PQ fails', async () => {
-      // Simulate PQ implementation bug: PQ always fails verification
+  describe('require-both verification logic', () => {
+    it('should fail when classical is valid but PQ fails', async () => {
       const classical = new Ed25519CryptoProvider();
       const brokenPq = new MockMlDsa65Provider({ failVerify: true });
       const hybrid = new HybridCryptoProvider(classical, brokenPq);
 
       const keyPair = await hybrid.generateHybridKeyPair();
-      const message = new TextEncoder().encode('classical saves the day');
+      const message = new TextEncoder().encode('classical alone is not enough');
 
       const composite = await hybrid.signComposite(message, keyPair);
       const result = await hybrid.verifyComposite(message, composite, keyPair);
 
-      // Defense in depth: valid because classical verifies
-      expect(result.valid).toBe(true);
+      expect(result.valid).toBe(false);
       expect(result.classicalValid).toBe(true);
       expect(result.pqValid).toBe(false);
-      expect(result.error).toBeUndefined();
+      expect(result.ed25519).toBe('pass');
+      expect(result.mldsa).toBe('fail');
+      expect(result.error).toMatch(/requires both/i);
     });
 
-    it('should pass when PQ valid but classical fails (quantum break scenario)', async () => {
+    it('should fail when PQ is valid but classical fails', async () => {
       const classical = new Ed25519CryptoProvider();
       const pq = new MockMlDsa65Provider();
       const hybrid = new HybridCryptoProvider(classical, pq);
@@ -371,7 +377,6 @@ describe('HybridCryptoProvider', () => {
 
       const composite = await hybrid.signComposite(message, keyPair);
 
-      // Tamper with classical signature to simulate quantum break
       const tamperedComposite: CompositeSignature = {
         ...composite,
         classicalSignature: 'AAAA' + composite.classicalSignature.slice(4),
@@ -379,11 +384,12 @@ describe('HybridCryptoProvider', () => {
 
       const result = await hybrid.verifyComposite(message, tamperedComposite, keyPair);
 
-      // Defense in depth: valid because PQ verifies
-      expect(result.valid).toBe(true);
+      expect(result.valid).toBe(false);
       expect(result.classicalValid).toBe(false);
       expect(result.pqValid).toBe(true);
-      expect(result.error).toBeUndefined();
+      expect(result.ed25519).toBe('fail');
+      expect(result.mldsa).toBe('pass');
+      expect(result.error).toMatch(/requires both/i);
     });
 
     it('should fail when BOTH signatures are invalid', async () => {
@@ -402,8 +408,9 @@ describe('HybridCryptoProvider', () => {
       expect(result.valid).toBe(false);
       expect(result.classicalValid).toBe(false);
       expect(result.pqValid).toBe(false);
-      expect(result.error).toContain('Both classical');
-      expect(result.error).toContain('post-quantum');
+      expect(result.ed25519).toBe('fail');
+      expect(result.mldsa).toBe('fail');
+      expect(result.error).toMatch(/requires both/i);
     });
 
     it('should handle composite with missing PQ signature gracefully', async () => {
@@ -424,10 +431,13 @@ describe('HybridCryptoProvider', () => {
 
       const result = await hybrid.verifyComposite(message, classicalOnly, keyPair);
 
-      // Classical verifies, PQ is null (not present)
-      expect(result.valid).toBe(true);
+      // Classical verifies, but a missing PQ half fails the composite
+      expect(result.valid).toBe(false);
       expect(result.classicalValid).toBe(true);
       expect(result.pqValid).toBeNull();
+      expect(result.ed25519).toBe('pass');
+      expect(result.mldsa).toBe('fail');
+      expect(result.error).toMatch(/missing/i);
     });
   });
 });

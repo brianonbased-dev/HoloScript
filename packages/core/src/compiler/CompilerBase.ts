@@ -45,6 +45,7 @@ import {
   type TripleOutputGenerationMeta,
 } from './CompilerDocumentationGenerator';
 import type { JsonLdSceneGraph } from './SemanticSceneGraph';
+import { rejectHouseTapeForTarget } from '../traits/HouseTapeTrait';
 
 // ---------------------------------------------------------------------------
 // Dual-mode token types (P3 Migration Bridge)
@@ -688,8 +689,75 @@ export function readGroupBlocksAsSpatialGroups(composition: HoloComposition): Ho
   };
 }
 
+/**
+ * Public compile entry points gated for @house_tape on targets without the validator (R18).
+ * compileAll (NextJSAPICompiler: a list of compositions) and compileWithReceipt
+ * (GaussianSplattingCompiler) read a composition without going through compile(), so they are
+ * gated by name too (r5 gate-coverage test).
+ */
+export const HOUSE_TAPE_GATED_ENTRIES: ReadonlySet<string> = new Set([
+  'compile',
+  'compileToBundle',
+  'compileModule',
+  'compileAST',
+  'compileDetailed',
+  'compileToFiles',
+  'compileAll',
+  'compileWithReceipt',
+]);
+
 export abstract class CompilerBase implements ICompiler {
   protected rbac = getRBAC();
+
+  constructor() {
+    // @house_tape (Chief Linguist R14, R18): a target without the shared tape validator refuses
+    // @house_tape / @tape_price / @tape_performance with a plain error on EVERY public compile
+    // entry point (compile, compileToBundle, compileModule, compileAST, compileDetailed,
+    // compileToFiles), whether it is a prototype method, an async method or an arrow-function
+    // field assigned after this constructor runs. The returned Proxy wraps the entry on every
+    // read, so later reassignment cannot drop the gate.
+    if (!this.handlesHouseTape()) {
+      const target = new.target?.name || 'CompilerBase';
+      const wrapped = new WeakMap<object, unknown>();
+      return new Proxy(this, {
+        get(obj, prop, receiver) {
+          const value = Reflect.get(obj, prop, receiver);
+          if (
+            typeof prop !== 'string' ||
+            !HOUSE_TAPE_GATED_ENTRIES.has(prop) ||
+            typeof value !== 'function'
+          ) {
+            return value;
+          }
+          const cached = wrapped.get(value);
+          if (cached) return cached;
+          const inner = value as (...args: unknown[]) => unknown;
+          const isAsync = inner.constructor?.name === 'AsyncFunction';
+          const gate = function (this: unknown, ...args: unknown[]) {
+            try {
+              rejectHouseTapeForTarget(args[0], target, ...args.slice(1));
+            } catch (e) {
+              if (isAsync) return Promise.reject(e);
+              throw e;
+            }
+            // Run the body on the raw instance: `this.x` reads inside the method then skip the
+            // Proxy (N-r4-1). Direct calls only; any other receiver is passed through as is.
+            return inner.apply(this === receiver ? obj : this, args);
+          };
+          wrapped.set(value, gate);
+          return gate;
+        },
+      });
+    }
+  }
+
+  /**
+   * True only for targets that run the shared @house_tape validator themselves (Native2D and
+   * Next.js). Every other target refuses the trait (R14).
+   */
+  protected handlesHouseTape(): boolean {
+    return false;
+  }
 
   /**
    * Sanitizes a string value for injection into a specific compiler target language.

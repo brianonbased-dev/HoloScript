@@ -505,6 +505,8 @@ export * from './visual/resolvers/Text3DAdapter';
 export * from './visual/resolvers/TextureResolver';
 export * from './visual/resolvers/types';
 export * from './Native2DTraits';
+// @house_tape runtime reader. Compiled Native2D output does not call this yet (named gap).
+export { readHouseTape } from './HouseTapeTrait';
 
 // v6 Universal Semantic Platform traits
 export * as V6 from './v6';

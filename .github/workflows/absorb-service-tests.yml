@@ -1,0 +1,49 @@
+name: Absorb service tests
+
+# Absorb only (Joseph, 2026-12-02). No branches filter: the Absorb PRs are
+# stacked, so their bases are other PR branches, not main.
+on:
+  pull_request:
+    paths:
+      - 'services/absorb-service/**'
+      - '.github/workflows/absorb-service-tests.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  absorb-service-tests:
+    name: absorb-service vitest
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CI: 'true'
+      HOLO_SKIP_HOOKS: '1'
+      ONNXRUNTIME_NODE_INSTALL_CUDA: skip
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      # pnpm version comes from packageManager in the root package.json (pnpm@9.15.9).
+      - uses: pnpm/action-setup@0e279bb959325dab635dd2c09392533439d90093 # v6
+      # engines.node is >=20.0.0.
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '20'
+          cache: 'pnpm'
+      - run: pnpm install --frozen-lockfile
+      # The service imports workspace packages through ./dist exports, so build
+      # the packages it depends on first (not the whole workspace).
+      # Fix 1 (run 47020363790 died with a worker heap OOM in the d.ts step of
+      # packages/absorb-service): tests never read type declarations, so build
+      # that one package without d.ts, and give node a larger heap.
+      - name: Build absorb-service dependencies
+        env:
+          NODE_OPTIONS: '--max-old-space-size=12288'
+        run: |
+          pnpm --filter '@holoscript/absorb-service-host^...' --filter '!@holoscript/absorb-service' build
+          pnpm --filter @holoscript/absorb-service exec tsup --no-dts
+      - name: Run absorb-service tests
+        run: pnpm --filter @holoscript/absorb-service-host exec vitest run
