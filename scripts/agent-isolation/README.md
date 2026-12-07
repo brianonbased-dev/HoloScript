@@ -27,7 +27,7 @@ These scripts are **drafted, not activated.** Activation changes every running a
    ```
    (Place the hook where `run-hook.mjs` resolves it, mirroring the existing `room-connect.mjs` wiring.)
 3. Schedule `worktree-gc.mjs` (e.g. daily) once isolation is producing per-agent worktrees.
-4. **Then** remove the `frozen-primary` commit guard so agents commit in their own worktrees, push their branches, and open pull requests. Keep the `pre-push` block on `main`: every change goes through a pull request, and a PR merges only through the gate; seats never merge. This **retires** the bandaid hook family (`frozen-primary`, W.082 multi-scope block, W.082b index-race detector, `safe-commit-parity`): with per-agent isolation they have nothing to detect.
+4. **Then** remove the `frozen-primary` commit guard so agents commit in their own worktrees, push their branches, and open pull requests. Keep `main` closed to direct pushes: every change goes through a pull request, and a PR merges only through the gate; seats never merge. Known gap: the repo has no tracked hook that refuses a push to `main` (`.githooks/pre-push` allows it), so this rule is enforced by the gate and server-side branch rules, not by a local hook. This **retires** the bandaid hook family (`frozen-primary`, W.082 multi-scope block, W.082b index-race detector, `safe-commit-parity`): with per-agent isolation they have nothing to detect.
 
 ## What this retires (once active)
 
