@@ -13,6 +13,7 @@ import { parseHolo } from '../../parser/HoloCompositionParser';
 import { Native2DCompiler } from '../Native2DCompiler';
 import type { HoloComposition } from '../../parser/HoloCompositionTypes';
 import * as HT from '../../traits/HouseTapeTrait';
+import { withWalkStats, WALK_VISIT_SLACK } from './houseTapeWalkStats';
 
 const POOL = 'ethereum:0x1F98431c8aD98523631AE4a59f267346ea31F984';
 const LEGEND = HT.HYPOTHETICAL_PERFORMANCE_LEGEND_17CFR441;
@@ -538,7 +539,7 @@ describe('Mapping minor notes: N-new-3, de-dupe, D5a', () => {
       /\[HT_NETWORK\]/
     );
   });
-  it('de-dupe is linear: 20k distinct diagnostics take < 3x the time of 10k', () => {
+  it('de-dupe is linear: 10k distinct trigger objects yield 10k HT_TRIGGER diagnostics, 20k yield 20k', () => {
     const build = (n: number) => {
       const objects: unknown[] = [tapeNode()];
       for (let i = 0; i < n; i++) {
@@ -556,20 +557,21 @@ describe('Mapping minor notes: N-new-3, de-dupe, D5a', () => {
       c.objects = objects;
       return c as unknown as HoloComposition;
     };
-    const time = (n: number) => {
+    const check = (n: number) => {
       const c = build(n);
-      const best: number[] = [];
-      for (let k = 0; k < 3; k++) {
-        const t0 = performance.now();
-        expect(() => HT.assertHouseTapeComposition(c)).toThrow(/\[HT_TRIGGER\]/);
-        best.push(performance.now() - t0);
-      }
-      return Math.min(...best);
+      // Validation walk only (detection would double the visit count).
+      const { result: walked, stats, nodes } = withWalkStats([c], (w) => HT.houseTapeWalk(w));
+      expect(walked.truncated).toBe(false);
+      expect(stats.visits).toBeLessThanOrEqual(nodes + WALK_VISIT_SLACK);
+      const plan = HT.checkHouseTapeComposition(c);
+      const triggers = plan.diagnostics.filter((d) => d.code === 'HT_TRIGGER');
+      expect(triggers.length).toBe(n);
+      return { visits: stats.visits, nodes };
     };
-    const a = time(10000);
-    const b = time(20000);
-    expect(b / a).toBeLessThan(3);
-  }, 60000);
+    const a = check(10_000);
+    const b = check(20_000);
+    expect(b.visits).toBeLessThanOrEqual(a.visits * 2 + WALK_VISIT_SLACK);
+  }, 60_000);
   // Base 45b10b29 hashes of the same fixtures (results/r4-byte-identity.txt reproduces them).
   const BASE: Record<string, string> = {
     'text.html': 'c6db9cbc44c362e055ee1fefb75abb9d9c4963cc929b7b49ca5d806df0f4b5af',

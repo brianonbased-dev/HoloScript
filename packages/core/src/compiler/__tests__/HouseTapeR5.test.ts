@@ -10,6 +10,7 @@ import { parseHolo } from '../../parser/HoloCompositionParser';
 import { Native2DCompiler } from '../Native2DCompiler';
 import type { HoloComposition } from '../../parser/HoloCompositionTypes';
 import * as HT from '../../traits/HouseTapeTrait';
+import { withWalkStats, WALK_VISIT_SLACK } from './houseTapeWalkStats';
 import { parse as parsePlus } from '../../parser/HoloScriptPlusParser';
 
 const POOL = 'ethereum:0x1F98431c8aD98523631AE4a59f267346ea31F984';
@@ -356,13 +357,6 @@ describe('N-r4-1: detection is uncapped and skips binary data; only the validati
     c.objects = objects;
     return c as unknown as HoloComposition;
   };
-  const timed = <T>(label: string, fn: () => T): [T, number] => {
-    const t0 = performance.now();
-    const r = fn();
-    const ms = performance.now() - t0;
-    console.log(`TIMING ${label}: ${ms.toFixed(0)} ms`);
-    return [r, ms];
-  };
   const echo = async () => {
     const { CompilerBase } = await import('../CompilerBase');
     class EchoCompiler extends (CompilerBase as unknown as new () => {
@@ -376,172 +370,164 @@ describe('N-r4-1: detection is uncapped and skips binary data; only the validati
     return new EchoCompiler();
   };
 
-  it('non-tape: a 5 MB Uint8Array argument is skipped, compiles unchanged and fast', async () => {
+  it('non-tape: a 5 MB Uint8Array argument is skipped (0 visits inside the buffer)', async () => {
     const c = await echo();
     const big = new Uint8Array(5 * 1024 * 1024);
-    const [out, ms] = timed('5 MB Uint8Array, non-tape gated compile', () =>
-      c.compile(plainWith([]), '', big)
-    );
+    const comp = plainWith([]);
+    const { result: out, stats, nodes } = withWalkStats([comp, big], (w, b) => c.compile(w, '', b));
     expect(out).toBe('ok');
-    expect(ms).toBeLessThan(500);
-  });
-  it('non-tape: a 5 MB Buffer and an ArrayBuffer inside the composition are skipped and fast', async () => {
+    expect(stats.binaryEnumerations).toBe(0);
+    expect(stats.visits).toBeLessThanOrEqual(nodes + WALK_VISIT_SLACK);
+  }, 60_000);
+  it('non-tape: a 5 MB Buffer and an ArrayBuffer inside the composition are skipped (0 visits inside)', async () => {
     const c = await echo();
     const comp = plainWith([]) as unknown as Record<string, unknown>;
     comp.blob = Buffer.alloc(5 * 1024 * 1024);
     comp.raw = new ArrayBuffer(5 * 1024 * 1024);
     comp.floats = new Float64Array(1024 * 1024);
-    const [out, ms] = timed('5 MB Buffer + ArrayBuffer + Float64Array, non-tape', () =>
-      c.compile(comp, '')
-    );
+    const { result: out, stats, nodes } = withWalkStats([comp], (w) => c.compile(w, ''));
     expect(out).toBe('ok');
-    expect(ms).toBeLessThan(500);
-  });
-  it('tape: a 5 MB Uint8Array next to a tape trait still gets HT_TARGET quickly', async () => {
+    expect(stats.binaryEnumerations).toBe(0);
+    expect(stats.visits).toBeLessThanOrEqual(nodes + WALK_VISIT_SLACK);
+  }, 60_000);
+  it('tape: a 5 MB Uint8Array next to a tape trait is found (0 visits inside the buffer) and is HT_TARGET', async () => {
     const c = await echo();
-    const [, ms] = timed('5 MB Uint8Array + tape, gated compile', () => {
-      expect(() =>
-        c.compile(plainWith([tapeObject()]), '', new Uint8Array(5 * 1024 * 1024))
-      ).toThrow(/\[HT_TARGET\]/);
+    const comp = plainWith([tapeObject()]);
+    const big = new Uint8Array(5 * 1024 * 1024);
+    const { stats, nodes } = withWalkStats([comp, big], (w, b) => {
+      expect(() => c.compile(w, '', b)).toThrow(/\[HT_TARGET\]/);
     });
-    expect(ms).toBeLessThan(500);
-  });
+    expect(HT.compositionHasHouseTape(comp)).toBe(true);
+    expect(stats.binaryEnumerations).toBe(0);
+    expect(stats.visits).toBeLessThanOrEqual(nodes + WALK_VISIT_SLACK);
+  }, 60_000);
   it('non-tape: 200k objects compile unchanged on a gated target (walk capped, no tape seen)', async () => {
     const c = await echo();
     const comp = plainWith(filler(200_000));
-    expect(HT.houseTapeWalk(comp).truncated).toBe(true);
-    const [out, ms] = timed('200k objects, non-tape gated compile', () => c.compile(comp, ''));
+    const walked = withWalkStats([comp], (w) => HT.houseTapeWalk(w));
+    expect(walked.result.truncated).toBe(true);
+    expect(walked.stats.visits).toBeLessThanOrEqual(HT.HOUSE_TAPE_WALK_LIMIT + WALK_VISIT_SLACK);
+    const { result: out, stats, nodes } = withWalkStats([comp], (w) => c.compile(w, ''));
     expect(out).toBe('ok');
-    expect(ms).toBeLessThan(3000);
-  });
+    expect(HT.compositionHasHouseTape(comp)).toBe(false);
+    expect(stats.visits).toBeLessThanOrEqual(nodes + WALK_VISIT_SLACK);
+  }, 60_000);
   it('non-tape: 200k objects are not tape (compositionHasHouseTape false) and not HT_LIMIT', () => {
     const comp = plainWith(filler(200_000));
     expect(HT.compositionHasHouseTape(comp)).toBe(false);
     expect(HT.checkHouseTapeComposition(comp).diagnostics).toEqual([]);
-  });
+  }, 60_000);
   it('tape: a tape trait first, then 200k objects, is HT_LIMIT on HTML and React', () => {
     const comp = plainWith([tapeObject(), ...filler(200_000)]);
-    // Assert first so a miss at 133c5701 fails closed without emitting 200k nodes.
+    const detected = withWalkStats([comp], (w) => HT.compositionHasHouseTape(w));
+    expect(detected.result).toBe(true);
+    expect(detected.stats.visits).toBeLessThanOrEqual(detected.nodes + WALK_VISIT_SLACK);
+    const walked = withWalkStats([comp], (w) => HT.houseTapeWalk(w));
+    expect(walked.result.truncated).toBe(true);
+    expect(walked.stats.visits).toBeLessThanOrEqual(HT.HOUSE_TAPE_WALK_LIMIT + WALK_VISIT_SLACK);
     expect(() => HT.assertHouseTapeComposition(comp)).toThrow(/\[HT_LIMIT\]/);
-    const [, ms] = timed('tape + 200k objects, HT_LIMIT', () => {
-      for (const run of [html, react]) expect(() => run(comp)).toThrow(/\[HT_LIMIT\]/);
-    });
-    expect(ms).toBeLessThan(5000);
-  });
+    for (const run of [html, react]) expect(() => run(comp)).toThrow(/\[HT_LIMIT\]/);
+  }, 60_000);
   it('tape: a tape trait first, then 200k objects, is HT_LIMIT through assertHouseTapeComposition', () => {
     expect(() =>
       HT.assertHouseTapeComposition(plainWith([tapeObject(), ...filler(200_000)]))
     ).toThrow(/\[HT_LIMIT\].*too large/);
-  });
+  }, 60_000);
   it('below the cap the walk is complete: 40k objects then a tape is still detected', () => {
     const comp = plainWith([...filler(40_000), tapeObject()]);
     expect(HT.houseTapeWalk(comp).truncated).toBe(false);
     expect(HT.compositionHasHouseTape(comp)).toBe(true);
-  });
+  }, 60_000);
   it('flipped (was a pinned gap): a tape trait after 200k filler objects IS detected and rejected', async () => {
     const comp = plainWith([...filler(200_000), tapeObject()]);
-    expect(HT.houseTapeWalk(comp).truncated).toBe(true); // the validation walk stops...
-    expect(HT.compositionHasHouseTape(comp)).toBe(true); // ...the detection walk does not
+    const detected = withWalkStats([comp], (w) => HT.compositionHasHouseTape(w));
+    expect(detected.result).toBe(true); // detection finished without truncating and found the tape
+    expect(detected.stats.visits).toBeLessThanOrEqual(detected.nodes + WALK_VISIT_SLACK);
     expect(HT.houseTapeIn(comp)).toBe(true);
-    // Assert first so a miss at 133c5701 fails closed without emitting 200k nodes.
+    const walked = withWalkStats([comp], (w) => HT.houseTapeWalk(w));
+    expect(walked.result.truncated).toBe(true);
+    expect(walked.stats.visits).toBeLessThanOrEqual(HT.HOUSE_TAPE_WALK_LIMIT + WALK_VISIT_SLACK);
     expect(() => HT.assertHouseTapeComposition(comp)).toThrow(/\[HT_LIMIT\]/);
     for (const run of [html, react]) expect(() => run(comp)).toThrow(/\[HT_LIMIT\]/);
     const c = await echo();
     expect(() => c.compile(comp, '')).toThrow(/\[HT_TARGET\]/);
-  });
+  }, 60_000);
   it('250k filler nodes BEFORE the tape: detected, HT_LIMIT on HTML and React, HT_TARGET on a gated target', async () => {
     const comp = plainWith([...filler(250_000), tapeObject()]);
-    expect(HT.compositionHasHouseTape(comp)).toBe(true);
-    // Assert first so a miss at 133c5701 fails closed without emitting 250k nodes.
+    const detected = withWalkStats([comp], (w) => HT.compositionHasHouseTape(w));
+    expect(detected.result).toBe(true);
+    expect(detected.stats.visits).toBeLessThanOrEqual(detected.nodes + WALK_VISIT_SLACK);
+    const walked = withWalkStats([comp], (w) => HT.houseTapeWalk(w));
+    expect(walked.result.truncated).toBe(true);
+    expect(walked.stats.visits).toBeLessThanOrEqual(HT.HOUSE_TAPE_WALK_LIMIT + WALK_VISIT_SLACK);
     expect(() => HT.assertHouseTapeComposition(comp)).toThrow(/\[HT_LIMIT\]/);
-    const [, ms] = timed('250k filler then tape, HT_LIMIT', () => {
-      for (const run of [html, react]) expect(() => run(comp)).toThrow(/\[HT_LIMIT\]/);
-    });
-    expect(ms).toBeLessThan(5000);
+    for (const run of [html, react]) expect(() => run(comp)).toThrow(/\[HT_LIMIT\]/);
     const c = await echo();
-    const [, ms2] = timed('250k filler then tape, gated HT_TARGET', () => {
-      expect(() => c.compile(comp, '')).toThrow(/\[HT_TARGET\]/);
-    });
-    expect(ms2).toBeLessThan(2000);
-  });
+    expect(() => c.compile(comp, '')).toThrow(/\[HT_TARGET\]/);
+  }, 60_000);
   it('250k filler nodes before the tape, via assertHouseTapeComposition, is HT_LIMIT', () => {
     expect(() =>
       HT.assertHouseTapeComposition(plainWith([...filler(250_000), tapeObject()]))
     ).toThrow(/\[HT_LIMIT\].*too large/);
-  });
+  }, 60_000);
   it('detection finds a tape nested 300k nodes deep inside a wide sibling list (no hiding behind children either)', () => {
     const comp = plainWith([
       { type: 'Object', name: 'wrap', traits: [], children: [...filler(300_000), tapeObject()] },
     ]);
     expect(HT.compositionHasHouseTape(comp)).toBe(true);
-  });
+  }, 60_000);
   it('non-tape: 250k objects behave as before (no tape, no HT_LIMIT, gated compile ok)', async () => {
     const comp = plainWith(filler(250_000));
-    expect(HT.compositionHasHouseTape(comp)).toBe(false);
+    const detected = withWalkStats([comp], (w) => HT.compositionHasHouseTape(w));
+    expect(detected.result).toBe(false);
+    expect(detected.stats.visits).toBeLessThanOrEqual(detected.nodes + WALK_VISIT_SLACK);
     expect(HT.checkHouseTapeComposition(comp).diagnostics).toEqual([]);
     const c = await echo();
-    const [out, ms] = timed('250k objects, non-tape gated compile', () => c.compile(comp, ''));
+    const { result: out, stats, nodes } = withWalkStats([comp], (w) => c.compile(w, ''));
     expect(out).toBe('ok');
-    expect(ms).toBeLessThan(3000);
-  });
-  it('a 5 MB binary blob before the tape does not hide it: detected without walking the bytes', async () => {
+    expect(stats.visits).toBeLessThanOrEqual(nodes + WALK_VISIT_SLACK);
+  }, 60_000);
+  it('a 5 MB binary blob before the tape does not hide it: detected without walking the bytes', () => {
     const comp = plainWith([tapeObject()]) as unknown as Record<string, unknown>;
     comp.blob = new Uint8Array(5 * 1024 * 1024);
-    const [found, ms] = timed('5 MB binary + tape, detection', () =>
-      HT.compositionHasHouseTape(comp)
-    );
+    const {
+      result: found,
+      stats,
+      nodes,
+    } = withWalkStats([comp], (w) => HT.compositionHasHouseTape(w));
     expect(found).toBe(true);
-    expect(ms).toBeLessThan(500);
-  });
-  it('a 5 MB trait name is shortened, never a tape or allowed trait, and checked fast (HT_TRAIT)', () => {
+    expect(stats.binaryEnumerations).toBe(0);
+    expect(stats.visits).toBeLessThanOrEqual(nodes + WALK_VISIT_SLACK);
+  }, 60_000);
+  it('a 5 MB trait name is shortened, never a tape or allowed trait (HT_TRAIT; visits do not follow the name length)', () => {
     const c = parse(DESK) as unknown as { objects: Array<{ traits: unknown[] }> };
     c.objects[3].traits.push({
       type: 'ObjectTrait',
       name: 'x'.repeat(5 * 1024 * 1024),
       config: {},
     });
-    const [, ms] = timed('5 MB trait name', () => {
-      expect(() => html(c as unknown as HoloComposition)).toThrow(/\[HT_TRAIT\]/);
+    const { stats, nodes } = withWalkStats([c], (w) => {
+      expect(() => html(w as unknown as HoloComposition)).toThrow(/\[HT_TRAIT\]/);
     });
-    expect(ms).toBeLessThan(1000);
-  });
-  it('Proxy cost: a gated compile body that reads this.* is within 5x of an ungated one', async () => {
+    expect(stats.visits).toBeLessThanOrEqual(nodes + WALK_VISIT_SLACK);
+  }, 60_000);
+  it('Proxy: a gated compile body that reads this.* runs on the raw instance, not the gate Proxy', async () => {
     const { CompilerBase } = await import('../CompilerBase');
-    class Plain {
-      n = 0;
-      compile(..._a: unknown[]): number {
-        for (let i = 0; i < 2_000_000; i++) this.n++;
-        return this.n;
-      }
-    }
     class Gated extends (CompilerBase as unknown as new () => {
       compile(...a: unknown[]): unknown;
     }) {
       protected readonly compilerName = 'GatedCompiler';
       n = 0;
-      compile(..._a: unknown[]): number {
-        for (let i = 0; i < 2_000_000; i++) this.n++;
-        return this.n;
+      compile(..._a: unknown[]): unknown {
+        return this;
       }
     }
-    const best = (fn: () => unknown) => {
-      let m = Infinity;
-      for (let k = 0; k < 5; k++) {
-        const t0 = performance.now();
-        fn();
-        m = Math.min(m, performance.now() - t0);
-      }
-      return m;
-    };
-    const comp = plainWith([]);
-    const plain = new Plain();
-    const gated = new Gated();
-    const a = best(() => plain.compile(comp));
-    const b = best(() => gated.compile(comp));
-    console.log(
-      `TIMING Proxy cost: plain ${a.toFixed(1)} ms, gated ${b.toFixed(1)} ms, ratio ${(b / Math.max(a, 0.01)).toFixed(1)}`
-    );
-    expect(b).toBeLessThan(Math.max(a, 1) * 5);
+    const inst = new Gated();
+    const innerThis = inst.compile(plainWith([]));
+    // The gate runs the method body on the raw instance (N-r4-1), so `this` is not the Proxy.
+    expect(innerThis).not.toBe(inst);
+    expect(innerThis).toBeTruthy();
+    expect((innerThis as { n: number }).n).toBe(0);
   });
 });
 

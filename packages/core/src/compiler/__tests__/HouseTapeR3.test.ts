@@ -101,8 +101,8 @@ function timed(fn: () => unknown): number {
   return performance.now() - t0;
 }
 function perf(id: string, ms: number) {
+  // Wall-clock figures may be logged but must not be a pass/fail threshold (r6 ruling).
   console.log(`PERF ${id} ${ms.toFixed(2)} ms`);
-  expect(ms).toBeLessThan(50);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -233,24 +233,28 @@ describe('Mapping D1 (legend coverable) — R9 style allow-list', () => {
   });
 });
 
-describe('Mapping D2 / R12: capped inputs, linear algorithms (40 KB under 50 ms)', () => {
+describe('Mapping D2 / R12: capped inputs, linear algorithms (40 KB rejected by the length cap, no ReDoS)', () => {
   const dotted = 'http://' + 'a.'.repeat(20_000) + 'com/';
-  it('D2a PERF classifyHouseTapeUrl on a 40 KB dotted URL is rejected in under 50 ms', () => {
+  it('D2a classifyHouseTapeUrl on a 40 KB dotted URL is rejected as too_long (length cap, no ReDoS)', () => {
     HT.classifyHouseTapeUrl('http://a.com/');
     let r: unknown;
     const ms = timed(() => (r = HT.classifyHouseTapeUrl(dotted)));
     perf('D2a-classify-40KB-dotted-url', ms);
     expect((r as { ok: boolean }).ok).toBe(false);
-  });
-  it('D2b PERF a 40 KB host of dots is rejected in under 50 ms', () => {
+    expect((r as { issue: string }).issue).toBe('too_long');
+    expect(dotted.length).toBeGreaterThan(HT.HOUSE_TAPE_LIMITS.url);
+  }, 60_000);
+  it('D2b a 40 KB host of dots is rejected as too_long (length cap, no ReDoS)', () => {
     const dots = 'http://x' + '.'.repeat(40_000) + 'y/';
     HT.classifyHouseTapeUrl('http://a.com/');
     let r: unknown;
     const ms = timed(() => (r = HT.classifyHouseTapeUrl(dots)));
     perf('D2b-classify-40KB-dots', ms);
     expect((r as { ok: boolean }).ok).toBe(false);
-  });
-  it('D2c PERF compile with a 40 KB dotted reader_url throws in under 50 ms', () => {
+    expect((r as { issue: string }).issue).toBe('too_long');
+    expect(dots.length).toBeGreaterThan(HT.HOUSE_TAPE_LIMITS.url);
+  }, 60_000);
+  it('D2c compile with a 40 KB dotted reader_url throws HT_ENDPOINT', () => {
     const ast = parse(
       desk().replace('reader_url: { ref: "user.harbor_reader" }', `reader_url: "${dotted}"`)
     );
@@ -260,8 +264,8 @@ describe('Mapping D2 / R12: capped inputs, linear algorithms (40 KB under 50 ms)
     expect(() => compiler().compile(ast, '', undefined, { format: 'html' })).toThrow(
       /\[HT_ENDPOINT\]/
     );
-  });
-  it('D2d PERF compile with btc_tape + 40 KB of spaces in a handler throws in under 50 ms', () => {
+  }, 60_000);
+  it('D2d compile with btc_tape + 40 KB of spaces in a handler throws HT_VALUE or HT_READ_ONLY', () => {
     const ast = parse(
       desk(`
   object "b" { @button { content: "Go" onClick: "btc_tape${' '.repeat(40_000)}.swap(1)" } }`)
@@ -272,8 +276,8 @@ describe('Mapping D2 / R12: capped inputs, linear algorithms (40 KB under 50 ms)
     expect(() => compiler().compile(ast, '', undefined, { format: 'html' })).toThrow(
       /\[HT_VALUE\]|\[HT_READ_ONLY\]/
     );
-  });
-  it('D2e PERF compile with 40 KB of text ending in a trigger word throws in under 50 ms', () => {
+  }, 60_000);
+  it('D2e compile with 40 KB of text ending in a trigger word throws HT_TRIGGER', () => {
     const ast = parse(
       desk(`
   object "t" { @text { content: "${'a '.repeat(20_000)}profits" } }`)
@@ -284,8 +288,8 @@ describe('Mapping D2 / R12: capped inputs, linear algorithms (40 KB under 50 ms)
     expect(() => compiler().compile(ast, '', undefined, { format: 'html' })).toThrow(
       /\[HT_TRIGGER\]/
     );
-  });
-  it('D2f PERF compile with a 40 KB member chain in a handler finishes in under 50 ms', () => {
+  }, 60_000);
+  it('D2f compile with a 40 KB member chain in a handler throws HT_READ_ONLY', () => {
     const ast = parse(
       desk(`
   object "b" { @button { content: "Go" onClick: "${'a.'.repeat(20_000)}swap()" } }`)
@@ -296,7 +300,7 @@ describe('Mapping D2 / R12: capped inputs, linear algorithms (40 KB under 50 ms)
     expect(() => compiler().compile(ast, '', undefined, { format: 'html' })).toThrow(
       /\[HT_READ_ONLY\]/
     );
-  });
+  }, 60_000);
   it('D2g a URL over 2048 characters is rejected (cap)', () => {
     const long = 'https://reader.local/' + 'p'.repeat(2048);
     expect(HT.classifyHouseTapeUrl(long).ok).toBe(false);
