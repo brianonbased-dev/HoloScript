@@ -16,11 +16,11 @@
  * - HybridCryptoProvider: Wraps classical + PQ providers, produces composite signatures
  * - Factory function: createCryptoProvider(algorithm) returns the appropriate provider
  *
- * Composite verification strategy: EITHER signature validates the message (defense in depth).
- * During the migration period this ensures:
- * - If PQ implementation has bugs, classical Ed25519 still protects
- * - If Ed25519 is broken by quantum computers, PQ signature still protects
- * - Backward compatibility with Ed25519-only verifiers
+ * Composite verification strategy: BOTH signatures must validate the message.
+ * Under a quantum threat Ed25519 is forgeable, so accepting either half
+ * would give the post-quantum half no protective effect. A missing ML-DSA
+ * half is a failure, not a pass. Per-algorithm status is reported so a
+ * caller can see which half failed.
  *
  * @version 1.0.0
  * @see https://csrc.nist.gov/pubs/fips/204/final (ML-DSA / Dilithium)
@@ -91,7 +91,8 @@ export interface HybridKeyPair {
 /**
  * Composite signature holding both classical and post-quantum signatures.
  *
- * Verification strategy: valid if EITHER signature verifies (defense in depth).
+ * Verification strategy: valid only if BOTH signatures verify.
+ * A missing ML-DSA half is a failure, not a pass.
  */
 export interface CompositeSignature {
   /** Ed25519 signature (base64-encoded) */
@@ -113,8 +114,10 @@ export interface CompositeSignature {
 /**
  * Result of composite signature verification.
  */
+export type AlgorithmVerifyStatus = 'pass' | 'fail';
+
 export interface CompositeVerificationResult {
-  /** Overall validity: true if at least one component signature verifies */
+  /** Overall validity: true only if both Ed25519 and ML-DSA-65 verify */
   valid: boolean;
 
   /** Whether the classical (Ed25519) signature verified */
@@ -123,10 +126,16 @@ export interface CompositeVerificationResult {
   /** Whether the post-quantum (ML-DSA-65) signature verified (null if not present) */
   pqValid: boolean | null;
 
+  /** Per-algorithm Ed25519 status */
+  ed25519: AlgorithmVerifyStatus;
+
+  /** Per-algorithm ML-DSA-65 status. A missing half is 'fail'. */
+  mldsa: AlgorithmVerifyStatus;
+
   /** Algorithm used */
   algorithm: SignatureAlgorithm;
 
-  /** Error message if both verifications failed */
+  /** Error message if the composite is not valid */
   error?: string;
 }
 
@@ -378,19 +387,14 @@ export async function isPostQuantumAvailable(): Promise<boolean> {
  * Hybrid cryptographic provider that combines classical and post-quantum signing.
  *
  * Produces CompositeSignature objects containing both an Ed25519 signature and
- * an ML-DSA-65 signature. Verification is "defense in depth": the composite
- * signature is valid if EITHER component signature verifies.
+ * an ML-DSA-65 signature. The composite is valid only if BOTH component
+ * signatures verify. A missing ML-DSA half fails the composite.
  *
- * This design ensures:
- * 1. Backward compatibility during migration (Ed25519-only verifiers still work)
- * 2. Forward security (PQ signature protects against quantum attacks)
- * 3. Implementation safety (bug in one algorithm doesn't break authentication)
- *
- * Usage (Phase 1 — PQ provider is a no-op or mock):
+ * Usage:
  * ```typescript
  * const hybrid = new HybridCryptoProvider(
  *   new Ed25519CryptoProvider(),
- *   mockPqProvider, // or undefined for Ed25519-only mode
+ *   new MLDSACryptoProvider(),
  * );
  * ```
  */
@@ -512,10 +516,9 @@ export class HybridCryptoProvider implements ICryptoProvider {
   /**
    * Verify a composite signature.
    *
-   * Defense in depth: the composite is valid if EITHER the classical or PQ
-   * signature verifies. This ensures:
-   * - Migration safety: if PQ has implementation bugs, classical still works
-   * - Quantum resistance: if Ed25519 is broken, PQ signature still holds
+   * The composite is valid only if both the classical (Ed25519) and
+   * post-quantum (ML-DSA-65) signatures verify. A missing ML-DSA half
+   * is reported as mldsa: 'fail' and valid: false.
    *
    * @param message - The original message bytes
    * @param compositeSignature - The composite signature to verify
@@ -544,19 +547,24 @@ export class HybridCryptoProvider implements ICryptoProvider {
       );
     }
 
-    // Defense in depth: valid if EITHER verifies
-    const eitherValid = classicalValid || pqValid === true;
+    const ed25519: 'pass' | 'fail' = classicalValid ? 'pass' : 'fail';
+    const mldsa: 'pass' | 'fail' = pqValid === true ? 'pass' : 'fail';
+    const bothValid = classicalValid && pqValid === true;
 
     const result: CompositeVerificationResult = {
-      valid: eitherValid,
+      valid: bothValid,
       classicalValid,
       pqValid,
+      ed25519,
+      mldsa,
       algorithm: compositeSignature.algorithm,
     };
 
-    if (!eitherValid) {
+    if (!bothValid) {
+      const missing = pqValid === null ? '; ML-DSA-65 signature missing' : '';
       result.error =
-        'Both classical (Ed25519) and post-quantum (ML-DSA-65) signature verification failed';
+        `Composite signature requires both Ed25519 and ML-DSA-65 to verify ` +
+        `(ed25519=${ed25519}, mldsa=${mldsa})${missing}`;
     }
 
     return result;
