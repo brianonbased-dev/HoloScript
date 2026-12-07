@@ -62,6 +62,7 @@ find . -name "railway.toml" -type f
 code packages/studio/src/components/SceneBuilder.tsx
 
 # 2. Commit, push a branch, and open a pull request
+git switch -c <branch>
 git add packages/studio/
 git commit -m "feat: improve scene builder UI"
 git push origin <branch>
@@ -460,6 +461,7 @@ pnpm audit --fix
 pnpm test
 
 # 5. Deploy updates through a pull request
+git switch -c <branch>
 git add package.json pnpm-lock.yaml
 git commit -m "chore: update dependencies"
 git push origin <branch>

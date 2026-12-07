@@ -169,6 +169,7 @@ Once browser control is tested locally, deploy to Railway:
 
    ```bash
    cd C:/Users/josep/Documents/GitHub/HoloScript
+   git switch -c <branch>
    git add packages/mcp-server/
    git commit -m "Add browser control tools (launch, execute, screenshot)"
    ```
