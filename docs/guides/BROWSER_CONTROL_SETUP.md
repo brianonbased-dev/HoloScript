@@ -173,10 +173,11 @@ Once browser control is tested locally, deploy to Railway:
    git commit -m "Add browser control tools (launch, execute, screenshot)"
    ```
 
-2. Push to Railway (auto-deploys)
+2. Open a pull request (Railway auto-deploys on every merge to `main`)
 
    ```bash
-   git push origin main
+   git push origin <branch>
+   gh pr create
    ```
 
 3. Update global config back to Railway URL

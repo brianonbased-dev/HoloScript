@@ -191,8 +191,11 @@ NODE_ENV=production
 ### Rollback via git revert
 
 ```bash
+git switch -c revert-<bad-commit-sha> origin/main
 git revert <bad-commit-sha> --no-edit
-git push origin main   # CI auto-deploys
+git push origin revert-<bad-commit-sha>
+gh pr create
+# Railway auto-deploys on every merge to main
 ```
 
 ---
