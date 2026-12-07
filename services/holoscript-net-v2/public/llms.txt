@@ -10,15 +10,17 @@
 > implementation language; the language is progressively self-hosted (its own lexer
 > and parsers have .hsplus implementations alongside the TypeScript versions).
 
-## Key facts (verified against the source tree, 2026-07)
+## Key facts
+
+Verified against the source tree; see the repo README "What to verify live" for the live-verify commands:
 
 - Three source formats: `.hs` (declarative scenes/logic), `.hsplus` (fully typed
   general-purpose programs), `.holo` (whole-system compositions and UI surfaces)
-- 80+ compiler backends in `@holoscript/core`, lowering one source to 25+ documented
+- Compiler backends in `@holoscript/core`, lowering one source to many
   targets: Unity, Unreal Engine, Godot, VRChat (Udon), WebGPU, Three.js/R3F,
   Babylon.js, PlayCanvas, WebAssembly, iOS, visionOS, Android, Android XR, OpenXR,
   robotics (URDF/SDF), IoT (DTDL/WoT), neuromorphic, A2A agent protocols, USD Physics
-- 1,500+ semantic trait implementations across 150+ categories (interaction,
+- Semantic trait implementations across categories (interaction,
   physics, networking, AI behavior, robotics, IoT, healthcare, geospatial, ML, web3)
 - Full toolchain: LSP (VS Code, Neovim), formatter, linter, CLI, runtime, WASM
   in-browser parser, Python bindings (PyPI: holoscript)
