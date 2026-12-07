@@ -471,7 +471,10 @@ describe('N-r4-1: detection is uncapped and skips binary data; only the validati
       HT.assertHouseTapeComposition(plainWith([...filler(250_000), tapeObject()]))
     ).toThrow(/\[HT_LIMIT\].*too large/);
   }, 60_000);
-  it('detection finds a tape nested 300k nodes deep inside a wide sibling list (no hiding behind children either)', () => {
+  // 300k-wide, not 300k-deep: the tape sits in wrap.children next to 300k siblings
+  // (composition → wrap → children, about 2 deep). This does not exercise N-r5-1
+  // (ancestor-loop cost / RangeError on deep nesting).
+  it('detection finds a tape in a 300k-wide sibling list (about 2 deep; does not exercise N-r5-1)', () => {
     const comp = plainWith([
       { type: 'Object', name: 'wrap', traits: [], children: [...filler(300_000), tapeObject()] },
     ]);
