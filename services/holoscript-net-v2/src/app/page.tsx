@@ -77,7 +77,7 @@ function HoloscriptNetComponent() {
 
     </h2>
 <h4 className="text-xl text-gray-300 text-center max-w-2xl mx-auto">
-      {`Not a no-code toy and not an AI wrapper — a real programming language with a real toolchain, designed so humans and AI agents can author it together.`}
+      {`Not a no-code toy and not an AI wrapper — a real programming language with a real toolchain, designed so humans and AI agents can author it together. Live compiler and trait counts: see the GitHub README, What to verify live.`}
 
     </h4>
 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 pt-4">
@@ -100,7 +100,7 @@ function HoloscriptNetComponent() {
 
     </p>
 <p className="text-sm text-gray-400">
-      {`80+ compiler backends lower one source to 25+ documented targets: Unity, Unreal, Godot, VRChat, WebGPU, WebAssembly, iOS, visionOS, Android XR, OpenXR, robotics (URDF/SDF), and IoT. Compilation is deterministic — not an LLM guessing.`}
+      {`Compiler backends lower one source to many targets: Unity, Unreal, Godot, VRChat, WebGPU, WebAssembly, iOS, visionOS, Android XR, OpenXR, robotics (URDF/SDF), and IoT. Compilation is deterministic — not an LLM guessing.`}
 
     </p>
     </div>
@@ -111,7 +111,7 @@ function HoloscriptNetComponent() {
 
     </p>
 <p className="text-sm text-gray-400">
-      {`1,500+ trait implementations across 150+ categories — @grabbable, @synced, @npc, @digital_twin — declare intent once and each compiler emits the correct platform implementation.`}
+      {`Trait implementations across categories — @grabbable, @synced, @npc, @digital_twin — declare intent once and each compiler emits the correct platform implementation.`}
 
     </p>
     </div>

@@ -137,8 +137,8 @@ object "MyObject" {
 ## Learn More
 
 - **GitHub**: [github.com/brianonbased-dev/HoloScript](https://github.com/brianonbased-dev/HoloScript)
-- **Examples**: [/examples](https://github.com/brianonbased-dev/HoloScript/tree/main/examples) — 80+ `.holo` scenes
-- **Traits**: [/packages/traits](https://github.com/brianonbased-dev/HoloScript/tree/main/packages/traits) — 1,500+ standard traits
+- **Examples**: [/examples](https://github.com/brianonbased-dev/HoloScript/tree/main/examples) — `.holo` example scenes
+- **Traits**: [/packages/traits](https://github.com/brianonbased-dev/HoloScript/tree/main/packages/traits) — standard traits; live counts: see the repo README, What to verify live
 - **Core**: [@holoscript/core](https://www.npmjs.com/package/@holoscript/core) — Parser, AST, compiler
 
 ## Validation
