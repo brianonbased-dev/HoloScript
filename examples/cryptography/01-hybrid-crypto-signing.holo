@@ -4,7 +4,7 @@
  * Demonstrates post-quantum cryptography with HybridCryptoProvider.
  * This example shows:
  *  - Ed25519 + ML-DSA-65 dual signature generation
- *  - Composite signature verification (valid if EITHER verifies)
+ *  - Composite signature verification (valid only if BOTH verify)
  *  - ML-KEM-768 key encapsulation for key exchange
  *  - Migration path from classical to post-quantum
  *  - Defense-in-depth cryptographic strategy
@@ -68,11 +68,11 @@ scene QuantumSafeCrypto {
       keyRotationPeriodDays: 90,
 
       // Signature verification strategy
-      verificationStrategy: "composite",  // Accept if EITHER signature valid
+      verificationStrategy: "composite",  // Accept only if BOTH signatures valid
 
       // Migration strategy
       migrationMode: "gradual",  // Supports classical, PQ, and hybrid
-      fallbackToClassical: true, // Fallback if PQ not available
+      fallbackToClassical: true, // Signing may omit PQ if unavailable; verify still requires both
 
       // Performance tuning
       cacheDuration: 3600000,  // 1 hour cache for verification keys
@@ -129,16 +129,14 @@ scene QuantumSafeCrypto {
     log(`  Classical (Ed25519): ${event.classicalValid ? "✅ VALID" : "❌ INVALID"}`);
     log(`  PQ (ML-DSA-65): ${event.pqValid ? "✅ VALID" : "❌ INVALID"}`);
     log(`  Composite result: ${event.result === "valid" ? "✅ VALID" : "❌ INVALID"}`);
-    log(`  Strategy: Accept if EITHER signature valid`);
+    log(`  Strategy: Accept only if BOTH signatures valid`);
 
-    if (event.result === "valid" && !event.classicalValid && event.pqValid) {
-      log("⚠️  Classical signature FAILED but PQ signature VALID");
-      log("  → System is quantum-resistant!");
+    if (!event.classicalValid && event.pqValid) {
+      log("⚠️  Classical signature FAILED; PQ signature VALID — composite is invalid");
     }
 
-    if (event.result === "valid" && event.classicalValid && !event.pqValid) {
-      log("⚠️  PQ signature FAILED but classical signature VALID");
-      log("  → Fallback to classical cryptography");
+    if (event.classicalValid && !event.pqValid) {
+      log("⚠️  PQ signature FAILED or missing; classical signature VALID — composite is invalid");
     }
   }
 
@@ -189,10 +187,10 @@ scene QuantumSafeCrypto {
   }
 
   on(HybridCryptoManager, "classical_fallback") {
-    log("⚠️  Fallback to classical cryptography");
+    log("⚠️  PQ half missing or unavailable");
     log(`  Reason: ${event.reason}`);
     log(`  Using: Ed25519 only`);
-    log("  → PQ signature unavailable or failed");
+    log("  → Composite verify fails until both halves are present and valid");
   }
 
   on(HybridCryptoManager, "pq_only_mode") {
@@ -349,7 +347,7 @@ scene QuantumSafeCrypto {
     };
 
     text_display: {
-      content: "POST-QUANTUM CRYPTOGRAPHY\n\n🔐 Algorithms:\n  • Ed25519 - Classical (ECDSA on Curve25519)\n  • ML-DSA-65 - Post-quantum (NIST FIPS 204)\n  • Hybrid - Composite signatures (BOTH)\n  • ML-KEM-768 - Key encapsulation (NIST FIPS 203)\n\n🛡️  Composite Verification:\n  • Strategy: Accept if EITHER signature valid\n  • Defense-in-depth: Survive quantum attack\n  • Backward compatible: Classical-only works\n  • Future-proof: PQ-only mode available\n\n📊 Signature Sizes:\n  • Ed25519: 64 bytes\n  • ML-DSA-65: 3,309 bytes (51x larger)\n  • Hybrid: 3,373 bytes total\n\n🔑 Key Sizes:\n  • Ed25519 public: 32 bytes\n  • ML-DSA-65 public: 1,952 bytes\n  • ML-KEM-768 public: 1,184 bytes\n\n⚡ Performance:\n  • Ed25519: ~60,000 sig/sec\n  • ML-DSA-65: ~5,000 sig/sec (12x slower)\n  • Verification: ~2x slower for hybrid\n\n🚀 Migration Path:\n  Ed25519 → Hybrid → ML-DSA-65 only",
+      content: "POST-QUANTUM CRYPTOGRAPHY\n\n🔐 Algorithms:\n  • Ed25519 - Classical (ECDSA on Curve25519)\n  • ML-DSA-65 - Post-quantum (NIST FIPS 204)\n  • Hybrid - Composite signatures (BOTH)\n  • ML-KEM-768 - Key encapsulation (NIST FIPS 203)\n\n🛡️  Composite Verification:\n  • Strategy: Accept only if BOTH signatures valid\n  • Defense-in-depth: Survive quantum attack\n  • Missing ML-DSA half fails the composite\n  • Future-proof: PQ-only mode available\n\n📊 Signature Sizes:\n  • Ed25519: 64 bytes\n  • ML-DSA-65: 3,309 bytes (51x larger)\n  • Hybrid: 3,373 bytes total\n\n🔑 Key Sizes:\n  • Ed25519 public: 32 bytes\n  • ML-DSA-65 public: 1,952 bytes\n  • ML-KEM-768 public: 1,184 bytes\n\n⚡ Performance:\n  • Ed25519: ~60,000 sig/sec\n  • ML-DSA-65: ~5,000 sig/sec (12x slower)\n  • Verification: ~2x slower for hybrid\n\n🚀 Migration Path:\n  Ed25519 → Hybrid → ML-DSA-65 only",
       fontSize: 0.085,
       color: "#a78bfa",
     };
