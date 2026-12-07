@@ -61,12 +61,14 @@ find . -name "railway.toml" -type f
 # 1. Make changes
 code packages/studio/src/components/SceneBuilder.tsx
 
-# 2. Commit and push
+# 2. Commit, push a branch, and open a pull request
+git switch -c <branch>
 git add packages/studio/
 git commit -m "feat: improve scene builder UI"
-git push origin main
+git push origin <branch>
+gh pr create
 
-# Railway automatically detects changes and deploys
+# Railway auto-deploys on every merge to main
 # ✅ Live in ~3-5 minutes
 ```
 
@@ -458,11 +460,13 @@ pnpm audit --fix
 # 4. Test locally
 pnpm test
 
-# 5. Deploy updates
+# 5. Deploy updates through a pull request
+git switch -c <branch>
 git add package.json pnpm-lock.yaml
 git commit -m "chore: update dependencies"
-git push origin main
-# Auto-deploys via Railway
+git push origin <branch>
+gh pr create
+# Railway auto-deploys on every merge to main
 ```
 
 ### Security Audit
