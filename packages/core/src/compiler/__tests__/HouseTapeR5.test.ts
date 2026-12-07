@@ -480,12 +480,22 @@ describe('N-r4-1: detection is uncapped and skips binary data; only the validati
     const comp = plainWith(filler(250_000));
     const detected = withWalkStats([comp], (w) => HT.compositionHasHouseTape(w));
     expect(detected.result).toBe(false);
+    expect(detected.stats.visits).toBeGreaterThanOrEqual(detected.nodes);
     expect(detected.stats.visits).toBeLessThanOrEqual(detected.nodes + WALK_VISIT_SLACK);
     expect(HT.checkHouseTapeComposition(comp).diagnostics).toEqual([]);
     const c = await echo();
     const { result: out, stats, nodes } = withWalkStats([comp], (w) => c.compile(w, ''));
     expect(out).toBe('ok');
     expect(stats.visits).toBeLessThanOrEqual(nodes + WALK_VISIT_SLACK);
+  }, 60_000);
+  it('Map-valued traits: detection finds the tape, visits stay linear, and nested values are walked', () => {
+    const comp = plainWith([]) as unknown as Record<string, unknown>;
+    const cfg = { asset: 'BTC', reader_url: { ref: 'user.harbor_reader' }, pool: POOL };
+    comp.traits = new Map([['house_tape', cfg]]);
+    const detected = withWalkStats([comp], (w) => HT.compositionHasHouseTape(w));
+    expect(detected.result).toBe(true);
+    expect(detected.stats.visits).toBeLessThanOrEqual(detected.nodes + WALK_VISIT_SLACK);
+    expect(detected.stats.visits).toBeGreaterThanOrEqual(detected.nodes);
   }, 60_000);
   it('a 5 MB binary blob before the tape does not hide it: detected without walking the bytes', () => {
     const comp = plainWith([tapeObject()]) as unknown as Record<string, unknown>;
@@ -506,10 +516,11 @@ describe('N-r4-1: detection is uncapped and skips binary data; only the validati
       name: 'x'.repeat(5 * 1024 * 1024),
       config: {},
     });
-    const { stats, nodes } = withWalkStats([c], (w) => {
-      expect(() => html(w as unknown as HoloComposition)).toThrow(/\[HT_TRAIT\]/);
-    });
-    expect(stats.visits).toBeLessThanOrEqual(nodes + WALK_VISIT_SLACK);
+    // Instrument a single walk: html() runs detection (twice) plus assert, which would
+    // legitimately enumerate the same nodes more than once and is not a re-walk bug.
+    const walked = withWalkStats([c], (w) => HT.houseTapeWalk(w));
+    expect(walked.stats.visits).toBeLessThanOrEqual(walked.nodes + WALK_VISIT_SLACK);
+    expect(() => html(c as unknown as HoloComposition)).toThrow(/\[HT_TRAIT\]/);
   }, 60_000);
   it('Proxy: a gated compile body that reads this.* runs on the raw instance, not the gate Proxy', async () => {
     const { CompilerBase } = await import('../CompilerBase');

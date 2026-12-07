@@ -1,31 +1,46 @@
 /**
  * Test-only walk instrumentation for @house_tape. No production source hook: the
  * walk exposes { sites, truncated } but not a visit count. We wrap the input with
- * Proxies (and hook Object.keys / Object.entries / Reflect.ownKeys) so a test can
- * count node visits the way houseTapeWalkTo does, and can prove a binary buffer
- * was never enumerated.
+ * Proxies so a test can count every node visit the way houseTapeWalkTo does, and
+ * can prove a binary buffer was never enumerated.
+ *
+ * Visits are counted on every enumeration (ownKeys for objects, iterator for
+ * arrays and Maps), including re-walks of the same object. Binary values are
+ * left unwrapped so ArrayBuffer.isView still holds; Object.keys-style calls on
+ * them are watched with vi.spyOn (no assignments to globals) and restored.
  */
+import { vi } from 'vitest';
+
 export const isBinary = (v: object): boolean =>
   ArrayBuffer.isView(v) ||
   v instanceof ArrayBuffer ||
   (typeof SharedArrayBuffer !== 'undefined' && v instanceof SharedArrayBuffer);
 
 export interface WalkStats {
-  /** Unique non-binary objects that were enumerated (ownKeys / array or Map iteration). */
+  /** Total node enumerations (a re-walk of the same object increments again). */
   visits: number;
-  /** Times Object.keys/entries/getOwnPropertyNames/Reflect.ownKeys were called on a binary value. */
+  /** Times Object.keys/entries/values/getOwnPropertyNames/symbols or Reflect.ownKeys ran on a binary value. */
   binaryEnumerations: number;
 }
 
 /** Same node set the production walk would consider: objects, arrays and Maps, never binary data or strings. */
 export function countNodes(...roots: unknown[]): number {
+  return inspectNodes(roots).nodes;
+}
+
+function inspectNodes(roots: unknown[]): { nodes: number; hasBinary: boolean } {
   const seen = new Set<unknown>();
   const stack: unknown[] = [];
   for (let i = roots.length - 1; i >= 0; i--) stack.push(roots[i]);
   let n = 0;
+  let hasBinary = false;
   while (stack.length) {
     const v = stack.pop();
-    if (!v || typeof v !== 'object' || seen.has(v) || isBinary(v)) continue;
+    if (!v || typeof v !== 'object' || seen.has(v)) continue;
+    if (isBinary(v)) {
+      hasBinary = true;
+      continue;
+    }
     seen.add(v);
     n++;
     if (v instanceof Map) {
@@ -37,7 +52,7 @@ export function countNodes(...roots: unknown[]): number {
       for (let i = vals.length - 1; i >= 0; i--) stack.push(vals[i]);
     }
   }
-  return n;
+  return { nodes: n, hasBinary };
 }
 
 /**
@@ -45,24 +60,20 @@ export function countNodes(...roots: unknown[]): number {
  * Binary values are left unwrapped (so ArrayBuffer.isView still holds) and any
  * Object.keys-style enumeration of them is counted in binaryEnumerations.
  *
- * `run` receives the wrapped roots, in the same order. Always restores the
- * Object.* hooks, even if `run` throws.
+ * Map methods are bound to the raw Map (a Proxy receiver would throw). Yielded
+ * values are re-wrapped so nested objects stay instrumented.
+ *
+ * `run` receives the wrapped roots, in the same order. Spies are always restored,
+ * even if `run` throws.
  */
 export function withWalkStats<T extends unknown[], R>(
   roots: [...T],
   run: (...wrapped: { [K in keyof T]: T[K] }) => R
 ): { result: R; stats: WalkStats; nodes: number } {
-  const nodes = countNodes(...roots);
+  const { nodes, hasBinary } = inspectNodes(roots);
   const stats: WalkStats = { visits: 0, binaryEnumerations: 0 };
   const wraps = new WeakMap<object, object>();
-  const visited = new WeakSet<object>();
   const binaries = new WeakSet<object>();
-
-  const markVisit = (target: object) => {
-    if (visited.has(target)) return;
-    visited.add(target);
-    stats.visits++;
-  };
 
   const wrap = (v: unknown): unknown => {
     if (!v || typeof v !== 'object') return v;
@@ -74,31 +85,35 @@ export function withWalkStats<T extends unknown[], R>(
     if (hit) return hit;
     const proxy = new Proxy(v, {
       get(t, p, r) {
-        if (
-          Array.isArray(t) &&
-          (p === 'length' ||
-            p === Symbol.iterator ||
-            typeof p === 'number' ||
-            (typeof p === 'string' && /^\d+$/.test(p)))
-        ) {
-          markVisit(t);
+        if (t instanceof Map) {
+          if (p === Symbol.iterator || p === 'entries' || p === 'values' || p === 'keys') {
+            stats.visits++;
+            const kind: 'entries' | 'keys' | 'values' =
+              p === 'keys' ? 'keys' : p === 'values' ? 'values' : 'entries';
+            return () => mapIterator(t, kind, wrap);
+          }
+          if (p === 'forEach') {
+            stats.visits++;
+            return (
+              cb: (val: unknown, key: unknown, map: Map<unknown, unknown>) => void,
+              thisArg?: unknown
+            ) => {
+              t.forEach((val, key) => {
+                cb.call(thisArg, wrap(val), key, proxy as Map<unknown, unknown>);
+              });
+            };
+          }
+          const got = Reflect.get(t, p, t);
+          return typeof got === 'function' ? (got as (...a: unknown[]) => unknown).bind(t) : got;
         }
-        if (
-          t instanceof Map &&
-          (p === Symbol.iterator ||
-            p === 'entries' ||
-            p === 'forEach' ||
-            p === 'keys' ||
-            p === 'values' ||
-            p === 'size')
-        ) {
-          markVisit(t);
+        if (Array.isArray(t) && p === Symbol.iterator) {
+          stats.visits++;
         }
         const got = Reflect.get(t, p, r);
         return wrap(got);
       },
       ownKeys(t) {
-        markVisit(t);
+        if (!Array.isArray(t) && !(t instanceof Map)) stats.visits++;
         return Reflect.ownKeys(t);
       },
       getOwnPropertyDescriptor(t, p) {
@@ -121,43 +136,66 @@ export function withWalkStats<T extends unknown[], R>(
   const watch = (o: unknown) => {
     if (o && typeof o === 'object' && binaries.has(o)) stats.binaryEnumerations++;
   };
-  Object.keys = ((o: object) => {
-    watch(o);
-    return orig.keys(o);
-  }) as typeof Object.keys;
-  Object.entries = ((o: object) => {
-    watch(o);
-    return orig.entries(o);
-  }) as typeof Object.entries;
-  Object.values = ((o: object) => {
-    watch(o);
-    return orig.values(o);
-  }) as typeof Object.values;
-  Object.getOwnPropertyNames = ((o: object) => {
-    watch(o);
-    return orig.getOwnPropertyNames(o);
-  }) as typeof Object.getOwnPropertyNames;
-  Object.getOwnPropertySymbols = ((o: object) => {
-    watch(o);
-    return orig.getOwnPropertySymbols(o);
-  }) as typeof Object.getOwnPropertySymbols;
-  Reflect.ownKeys = ((o: object) => {
-    watch(o);
-    return orig.ownKeys(o);
-  }) as typeof Reflect.ownKeys;
+  const spies: Array<{ mockRestore: () => void }> = [];
+  if (hasBinary) {
+    spies.push(
+      vi.spyOn(Object, 'keys').mockImplementation(((o: object) => {
+        watch(o);
+        return orig.keys(o);
+      }) as typeof Object.keys),
+      vi.spyOn(Object, 'entries').mockImplementation(((o: object) => {
+        watch(o);
+        return orig.entries(o);
+      }) as typeof Object.entries),
+      vi.spyOn(Object, 'values').mockImplementation(((o: object) => {
+        watch(o);
+        return orig.values(o);
+      }) as typeof Object.values),
+      vi.spyOn(Object, 'getOwnPropertyNames').mockImplementation(((o: object) => {
+        watch(o);
+        return orig.getOwnPropertyNames(o);
+      }) as typeof Object.getOwnPropertyNames),
+      vi.spyOn(Object, 'getOwnPropertySymbols').mockImplementation(((o: object) => {
+        watch(o);
+        return orig.getOwnPropertySymbols(o);
+      }) as typeof Object.getOwnPropertySymbols),
+      vi.spyOn(Reflect, 'ownKeys').mockImplementation(((o: object) => {
+        watch(o);
+        return orig.ownKeys(o);
+      }) as typeof Reflect.ownKeys)
+    );
+  }
 
   try {
     const wrapped = roots.map((r) => wrap(r)) as { [K in keyof T]: T[K] };
     const result = run(...wrapped);
     return { result, stats, nodes };
   } finally {
-    Object.keys = orig.keys;
-    Object.entries = orig.entries;
-    Object.values = orig.values;
-    Object.getOwnPropertyNames = orig.getOwnPropertyNames;
-    Object.getOwnPropertySymbols = orig.getOwnPropertySymbols;
-    Reflect.ownKeys = orig.ownKeys;
+    for (const s of spies) s.mockRestore();
   }
+}
+
+function mapIterator(
+  t: Map<unknown, unknown>,
+  kind: 'entries' | 'keys' | 'values',
+  wrap: (v: unknown) => unknown
+): IterableIterator<unknown> {
+  const raw = kind === 'keys' ? t.keys() : kind === 'values' ? t.values() : t.entries();
+  const it: IterableIterator<unknown> = {
+    next(): IteratorResult<unknown> {
+      const n = raw.next();
+      if (n.done) return n;
+      if (kind === 'entries') {
+        const [k, val] = n.value as [unknown, unknown];
+        return { done: false, value: [k, wrap(val)] };
+      }
+      return { done: false, value: wrap(n.value) };
+    },
+    [Symbol.iterator]() {
+      return it;
+    },
+  };
+  return it;
 }
 
 /** visits must be linear in the node count: at most `nodes` plus a small constant. */
