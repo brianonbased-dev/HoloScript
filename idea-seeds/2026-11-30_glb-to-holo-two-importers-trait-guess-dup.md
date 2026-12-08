@@ -11,7 +11,7 @@ GLB to `.holo` already exists twice on main, so the job is to prove which guess 
 
 ## Why Not Now
 
-No new rebuild target this week (CoS, Mon Nov 30). Canonical is **not proven**. Nothing on main at `fd08950f` declares either file canonical. `holo import --from gltf` calls CLI `importGltf` / `importGltfToFileAsync`; MCP tool `import_gltf` calls `handleImportGltf` in the copy. CLI `inferTraits` last functional change `f1de5af9e` (2026-04-25); MCP's `1b4fde22d` (2026-04-05); CLI later gained Track-0 mesh carry and MCP did not. That is not a ruling. Is-right beats looks-right. Grok Build's Move 2 receipt is not on the record. Papers' frozen prereg sha256 `452b00a19cbc72c9d78e5386f77d189506bfa7df16a2ae7293be29b61bc05693` measures both and does not pick a winner. Its §3.1 heading says "both importers, same patterns at this commit" and lists `portal|teleport|warp|gate`. That row is the CLI pattern only. At the prereg's own MCP blob `983d93f0` the portal regex has no `gate`. The prereg was not edited. Work is disconnected, so this seed is not yet in `C:\holo-dev\idea-seeds` INDEX. Repo `idea-seeds/INDEX.md` at `fd08950f` has no seed that names either file.
+No new rebuild target this week (CoS, Mon Nov 30). Canonical is **not proven**. Nothing on main at `fd08950f` declares either file canonical. `holo import --from gltf` calls CLI `importGltf` / `importGltfToFileAsync`; MCP tool `import_gltf` calls `handleImportGltf` in the copy. CLI `inferTraits` last functional change `f1de5af9e` (2026-04-25); MCP's `1b4fde22d` (2026-04-05); CLI later gained Track-0 mesh carry and MCP did not. That is not a ruling. Is-right beats looks-right. Grok Build's Move 2 receipt is not on the record. Papers' frozen prereg sha256 `452b00a19cbc72c9d78e5386f77d189506bfa7df16a2ae7293be29b61bc05693` measures both and does not pick a winner. Its §3.1 heading says "both importers, same patterns at this commit" and lists `portal|teleport|warp|gate`. That row is the CLI pattern only. At the prereg's own MCP blob `983d93f0` the portal regex has no `gate`. The prereg was not edited. Work is disconnected, so this seed is not yet in the Work idea-seeds INDEX. Repo `idea-seeds/INDEX.md` at `fd08950f` has no seed that names either file.
 
 ## Smallest Next Experiment
 
@@ -27,9 +27,9 @@ Two private `inferTraits` treated as one. Papers §3.1 "same patterns" as proof 
 
 ## Links
 
-- `packages/cli/src/importers/gltf-importer.ts` blob `7d70566c14f2ce02f31cfea17bd92486d21db6ea` at main `fd08950f` (`inferTraits` L309–456, portal L359, door L326, `nodeToHolo` L603–759)
-- `packages/mcp-server/src/gltf-import-tools.ts` blob `983d93f0bc3d92b6c4edae4385be9f0705c9e555` at main `fd08950f` (`inferTraits` L227–319, portal L255, door L237, `nodeToHolo` L405–496, geometry L441–442)
+- `packages/cli/src/importers/gltf-importer.ts` blob `7d70566c14f2ce02f31cfea17bd92486d21db6ea` at main `fd08950f` (`inferTraits` L309–456, portal L359, door L326, `nodeToHolo` L603–751)
+- `packages/mcp-server/src/gltf-import-tools.ts` blob `983d93f0bc3d92b6c4edae4385be9f0705c9e555` at main `fd08950f` (`inferTraits` L227–319, portal L255, door L237, `nodeToHolo` L405–491, geometry L441–442)
 - `26f91c9aa` (CLI file added, portal includes `gate`); `4a41396fc` (MCP file added, portal omits `gate`)
-- `/workspace/rebuild-better-20261123/PLAN-gltf-importers-prereg.md` sha256 `452b00a19cbc72c9d78e5386f77d189506bfa7df16a2ae7293be29b61bc05693` §3.1 L121–139, §3.2 L145–146
-- `/workspace/idea-inbox/IDEAS.md` 2026-11-23 Move 3; 2026-11-30 carry-forward
-- Repo `idea-seeds/INDEX.md` at `fd08950f`: no row for these two files. Work `C:\holo-dev\idea-seeds` INDEX not readable (Work disconnected).
+- Papers' frozen GLB-importer prereg (`PLAN-gltf-importers-prereg.md`, not in this repo) sha256 `452b00a19cbc72c9d78e5386f77d189506bfa7df16a2ae7293be29b61bc05693` §3.1 L121–139, §3.2 L145–146
+- Idea inbox `IDEAS.md` (not in this repo) 2026-11-23 Move 3; 2026-11-30 carry-forward
+- Repo `idea-seeds/INDEX.md` at `fd08950f`: no row for these two files. Work idea-seeds INDEX not readable (Work disconnected).
