@@ -48,6 +48,8 @@ never "proven" or "better." Owning the code path and naming the gap is necessary
 Proof of better is a named capability nobody else has demonstrated, a real benchmark comparison that
 shows the edge, or both.
 
+**Receipts** (ratified by Joseph, 2026-10-23): A receipt says what was proven, under which assumptions, and what wasn't.
+
 **Name the rung.** "Native" and "sovereign" name which ownership rung is actually owned: code owned,
 kernels owned, weights owned, or hardware-level owned. Every such claim must name the rung. Cloud
 forwarding is a bridge.

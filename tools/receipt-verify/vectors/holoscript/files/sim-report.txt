@@ -1,0 +1,4 @@
+contract bridge-static-load-v1
+precondition gravity_set: pass
+invariant energy_conserved: pass
+result: pass
