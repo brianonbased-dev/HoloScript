@@ -810,6 +810,47 @@ function getTwinEarthContract(version?: string): {
   return { contract, version: resolvedVersion, hash };
 }
 
+function findSelfRunRepo(fs: typeof import('fs'), path: typeof import('path')): string {
+  const starts = [process.cwd(), path.dirname(process.argv[1] || process.cwd())];
+  for (const start of starts) {
+    let dir = start;
+    for (let i = 0; i < 8; i++) {
+      if (fs.existsSync(path.join(dir, 'services/absorb-service/src/self-run.ts'))) return dir;
+      const parent = path.dirname(dir);
+      if (parent === dir) break;
+      dir = parent;
+    }
+  }
+  return '';
+}
+
+async function runAbsorbSelfRun(): Promise<void> {
+  const fs = await import('fs');
+  const path = await import('path');
+  const { spawn } = await import('child_process');
+  const repo = findSelfRunRepo(fs, path);
+  const entry = repo ? path.join(repo, 'services/absorb-service/src/self-run.ts') : '';
+  if (!entry) {
+    console.error(
+      'HoloAbsorb self-run entry was not found at services/absorb-service/src/self-run.ts'
+    );
+    process.exit(1);
+  }
+  const argv = process.argv.slice(2);
+  const selfRunAt = argv.indexOf('self-run');
+  const forwarded = selfRunAt >= 0 ? argv.slice(selfRunAt + 1) : [];
+  const child = spawn(process.execPath, ['--import', 'tsx', entry, ...forwarded], {
+    cwd: repo,
+    env: process.env,
+    stdio: 'inherit',
+  });
+  const code = await new Promise<number>((resolve) => {
+    child.on('exit', (exitCode) => resolve(exitCode ?? 1));
+    child.on('error', () => resolve(1));
+  });
+  process.exit(code);
+}
+
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
   const options = parseArgs(args);
@@ -4685,6 +4726,10 @@ addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updat
     }
 
     case 'absorb': {
+      if (options.subcommand === 'self-run') {
+        await runAbsorbSelfRun();
+        break;
+      }
       if (!options.input) {
         cliError('E001', 'No input directory specified.', {
           usage:
