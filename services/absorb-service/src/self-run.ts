@@ -4,7 +4,7 @@
  * DATABASE_URL and HOLOSCRIPT_MCP_API_KEY. This file never reads a flag that
  * server.ts honors, and it does not import credits or Stripe.
  */
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -72,13 +72,7 @@ const LOOPBACK_HOSTS = new Set(['127.0.0.1', '::1']);
 const EMBED_PROVIDERS = ['holoembed', 'ollama', 'xenova', 'structural'] as const;
 type SelfRunEmbed = (typeof EMBED_PROVIDERS)[number];
 
-const BLOCKED_ENV = [
-  'DATABASE_URL',
-  'HOLOSCRIPT_MCP_API_KEY',
-  'ABSORB_API_KEY',
-  'STRIPE_SECRET_KEY',
-  'STRIPE_WEBHOOK_SECRET',
-] as const;
+const EXACT_BLOCKED = ['DATABASE_URL', 'HOLOSCRIPT_MCP_API_KEY', 'ABSORB_API_KEY'] as const;
 
 export class SelfRunRefusal extends Error {
   constructor(message: string) {
@@ -93,22 +87,28 @@ export interface SelfRunOptions {
   port?: number;
   home?: string;
   ollamaUrl?: string;
+  /** Directories a scan may read. Empty means the current working directory. */
+  roots?: string[];
   env?: NodeJS.ProcessEnv;
 }
 
 export interface RunningSelfRun {
   url: string;
   embed: SelfRunEmbed;
+  /** Per-run secret. Send as `Authorization: Bearer <token>` on /api routes. */
+  token: string;
   close: () => Promise<void>;
 }
 
 export function assertSelfRunEnvironment(env: NodeJS.ProcessEnv = process.env): void {
   const present: string[] = [];
-  if (env.NODE_ENV === 'production') present.push('NODE_ENV=production');
-  if ((env.RAILWAY_ENVIRONMENT ?? '').trim()) present.push('RAILWAY_ENVIRONMENT');
-  if ((env.RAILWAY_SERVICE_NAME ?? '').trim()) present.push('RAILWAY_SERVICE_NAME');
-  for (const key of BLOCKED_ENV) {
-    if ((env[key] ?? '').trim()) present.push(key);
+  const nodeEnv = (env.NODE_ENV ?? '').trim();
+  if (nodeEnv.toLowerCase() === 'production') present.push(`NODE_ENV=${nodeEnv}`);
+  for (const key of Object.keys(env)) {
+    if (!(env[key] ?? '').trim()) continue;
+    if (/^RAILWAY_/.test(key) || /^STRIPE_/.test(key) || (EXACT_BLOCKED as readonly string[]).includes(key)) {
+      present.push(key);
+    }
   }
   if (present.length === 0) return;
   throw new SelfRunRefusal(
@@ -183,6 +183,67 @@ async function loadProvider(
   return provider;
 }
 
+const LOOPBACK_NAMES = ['127.0.0.1', 'localhost', '[::1]', '::1'];
+
+/** Host must be loopback, with or without the port this process bound. */
+export function hostAllowed(header: string | undefined, port: number): boolean {
+  if (!header) return false;
+  const value = header.trim().toLowerCase();
+  if (LOOPBACK_NAMES.includes(value)) return true;
+  return LOOPBACK_NAMES.some((name) => value === `${name}:${port}`);
+}
+
+/** A missing Origin is allowed (CLI). A present Origin must be loopback on this port. */
+export function originAllowed(origin: string | undefined, port: number): boolean {
+  if (origin === undefined || origin.trim() === '') return true;
+  const value = origin.trim().toLowerCase().replace(/\/$/, '');
+  return [
+    `http://127.0.0.1:${port}`,
+    `http://localhost:${port}`,
+    `http://[::1]:${port}`,
+  ].includes(value);
+}
+
+export function bearerOk(header: string | undefined, token: string): boolean {
+  if (!header?.startsWith('Bearer ')) return false;
+  const presented = Buffer.from(header.slice('Bearer '.length));
+  const expected = Buffer.from(token);
+  if (presented.length !== expected.length || presented.length === 0) return false;
+  return timingSafeEqual(presented, expected);
+}
+
+export function resolveScanRoots(roots: readonly string[] | undefined, cwd = process.cwd()): string[] {
+  const requested = roots && roots.length > 0 ? roots : [cwd];
+  return requested.map((root) => {
+    let real: string;
+    try {
+      real = fs.realpathSync(root);
+    } catch {
+      throw new SelfRunRefusal(`Scan root does not exist: ${root}`);
+    }
+    if (!fs.statSync(real).isDirectory()) {
+      throw new SelfRunRefusal(`Scan root is not a directory: ${root}`);
+    }
+    return real;
+  });
+}
+
+/** Null when the real path sits inside a startup root. Symlinks are resolved first. */
+export function scanPathRefusal(requested: string, roots: readonly string[]): string | null {
+  let real: string;
+  try {
+    real = fs.realpathSync(requested);
+  } catch {
+    return 'path does not exist';
+  }
+  if (!fs.statSync(real).isDirectory()) return 'path is not a directory';
+  const inside = roots.some((root) => {
+    const relative = path.relative(root, real);
+    return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative));
+  });
+  return inside ? null : 'path is outside the self-run scan roots';
+}
+
 function listenUrl(host: string, port: number): string {
   const shown = host.includes(':') ? `[${host}]` : host;
   return `http://${shown}:${port}`;
@@ -208,11 +269,35 @@ export async function startSelfRun(options: SelfRunOptions = {}): Promise<Runnin
   assertLoopbackHost(host);
   const embed = parseEmbed(options.embed);
   const ollamaUrl = options.ollamaUrl?.trim() || 'http://localhost:11434';
+  const scanRoots = resolveScanRoots(options.roots);
   const engine = await loadEngine();
   const provider = await loadProvider(engine, embed, ollamaUrl);
   const home = path.resolve(options.home ?? path.join(process.cwd(), '.holoabsorb'));
   const store: GraphArtifactStore = new FileGraphArtifactStore(home);
+  const token = randomBytes(32).toString('hex');
   const app = express();
+  const bound = { port: options.port ?? 8787 };
+  app.use((req, res, next) => {
+    if (!hostAllowed(req.headers.host, bound.port)) {
+      res.status(403).json({ error: 'host_not_allowed' });
+      return;
+    }
+    const origin = typeof req.headers.origin === 'string' ? req.headers.origin : undefined;
+    if (!originAllowed(origin, bound.port)) {
+      res.status(403).json({ error: 'origin_not_allowed' });
+      return;
+    }
+    // /health is exempt from the token so a local probe can see the process is up.
+    // It still has to present a loopback Host. Every other route needs the token.
+    if (req.path !== '/health' && !bearerOk(req.headers.authorization, token)) {
+      res.status(401).json({
+        error: 'token_required',
+        message: 'Send Authorization: Bearer <token>. The token is printed at startup. /health does not require it.',
+      });
+      return;
+    }
+    next();
+  });
   app.use(express.json({ limit: '2mb' }));
 
   app.get('/health', (_req, res) => {
@@ -232,11 +317,12 @@ export async function startSelfRun(options: SelfRunOptions = {}): Promise<Runnin
         res.status(400).json({ error: 'path is required' });
         return;
       }
-      const rootDir = path.resolve(rawPath);
-      if (!fs.existsSync(rootDir) || !fs.statSync(rootDir).isDirectory()) {
-        res.status(400).json({ error: 'path is not a directory', path: rootDir });
+      const refusal = scanPathRefusal(rawPath, scanRoots);
+      if (refusal) {
+        res.status(403).json({ error: 'scan_root_refused', message: refusal });
         return;
       }
+      const rootDir = fs.realpathSync(rawPath);
       const scanner = new engine.CodebaseScanner(undefined, false);
       let scanResult;
       try {
@@ -367,9 +453,11 @@ export async function startSelfRun(options: SelfRunOptions = {}): Promise<Runnin
   const address = server.address();
   const boundPort = address && typeof address === 'object' ? address.port : port;
   const url = listenUrl(host, boundPort);
+  bound.port = boundPort;
   return {
     url,
     embed,
+    token,
     close: () => closeServer(server),
   };
 }
@@ -400,6 +488,9 @@ export function parseSelfRunArgv(argv: string[]): SelfRunOptions {
     } else if (arg === '--ollama-url' && next) {
       options.ollamaUrl = next;
       i++;
+    } else if (arg === '--root' && next) {
+      (options.roots ??= []).push(next);
+      i++;
     }
   }
   if (options.port !== undefined && !Number.isInteger(options.port)) {
@@ -412,6 +503,10 @@ async function main(): Promise<void> {
   const options = parseSelfRunArgv(process.argv.slice(2));
   const running = await startSelfRun(options);
   console.log(`[holoabsorb] self-run listening on ${running.url} (embed ${running.embed})`);
+  console.log(
+    '[holoabsorb] Send Authorization: Bearer <token> on /api routes. /health does not require the token. Host must be 127.0.0.1, ::1, or localhost on this port.'
+  );
+  console.log(`SELF_RUN_TOKEN=${running.token}`);
   console.log(`SELF_RUN_URL=${running.url}`);
 }
 

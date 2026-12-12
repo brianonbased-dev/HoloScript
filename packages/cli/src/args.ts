@@ -895,6 +895,9 @@ Usage: holoscript <command> [options] [input]
                     Use --embed holoembed (default) | ollama | xenova | structural
                     Ollama and Xenova exit if they cannot load. They do not switch to holoembed.
                     Use --host 127.0.0.1 or ::1, --port, --home, and --ollama-url
+                    Repeat --root <dir> to confine scans (default: the current directory)
+                    /api routes need Authorization: Bearer <token> printed at startup
+                    /health does not need the token
   graph-status      Print the local Absorb graph cache status
   impact <files>    Alias for impact-analysis
   impact-analysis <files>
