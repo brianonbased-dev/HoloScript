@@ -35,7 +35,7 @@ The distinguishing claim is not that you can write code here. It is that **one s
 Verified against this source tree; see [What to verify live](#what-to-verify-live) for the live-verify commands:
 
 - **Three source formats**: `.hs` (declarative scenes/logic), `.hsplus` (fully typed programs), `.holo` (whole-system compositions and UI surfaces)
-- **Compiler backends** in `@holoscript/core` lowering one source to many targets — Unity, Unreal, Godot, VRChat (Udon), WebGPU, Three.js/R3F, Babylon.js, PlayCanvas, WASM, iOS, visionOS, Android XR, OpenXR, robotics (URDF/SDF), IoT (DTDL/WoT), neuromorphic, A2A ([docs/compilers/](docs/compilers/))
+- **Compiler backends** in `@holoscript/core` lowering one source to many targets. Each target carries a status label in [Compile target status](#compile-target-status) ([docs/compilers/](docs/compilers/))
 - **Semantic trait implementations** ([docs/traits/](docs/traits/))
 - **Full toolchain**: hand-built lexer/parsers/AST, LSP, formatter, linter, CLI, runtime, in-browser WASM parser, Python bindings
 - **Deterministic compilation**: AI agents author HoloScript through [MCP tools](https://mcp.holoscript.net); real compilers — not an LLM — produce the output
@@ -126,7 +126,7 @@ The identity is ahead of some implementation layers. HoloScript does not claim s
 
 | If you are a...        | Describe this                                                          | Get this                                                                                                                                       |
 | ---------------------- | ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| Game / XR developer    | `composition "Dungeon" { object "Chest" @grabbable @physics { ... } }` | Your scene runs on Unity, Unreal, Godot, or React Three Fiber from one source you own — you pick the target, you're never locked to it         |
+| Game / XR developer    | `composition "Dungeon" { object "Chest" @grabbable @physics { ... } }` | Your scene compiles to code for Unity, Unreal, and Godot, plus a React Three Fiber shell, from one source you own. No test loads that output in an engine yet; see [Compile target status](#compile-target-status) |
 | AI agent builder       | `agent "Brittney" { tool: generate_scene, tool: deploy_service, ... }` | MCP tools with typed inputs, permissions, and live inventory verified via `GET /health`                                                        |
 | Simulation engineer    | `simulation "WindTunnel" { solver: fea, mesh: tet10, boundary: ... }`  | TypeScript-accessible solvers with replay/provenance hooks; verify geometry, meshing, boundary conditions, and V&V depth before scientific use |
 | Founder / product team | `service "BillingAPI" { route: /invoice, method: POST, ... }`          | Node.js service scaffold with observability, metering, and rollback hooks                                                                      |
@@ -151,6 +151,43 @@ The example files are part of the pitch. They show how the three HoloScript form
 | All three | [`examples/three-surface-agent/`](examples/three-surface-agent/)                                                         | One agent whose composition, cognition, and typed policy execute under one receipt.                                                                                                              |
 
 Use these when explaining HoloScript to a new person: start with the story, then show the format that carries it.
+
+## Compile target status
+
+Each label is checked against the code at commit [`fc350593`](https://github.com/brianonbased-dev/HoloScript/tree/fc350593dbea94909be4482f3c62eba51c840b9e). Links point at that commit.
+
+- **REAL**: compiled output loads and runs in the target (proven by a test).
+- **EMIT-ONLY**: emits code with tests, but nothing loads it in an engine or on a device.
+- **PARTIAL**: only some traits lower.
+- **BRIDGE**: a wrapper around another runtime, never "native".
+- **RETIRED**: removed.
+
+| Target | Label | What it means | Evidence |
+|---|---|---|---|
+| WebAssembly (`wasm`) | REAL | The compiled binary is instantiated and run by the WebAssembly runtime in a test. | [compiler](https://github.com/brianonbased-dev/HoloScript/blob/fc350593dbea94909be4482f3c62eba51c840b9e/packages/core/src/compiler/WASMCompiler.ts#L146), [run test](https://github.com/brianonbased-dev/HoloScript/blob/fc350593dbea94909be4482f3c62eba51c840b9e/packages/core/src/compiler/__tests__/WASMCompiler.prod.test.ts#L267) |
+| Canvas 2D game (`canvas2d-game`) | EMIT-ONLY | Emits a self-contained HTML game. Tests check the HTML text; none opens or runs it. | [compiler](https://github.com/brianonbased-dev/HoloScript/blob/fc350593dbea94909be4482f3c62eba51c840b9e/packages/core/src/compiler/Canvas2DGameCompiler.ts#L235), [tests](https://github.com/brianonbased-dev/HoloScript/blob/fc350593dbea94909be4482f3c62eba51c840b9e/packages/core/src/compiler/__tests__/Canvas2DGameExport.test.ts#L16) |
+| WebGPU (`webgpu`) | EMIT-ONLY | Emits a module. A test loads it against stand-in browser objects, not a real GPU. | [compiler](https://github.com/brianonbased-dev/HoloScript/blob/fc350593dbea94909be4482f3c62eba51c840b9e/packages/core/src/compiler/WebGPUCompiler.ts#L59), [load test](https://github.com/brianonbased-dev/HoloScript/blob/fc350593dbea94909be4482f3c62eba51c840b9e/packages/core/src/compiler/__tests__/WebGPUCompiler.pastes.test.ts#L217) |
+| Unity (`unity`) | EMIT-ONLY | Emits C#. Nothing loads it in Unity. | [compiler](https://github.com/brianonbased-dev/HoloScript/blob/fc350593dbea94909be4482f3c62eba51c840b9e/packages/core/src/compiler/UnityCompiler.ts#L99), [tests](https://github.com/brianonbased-dev/HoloScript/blob/fc350593dbea94909be4482f3c62eba51c840b9e/packages/core/src/compiler/__tests__/UnityCompiler.test.ts#L17) |
+| Unreal (`unreal`) | EMIT-ONLY | Emits Unreal code. Nothing loads it in Unreal. | [compiler](https://github.com/brianonbased-dev/HoloScript/blob/fc350593dbea94909be4482f3c62eba51c840b9e/packages/core/src/compiler/UnrealCompiler.ts#L73), [tests](https://github.com/brianonbased-dev/HoloScript/blob/fc350593dbea94909be4482f3c62eba51c840b9e/packages/core/src/compiler/__tests__/UnrealCompiler.test.ts#L17) |
+| Godot (`godot`) | EMIT-ONLY | Emits a GDScript scene. Nothing loads it in Godot. | [compiler](https://github.com/brianonbased-dev/HoloScript/blob/fc350593dbea94909be4482f3c62eba51c840b9e/packages/core/src/compiler/GodotCompiler.ts#L88), [tests](https://github.com/brianonbased-dev/HoloScript/blob/fc350593dbea94909be4482f3c62eba51c840b9e/packages/core/src/compiler/__tests__/GodotCompiler.test.ts#L26) |
+| VRChat, UdonSharp (`vrchat`) | EMIT-ONLY | Emits UdonSharp C#. It is not a runnable world on its own. | [compiler](https://github.com/brianonbased-dev/HoloScript/blob/fc350593dbea94909be4482f3c62eba51c840b9e/packages/core/src/compiler/VRChatCompiler.ts#L111), [not runnable](https://github.com/brianonbased-dev/HoloScript/blob/fc350593dbea94909be4482f3c62eba51c840b9e/packages/core/src/compiler/VRChatCompiler.ts#L16), [tests](https://github.com/brianonbased-dev/HoloScript/blob/fc350593dbea94909be4482f3c62eba51c840b9e/packages/core/src/compiler/__tests__/VRChatCompiler.test.ts#L17) |
+| VRChat, Udon Assembly (`vrchat`, `udon-assembly`) | PARTIAL | Only `@clickable` and `@pointable` lower. Other traits produce nothing. | [lowering](https://github.com/brianonbased-dev/HoloScript/blob/fc350593dbea94909be4482f3c62eba51c840b9e/packages/core/src/compiler/VRChatCompiler.ts#L183), [tests](https://github.com/brianonbased-dev/HoloScript/blob/fc350593dbea94909be4482f3c62eba51c840b9e/packages/core/src/compiler/udon/__tests__/udon-assembly.test.ts#L6) |
+| iOS (`ios`) | EMIT-ONLY | Emits ARKit code. Nothing loads it on a device. | [compiler](https://github.com/brianonbased-dev/HoloScript/blob/fc350593dbea94909be4482f3c62eba51c840b9e/packages/core/src/compiler/IOSCompiler.ts#L71), [tests](https://github.com/brianonbased-dev/HoloScript/blob/fc350593dbea94909be4482f3c62eba51c840b9e/packages/core/src/compiler/__tests__/IOSCompiler.test.ts#L26) |
+| visionOS (`visionos`) | EMIT-ONLY | Emits RealityKit Swift. Nothing loads it on a device. | [compiler](https://github.com/brianonbased-dev/HoloScript/blob/fc350593dbea94909be4482f3c62eba51c840b9e/packages/core/src/compiler/VisionOSCompiler.ts#L81), [tests](https://github.com/brianonbased-dev/HoloScript/blob/fc350593dbea94909be4482f3c62eba51c840b9e/packages/core/src/compiler/__tests__/VisionOSCompiler.test.ts#L26) |
+| Android XR (`android-xr`) | EMIT-ONLY | Emits Android XR code. Nothing loads it on a device. | [compiler](https://github.com/brianonbased-dev/HoloScript/blob/fc350593dbea94909be4482f3c62eba51c840b9e/packages/core/src/compiler/AndroidXRCompiler.ts#L120), [tests](https://github.com/brianonbased-dev/HoloScript/blob/fc350593dbea94909be4482f3c62eba51c840b9e/packages/core/src/compiler/__tests__/AndroidXRCompiler.test.ts#L51) |
+| OpenXR (`openxr`) | EMIT-ONLY | Emits OpenXR code. Nothing loads it in a runtime. | [compiler](https://github.com/brianonbased-dev/HoloScript/blob/fc350593dbea94909be4482f3c62eba51c840b9e/packages/core/src/compiler/OpenXRCompiler.ts#L51), [tests](https://github.com/brianonbased-dev/HoloScript/blob/fc350593dbea94909be4482f3c62eba51c840b9e/packages/core/src/compiler/__tests__/OpenXRCompiler.test.ts#L31) |
+| URDF (`urdf`) | EMIT-ONLY | Emits robot XML. Nothing loads it in ROS or Gazebo. | [compiler](https://github.com/brianonbased-dev/HoloScript/blob/fc350593dbea94909be4482f3c62eba51c840b9e/packages/core/src/compiler/URDFCompiler.ts#L284), [tests](https://github.com/brianonbased-dev/HoloScript/blob/fc350593dbea94909be4482f3c62eba51c840b9e/packages/core/src/compiler/URDFCompiler.test.ts#L24) |
+| SDF (`sdf`) | EMIT-ONLY | Emits Gazebo SDF. Nothing loads it in Gazebo. | [compiler](https://github.com/brianonbased-dev/HoloScript/blob/fc350593dbea94909be4482f3c62eba51c840b9e/packages/core/src/compiler/SDFCompiler.ts#L60), [tests](https://github.com/brianonbased-dev/HoloScript/blob/fc350593dbea94909be4482f3c62eba51c840b9e/packages/core/src/compiler/__tests__/SDFCompiler.test.ts#L49) |
+| DTDL (`dtdl`) | EMIT-ONLY | Emits digital-twin models. Nothing loads them in Azure. | [compiler](https://github.com/brianonbased-dev/HoloScript/blob/fc350593dbea94909be4482f3c62eba51c840b9e/packages/core/src/compiler/DTDLCompiler.ts#L138), [tests](https://github.com/brianonbased-dev/HoloScript/blob/fc350593dbea94909be4482f3c62eba51c840b9e/packages/core/src/compiler/__tests__/DTDLCompiler.test.ts#L23) |
+| Neuromorphic IR (`nir`) | EMIT-ONLY | Emits NIR. Nothing loads it on neuromorphic hardware. | [compiler](https://github.com/brianonbased-dev/HoloScript/blob/fc350593dbea94909be4482f3c62eba51c840b9e/packages/core/src/compiler/NIRCompiler.ts#L74), [tests](https://github.com/brianonbased-dev/HoloScript/blob/fc350593dbea94909be4482f3c62eba51c840b9e/packages/core/src/compiler/__tests__/NIRCompiler.test.ts#L50) |
+| A2A agent card (`a2a-agent-card`) | EMIT-ONLY | Emits an agent-card manifest. Nothing loads it in an A2A agent. | [compiler](https://github.com/brianonbased-dev/HoloScript/blob/fc350593dbea94909be4482f3c62eba51c840b9e/packages/core/src/compiler/A2AAgentCardCompiler.ts#L240), [tests](https://github.com/brianonbased-dev/HoloScript/blob/fc350593dbea94909be4482f3c62eba51c840b9e/packages/core/src/compiler/__tests__/A2AAgentCardCompiler.test.ts#L54) |
+| Node service (`node-service`) | EMIT-ONLY | Emits an Express skeleton. No test starts it. | [compiler](https://github.com/brianonbased-dev/HoloScript/blob/fc350593dbea94909be4482f3c62eba51c840b9e/packages/core/src/compiler/NodeServiceCompiler.ts#L123), [tests](https://github.com/brianonbased-dev/HoloScript/blob/fc350593dbea94909be4482f3c62eba51c840b9e/packages/core/src/compiler/__tests__/NodeServiceCompiler.test.ts#L47) |
+| glTF / GLB (`gltf`) | EMIT-ONLY | Emits glTF and GLB files. A test reads the JSON back; nothing loads them in a viewer or engine. | [compiler](https://github.com/brianonbased-dev/HoloScript/blob/fc350593dbea94909be4482f3c62eba51c840b9e/packages/core/src/compiler/GLTFPipeline.ts#L849), [tests](https://github.com/brianonbased-dev/HoloScript/blob/fc350593dbea94909be4482f3c62eba51c840b9e/packages/core/src/compiler/__tests__/GLTFPipeline.test.ts#L46) |
+| React Three Fiber / Three.js (`r3f`) | BRIDGE | Emits a React Three Fiber shell. It is a wrapper around that runtime, not native. | [scene compiler](https://github.com/brianonbased-dev/HoloScript/blob/fc350593dbea94909be4482f3c62eba51c840b9e/packages/core/src/compiler/SceneIRCompiler.ts#L1983), [TSX emitter](https://github.com/brianonbased-dev/HoloScript/blob/fc350593dbea94909be4482f3c62eba51c840b9e/packages/core/src/compiler/SceneIRTsxEmitter.ts#L11), [bridge list](https://github.com/brianonbased-dev/HoloScript/blob/fc350593dbea94909be4482f3c62eba51c840b9e/packages/core/src/compiler/sovereign-targets.ts#L71) |
+| Babylon.js | RETIRED | Removed. No compiler. | [retirement line](https://github.com/brianonbased-dev/HoloScript/blob/fc350593dbea94909be4482f3c62eba51c840b9e/packages/core/src/compiler/ReferenceExporters.ts#L269) |
+| Native 2D HTML (`native-2d`) | RETIRED | The export target is removed. The compiler class stays as an internal UI generator. | [retirement line](https://github.com/brianonbased-dev/HoloScript/blob/fc350593dbea94909be4482f3c62eba51c840b9e/packages/core/src/compiler/ReferenceExporters.ts#L592) |
+
+Targets that are not listed here have not been labeled yet. PlayCanvas has no compiler in `packages/core/src/compiler/`. See `ExportTarget` in [`CircuitBreaker.ts`](https://github.com/brianonbased-dev/HoloScript/blob/fc350593dbea94909be4482f3c62eba51c840b9e/packages/core/src/compiler/CircuitBreaker.ts#L43) for the registered list.
 
 ## What to verify live
 
@@ -261,21 +298,11 @@ Change `"target"` to get different platforms from the same input:
 | `urdf`           | ROS 2 / Gazebo robot XML             |
 | `godot`          | GDScript scene                       |
 | `visionos`       | RealityKit Swift                     |
-| `native-2d`      | Standalone HTML page                 |
 | `node-service`   | Express.js skeleton                  |
 | `a2a-agent-card` | A2A Protocol agent manifest          |
 | `nir`            | Neuromorphic IR (Loihi 2, SpiNNaker) |
 
 All registered targets work the same way — same `.holo` input, different output. Full list: `ExportTarget` in `packages/core/src/compiler/CircuitBreaker.ts`.
-
-**See it in a browser:**
-
-```bash
-curl -s -X POST https://mcp.holoscript.net/api/compile \
-  -H "Content-Type: application/json" \
-  -d '{"code": "composition \"Store\" { object \"Product\" { @label(text: \"Demo\") @gauge(value: 99, unit: \"%\") geometry: \"box\" } }", "target": "native-2d"}' \
-  -o demo.html && open demo.html
-```
 
 **Scaffold a project:**
 
