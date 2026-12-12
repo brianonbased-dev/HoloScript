@@ -38,10 +38,10 @@ Verified against this source tree; see [What to verify live](#what-to-verify-liv
 - **Compiler backends** in `@holoscript/core` lowering one source to many targets. Each target carries a status label in [Compile target status](#compile-target-status) ([docs/compilers/](docs/compilers/))
 - **Semantic trait implementations** ([docs/traits/](docs/traits/))
 - **Full toolchain**: hand-built lexer/parsers/AST, LSP, formatter, linter, CLI, runtime, in-browser WASM parser, Python bindings
-- **Deterministic compilation**: AI agents author HoloScript through [MCP tools](https://mcp.holoscript.net); real compilers — not an LLM — produce the output
+- **Deterministic compilation**: AI agents author HoloScript through MCP tools (hosted server offline, see [Status](#try-it-without-an-api-key)); real compilers — not an LLM — produce the output
 - **Progressive self-hosting**: the language's own lexer and parsers have `.hsplus` implementations alongside the TypeScript bootstrap, and [holoscript.net](https://holoscript.net) is authored in `.holo` and compiled by HoloScript's own NextJSCompiler
 
-Use this to connect an AI coding agent to HoloScript tools:
+The hosted MCP server is offline (see the status note under [Try it without an API key](#try-it-without-an-api-key)). This config will not connect until it is rebuilt:
 
 ```json
 {
@@ -56,11 +56,13 @@ Use this to connect an AI coding agent to HoloScript tools:
 
 ## Try it without an API key
 
+> Status, checked 2026-12-12 at 2:00 PM MST: `holoscript.studio/playground`, `mcp.holoscript.net/health` and `mcp.holoscript.net/mcp` all return HTTP 404. The old Railway project has been halted since Nov 26. The hosted MCP server is offline until Hardware's rebuild, planned after Dec 15, and the playground is offline until its rebuild. A local route through the npm package `@holoscript/mcp-server` (documented in its package README as `npx @holoscript/mcp-server`) is not verified to run; use it only after you test it yourself.
+
 - **`npx create-holoscript@latest my-app`** - scaffold a HoloScript app with a browser scene in under a minute.
 - **`npm install @holoscript/cli`** - use the local CLI; `npm install @holoscript/wasm` adds in-browser parsing.
-- **<https://holoscript.studio/playground>** - try the live editor and WebGPU preview with no login.
-- **`POST mcp.holoscript.net/api/public/tool`** - call read-only public tools for parsing, validation, examples, syntax help, explanations, and target lists. 30 req/min per IP.
-- **`POST mcp.holoscript.net/oauth/register`** - register a client yourself when you need the full set of tools. No human approval step.
+- **holoscript.studio/playground** - offline until the rebuild (HTTP 404 on 2026-12-12). Not linked.
+- **`POST mcp.holoscript.net/api/public/tool`** - offline until the rebuild. When it is back, call read-only public tools for parsing, validation, examples, syntax help, explanations, and target lists. 30 req/min per IP.
+- **`POST mcp.holoscript.net/oauth/register`** - offline until the rebuild. When it is back, register a client yourself when you need the full set of tools. No human approval step.
 
 **Requires npm 11+ for now.** Installing the CLI with npm 9 or 10 currently fails (see the known issue below). To install it without changing your global npm:
 
@@ -193,7 +195,7 @@ Targets that are not listed here have not been labeled yet. PlayCanvas has no co
 
 HoloScript avoids hardcoded ecosystem counts in docs. Verify current numbers from live sources:
 
-- MCP tool count: `https://mcp.holoscript.net/health`
+- MCP tool count: `https://mcp.holoscript.net/health` (offline, HTTP 404 on 2026-12-12)
 - Knowledge entries: `https://mcp-orchestrator-production-45f9.up.railway.app/health`
 - Compiler/trait/package counts: see SSOT commands in `docs/NUMBERS.md`
 
@@ -270,7 +272,7 @@ Individual traits solve individual problems. When you wire them together, autono
 
 ## Quick Start (30 seconds)
 
-**Try the API — no install needed:**
+**Try the API — offline until the rebuild (`mcp.holoscript.net` returns HTTP 404 on 2026-12-12):**
 
 ```bash
 curl -s -X POST https://mcp.holoscript.net/api/compile \
@@ -390,7 +392,7 @@ Browser-based universal IDE. Spatial rendering is one output channel — Studio 
 
 | Metric              | How to verify (SSOT)                                                                           |
 | ------------------- | ---------------------------------------------------------------------------------------------- |
-| MCP tools           | `curl https://mcp.holoscript.net/health` (`tools` field)                                       |
+| MCP tools           | `curl https://mcp.holoscript.net/health` (`tools` field; offline until the rebuild)            |
 | Compiler files      | `find packages/core/src -name "*Compiler.ts" -not -name "CompilerBase*" -not -name "*.test.*"` |
 | Export targets      | `ExportTarget` type in `packages/core/src/compiler/CircuitBreaker.ts`                          |
 | Trait files         | `find packages/core/src/traits -name "*.ts" -not -name "*.test.*"`                             |
@@ -413,7 +415,7 @@ HoloScript release lanes are managed under `scripts/version-policy.json`, and np
 
 - [Operator runbook](./docs/ops/RUNBOOK.md) — deployment smoke checks, incidents, rollback
 - [Full feature reference](./docs/reference/FULL_README.md) — compilers, renderers, identity, domain blocks, GPU pipelines
-- [Compile API](https://mcp.holoscript.net/api/health) — live at `mcp.holoscript.net`
+- Compile API (`mcp.holoscript.net/api/health`) — offline until the rebuild
 - [Absorb service](https://absorb.holoscript.net/health) — codebase intelligence
 - [Studio](./packages/studio/README.md) — universal IDE
 - [HoloSchool](./docs/holoschool/level-1-fundamentals/01-what-is-holoscript.md) — learning path

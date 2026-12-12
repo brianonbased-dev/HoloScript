@@ -1,5 +1,7 @@
 # HoloScript MCP Tools — Examples
 
+> **Offline.** `mcp.holoscript.net` and `holoscript.studio/playground` returned HTTP 404 on 2026-12-12. The old Railway project has been halted since Nov 26. The hosted server is offline until Hardware's rebuild, planned after Dec 15. A local `npx` route is not verified to run. The examples below show the intended API and will not work until the rebuild.
+
 MCP endpoint (shared/public tools — inline compile/parse, HoloMesh board, knowledge, protocol): `https://mcp.holoscript.net/mcp`
 MCP endpoint (filesystem/codebase tools — absorb, graph status/queries, semantic search, compile/parse/validate of local files): `http://127.0.0.1:7411/mcp` — the sovereign local MCP (R.027). Start it with `node packages/mcp-server/dist/http-server.js` (PORT=7411); always-on Jetson anchor: `http://192.168.0.119:7411/mcp`. The remote server cannot see your local paths, so the "Understand a codebase (Absorb)" section below must run against a local endpoint.
 Transport: HTTP (the SSE GET entry is not served — a 2026-07-06 probe returned 409 JSON; POST JSON-RPC over HTTP is the supported transport)

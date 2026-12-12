@@ -1,5 +1,7 @@
 # Public Access — No API Key Required
 
+> **Offline.** `mcp.holoscript.net` and `holoscript.studio/playground` returned HTTP 404 on 2026-12-12. The old Railway project has been halted since Nov 26. The hosted server is offline until Hardware's rebuild, planned after Dec 15. A local `npx` route is not verified to run. The examples below show the intended API and will not work until the rebuild.
+
 HoloScript has four ways in that do not require signing up, paying, or asking anyone for a key. They cover most first-touch use cases: write a `.holo` file, see it run, look up the syntax, browse what others published.
 
 When you need the parts that cost money to run (LLM-backed generation, codebase intelligence, publishing on-chain), you self-register a client at `/oauth/register` — still no human approval, just an HTTP call.
@@ -26,7 +28,7 @@ The CLI parses, validates, watches, and compiles `.holo` files locally. The WASM
 
 ## 2. Studio playground — type, see, share
 
-<https://holoscript.studio/playground>
+holoscript.studio/playground (offline until the rebuild; not linked)
 
 Live editor on the left, WebGPU preview on the right, image-to-hologram drop zone, no login required. The WASM compiler is bundled into the page; compilation happens client-side. Anything you write stays in your browser unless you explicitly publish.
 
