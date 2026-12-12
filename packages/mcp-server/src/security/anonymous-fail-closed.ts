@@ -39,6 +39,7 @@ const OAUTH_POST = new Set([
   '/oauth/token',
   '/oauth/revoke',
   '/oauth/introspect',
+  '/oauth/github/device',
 ]);
 
 const WEBHOOK_POST = new Set([
@@ -97,4 +98,30 @@ export function writeScopesForRoute(method: string, pathname: string): readonly 
     return ['tools:write'];
   }
   return null;
+}
+
+export type CanonicalTarget =
+  | { ok: true; pathname: string; fullUrl: string }
+  | { ok: false };
+
+/**
+ * One path for the gate and every router.
+ *
+ * A path is rejected (not rewritten) when it is not already canonical:
+ * a dot segment (`.` or `..`), an encoded dot segment (`%2e` / `%2e%2e` in
+ * any case mix — any `%` in the path), a double slash, a backslash, or an
+ * encoded slash (`%2f`, `%5c`). `new URL` would decode and resolve those,
+ * so the gate and the router would otherwise see different paths.
+ * The query string is kept as sent. It is not part of the path.
+ */
+export function canonicalizeRequestTarget(rawUrl: string | undefined): CanonicalTarget {
+  const raw = rawUrl && rawUrl.length > 0 ? rawUrl : '';
+  if (!raw.startsWith('/')) return { ok: false };
+  const q = raw.indexOf('?');
+  const path = q >= 0 ? raw.slice(0, q) : raw;
+  const query = q >= 0 ? raw.slice(q) : '';
+  if (path.includes('%') || path.includes('\\') || path.includes('//')) return { ok: false };
+  const segments = path.split('/');
+  if (segments.some((segment) => segment === '.' || segment === '..')) return { ok: false };
+  return { ok: true, pathname: path, fullUrl: path + query };
 }

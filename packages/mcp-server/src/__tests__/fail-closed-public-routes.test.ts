@@ -11,6 +11,7 @@
  * or mint a key the failure output might print. Status codes only — response
  * bodies are not interpolated into assertions.
  */
+import net from 'net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   bootRealHttpServer,
@@ -43,6 +44,36 @@ afterAll(() => restoreRealHttpServerEnv());
 
 function expectNoCredential(status: number): void {
   expect([401, 403]).toContain(status);
+}
+
+/** Send the path bytes exactly. Node's URL helpers resolve `..` before the request is written. */
+function rawPost(
+  port: number,
+  rawPath: string,
+  token: string,
+  body: Record<string, unknown>
+): Promise<number> {
+  const payload = JSON.stringify(body);
+  const message = [
+    `POST ${rawPath} HTTP/1.1`,
+    `Host: 127.0.0.1:${port}`,
+    'Content-Type: application/json',
+    `Content-Length: ${Buffer.byteLength(payload)}`,
+    'Connection: close',
+    `Authorization: Bearer ${token}`,
+    '',
+    payload,
+  ].join('\r\n');
+  return new Promise((resolve, reject) => {
+    const socket = net.connect(port, '127.0.0.1', () => socket.write(message));
+    const chunks: Buffer[] = [];
+    socket.on('data', (chunk: Buffer) => chunks.push(chunk));
+    socket.on('error', reject);
+    socket.on('end', () => {
+      const status = /^HTTP\/1\.[01] (\d+)/.exec(Buffer.concat(chunks).toString('utf8'));
+      resolve(status ? Number(status[1]) : 0);
+    });
+  });
 }
 
 describe('key minting is closed without a credential (production, no legacy key)', () => {
@@ -241,5 +272,83 @@ describe('write routes refuse a tools:read token and accept tools:write', () => 
       expect(allowed.status).not.toBe(401);
       expect(allowed.status).not.toBe(403);
     }
+  });
+});
+
+describe('GitHub device login stays an OAuth flow', () => {
+  it('a caller with no key is not refused by the credential gate', async () => {
+    const reply = await server.request('POST', '/oauth/github/device', { body: {} });
+    expect(reply.status).not.toBe(401);
+    expect(reply.status).not.toBe(403);
+  });
+});
+
+describe('non-canonical paths are rejected before routing', () => {
+  it('a tools:read token gets 400 on encoded and literal dot-segment bypasses', async () => {
+    const encoded = await rawPost(
+      server.port,
+      '/api/holomesh/x/%2e%2e/quickstart',
+      readToken,
+      { name: 'Bypass Probe' }
+    );
+    expect([400, 403]).toContain(encoded);
+
+    const literal = await rawPost(server.port, '/sovereign/api/x/../generate', readToken, {});
+    expect([400, 403]).toContain(literal);
+  });
+});
+
+describe('rate limits use the edge-appended client address', () => {
+  it('rotating a spoofed leading X-Forwarded-For does not mint a new health bucket', async () => {
+    const edge = '203.0.113.10';
+    const statuses: number[] = [];
+    for (let i = 0; i < ANON_LIMIT; i++) {
+      const reply = await server.request('GET', '/health', {
+        headers: { 'x-forwarded-for': `198.51.100.${i}, ${edge}` },
+      });
+      statuses.push(reply.status);
+    }
+    expect(statuses[statuses.length - 1]).toBe(429);
+
+    const rotated = await server.request('GET', '/health', {
+      headers: { 'x-forwarded-for': `203.0.113.99, ${edge}` },
+    });
+    expect(rotated.status).toBe(429);
+  });
+});
+
+describe('anonymous MCP discovery', () => {
+  const freshEdge = { 'x-forwarded-for': '198.51.100.50, 203.0.113.77' };
+
+  it('initialize, ping, and tools/list work, and tools/list is exactly the six public tools', async () => {
+    const init = await server.request('POST', '/mcp', {
+      headers: freshEdge,
+      body: { jsonrpc: '2.0', id: 1, method: 'initialize', params: {} },
+    });
+    expect(init.status).toBe(200);
+    expect(init.body.error).toBeUndefined();
+
+    const ping = await server.request('POST', '/mcp', {
+      headers: freshEdge,
+      body: { jsonrpc: '2.0', id: 2, method: 'ping' },
+    });
+    expect(ping.status).toBe(200);
+    expect(ping.body.error).toBeUndefined();
+
+    const listed = await server.request('POST', '/mcp', {
+      headers: freshEdge,
+      body: { jsonrpc: '2.0', id: 3, method: 'tools/list' },
+    });
+    expect(listed.status).toBe(200);
+    const result = listed.body.result as { tools?: Array<{ name?: string }> } | undefined;
+    const names = (result?.tools ?? []).map((tool) => tool.name).sort();
+    expect(names).toEqual([
+      'explain_trait',
+      'get_examples',
+      'get_syntax_reference',
+      'list_export_targets',
+      'parse_holo',
+      'validate_holoscript',
+    ]);
   });
 });

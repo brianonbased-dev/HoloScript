@@ -44,6 +44,7 @@ import { getMcpServerSizing } from './server-sizing';
 import { handlePartnerRegistryValidateRoute } from './partner-registry-route';
 import { authenticateOrReject } from './security/authenticate-or-reject';
 import {
+  canonicalizeRequestTarget,
   classifyAnonymousSurface,
   isRealCredential,
   PUBLIC_ANON_TOOL_NAMES,
@@ -909,11 +910,25 @@ function isTruthyEnvFlag(value: string | undefined): boolean {
 }
 
 /**
- * Get client IP from request (for audit logging)
+ * Client address for rate limits and the audit log.
+ *
+ * The repo has no Railway client-IP header (the Railway header in this
+ * server is the webhook signature, not an address). A reverse proxy appends
+ * the peer it saw to X-Forwarded-For, so the rightmost entry is that hop.
+ * The leftmost entry is whatever the client sent and must not key a bucket.
+ * With no forwarding header, the TCP peer is used. The client cannot set that.
  */
 function getClientIP(req: http.IncomingMessage): string {
   const forwarded = req.headers['x-forwarded-for'];
-  if (typeof forwarded === 'string') return forwarded.split(',')[0].trim();
+  const raw = Array.isArray(forwarded) ? forwarded.join(',') : forwarded;
+  if (typeof raw === 'string' && raw.length > 0) {
+    const chain = raw
+      .split(',')
+      .map((part) => part.trim())
+      .filter((part) => part.length > 0);
+    const edge = chain[chain.length - 1];
+    if (edge) return edge;
+  }
   return req.socket.remoteAddress || 'unknown';
 }
 
@@ -1488,23 +1503,29 @@ const httpServer = http.createServer(async (req, res) => {
   );
   res.setHeader('Access-Control-Expose-Headers', 'Mcp-Session-Id, WWW-Authenticate');
 
+  // One path for the gate and every router. A non-canonical path is 400
+  // before either of them runs, so `new URL` cannot resolve a different path
+  // than the one the gate checked. The query string is preserved.
+  const target = canonicalizeRequestTarget(req.url);
+  if (!target.ok) {
+    res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(
+      JSON.stringify({
+        error: 'invalid_path',
+        message: 'The request path is not canonical.',
+      })
+    );
+    return;
+  }
+  const url = target.pathname;
+  const fullUrl = target.fullUrl;
+
   if (req.method === 'OPTIONS') {
     res.writeHead(200);
     res.end();
     return;
   }
 
-  // Pathname for route matching (no query string); fullUrl preserves the
-  // query so sub-route handlers can parse pagination/filter params. Bug
-  // surfaced 2026-04-24: GET /board/done?limit=5&offset=30 was being
-  // handled with empty query because handleHoloMeshRoute was receiving
-  // the query-stripped path. parseQuery(url) inside the handler then
-  // returned an empty URLSearchParams and pinned defaults regardless of
-  // the request. Sub-route handlers do their own pathname extraction via
-  // `new URL(url, 'http://localhost').pathname`, so passing the full URL
-  // is strictly more correct than passing the bare path.
-  const url = req.url?.split('?')[0];
-  const fullUrl = req.url || url || '';
   const clientIP = getClientIP(req);
 
   if (
@@ -4096,11 +4117,7 @@ const httpServer = http.createServer(async (req, res) => {
   // POST /api/compile — compile HoloScript to any target, return raw output code
   // Rate limited: 60 requests per minute per IP. Input capped at 100KB.
   if (url === '/api/compile' && req.method === 'POST') {
-    // Rate limiting (in-memory, per-IP)
-    const clientIP =
-      (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() ||
-      req.socket.remoteAddress ||
-      'unknown';
+    // Same address as the fail-closed gate: rightmost X-Forwarded-For, else the TCP peer.
     const now = Date.now();
     if (!compileRateMap.has(clientIP)) compileRateMap.set(clientIP, []);
     const timestamps = compileRateMap.get(clientIP)!;
@@ -4274,10 +4291,14 @@ const httpServer = http.createServer(async (req, res) => {
         };
         res.setHeader('X-Auth-Mode', 'sovereign-loopback');
       }
-      const isFreeTool = method === 'tools/call' && PUBLIC_ANON_TOOLS.has(name);
+      const isAnonymousMcp =
+        (method === 'tools/call' && PUBLIC_ANON_TOOLS.has(name)) ||
+        method === 'initialize' ||
+        method === 'ping' ||
+        method === 'tools/list';
 
       if (!auth.active) {
-        if (isFreeTool) {
+        if (isAnonymousMcp) {
           const rl = getRateLimit(`anon:${clientIP}`, PUBLIC_ANON_RATE_LIMIT);
           setRateLimitHeaders(res, rl);
           if (rl.remaining === 0) {
@@ -4336,12 +4357,16 @@ const httpServer = http.createServer(async (req, res) => {
 
       if (method === 'tools/list') {
         const allTools = [...tools, ...PluginManager.getTools()];
+        const visible =
+          auth.agentId === 'anonymous'
+            ? allTools.filter((tool) => PUBLIC_ANON_TOOLS.has(tool.name))
+            : allTools;
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
         res.end(
           JSON.stringify({
             jsonrpc: '2.0',
             id: id,
-            result: { tools: allTools },
+            result: { tools: visible },
           })
         );
         return;
