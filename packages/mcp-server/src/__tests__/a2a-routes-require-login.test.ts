@@ -193,9 +193,11 @@ afterAll(() => {
 });
 
 describe('/a2a routes through the real http-server', () => {
-  it('positive control: the agent card stays public and the read login was issued', async () => {
+  it('positive control: the agent card is closed without a credential, and the read login was issued', async () => {
+    // Anonymous callers get GET /health and the six public tools, not GET /a2a.
     const card = await request('GET', '/a2a');
-    expect(card.status).toBe(200);
+    expect(card.status, JSON.stringify(card.body)).toBe(401);
+    expect(card.body.error).toBe('unauthorized');
     expect(readToken.length).toBeGreaterThan(0);
   });
 
