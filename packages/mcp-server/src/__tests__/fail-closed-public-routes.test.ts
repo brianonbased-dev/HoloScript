@@ -22,7 +22,8 @@ import {
 const ANON_LIMIT = 4;
 
 let server: RealHttpServer;
-let credential = '';
+let readToken = '';
+let writeToken = '';
 
 beforeAll(async () => {
   server = await bootRealHttpServer({
@@ -33,7 +34,9 @@ beforeAll(async () => {
       PUBLIC_ANON_RATE_LIMIT: String(ANON_LIMIT),
     },
   });
-  credential = await server.tokenWithScope('tools:read');
+  readToken = await server.tokenWithScope('tools:read');
+  // tools:execute is the public name; the server expands it to tools:write.
+  writeToken = await server.tokenWithScope('tools:execute');
 }, 240_000);
 
 afterAll(() => restoreRealHttpServerEnv());
@@ -67,7 +70,7 @@ describe('key minting is closed without a credential (production, no legacy key)
     );
 
     const authed = await server.request('POST', '/api/holomesh/quickstart', {
-      token: credential,
+      token: writeToken,
       body: { name: `Probe ${Date.now()}` },
     });
     expect(authed.status).not.toBe(401);
@@ -185,5 +188,58 @@ describe('GET /health is rate-limited for anonymous callers', () => {
     }
     expect(statuses[0]).toBe(200);
     expect(statuses[statuses.length - 1]).toBe(429);
+  });
+});
+
+describe('write routes refuse a tools:read token and accept tools:write', () => {
+  const routes: Array<{ path: string; body: Record<string, unknown> }> = [
+    { path: '/api/scene', body: {} },
+    { path: '/api/deploy', body: {} },
+    { path: '/api/publish', body: {} },
+    { path: '/api/share', body: {} },
+    { path: '/api/public/generate', body: {} },
+    { path: '/sovereign/api/generate', body: {} },
+    { path: '/api/holomesh/quickstart', body: { name: 'Read Only Probe' } },
+    { path: '/api/holomesh/register', body: { name: 'Read Only Register' } },
+    {
+      path: '/api/holomesh/register/challenge',
+      body: { wallet_address: '0x0000000000000000000000000000000000000001' },
+    },
+  ];
+
+  it('a read-only token is 403 insufficient_scope, and a write token passes the gate', async () => {
+    for (const route of routes) {
+      const refused = await server.request('POST', route.path, {
+        token: readToken,
+        body: route.body,
+      });
+      expect(refused.status).toBe(403);
+      expect(refused.body.error).toBe('insufficient_scope');
+      expect(refused.body.required).toEqual(['tools:write']);
+    }
+
+    const stamp = Date.now();
+    const writeRoutes: Array<{ path: string; body: Record<string, unknown> }> = [
+      { path: '/api/scene', body: {} },
+      { path: '/api/deploy', body: {} },
+      { path: '/api/publish', body: {} },
+      { path: '/api/share', body: {} },
+      { path: '/api/public/generate', body: {} },
+      { path: '/sovereign/api/generate', body: {} },
+      { path: '/api/holomesh/quickstart', body: { name: `Write Probe ${stamp}` } },
+      { path: '/api/holomesh/register', body: { name: `Write Register ${stamp}` } },
+      {
+        path: '/api/holomesh/register/challenge',
+        body: { wallet_address: '0x0000000000000000000000000000000000000002' },
+      },
+    ];
+    for (const route of writeRoutes) {
+      const allowed = await server.request('POST', route.path, {
+        token: writeToken,
+        body: route.body,
+      });
+      expect(allowed.status).not.toBe(401);
+      expect(allowed.status).not.toBe(403);
+    }
   });
 });

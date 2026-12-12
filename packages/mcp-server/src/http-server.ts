@@ -47,6 +47,7 @@ import {
   classifyAnonymousSurface,
   isRealCredential,
   PUBLIC_ANON_TOOL_NAMES,
+  writeScopesForRoute,
 } from './security/anonymous-fail-closed';
 import { tools } from './tools';
 import { handleTool } from './handlers';
@@ -733,29 +734,36 @@ async function authenticateRequest(req: http.IncomingMessage): Promise<TokenIntr
  * rate limit, and the route handler charges it again. Open-dev-mode is
  * rejected here even when NODE_ENV is not production. A HoloMesh key that
  * the OAuth introspector does not know still counts, via the key registry.
+ * OAuth introspection is returned so write routes can check scopes.
  */
-async function requestHasRealCredential(req: http.IncomingMessage): Promise<boolean> {
+async function resolveGateCredential(req: http.IncomingMessage): Promise<{
+  oauth: TokenIntrospection | null;
+  holomesh: boolean;
+}> {
   const headers = { ...req.headers };
   const queryString = req.url?.split('?')[1] || '';
   const params = new URLSearchParams(queryString);
   const apiKey = params.get('apiKey') || params.get('key');
   if (apiKey) headers['x-mcp-api-key'] = apiKey;
+  let oauthAuth: TokenIntrospection | null = null;
   try {
     const auth = await oauth.authenticateRequestAsync(
       headers as Record<string, string | string[] | undefined>
     );
-    if (isRealCredential(auth)) return true;
+    if (isRealCredential(auth)) oauthAuth = auth;
   } catch {
     // A thrown authenticator is not a credential.
   }
+  if (oauthAuth) return { oauth: oauthAuth, holomesh: false };
   const { resolveRequestingAgent } = await import('./holomesh/auth-utils');
-  return resolveRequestingAgent(req).authenticated;
+  return { oauth: null, holomesh: resolveRequestingAgent(req).authenticated };
 }
 
 /**
- * @returns true when the response has already been written (401 or 429).
+ * @returns true when the response has already been written (401, 403, or 429).
  * Anonymous callers may continue only for GET /health, the six public tools,
- * the OAuth ceremony, and signature-checked webhooks.
+ * the OAuth ceremony, and signature-checked webhooks. Key minting, scene
+ * writes, and generation also need tools:write (or admin:*).
  */
 async function enforceAnonymousFailClosed(
   req: http.IncomingMessage,
@@ -773,7 +781,8 @@ async function enforceAnonymousFailClosed(
   ) {
     return false;
   }
-  const real = await requestHasRealCredential(req);
+  const cred = await resolveGateCredential(req);
+  const real = cred.oauth !== null || cred.holomesh;
   if (surface === 'health') {
     if (real) return false;
     const rl = getRateLimit(`anon-health:${clientIP}`, PUBLIC_ANON_RATE_LIMIT);
@@ -802,6 +811,11 @@ async function enforceAnonymousFailClosed(
         message: 'A valid credential is required.',
       })
     );
+    return true;
+  }
+  const writeScopes = writeScopesForRoute(method, pathname);
+  if (writeScopes && !(cred.oauth && authHasAnyScope(cred.oauth, writeScopes))) {
+    refuseInsufficientScope(res, writeScopes);
     return true;
   }
   return false;

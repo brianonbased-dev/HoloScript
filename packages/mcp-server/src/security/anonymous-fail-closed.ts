@@ -74,3 +74,27 @@ export function isRealCredential(
 ): boolean {
   return auth?.active === true && auth.agentId !== 'open-dev-mode';
 }
+
+/**
+ * Routes that mint keys, store scenes, or spend on generation.
+ * A real credential is not enough: the caller needs `tools:write`
+ * (`tools:execute` expands to that) or `admin:*`.
+ */
+const WRITE_SCOPED_POST = new Set([
+  '/api/holomesh/quickstart',
+  '/api/holomesh/register',
+  '/api/holomesh/register/challenge',
+  '/api/deploy',
+  '/api/publish',
+  '/api/share',
+  '/api/scene',
+  '/api/public/generate',
+  '/sovereign/api/generate',
+]);
+
+export function writeScopesForRoute(method: string, pathname: string): readonly string[] | null {
+  if (method.toUpperCase() === 'POST' && WRITE_SCOPED_POST.has(pathname)) {
+    return ['tools:write'];
+  }
+  return null;
+}
