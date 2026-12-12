@@ -6,13 +6,44 @@
  * cached.
  *
  * Requires the optional dependency to be installed first:
- *   pnpm add @huggingface/transformers --filter @holoscript/core
+ *   pnpm add @huggingface/transformers --filter @holoscript/absorb-service
  *
  * Default model: 'Xenova/all-MiniLM-L6-v2'  (384-dim, fast, high quality)
  * Alternative:   'Xenova/all-mpnet-base-v2'  (768-dim, higher quality, slower)
  */
 
+import fs from 'node:fs';
+import path from 'node:path';
 import type { EmbeddingProvider } from './EmbeddingProvider';
+
+export const XENOVA_DEFAULT_MODEL = 'Xenova/all-MiniLM-L6-v2';
+
+/** About 25 MB for the quantized default MiniLM weights. */
+export const XENOVA_DEFAULT_WEIGHT_NOTE = 'about 25 MB';
+
+export function xenovaFirstRunNotice(modelName: string, cacheDir: string): string {
+  const size =
+    modelName === XENOVA_DEFAULT_MODEL
+      ? XENOVA_DEFAULT_WEIGHT_NOTE
+      : `model weights (the default MiniLM model is ${XENOVA_DEFAULT_WEIGHT_NOTE})`;
+  return `[holoabsorb] First-run download: Xenova model ${modelName} is ${size}. Weights will be saved in ${cacheDir}.`;
+}
+
+export function xenovaWeightsCached(cacheDir: string, modelName: string): boolean {
+  const marker = modelName.replace(/[\\/]/g, '--');
+  const candidates = [
+    path.join(cacheDir, modelName),
+    path.join(cacheDir, marker),
+    path.join(cacheDir, `models--${marker}`),
+  ];
+  return candidates.some((dir) => {
+    try {
+      return fs.existsSync(dir) && fs.readdirSync(dir).length > 0;
+    } catch {
+      return false;
+    }
+  });
+}
 
 export class XenovaEmbeddingProvider implements EmbeddingProvider {
   readonly name = 'xenova';
@@ -47,7 +78,8 @@ export class XenovaEmbeddingProvider implements EmbeddingProvider {
    * @returns A `Promise` resolving to one embedding vector per input text.
    *          Vector length depends on the model (384 for the default model).
    * @throws If `@huggingface/transformers` is not installed. Install with:
-   *         `pnpm add @huggingface/transformers --filter @holoscript/core`
+   *         `pnpm add @huggingface/transformers --filter @holoscript/absorb-service`
+   *         or rerun self-run with `--embed holoembed` for offline embeddings.
    */
   async getEmbeddings(texts: string[]): Promise<number[][]> {
     const pipe = await this.loadPipeline();
@@ -86,9 +118,18 @@ export class XenovaEmbeddingProvider implements EmbeddingProvider {
       throw new Error(
         'Xenova provider requires @huggingface/transformers. ' +
           'Install it with:\n' +
-          '  pnpm add @huggingface/transformers --filter @holoscript/core\n' +
-          'or use --provider holoembed for keyless HoloScript-native embeddings (no install, no API key).'
+          '  pnpm add @huggingface/transformers --filter @holoscript/absorb-service\n' +
+          'Rerun with --embed holoembed for offline embeddings.'
       );
+    }
+
+    const envRecord = transformers.env as { cacheDir?: string } | undefined;
+    const cacheDir = path.resolve(
+      process.env.HOLOABSORB_XENOVA_CACHE?.trim() || envRecord?.cacheDir || path.join(process.cwd(), '.cache')
+    );
+    if (envRecord) envRecord.cacheDir = cacheDir;
+    if (!xenovaWeightsCached(cacheDir, this.modelName)) {
+      console.error(xenovaFirstRunNotice(this.modelName, cacheDir));
     }
 
     const { pipeline } = transformers;

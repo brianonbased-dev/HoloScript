@@ -256,6 +256,12 @@ export interface CLIOptions {
   absorbSince?: string;
   /** Maximum files to scan for bounded local absorb runs */
   absorbMaxFiles?: number;
+  /** Local self-run embedding provider: holoembed (default), ollama, xenova, structural */
+  selfRunEmbed?: string;
+  /** Directory for self-run graph and embedding files */
+  selfRunHome?: string;
+  /** Ollama base URL for `absorb self-run --embed ollama` */
+  ollamaUrl?: string;
   /** Comma-separated files for quick blast-radius query (relative to scan dir) */
   impactFiles?: string;
   /** impact --since: absorb (force:false) before reading the graph */
@@ -393,6 +399,8 @@ export function parseArgs(args: string[]): CLIOptions {
       } else if (['access', 'org', 'token'].includes(options.command) && !options.subcommand) {
         // Subcommands for access/org/token
         options.subcommand = arg;
+      } else if (options.command === 'absorb' && arg === 'self-run' && !options.subcommand) {
+        options.subcommand = 'self-run';
       } else if (options.command === 'world-model' && !options.subcommand) {
         // Subcommands for world-model: replay, trajectory-replay, trajectory-generate
         options.subcommand = arg;
@@ -691,6 +699,28 @@ export function parseArgs(args: string[]): CLIOptions {
       case '--provider-rotation':
         options.providerRotation = true;
         break;
+      case '--embed': {
+        const embed = args[++i];
+        if (!embed || embed.startsWith('-')) {
+          throw new Error('--embed requires holoembed, ollama, xenova, or structural');
+        }
+        options.selfRunEmbed = embed;
+        break;
+      }
+      case '--home': {
+        const home = args[++i];
+        if (!home || home.startsWith('-')) throw new Error('--home requires a directory');
+        options.selfRunHome = home;
+        break;
+      }
+      case '--ollama-url': {
+        const ollamaUrl = args[++i];
+        if (!ollamaUrl || ollamaUrl.startsWith('-')) {
+          throw new Error('--ollama-url requires a URL');
+        }
+        options.ollamaUrl = ollamaUrl;
+        break;
+      }
       case '--provider': {
         const providerArg = args[++i];
         options.daemonProvider = providerArg;
@@ -861,6 +891,10 @@ Usage: holoscript <command> [options] [input]
                     Use --depth shallow|medium|deep to control detail
                     Use --since <ref> for git-scoped change analysis
                     Use --impact <files> for blast-radius queries
+  absorb self-run   Free local scan, graph, embed, and query on 127.0.0.1 or ::1
+                    Use --embed holoembed (default) | ollama | xenova | structural
+                    Ollama and Xenova exit if they cannot load. They do not switch to holoembed.
+                    Use --host 127.0.0.1 or ::1, --port, --home, and --ollama-url
   graph-status      Print the local Absorb graph cache status
   impact <files>    Alias for impact-analysis
   impact-analysis <files>
