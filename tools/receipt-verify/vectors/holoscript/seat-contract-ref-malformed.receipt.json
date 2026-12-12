@@ -1,0 +1,62 @@
+{
+  "spec": "holoscript-receipt/0.1.0-draft.2",
+  "id": "hsr-example-0022",
+  "scope": "local-only",
+  "subject": {
+    "kind": "git-commit",
+    "name": "packages/core receipt helpers",
+    "digest": "sha256:9b852626f7b8adcb045db7621b6f45e4940425cce1d897479797049a76de2587",
+    "git_sha": "1111111111111111111111111111111111111111"
+  },
+  "issuer": {
+    "agent": "conformance-agent",
+    "role": "Conformance"
+  },
+  "issued_at": "2026-12-01T16:00:00Z",
+  "claim_level": "verified-against-contract",
+  "proven": [
+    {
+      "claim": "a second seat cleared this exact commit",
+      "level": "verified-against-contract",
+      "evidence": {
+        "kind": "second-seat-review",
+        "reviewer": "release-agent",
+        "reviewed_sha": "1111111111111111111111111111111111111111",
+        "verdict": "clear-with-notes",
+        "report_digest": "sha256:9241f16b7342ecf649537e650c525d4a2166773eae0417dbfb440fdaf5b32a96",
+        "contract": {
+          "name": "receipt-helper review contract v1",
+          "digest": "review-contract.md"
+        }
+      }
+    }
+  ],
+  "assumptions": {
+    "environment": [
+      "linux x64 box, Node 20"
+    ],
+    "inputs": [
+      "artifact.bin as supplied"
+    ],
+    "versions": [
+      "verifier 0.1.0-draft.2"
+    ],
+    "trust_roots": [],
+    "taken_on_faith": [
+      "the issuer clock (issued_at)"
+    ]
+  },
+  "not_proven": {
+    "items": [
+      {
+        "what": "that the artifact behaves correctly",
+        "status": "unproven",
+        "why": "no test or contract was run"
+      }
+    ]
+  },
+  "integrity": {
+    "canonicalization": "jcs-rfc8785-int",
+    "hash": "sha256:ff9738d5b40697f1dfd57028b78d99fad4deabefe6b6fd2a01f54a5e0c756168"
+  }
+}

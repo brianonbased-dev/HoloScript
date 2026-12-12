@@ -1,0 +1,7 @@
+[
+  {
+    "agent": "conformance-agent",
+    "public_key": "7ZB0AwESyG+Wshm/A66603d4iFXHpFR0ZAZkq/1SnGM=",
+    "note": "TEST-ONLY KEY A: deterministically derived from a public string; anyone can sign with it. For conformance vectors only. Never trust it for anything real. Real trust roots are TBD (SPEC 8.2)."
+  }
+]
