@@ -43,6 +43,11 @@ import { createRailwayPostgresPoolOptions } from './postgres-pool-options';
 import { getMcpServerSizing } from './server-sizing';
 import { handlePartnerRegistryValidateRoute } from './partner-registry-route';
 import { authenticateOrReject } from './security/authenticate-or-reject';
+import {
+  classifyAnonymousSurface,
+  isRealCredential,
+  PUBLIC_ANON_TOOL_NAMES,
+} from './security/anonymous-fail-closed';
 import { tools } from './tools';
 import { handleTool } from './handlers';
 import { getCompilerWasmBuildIdentity } from './parserBuildIdentity';
@@ -522,14 +527,7 @@ const rateBuckets = new Map<string, { count: number; resetAt: number }>();
 // Designed for first-touch discoverability: parse a `.holo` file, look up
 // docs/examples, validate syntax, list compile targets. Anything that
 // reaches an LLM, writes state, or costs real money stays behind /oauth.
-const PUBLIC_ANON_TOOLS: ReadonlySet<string> = new Set([
-  'parse_holo',
-  'validate_holoscript',
-  'explain_trait',
-  'get_syntax_reference',
-  'get_examples',
-  'list_export_targets',
-]);
+const PUBLIC_ANON_TOOLS: ReadonlySet<string> = new Set(PUBLIC_ANON_TOOL_NAMES);
 const PUBLIC_ANON_RATE_LIMIT = SERVER_SIZING.publicAnonRateLimit;
 
 // ── WS-1 (2026-07-02): anonymous consumer generation tier ──────────────────
@@ -726,6 +724,87 @@ async function authenticateRequest(req: http.IncomingMessage): Promise<TokenIntr
     }
   }
   return auth;
+}
+
+/**
+ * Credential check for the fail-closed gate.
+ *
+ * Does not call authenticateRequest: that wrapper charges the per-client
+ * rate limit, and the route handler charges it again. Open-dev-mode is
+ * rejected here even when NODE_ENV is not production. A HoloMesh key that
+ * the OAuth introspector does not know still counts, via the key registry.
+ */
+async function requestHasRealCredential(req: http.IncomingMessage): Promise<boolean> {
+  const headers = { ...req.headers };
+  const queryString = req.url?.split('?')[1] || '';
+  const params = new URLSearchParams(queryString);
+  const apiKey = params.get('apiKey') || params.get('key');
+  if (apiKey) headers['x-mcp-api-key'] = apiKey;
+  try {
+    const auth = await oauth.authenticateRequestAsync(
+      headers as Record<string, string | string[] | undefined>
+    );
+    if (isRealCredential(auth)) return true;
+  } catch {
+    // A thrown authenticator is not a credential.
+  }
+  const { resolveRequestingAgent } = await import('./holomesh/auth-utils');
+  return resolveRequestingAgent(req).authenticated;
+}
+
+/**
+ * @returns true when the response has already been written (401 or 429).
+ * Anonymous callers may continue only for GET /health, the six public tools,
+ * the OAuth ceremony, and signature-checked webhooks.
+ */
+async function enforceAnonymousFailClosed(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  method: string,
+  pathname: string,
+  clientIP: string
+): Promise<boolean> {
+  const surface = classifyAnonymousSurface(method, pathname);
+  if (
+    surface === 'public-tool' ||
+    surface === 'mcp' ||
+    surface === 'oauth-ceremony' ||
+    surface === 'webhook'
+  ) {
+    return false;
+  }
+  const real = await requestHasRealCredential(req);
+  if (surface === 'health') {
+    if (real) return false;
+    const rl = getRateLimit(`anon-health:${clientIP}`, PUBLIC_ANON_RATE_LIMIT);
+    setRateLimitHeaders(res, rl);
+    if (rl.remaining === 0) {
+      res.writeHead(429, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(
+        JSON.stringify({
+          error: 'rate_limit_exceeded',
+          message: `Anonymous health checks are limited to ${PUBLIC_ANON_RATE_LIMIT} requests/minute per IP.`,
+          retry_after_seconds: Math.max(1, Math.ceil((rl.resetAt - Date.now()) / 1000)),
+        })
+      );
+      return true;
+    }
+    return false;
+  }
+  if (!real) {
+    res.writeHead(401, {
+      'Content-Type': 'application/json; charset=utf-8',
+      'WWW-Authenticate': 'Bearer realm="holoscript-mcp"',
+    });
+    res.end(
+      JSON.stringify({
+        error: 'unauthorized',
+        message: 'A valid credential is required.',
+      })
+    );
+    return true;
+  }
+  return false;
 }
 
 /**
@@ -1414,6 +1493,12 @@ const httpServer = http.createServer(async (req, res) => {
   const fullUrl = req.url || url || '';
   const clientIP = getClientIP(req);
 
+  if (
+    await enforceAnonymousFailClosed(req, res, req.method || 'GET', url || '', clientIP)
+  ) {
+    return;
+  }
+
   // ═══════════════════════════════════════════════════════════════════════════
   // PUBLIC ENDPOINTS (no authentication required)
   // ═══════════════════════════════════════════════════════════════════════════
@@ -1920,7 +2005,7 @@ const httpServer = http.createServer(async (req, res) => {
       auth: {
         type: 'oauth2',
         register: `${baseUrl}/oauth/register`,
-        free_tools: ['parse_hs', 'parse_holo', 'health'],
+        free_tools: [...PUBLIC_ANON_TOOL_NAMES],
       },
       tools: {
         total: allTools.length,
@@ -4149,6 +4234,12 @@ const httpServer = http.createServer(async (req, res) => {
 
       const params = (body.params as Record<string, unknown>) || {};
       const name = typeof params.name === 'string' ? params.name : '';
+      // Open dev mode is not a credential. Demote it before the loopback and
+      // anonymous-tool branches so an unset HOLOSCRIPT_API_KEY cannot call
+      // every tool, in production or out of it.
+      if (auth.agentId === 'open-dev-mode') {
+        auth = { active: false };
+      }
       if (
         !auth.active &&
         isTrustedLoopbackMcpPeer({
@@ -4169,12 +4260,23 @@ const httpServer = http.createServer(async (req, res) => {
         };
         res.setHeader('X-Auth-Mode', 'sovereign-loopback');
       }
-      const isFreeTool =
-        method === 'tools/call' &&
-        (PUBLIC_ANON_TOOLS.has(name) || name === 'parse_hs' || name === 'health');
+      const isFreeTool = method === 'tools/call' && PUBLIC_ANON_TOOLS.has(name);
 
       if (!auth.active) {
         if (isFreeTool) {
+          const rl = getRateLimit(`anon:${clientIP}`, PUBLIC_ANON_RATE_LIMIT);
+          setRateLimitHeaders(res, rl);
+          if (rl.remaining === 0) {
+            res.writeHead(429, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(
+              JSON.stringify({
+                error: 'rate_limit_exceeded',
+                message: `Anonymous tools are limited to ${PUBLIC_ANON_RATE_LIMIT} requests/minute per IP.`,
+                retry_after_seconds: Math.max(1, Math.ceil((rl.resetAt - Date.now()) / 1000)),
+              })
+            );
+            return;
+          }
           auth = { active: true, scopes: ['tools:read'], agentId: 'anonymous' };
         } else {
           res.writeHead(401, { 'Content-Type': 'application/json; charset=utf-8' });
