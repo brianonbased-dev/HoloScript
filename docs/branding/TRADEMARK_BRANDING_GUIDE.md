@@ -20,18 +20,18 @@
 
 ## Internal Trademarks (HoloScript Owned)
 
-These are proprietary trademarks owned by the HoloScript project.
+HoloScript™ is used as a trademark by the HoloScript project. The other names below are product or feature names; they are not claimed here as trademarks, and ownership is not stated.
 
 ### Core Trademarks
 
 | Trademark                         | Status     | Description                                      | First Use | Usage Context                                      |
 | --------------------------------- | ---------- | ------------------------------------------------ | --------- | -------------------------------------------------- |
-| **HoloScript**                    | ✅ Primary | The core language for building VR/XR experiences | 2024      | Language name, package names, documentation        |
-| **HoloScript Plus**               | ✅ Active  | Extended language version with VR traits         | 2024      | `.hsplus` files, advanced features                 |
-| **HoloHub**                       | ✅ Active  | Marketplace and asset distribution platform      | 2024      | Asset marketplace, community hub, plugin discovery |
+| **HoloScript**                    | ✅ Primary | The core language for building VR/XR experiences | 2026 (first public release Jan 16, 2026 on npm; to be confirmed by owner records) | Language name, package names, documentation        |
+| **HoloScript Plus**               | ✅ Active  | Extended language version with VR traits         |           | `.hsplus` files, advanced features                 |
+| **HoloHub**                       | ✅ Active  | Marketplace and asset distribution platform      |           | Asset marketplace, community hub, plugin discovery |
 | **StoryWeaver Protocol**          | ✅ Active  | AI-generated narrative worlds system             | 2025      | AI narrative generation, business quests           |
-| **VRR (Virtual Reality Reality)** | ✅ Active  | 1:1 digital twin layer in Hololand architecture  | 2024      | Real-world synchronization, AR→VRR→VR pipeline     |
-| **Hololand**                      | ✅ Active  | 3-layer immersive platform (AR → VRR → VR)       | 2024      | Platform name, ecosystem integration               |
+| **VRR (Virtual Reality Reality)** | ✅ Active  | 1:1 digital twin layer in Hololand architecture  |           | Real-world synchronization, AR→VRR→VR pipeline     |
+| **Hololand**                      | ✅ Active  | 3-layer immersive platform (AR → VRR → VR)       |           | Platform name, ecosystem integration               |
 
 ### Feature Brands
 
@@ -45,12 +45,12 @@ These are proprietary trademarks owned by the HoloScript project.
 
 | Trademark                      | Status    | Description                                                          | First Use | Usage Context                                          |
 | ------------------------------ | --------- | -------------------------------------------------------------------- | --------- | ------------------------------------------------------ |
-| **Hololand Platform**          | ✅ Active | Commercial platform service (hosting, AI agents, payment processing) | 2024      | Platform-as-a-Service offering, 20% platform fee       |
-| **Infinity Assistant**         | ✅ Active | AI building service for VR/AR world creation                         | 2024      | infinityassistant.io, AI-powered builder               |
-| **Brittney** / **Brittney AI** | ✅ Active | AI architect and building assistant                                  | 2024      | World builder, code generator, 403.7K training samples |
-| **HololandCanvas**             | ✅ Active | React component for VR rendering                                     | 2024      | `@hololand/react-three` package                        |
-| **HololandObject**             | ✅ Active | React component for 3D objects                                       | 2024      | `@hololand/react-three` package                        |
-| **HololandAIBridge**           | ✅ Active | AI integration bridge component                                      | 2024      | `@hololand/ai-bridge` package                          |
+| **Hololand Platform**          | ✅ Active | Commercial platform service (hosting, AI agents, payment processing) |           | Platform-as-a-Service offering, 20% platform fee       |
+| **Infinity Assistant**         | ✅ Active | AI building service for VR/AR world creation                         |           | infinityassistant.io, AI-powered builder               |
+| **Brittney** / **Brittney AI** | ✅ Active | AI architect and building assistant                                  |           | World builder, code generator, 403.7K training samples |
+| **HololandCanvas**             | ✅ Active | React component for VR rendering                                     |           | `@hololand/react-three` package                        |
+| **HololandObject**             | ✅ Active | React component for 3D objects                                       |           | `@hololand/react-three` package                        |
+| **HololandAIBridge**           | ✅ Active | AI integration bridge component                                      |           | `@hololand/ai-bridge` package                          |
 
 ### Brittney AI Identity Mark
 
@@ -158,9 +158,9 @@ These are fictional business/project names used in examples and tutorials.
    - ✅ "StoryWeaver Protocol system" not "a StoryWeaver"
    - ✅ "AgentKit SDK" not "an AgentKit"
 
-4. **Include ™ or ® symbols in official documentation**
+4. **Use the ™ symbol for HoloScript™ in official documentation**
    - ✅ "HoloScript™" in marketing materials
-   - ✅ Check if third-party marks require ® symbol
+   - ✅ Do not add the registration symbol to any name
 
 ### DON'Ts ❌
 
@@ -176,6 +176,8 @@ These are fictional business/project names used in examples and tutorials.
 3. **Never combine internal and third-party marks**
    - ❌ "HoloScript-Zora Integration" → use "HoloScript integration with Zora Protocol"
    - ❌ "AgentKit-HoloHub Connector" → use "HoloHub connector for AgentKit SDK"
+
+Using the name: describing what you build with HoloScript is welcome. Using HoloScript™ as your own product, package, domain or company name, or in a way that implies endorsement, is not permitted without written permission from the owner. Package names under the @holoscript scope are reserved for the owner's own releases.
 
 ---
 
@@ -252,13 +254,13 @@ Use this template in documentation:
 ```markdown
 ## Trademarks
 
-HoloScript™, HoloHub™, StoryWeaver Protocol™, and VRR™ are trademarks of [Your Legal Entity].
+HoloScript™ is used as a trademark by the HoloScript project. Ownership information will be added here. No federal registration is claimed.
 
-Coinbase®, Base®, and AgentKit® are registered trademarks of Coinbase Global, Inc.
-Zora Protocol™ is a trademark of Zora Labs, Inc.
-OpenAI®, GPT-4®, and DALL-E® are registered trademarks of OpenAI, Inc.
-Unity® is a registered trademark of Unity Technologies.
-Unreal Engine® is a registered trademark of Epic Games, Inc.
+Coinbase, Base, and AgentKit are trademarks of Coinbase Global, Inc.
+Zora Protocol is a trademark of Zora Labs, Inc.
+OpenAI, GPT-4, and DALL-E are trademarks of OpenAI, Inc.
+Unity is a trademark of Unity Technologies.
+Unreal Engine is a trademark of Epic Games, Inc.
 
 All other trademarks are the property of their respective owners.
 ```
@@ -269,17 +271,9 @@ Use this in source files:
 
 ```typescript
 /**
- * HoloScript™ - The Language for Building VR/XR Experiences
- * Copyright (c) 2024-2025 [Your Legal Entity]
- *
- * This file is part of the HoloScript project.
- * License: [Your License]
- *
- * Third-party integrations:
- * - Coinbase AgentKit SDK (Apache 2.0)
- * - Zora Protocol (MIT)
- *
- * Trademarks are property of their respective owners.
+ * HoloScript™ - [short product description]
+ * Copyright (c) [YEAR(S)] [COPYRIGHT HOLDER: TO BE FILLED, matching the LICENSE file]
+ * License: MIT (see LICENSE). The MIT License does not grant rights in the HoloScript name.
  */
 ```
 
@@ -308,17 +302,17 @@ Use this in source files:
 ```
 HoloScript™ (Master Brand - Language)
 ├── HoloScript Plus (Language Variant)
-├── HoloHub™ (Marketplace)
+├── HoloHub (Marketplace)
 ├── x402 Protocol (Payment System)
-└── StoryWeaver Protocol™ (AI System)
+└── StoryWeaver Protocol (AI System)
 
-Hololand™ (Platform Brand - Separate Repository)
+Hololand (Platform Brand - Separate Repository)
 ├── Hololand Platform (Commercial Service)
-├── Infinity Assistant™ (AI Building Service)
-├── Brittney™ / Brittney AI (AI Architect)
+├── Infinity Assistant (AI Building Service)
+├── Brittney / Brittney AI (AI Architect)
 ├── Architecture Layers
 │   ├── AR Layer (Free Entry)
-│   ├── VRR™ Layer (Paid Digital Twins)
+│   ├── VRR Layer (Paid Digital Twins)
 │   └── VR Layer (Premium Worlds)
 ├── React Components
 │   ├── HololandCanvas
@@ -329,7 +323,7 @@ Hololand™ (Platform Brand - Separate Repository)
     ├── Zora Protocol
     ├── OpenAI GPT-4
     ├── Base L2
-    └── StoryWeaver Protocol™ (from HoloScript)
+    └── StoryWeaver Protocol (from HoloScript)
 ```
 
 ---
@@ -343,10 +337,10 @@ Hololand™ (Platform Brand - Separate Repository)
 
 HoloScript™ is a language for building VR/XR experiences. The HoloScript Plus
 variant includes advanced VR traits. Creators can monetize their work through
-HoloHub™, minting NFTs via Zora Protocol integration.
+HoloHub, minting NFTs via Zora Protocol integration.
 
-The Hololand™ platform uses a 3-layer architecture: AR entry points, VRR™
-digital twins, and premium VR worlds. StoryWeaver Protocol™ generates AI
+The Hololand platform uses a 3-layer architecture: AR entry points, VRR
+digital twins, and premium VR worlds. StoryWeaver Protocol generates AI
 narratives using OpenAI GPT-4.
 
 Payment flows use the x402 Protocol with Coinbase AgentKit SDK for AI agent
@@ -373,7 +367,7 @@ X402 payments use agentkit wallets on BASE.
 - **Trademark Issues**: [legal@holoscript.net]
 - **Partnership/Licensing**: [partnerships@holoscript.net]
 - **Documentation Updates**: [docs@holoscript.net]
-- **GitHub Issues**: https://github.com/holoscript/holoscript/issues
+- **GitHub Issues**: https://github.com/brianonbased-dev/HoloScript/issues
 
 ---
 
