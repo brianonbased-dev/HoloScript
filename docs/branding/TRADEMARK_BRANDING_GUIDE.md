@@ -8,7 +8,7 @@
 
 ## 📋 Table of Contents
 
-1. [Internal Trademarks (HoloScript Owned)](#internal-trademarks-holoscript-owned)
+1. [HoloScript Project Names](#holoscript-project-names)
 2. [Third-Party Trademarks (Licensed/Used)](#third-party-trademarks-licensedused)
 3. [Protocol & Framework Names](#protocol--framework-names)
 4. [Example/Demo Names](#exampledemo-names)
@@ -18,24 +18,24 @@
 
 ---
 
-## Internal Trademarks (HoloScript Owned)
+## HoloScript Project Names
 
 HoloScript™ is used as a trademark by the HoloScript project. The other names below are product or feature names; they are not claimed here as trademarks, and ownership is not stated.
 
-### Core Trademarks
+### Core Names
 
-| Trademark                         | Status     | Description                                      | First Use | Usage Context                                      |
+| Name                              | Status     | Description                                      | First Use | Usage Context                                      |
 | --------------------------------- | ---------- | ------------------------------------------------ | --------- | -------------------------------------------------- |
 | **HoloScript**                    | ✅ Primary | The core language for building VR/XR experiences | 2026 (first public release Jan 16, 2026 on npm; to be confirmed by owner records) | Language name, package names, documentation        |
 | **HoloScript Plus**               | ✅ Active  | Extended language version with VR traits         |           | `.hsplus` files, advanced features                 |
 | **HoloHub**                       | ✅ Active  | Marketplace and asset distribution platform      |           | Asset marketplace, community hub, plugin discovery |
-| **StoryWeaver Protocol**          | ✅ Active  | AI-generated narrative worlds system             | 2025      | AI narrative generation, business quests           |
+| **StoryWeaver Protocol**          | ✅ Active  | AI-generated narrative worlds system             |           | AI narrative generation, business quests           |
 | **VRR (Virtual Reality Reality)** | ✅ Active  | 1:1 digital twin layer in Hololand architecture  |           | Real-world synchronization, AR→VRR→VR pipeline     |
 | **Hololand**                      | ✅ Active  | 3-layer immersive platform (AR → VRR → VR)       |           | Platform name, ecosystem integration               |
 
 ### Feature Brands
 
-| Trademark         | Status      | Description                                           | Usage                                          |
+| Name              | Status      | Description                                           | Usage                                          |
 | ----------------- | ----------- | ----------------------------------------------------- | ---------------------------------------------- |
 | **x402 Protocol** | ✅ Active   | HTTP 402 "Payment Required" blockchain payment system | Machine-to-machine payments, layer access fees |
 | **HoloComposer**  | 🔄 Proposed | Visual composition tool for HoloScript                | IDE integration, drag-drop editor              |
@@ -43,7 +43,7 @@ HoloScript™ is used as a trademark by the HoloScript project. The other names 
 
 ### Hololand Platform Brands
 
-| Trademark                      | Status    | Description                                                          | First Use | Usage Context                                          |
+| Name                           | Status    | Description                                                          | First Use | Usage Context                                          |
 | ------------------------------ | --------- | -------------------------------------------------------------------- | --------- | ------------------------------------------------------ |
 | **Hololand Platform**          | ✅ Active | Commercial platform service (hosting, AI agents, payment processing) |           | Platform-as-a-Service offering, 20% platform fee       |
 | **Infinity Assistant**         | ✅ Active | AI building service for VR/AR world creation                         |           | infinityassistant.io, AI-powered builder               |
@@ -364,9 +364,9 @@ X402 payments use agentkit wallets on BASE.
 
 ## Contact for Brand Questions
 
-- **Trademark Issues**: [legal@holoscript.net]
-- **Partnership/Licensing**: [partnerships@holoscript.net]
-- **Documentation Updates**: [docs@holoscript.net]
+- **Trademark Issues**: https://github.com/brianonbased-dev/HoloScript/issues
+- **Partnership/Licensing**: https://github.com/brianonbased-dev/HoloScript/issues
+- **Documentation Updates**: https://github.com/brianonbased-dev/HoloScript/issues
 - **GitHub Issues**: https://github.com/brianonbased-dev/HoloScript/issues
 
 ---
