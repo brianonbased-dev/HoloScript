@@ -52,10 +52,10 @@ function rawPost(
   rawPath: string,
   token: string,
   body: Record<string, unknown>
-): Promise<number> {
+): Promise<{ status: number; error: string | undefined }> {
   const payload = JSON.stringify(body);
   const message = [
-    `POST ${rawPath} HTTP/1.1`,
+    `POST ${rawPath} HTTP/1.0`,
     `Host: 127.0.0.1:${port}`,
     'Content-Type: application/json',
     `Content-Length: ${Buffer.byteLength(payload)}`,
@@ -70,10 +70,24 @@ function rawPost(
     socket.on('data', (chunk: Buffer) => chunks.push(chunk));
     socket.on('error', reject);
     socket.on('end', () => {
-      const status = /^HTTP\/1\.[01] (\d+)/.exec(Buffer.concat(chunks).toString('utf8'));
-      resolve(status ? Number(status[1]) : 0);
+      const text = Buffer.concat(chunks).toString('utf8');
+      const statusMatch = /^HTTP\/1\.[01] (\d+)/.exec(text);
+      const rawBody = text.split('\r\n\r\n').slice(1).join('\r\n\r\n');
+      let error: string | undefined;
+      try {
+        const parsed = JSON.parse(rawBody) as { error?: unknown };
+        error = typeof parsed.error === 'string' ? parsed.error : undefined;
+      } catch {
+        error = undefined;
+      }
+      resolve({ status: statusMatch ? Number(statusMatch[1]) : 0, error });
     });
   });
+}
+
+function expectInvalidPath(reply: { status: number; error: string | undefined }): void {
+  expect(reply.status).toBe(400);
+  expect(reply.error).toBe('invalid_path');
 }
 
 describe('key minting is closed without a credential (production, no legacy key)', () => {
@@ -284,17 +298,33 @@ describe('GitHub device login stays an OAuth flow', () => {
 });
 
 describe('non-canonical paths are rejected before routing', () => {
-  it('a tools:read token gets 400 on encoded and literal dot-segment bypasses', async () => {
-    const encoded = await rawPost(
-      server.port,
-      '/api/holomesh/x/%2e%2e/quickstart',
-      readToken,
-      { name: 'Bypass Probe' }
+  it('dot-segment bypasses are exactly 400 invalid_path', async () => {
+    expectInvalidPath(
+      await rawPost(server.port, '/api/holomesh/x/%2e%2e/quickstart', readToken, {
+        name: 'Bypass Probe',
+      })
     );
-    expect([400, 403]).toContain(encoded);
+    expectInvalidPath(
+      await rawPost(server.port, '/sovereign/api/x/../generate', readToken, {})
+    );
+  });
 
-    const literal = await rawPost(server.port, '/sovereign/api/x/../generate', readToken, {});
-    expect([400, 403]).toContain(literal);
+  it('fragment, double-encoding, backslash, double slash, and semicolon are exactly 400 invalid_path', async () => {
+    const paths = [
+      '/api/holomesh/quickstart#x',
+      '/sovereign/api/x/%252e/generate',
+      '/api/foo\\bar',
+      '/api//scene',
+      '/api/holomesh/quickstart;x',
+    ];
+    const seen: Array<{ path: string; status: number; error: string | undefined }> = [];
+    for (const path of paths) {
+      const reply = await rawPost(server.port, path, readToken, { name: 'Bypass Probe' });
+      seen.push({ path, status: reply.status, error: reply.error });
+    }
+    expect(seen).toEqual(
+      paths.map((path) => ({ path, status: 400, error: 'invalid_path' }))
+    );
   });
 });
 

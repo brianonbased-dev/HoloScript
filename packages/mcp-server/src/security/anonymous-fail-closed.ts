@@ -107,12 +107,15 @@ export type CanonicalTarget =
 /**
  * One path for the gate and every router.
  *
- * A path is rejected (not rewritten) when it is not already canonical:
- * a dot segment (`.` or `..`), an encoded dot segment (`%2e` / `%2e%2e` in
- * any case mix — any `%` in the path), a double slash, a backslash, or an
- * encoded slash (`%2f`, `%5c`). `new URL` would decode and resolve those,
- * so the gate and the router would otherwise see different paths.
- * The query string is kept as sent. It is not part of the path.
+ * The query string is split off first and kept as sent. The check is only
+ * against the path part, so `GET /health?ready=1` stays valid.
+ *
+ * Reject when `new URL(path, 'http://x').pathname` is not the path itself.
+ * That is what the routers do, and it drops a fragment (`#`) and resolves
+ * dot segments and backslashes. Also reject `%` (any percent-encoding,
+ * including `%252e`), `//`, and `;`. WHATWG pathname keeps `;` and `//`,
+ * so the comparison alone would let them through. Percent-encoded handles
+ * stay refused until a later change decodes only the handle segment.
  */
 export function canonicalizeRequestTarget(rawUrl: string | undefined): CanonicalTarget {
   const raw = rawUrl && rawUrl.length > 0 ? rawUrl : '';
@@ -120,8 +123,21 @@ export function canonicalizeRequestTarget(rawUrl: string | undefined): Canonical
   const q = raw.indexOf('?');
   const path = q >= 0 ? raw.slice(0, q) : raw;
   const query = q >= 0 ? raw.slice(q) : '';
-  if (path.includes('%') || path.includes('\\') || path.includes('//')) return { ok: false };
-  const segments = path.split('/');
-  if (segments.some((segment) => segment === '.' || segment === '..')) return { ok: false };
+  if (
+    path.includes('%') ||
+    path.includes('\\') ||
+    path.includes('//') ||
+    path.includes(';') ||
+    path.includes('#')
+  ) {
+    return { ok: false };
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(path, 'http://x');
+  } catch {
+    return { ok: false };
+  }
+  if (parsed.pathname !== path) return { ok: false };
   return { ok: true, pathname: path, fullUrl: path + query };
 }
