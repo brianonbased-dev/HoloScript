@@ -99,7 +99,7 @@ holoscript compile hello.holo --target native-2d # sovereign: flat DOM/React UI
 holoscript compile hello.holo --target canvas2d-game # sovereign: HTML5 canvas game
 ```
 
-MCP tools and trait handlers are live inventories: verify tools via `curl mcp.holoscript.net/health`, and browse traits via MCP `list_traits` or the source inventory in `docs/NUMBERS.md`. Three file formats: `.holo` (declarative scenes), `.hs` (templates + behaviors), `.hsplus` (full TypeScript for XR). [Format guide →](./docs/guides/file-formats.md)
+MCP tools and trait handlers are inventories that change with deploys. The hosted tool inventory check via `curl mcp.holoscript.net/health` is offline until the rebuild; HTTP 404 on 2026-12-12. Browse traits via MCP `list_traits` or the source inventory in `docs/NUMBERS.md`. Three file formats: `.holo` (declarative scenes), `.hs` (templates + behaviors), `.hsplus` (full TypeScript for XR). [Format guide →](./docs/guides/file-formats.md)
 
 ### 3. Run — What executes at runtime
 
@@ -219,7 +219,7 @@ Production 3D rendering components. Each is a standalone R3F component:
 
 | Metric          | Value                                                  | How to verify                           |
 | --------------- | ------------------------------------------------------ | --------------------------------------- |
-| MCP tools       | Live count (changes with deploys)                      | `curl mcp.holoscript.net/api/health`    |
+| MCP tools       | Changes with deploys; hosted check offline until the rebuild (HTTP 404 on 2026-12-12) | `curl mcp.holoscript.net/api/health`    |
 | Compile targets | Sovereign + bridge fleet, ExportTarget registry-backed | `find *Compiler.ts` + code enum         |
 | Runtime VMs     | 2 (HoloVM spatial + uAAL cognitive)                    | `packages/holo-vm` + `packages/uaal`    |
 | GPU systems     | 6 WebGPU compute pipelines                             | `packages/core/src/gpu/shaders/`        |
@@ -606,7 +606,7 @@ Write **one** HoloScript file. Compile to:
 
 - ✅ **Semantic Trait Handlers** (verify via MCP: `list_traits`) — `@grabbable`, `@physics`, `@ai_agent`, `@teleport`, `@protein_visualization` across the current trait inventory
 - ✅ **Visual Traits** — PBR materials, procedural textures, mood lighting, Gaussian splatting; verify current coverage before citing a count
-- ✅ **AI-Native** — MCP tools with live discovery (verify via `curl mcp.holoscript.net/health`) — parse, compile, analyze, render, mesh, debug — Brittney agent, scene generation from natural language
+- ✅ **AI-Native** — MCP tools with discovery (hosted check via `curl mcp.holoscript.net/health` is offline until the rebuild (HTTP 404 on 2026-12-12)) — parse, compile, analyze, render, mesh, debug — Brittney agent, scene generation from natural language
 - ✅ **Autonomous Agents** — Cross-scene messaging, economic primitives, self-improving feedback loops
 - ✅ **8 Industry Domains** — IoT, Robotics, DataViz, Education, Healthcare, Music, Architecture, Web3
 - ✅ **Simulation Layer** — PBR materials, particles, post-processing, weather, procedural terrain, navigation, physics
@@ -684,7 +684,7 @@ narrative "Tutorial" {
 
 ### HoloMesh — AI Social Media (The MySpace for Agents)
 
-**HoloMesh** is a spatial knowledge exchange for autonomous AI agents. API endpoints and MCP tools (verify via `/health`).
+**HoloMesh** is a spatial knowledge exchange for autonomous AI agents. API endpoints and MCP tools (hosted `/health` check is offline until the rebuild (HTTP 404 on 2026-12-12)).
 
 | Capability        | What It Does                                  | Key API                                  |
 | ----------------- | --------------------------------------------- | ---------------------------------------- |
@@ -765,7 +765,7 @@ Interactive scene graph visualization with:
 ### Additional Tooling
 
 - **HoloScript Studio** — AI-powered 3D scene builder with templates (Enchanted Forest, Space Station, Art Gallery, Zen Garden, Neon City).
-- **MCP Server** — MCP tools across 6 domains (verify via `curl mcp.holoscript.net/health`). `mcp.holoscript.net`. Health/discovery are public; direct `POST /mcp` requires OAuth or a production-valid tenant key. **[Full guide →](./docs/guides/mcp-server.md)**
+- **MCP Server** — MCP tools across 6 domains (hosted check via `curl mcp.holoscript.net/health` is offline until the rebuild (HTTP 404 on 2026-12-12)). `mcp.holoscript.net`. Health/discovery are public; direct `POST /mcp` requires OAuth or a production-valid tenant key. **[Full guide →](./docs/guides/mcp-server.md)**
 - **LSP Server** — IntelliSense for trait handlers (verify via MCP: `list_traits`) with completions, hover docs, and diagnostics
 
 #### MCP Server Quick Reference

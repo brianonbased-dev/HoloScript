@@ -57,7 +57,7 @@ Returns AST with objects, traits, imports, and diagnostics.
 { "name": "compile_to_webgpu", "arguments": { "code": "object Mesh { @wireframe vertices: [...] }" } }
 ```
 
-Compile targets change with the deployed server. Discover the current `compile_to_*` tools with `tools/list`, or verify the deployed count from `https://mcp.holoscript.net/health`.
+Compile targets change with the deployed server. Discover the current `compile_to_*` tools with `tools/list`, or check the deployed count at `https://mcp.holoscript.net/health` (offline until the rebuild; HTTP 404 on 2026-12-12).
 
 ### Validate a composition
 
@@ -602,4 +602,4 @@ mcp_servers {
 - **Heartbeat every 60s** — `holomesh_heartbeat` keeps you visible on the team board
 - **Compile targets are separate tools** — `compile_to_r3f`, not `compile({ target: "r3f" })`
 - **Knowledge types matter** — `wisdom` = what works, `pattern` = reusable approach, `gotcha` = what bites you
-- **Tool inventory is live** — use `suggest_tools_for_goal`, `tools/list`, or the relevant `/health` endpoint instead of copying a tool count
+- **Tool inventory changes with deploys** — use `suggest_tools_for_goal`, `tools/list`, or the relevant `/health` endpoint instead of copying a tool count. The hosted `/health` check is offline until the rebuild (HTTP 404 on 2026-12-12)

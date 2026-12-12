@@ -115,7 +115,7 @@ curl -X POST https://mcp.holoscript.net/mcp \
   -d '{"jsonrpc":"2.0","method":"tools/call","params":{"name":"generate_scene","arguments":{...}}}'
 ```
 
-The same token unlocks every tool the server exposes — see `GET /health` for the live inventory.
+The same token unlocks every tool the server exposes — the hosted inventory check via `GET /health` is offline until the rebuild; HTTP 404 on 2026-12-12.
 
 ---
 
