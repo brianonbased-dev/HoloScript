@@ -10,12 +10,63 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express, { type Request } from 'express';
-import { CodebaseGraph } from '../../../packages/absorb-service/src/engine/CodebaseGraph.ts';
-import { CodebaseScanner } from '../../../packages/absorb-service/src/engine/CodebaseScanner.ts';
-import { EmbeddingIndex } from '../../../packages/absorb-service/src/engine/EmbeddingIndex.ts';
-import { createEmbeddingProvider } from '../../../packages/absorb-service/src/engine/providers/EmbeddingProviderFactory.ts';
-import type { EmbeddingProvider } from '../../../packages/absorb-service/src/engine/providers/EmbeddingProvider.ts';
 import { FileGraphArtifactStore, type GraphArtifactStore, type GraphSymbol } from './self-run-store.js';
+
+interface EmbeddingProvider {
+  readonly name: string;
+  getEmbeddings(texts: string[]): Promise<number[][]>;
+}
+
+interface ScannedGraph {
+  buildFromScanResult(result: unknown): void;
+  getAllSymbols(): Array<{ name: string; type: string; filePath: string }>;
+  serialize(): string;
+}
+
+interface ScanResult {
+  stats: { errors: unknown };
+  files?: unknown[];
+}
+
+interface EngineModule {
+  CodebaseScanner: new (adapter?: undefined, useWorkers?: boolean) => {
+    scan(options: { rootDir: string; includeUntracked?: boolean }): Promise<ScanResult>;
+    dispose(): Promise<void>;
+  };
+  CodebaseGraph: {
+    new (): ScannedGraph;
+    deserialize(json: string): ScannedGraph;
+  };
+  EmbeddingIndex: {
+    new (options: { provider: EmbeddingProvider; useWorkers?: boolean }): {
+      addSymbols(symbols: unknown[], graph?: unknown): Promise<void>;
+      readonly size: number;
+      serialize(): string;
+    };
+    deserialize(
+      json: string,
+      options: { provider: EmbeddingProvider; useWorkers?: boolean }
+    ): {
+      search(
+        query: string,
+        topK?: number
+      ): Promise<Array<{ symbol: { name: string }; score: number; file: string; type: string }>>;
+    };
+  };
+  createEmbeddingProvider(opts?: {
+    provider?: string;
+    ollamaUrl?: string;
+  }): Promise<EmbeddingProvider>;
+}
+
+function engineSpecifier(): string {
+  return new URL('../../../packages/absorb-service/src/engine/index.ts', import.meta.url).href;
+}
+
+async function loadEngine(): Promise<EngineModule> {
+  const specifier = engineSpecifier();
+  return (await import(specifier)) as EngineModule;
+}
 
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', '::1']);
 const EMBED_PROVIDERS = ['holoembed', 'ollama', 'xenova', 'structural'] as const;
@@ -94,10 +145,14 @@ async function withTimeout<T>(work: Promise<T>, ms: number, label: string): Prom
   }
 }
 
-async function loadProvider(embed: SelfRunEmbed, ollamaUrl: string): Promise<EmbeddingProvider> {
+async function loadProvider(
+  engine: EngineModule,
+  embed: SelfRunEmbed,
+  ollamaUrl: string
+): Promise<EmbeddingProvider> {
   if (embed === 'ollama') {
     try {
-      const provider = await createEmbeddingProvider({ provider: 'ollama', ollamaUrl });
+      const provider = await engine.createEmbeddingProvider({ provider: 'ollama', ollamaUrl });
       await withTimeout(
         provider.getEmbeddings(['ping']),
         4_000,
@@ -113,7 +168,7 @@ async function loadProvider(embed: SelfRunEmbed, ollamaUrl: string): Promise<Emb
   }
   if (embed === 'xenova') {
     try {
-      const provider = await createEmbeddingProvider({ provider: 'xenova' });
+      const provider = await engine.createEmbeddingProvider({ provider: 'xenova' });
       await provider.getEmbeddings(['ping']);
       return provider;
     } catch (error) {
@@ -123,7 +178,7 @@ async function loadProvider(embed: SelfRunEmbed, ollamaUrl: string): Promise<Emb
       );
     }
   }
-  const provider = await createEmbeddingProvider({ provider: embed });
+  const provider = await engine.createEmbeddingProvider({ provider: embed });
   await provider.getEmbeddings(['ping']);
   return provider;
 }
@@ -138,7 +193,7 @@ function readJson(req: Request): Record<string, unknown> {
   return req.body as Record<string, unknown>;
 }
 
-function symbolsOf(graph: CodebaseGraph): GraphSymbol[] {
+function symbolsOf(graph: ScannedGraph): GraphSymbol[] {
   return graph.getAllSymbols().map((symbol) => ({
     name: symbol.name,
     type: String(symbol.type),
@@ -153,7 +208,8 @@ export async function startSelfRun(options: SelfRunOptions = {}): Promise<Runnin
   assertLoopbackHost(host);
   const embed = parseEmbed(options.embed);
   const ollamaUrl = options.ollamaUrl?.trim() || 'http://localhost:11434';
-  const provider = await loadProvider(embed, ollamaUrl);
+  const engine = await loadEngine();
+  const provider = await loadProvider(engine, embed, ollamaUrl);
   const home = path.resolve(options.home ?? path.join(process.cwd(), '.holoabsorb'));
   const store: GraphArtifactStore = new FileGraphArtifactStore(home);
   const app = express();
@@ -181,14 +237,14 @@ export async function startSelfRun(options: SelfRunOptions = {}): Promise<Runnin
         res.status(400).json({ error: 'path is not a directory', path: rootDir });
         return;
       }
-      const scanner = new CodebaseScanner(undefined, false);
+      const scanner = new engine.CodebaseScanner(undefined, false);
       let scanResult;
       try {
         scanResult = await scanner.scan({ rootDir, includeUntracked: true });
       } finally {
         await scanner.dispose();
       }
-      const graph = new CodebaseGraph();
+      const graph = new engine.CodebaseGraph();
       graph.buildFromScanResult(scanResult);
       const id = randomUUID();
       const symbols = symbolsOf(graph);
@@ -244,8 +300,8 @@ export async function startSelfRun(options: SelfRunOptions = {}): Promise<Runnin
         res.status(404).json({ error: 'Graph not found', graphId });
         return;
       }
-      const graph = CodebaseGraph.deserialize(record.graphJson);
-      const index = new EmbeddingIndex({ provider, useWorkers: false });
+      const graph = engine.CodebaseGraph.deserialize(record.graphJson);
+      const index = new engine.EmbeddingIndex({ provider, useWorkers: false });
       await index.addSymbols(graph.getAllSymbols(), graph);
       await store.putEmbedding({
         graphId,
@@ -283,7 +339,7 @@ export async function startSelfRun(options: SelfRunOptions = {}): Promise<Runnin
         });
         return;
       }
-      const index = EmbeddingIndex.deserialize(saved.indexJson, { provider, useWorkers: false });
+      const index = engine.EmbeddingIndex.deserialize(saved.indexJson, { provider, useWorkers: false });
       const results = await index.search(query, maxResults);
       res.json({
         query,
