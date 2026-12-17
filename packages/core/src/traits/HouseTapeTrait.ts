@@ -412,16 +412,25 @@ function normalizeBreaker(b: unknown): Normalized['breaker'] {
 /** Bounded, cycle-safe payload check. Deny-lists catch labels, not provenance. */
 function payloadIssue(payload: unknown): 'invalid' | 'venue' | null {
   // Source-like keys by pattern, not an exact list (Claude round 2, widened
-  // at cure12 on Problem Finder's cure11 plants): a key whose letters carry
+  // at cure12 on Problem Finder's cure11 plants and at cure13 on its
+  // cure12 observation): a key whose letters carry
   // a sourc/provid/servic stem (gerunds like sourcing and servicing
   // included), a suppl or from form (supplier, data_from, derived_from), an
-  // attribution, channel or platform stem, or a vendor/origin/upstream/
-  // venue/exchange/label/feed/endpoint/src stem, plurals and compounds
-  // included, and every nested or array value under it inherits the check.
+  // attribution, channel or platform stem, a proven stem, or a
+  // vendor/origin/upstream/venue/exchange/label/feed/endpoint/src stem,
+  // plurals and compounds included, and every nested or array value under
+  // it inherits the check.
   // Attribution, channel and platform are judged in, with receipts in the
   // cure12 report: they are ordinary provenance labels, and a false stop
   // under one still fails only to UNKNOWN with a reason and a fix, never
-  // to a wrong number. Values read as NFKC + lowercase + letters only, so
+  // to a wrong number. The proven stem is judged in at cure13, with
+  // receipts in the cure13 report: the word it names is the most ordinary
+  // label of all for where a payload says its numbers came from, the
+  // pattern is stem-based throughout (sourc covers sourcing, provid
+  // covers providing), and proven is that word's stem; the only ordinary
+  // collision is a key built on the word unproven, which is not a
+  // plausible payload key, and a false stop there fails the same way.
+  // Values read as NFKC + lowercase + letters only, so
   // space, hyphen, fullwidth and zero-width spellings count like the plain
   // name; substrings, not word boundaries ("KalshiExchange" is a venue
   // label). A label split into fragments under one object's source-like
@@ -439,7 +448,7 @@ function payloadIssue(payload: unknown): 'invalid' | 'venue' | null {
   const letters = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[^a-z]/g, '');
   const venueName = /(kalshi|coinbase|deribit|okx)/;
   const sourceLike = (key: string) =>
-    /(sourc|src|provid|suppl|from|vendor|origin|upstream|venue|exchange|label|feed|servic|endpoint|attribution|channel|platform)/.test(letters(key));
+    /(sourc|src|provid|proven|suppl|from|vendor|origin|upstream|venue|exchange|label|feed|servic|endpoint|attribution|channel|platform)/.test(letters(key));
   // String leaves of a value in key order, bounded like the walk below.
   const collect = (v: unknown, d: number, budget: { n: number }): string[] => {
     if (d > 8 || budget.n-- <= 0) return [];

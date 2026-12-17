@@ -382,6 +382,29 @@ describe('house tape BTC/ETH display consumer', () => {
     }
   });
 
+  it('the provenance key itself carries the source check', () => {
+    // Cure13 (PF cure12 observation, judged IN by Estate): the word the
+    // proven stem names is the most ordinary label of all for where a
+    // payload says its numbers came from, but provid is not prov, so a
+    // plain venue value under that key read fresh at cure12. The stem
+    // joins the pattern — stem-based like sourc and provid throughout —
+    // compounds and fragments under the key stop too, and clean house
+    // values under it stay fresh; false stops go only to UNKNOWN.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    for (const [k, v] of [['provenance', 'coinbase'], ['provenance', 'kalshi'],
+      ['provenance', 'deribit'], ['provenance', 'okx'],
+      ['data_provenance', 'coinbase'], ['provenance', 'Coin Base']] as any[]) {
+      const p = clone(ETH); p[k] = v; bad(show(p), 'mismatched');
+    }
+    const f = clone(ETH); f.provenance = ['coin', 'base']; bad(show(f), 'mismatched');
+    const c = clone(ETH); c.components[0].provenance = 'okx'; bad(show(c), 'mismatched');
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    for (const [k, v] of [['provenance', 'house reader'], ['provenance', 'your own reader'],
+      ['data_provenance', 'on-chain pools'], ['provenance', 'reader v0.3 second row']] as any[]) {
+      const p = clone(ETH); p[k] = v; assert.equal(show(p).state, 'fresh', k);
+    }
+  });
+
   // Cure11 no-repeat guard (2026-12-17, Lawyer clerk memo), as a contract:
   // walk the repo root once and scan every text file — apps, benchmarks,
   // services, docs, scripts, research and .claude are NOT skipped, because
@@ -422,7 +445,11 @@ describe('house tape BTC/ETH display consumer', () => {
   // set and the source-verb set both widened at cure12 on the cure11
   // audit's plants: forwarded, shared, transmitted, relayed and delivered
   // join the transfer set, and the base forms dump and pull join the
-  // source set beside their inflected forms. The base forms fetch and
+  // source set beside their inflected forms. At cure13, on the cure12
+  // audit, the plural base forms join the source set too — they already
+  // sat in the restricted base set, unreachable — and the base forms'
+  // tape window widens by one word, so the plural form with an article
+  // between it and the tape still fires. The base forms fetch and
   // capture stay out on purpose: ordinary compiler prose (fetch rows,
   // fetch templates) uses them for unrelated machinery, so the base form
   // cannot carry provenance here; their inflected forms stay in the set.
@@ -446,7 +473,7 @@ describe('house tape BTC/ETH display consumer', () => {
     const KEY = KEYS[0];
     const W = (s: string) => new Set(s.split('|').map(x => x.replace(/ /g, '')));
     const ADJ = W('re al|ac tual|li ve|pro duction|pr od|gen uine|aut hentic|rec orded|ver batim|his torical|obs erved|arc hive|arc hived|dow nloaded');
-    const SRC = W('snap shot|snap shots|cap tured|cop ied|tak en|pul led|fet ched|exp orted|exp ort|dum ped|rec orded|arc hive|arc hived|dow nloaded|ver batim|tra nscribed|du mp|pu ll');
+    const SRC = W('snap shot|snap shots|cap tured|cop ied|tak en|pul led|fet ched|exp orted|exp ort|dum ped|rec orded|arc hive|arc hived|dow nloaded|ver batim|tra nscribed|du mp|pu ll|dum ps|pul ls');
     const GIVE = W('pro vided|sup plied');
     const TGT = W('rea der|ro w|ro ws|pay load|pay loads|sec ond|sec onds|val ues|num bers|pri ces');
     const GEN = W('da ta|sam ples|ti cks|fig ures|rea dings|obs ervations');
@@ -506,7 +533,7 @@ describe('house tape BTC/ETH display consumer', () => {
           new Set([...CODE, 'inventoried', 'synthetic', 'invented', 'declared', 'fixture', 'inventory']))) ||
         (SRC.has(w) && (w !== 'exp' + 'ort' || t[i + 1] === 'of') &&
           (BASESRC.has(w)
-            ? (near(i, -6, 6, ROW) || near(i, -2, 2, new Set(['tape'])))
+            ? (near(i, -6, 6, ROW) || near(i, -3, 3, new Set(['tape'])))
             : (near(i, -6, 6, ROW) || (near(i, -6, 6, VAL) && near(i, -6, 6, new Set(['reader', 'tape'])))))) ||
         (GIVE.has(w) && (near(i, -4, 4, new Set(['systems'])) ||
           near(i, -2, -1, new Set(['reader'])) ||
@@ -574,7 +601,11 @@ describe('house tape BTC/ETH display consumer', () => {
                      'se*nt by Systems', 'exa*ct copy of the rea*der',
                      'Systems for*warded us this ro*w', 'Systems sha*red this ro*w',
                      'Systems trans*mitted this ro*w', 'rea*der du*mp',
-                     'du*mp of rea*der ro*ws', 'ta*pe pu*ll'])
+                     'du*mp of rea*der ro*ws', 'ta*pe pu*ll',
+                     'du*mps of rea*der ro*ws', 'pul*ls of rea*der ro*ws',
+                     'rea*der pul*ls', 'ta*pe pul*ls', 'du*mps of the ta*pe',
+                     'Systems du*mps this ro*w', 'the rea*der du*mps a ro*w',
+                     'du*mps of ta*pe da*ta', 'pul*ls of the rea*der pay*load'])
       assert.ok(check('// ' + p.replace(/\*/g, '')).length, p);
     for (const p of ['the host reads only the reader address it supplies',
                      'the host shared only the reader address it supplies',
@@ -590,7 +621,9 @@ describe('house tape BTC/ETH display consumer', () => {
                      'the tr*ue side word only, shown plainly',
                      'covers only the exa*ct inventoried payload occurrence',
                      'synthetic da*ta, invented sam*ples and ti*cks only',
-                     'exa*ct copy of the design, checked first'])
+                     'exa*ct copy of the design, checked first',
+                     'the nightly job du*mps its cache and pul*ls the latest build',
+                     'in the workshop he du*mps the offcuts and pul*ls the clamps tight'])
       assert.deepEqual(check('// ' + p.replace(/\*/g, '')), [], p);
     // Exact inventory: [price, twap, source, age, divergence] key counts.
     const inventory: Record<string, number[]> = {
