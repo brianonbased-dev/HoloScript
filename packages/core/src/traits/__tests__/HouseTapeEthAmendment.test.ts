@@ -283,40 +283,50 @@ describe('house tape BTC/ETH display consumer', () => {
     }
   });
 
-  // Cure8 no-repeat guard (2026-12-17, Lawyer clerk memo), as a contract:
-  // recursively scan test/fixture homes under packages/ (plus top-level
-  // test/example homes when present), every text extension, and any
-  // house-tape-named file under packages/; normalize key construction
-  // (quotes, concatenation, template and escape forms) and count the
-  // distinctive payload-shape keys exactly per inventoried file, so a
-  // shape-only payload and a later appended payload both fail, one marker
-  // never covers a later payload, and a new home defaults to zero until
-  // reviewed and inventoried. Provenance is a normalized word-window over
-  // house-tape-relevant files, not a phrase dictionary. Named build rules:
-  // node_modules, dist, build, generated, coverage and .generated. files
-  // are skipped; a same-stem .js beside a .ts is scanned against that
-  // sibling's inventory, never skipped. Bounds fail closed, never silently:
-  // 30,000 in-scope files, 4 MiB each, 256 MiB total. The one production
-  // exemption is inventoried below by exact path. Limit, plainly: a scanner
-  // catches declarations, routes and shapes, not numeric provenance — an
-  // in-place numeric edit, encoded/base64 data, a key built from runtime
-  // values, symlinks, and skipped build trees are beyond it; review checks
-  // construction. No earlier values or value-derived fingerprints embedded.
+  // Cure9 no-repeat guard (2026-12-17, Lawyer clerk memo), as a contract:
+  // walk the repo root once and scan every text file — apps, benchmarks,
+  // services, docs, scripts, research and .claude are NOT skipped, because
+  // each is an ordinary home data could repeat through. Snapshot
+  // files, Python, .mts/.cts and extensionless files are text too. Named skips
+  // only: node_modules, dist, build, generated, coverage, .git, .generated.
+  // files, and the named binary extensions below. A NUL byte never skips a
+  // text file; it is stripped in normalization and the text is scanned.
+  // Key construction is normalized (quotes, concatenation, template and
+  // escape forms) and the distinctive payload-shape keys are counted
+  // exactly per inventoried file, zero elsewhere, so shape-only, appended
+  // and new-home payloads fail and one marker never covers a later payload.
+  // Production and docs get no broad carve-out: the trait is inventoried by
+  // exact path and exact counts, the clerk-conditions doc is zero like any
+  // other file. A same-stem .js beside a .ts is scanned against that
+  // sibling's inventory, never skipped. Provenance is a normalized
+  // word-window on relevant files only — relevant means mechanically a
+  // house-tape name, a house_tape/HouseTape mention, or a shape key — so an
+  // ordinary historical document elsewhere is not provenance language.
+  // Bounds measured on the exact cure8 tree (21,542 text files, 272.5 MiB,
+  // largest 10.4 MiB) and fail closed, never silently: 30,000 files,
+  // 16 MiB each, 384 MiB total. The explicit test timeout carries the full
+  // checkout walk; contents and false positives across that tree are the
+  // real-checkout gate, not proven by a lane closure. Limit, plainly: a
+  // scanner catches declarations, routes and shapes, not numeric
+  // provenance — an in-place numeric edit, encoded/base64 data, a key built
+  // from runtime values, symlinks, binary extensions and skipped build
+  // trees are beyond it; review checks construction. No earlier values or
+  // value-derived fingerprints embedded.
   it('house-tape fixtures are declared synthetic; real provenance language is refused', () => {
     // Keys and marker words assembled so the guard does not trip itself.
     const KEYS = ['ecirp_detupmoc', 'm51_pawt', 'crs_detupmoc', 's_ega_pawt',
                   'pb_ecnegrevid'].map(s => [...s].reverse().join(''));
     const KEY = KEYS[0];
     const W = (s: string) => new Set(s.split('|').map(x => x.replace(/ /g, '')));
-    const ADJ = W('re al|ac tual|li ve|pro duction|pr od|gen uine|aut hentic');
-    const SRC = W('snap shot|snap shots|cap tured|cop ied|tak en|pul led|fet ched|exp orted|exp ort|dum ped');
+    const ADJ = W('re al|ac tual|li ve|pro duction|pr od|gen uine|aut hentic|rec orded|ver batim|his torical|obs erved|arc hive|arc hived|dow nloaded');
+    const SRC = W('snap shot|snap shots|cap tured|cop ied|tak en|pul led|fet ched|exp orted|exp ort|dum ped|rec orded|arc hive|arc hived|dow nloaded|ver batim');
     const GIVE = W('pro vided|sup plied');
     const TGT = W('rea der|ro w|ro ws|pay load|pay loads|sec ond|sec onds');
     const canon = (s: string) => s
       .replace(/\\u\{([0-9a-fA-F]+)\}/g, (_, h) => String.fromCodePoint(parseInt(h, 16)))
       .replace(/\\u([0-9a-fA-F]{4})/g, (_, h) => String.fromCharCode(parseInt(h, 16)))
       .replace(/\\x([0-9a-fA-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16)))
-      .replace(/['"`+$\\{}\s]/g, '');
+      .replace(/['"`+$\\{}\s\u0000]/g, '');
     const words = (s: string) => s.replace(/'s\b/g, '')
       .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2').replace(/([a-z0-9])([A-Z])/g, '$1 $2')
       .toLowerCase().match(/[a-z0-9]+/g) ?? [];
@@ -325,24 +335,25 @@ describe('house tape BTC/ETH display consumer', () => {
         t.slice(Math.max(0, i + a), i + b + 1).some(x => set.has(x));
       const CODE = new Set(['new', 'set', 'map', 'const', 'let', 'var', 'function',
         'return', 'expect', 'assert', 'import', 'class', 'if', 'for']);
-      const adj = (i: number) => [1, 2, 3, 4].some(j =>
+      const adj = (i: number) => [1, 2, 3, 4, 5, 6, 7].some(j =>
         !t.slice(i + 1, i + j).some(x => CODE.has(x)) &&
-        (TGT.has(t[i + j]) || (t[i + j] === 'tape' &&
+        ((TGT.has(t[i + j]) && (j <= 3 || !/^seconds?$/.test(t[i + j]))) || (t[i + j] === 'tape' &&
           near(i + j, 1, 2, new Set(['data', 'row', 'rows', 'payload', 'payloads'])))));
       return t.some((w, i) =>
         (ADJ.has(w) && adj(i)) ||
-        (SRC.has(w) && near(i, -4, 4, TGT)) ||
+        (SRC.has(w) && (w !== 'exp' + 'ort' || t[i + 1] === 'of') && near(i, -6, 6, TGT)) ||
         (GIVE.has(w) && (near(i, -4, 4, new Set(['systems'])) ||
           near(i, -2, -1, new Set(['reader'])) ||
           (!['host', 'user'].includes(t[i - 1]) && near(i, 1, 3, new Set(['reader']))))) ||
         (w === 'from' && (t[i + 1] === 'reader' || (t[i + 1] === 'the' && t[i + 2] === 'reader'))));
     };
-    const check = (src: string, expected = [0, 0, 0, 0, 0], relevant = true) => {
-      const faults: string[] = [], c = canon(src);
+    const check = (src: string, expected = [0, 0, 0, 0, 0], relevant = true,
+                   declared = true, c = canon(src)) => {
+      const faults: string[] = [];
       const counts = KEYS.map(k => c.split(k).length - 1);
       if (relevant && provenance(src)) faults.push('real-provenance');
       if (counts.some((n, i) => n !== expected[i])) faults.push('payload-inventory');
-      if (counts[0] > 0 && !/SYNTHETIC-FIXTURE/.test(src)) faults.push('undeclared-payload');
+      if (declared && counts[0] > 0 && !/SYNTHETIC-FIXTURE/.test(src)) faults.push('undeclared-payload');
       return faults;
     };
     // Plants RED first (marker words starred so this file stays clean).
@@ -368,7 +379,9 @@ describe('house tape BTC/ETH display consumer', () => {
                      'rea*der_sup*plied', 'exp*orted from rea*der', 'li*ve rea*der second',
                      'snap*shot of the rea*der', 'Systems-sup*plied', 'aut*hentic BTC tape data',
                      'exp*ort of rea*der rows', 'from the rea*der', 're*al on-chain rea*der row',
-                     'ac*tual v0.3 BTC row'])
+                     'ac*tual v0.3 BTC row', 'rec*orded rea*der row', 'ver*batim rea*der row',
+                     'his*torical rea*der row', 'obs*erved rea*der row', 'arc*hive rea*der row',
+                     'dow*nloaded rea*der row', 're*al BTC on chain v0 3 rea*der row'])
       assert.ok(check('// ' + p.replace(/\*/g, '')).length, p);
     for (const p of ['the host reads only the reader address it supplies',
                      'user-supplied reader URL only, no default',
@@ -384,46 +397,52 @@ describe('house tape BTC/ETH display consumer', () => {
       'packages/core/src/compiler/__tests__/HouseTapeBypass.test.ts': [1, 2, 1, 1, 2],
       'packages/core/src/compiler/__tests__/HouseTapeR3.test.ts': [1, 3, 1, 1, 1],
       'packages/core/src/compiler/__tests__/HouseTapeCompiler.test.ts': [0, 6, 0, 0, 0],
+      'packages/core/src/traits/HouseTapeTrait.ts': [2, 14, 8, 4, 10],
+      // Transpiled sibling, types stripped; absent from the repo tree.
+      'packages/core/src/traits/HouseTapeTrait.js': [2, 12, 7, 3, 8],
     };
-    const exempt = new Set(['packages/core/src/traits/HouseTapeTrait.ts']);
+    // Production code carries the keys, not a fixture: declaration-exempt
+    // by exact path only, counts above still exact.
+    const declarationExempt = new Set(['packages/core/src/traits/HouseTapeTrait.ts']);
+    // The conditions doc names the running reader untouched; provenance-exempt
+    // by exact path only, shape keys still zero there.
+    const provenanceExempt = new Set(['docs/house-tape-clerk-conditions-2026-12-17.md']);
     const root = resolve(import.meta.dirname, '../../../../..');
     const SKIP = new Set(['node_modules', 'dist', 'build', 'generated', 'coverage', '.git']);
-    const HOME = new Set(['__tests__', '__fixtures__', '__snapshots__', '__mocks__', 'tests',
-      'test', 'fixtures', 'fixture', 'testdata', 'test-data', 'snapshots', 'mocks', 'e2e', 'examples']);
-    const TEXT = /\.(ts|tsx|js|jsx|mjs|cjs|json|jsonc|ya?ml|txt|md|csv|holo|hs|hsplus|html|xml|toml)$/i;
+    const BINARY = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'ico', 'bmp', 'tif', 'tiff',
+      'avif', 'glb', 'wasm', 'tgz', 'gz', 'zip', 'jar', 'exe', 'dll', 'so', 'dylib', 'pdf',
+      'ogg', 'mp3', 'mp4', 'wav', 'mov', 'webm', 'spz', 'wal', 'bin', 'dat', 'db', 'sqlite',
+      'pyc', 'class', 'o', 'a', 'lib', 'ttf', 'otf', 'woff', 'woff2', 'eot', '7z', 'rar',
+      'bz2', 'xz', 'zst', 'pickle', 'pkl', 'npy', 'npz', 'onnx', 'pt', 'pth']);
     const files: string[] = [];
     const walk = (dir: string) => {
       for (const e of readdirSync(dir, { withFileTypes: true })) {
         if (SKIP.has(e.name)) continue;
         const abs = resolve(dir, e.name);
         if (e.isDirectory()) walk(abs);
-        else if (e.isFile()) {
-          const rel = relative(root, abs).split(/[\\/]/).join('/');
-          const seg = rel.split('/');
-          if (TEXT.test(e.name) && !/\.generated\./i.test(e.name) &&
-              (seg.some(x => HOME.has(x) || /fixture/i.test(x)) ||
-               /\.(test|spec)\./i.test(e.name) ||
-               (rel.startsWith('packages/') && /house[-_]?tape/i.test(e.name))))
-            files.push(rel);
+        else if (e.isFile() && !/\.generated\./i.test(e.name)) {
+          const dot = e.name.lastIndexOf('.');
+          const ext = dot > 0 ? e.name.slice(dot + 1).toLowerCase() : '';
+          if (!BINARY.has(ext)) files.push(relative(root, abs).split(/[\\/]/).join('/'));
         }
       }
     };
-    for (const d of ['packages', 'tests', 'test', 'e2e', 'examples', 'fixtures'])
-      if (existsSync(resolve(root, d))) walk(resolve(root, d));
-    assert.ok(files.length <= 30000, `in-scope file bound: ${files.length}`);
+    walk(root);
+    assert.ok(files.length <= 30000, `text file bound: ${files.length}`);
     let total = 0;
     for (const rel of files.sort()) {
       const size = statSync(resolve(root, rel)).size;
       total += size;
-      assert.ok(size <= 4 * 1024 * 1024, `file size bound: ${rel}`);
+      assert.ok(size <= 16 * 1024 * 1024, `file size bound: ${rel}`);
       const sibling = rel.replace(/\.(js|mjs|cjs)$/, '.ts').replace(/\.jsx$/, '.tsx');
       const base = sibling !== rel && existsSync(resolve(root, sibling)) ? sibling : rel;
-      if (exempt.has(base)) continue;
       const src = readFileSync(resolve(root, rel), 'utf8');
-      const relevant = /house[-_]?tape/i.test(rel) || /house_tape|HouseTape/.test(src) ||
-        KEYS.some(k => canon(src).includes(k));
-      assert.deepEqual(check(src, inventory[base] ?? [0, 0, 0, 0, 0], relevant), [], rel);
+      const c = canon(src);
+      const relevant = !provenanceExempt.has(rel) && (/house[-_]?tape/i.test(rel) || /house_tape|HouseTape/.test(src) ||
+        KEYS.some(k => c.includes(k)));
+      assert.deepEqual(check(src, inventory[rel] ?? inventory[base] ?? [0, 0, 0, 0, 0], relevant,
+        !declarationExempt.has(base), c), [], rel);
     }
-    assert.ok(total <= 256 * 1024 * 1024, `total size bound: ${total}`);
-  });
+    assert.ok(total <= 384 * 1024 * 1024, `total size bound: ${total}`);
+  }, 180_000);
 });
