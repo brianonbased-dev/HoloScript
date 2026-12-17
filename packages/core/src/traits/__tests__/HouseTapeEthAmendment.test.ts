@@ -287,4 +287,30 @@ describe('house tape BTC/ETH display consumer', () => {
       assert.ok(q.diagnostics.some((d:{code:string})=>d.code==='HT_NAME'), name);
     }
   });
+  // Lane R20 cure (2026-12-17): RED on 0ad2ca53, green cured. The objects argument is a
+  // second view of the composition; a separately-copied identical node is one declaration.
+  it('a copied view of the same tape is one tape; any differing field is HT_DUPLICATE', () => {
+    const pool='ethereum:0x1F98431c8aD98523631AE4a59f267346ea31F984';
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const tape=(name:string,asset:string,cfg:any={})=>({name,traits:[{name:'house_tape',config:{asset,reader_url:{ref:'user.reader'},source:'bridge',pool,...cfg}}]});
+    const readout={name:'readout',traits:[{name:'tape_price',config:{tape:'tape',field:'reader_value'}}]};
+    const comp={name:'Desk',objects:[tape('tape','ETH'),readout]};
+    const copy=JSON.parse(JSON.stringify(comp.objects));
+    assert.deepEqual(m.checkHouseTapeComposition(comp,{objects:copy}).diagnostics,[]);
+    // Source position is not meaning.
+    const moved=JSON.parse(JSON.stringify(comp.objects));
+    moved[0].loc={start:{line:99,column:1},end:{line:99,column:9}};
+    assert.deepEqual(m.checkHouseTapeComposition(comp,{objects:moved}).diagnostics,[]);
+    const dup=(p:{diagnostics:Array<{code:string}>})=>p.diagnostics.some(d=>d.code==='HT_DUPLICATE');
+    // Same name/asset, different reader or pool; different asset; extra field: all duplicates.
+    assert.ok(dup(m.checkHouseTapeComposition(comp,{objects:[tape('tape','ETH',{reader_url:{ref:'user.other'}})]})));
+    assert.ok(dup(m.checkHouseTapeComposition(comp,{objects:[tape('tape','ETH',{pool:'ethereum:0x88e6A0c2dDD26FEEb64F039a2c41296FcB3f5640'})]})));
+    assert.ok(dup(m.checkHouseTapeComposition(comp,{objects:[tape('tape','BTC')]})));
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const extra:any=tape('tape','ETH'); extra.extra=1;
+    assert.ok(dup(m.checkHouseTapeComposition(comp,{objects:[extra]})));
+    // Duplicates within either view are never de-duped: two copies vs one, identical pair.
+    assert.ok(dup(m.checkHouseTapeComposition(comp,{objects:[tape('tape','ETH'),tape('tape','ETH')]})));
+    assert.ok(dup(m.checkHouseTapeComposition({name:'Desk',objects:[tape('tape','ETH'),tape('tape','ETH'),readout]})));
+  });
 });

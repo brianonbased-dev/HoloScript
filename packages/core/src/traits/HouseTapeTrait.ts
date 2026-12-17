@@ -652,7 +652,7 @@ function childrenOf(obj: Cfg): Cfg[] {
   return Array.isArray(c) ? (c as Cfg[]) : [];
 }
 
-function rootsOf(composition: unknown, objects?: unknown[]): Cfg[] {
+function compositionRoots(composition: unknown): Cfg[] {
   const c = (composition ?? {}) as Cfg;
   const ui = c.ui as Cfg | undefined;
   const out: Cfg[] = [];
@@ -671,8 +671,84 @@ function rootsOf(composition: unknown, objects?: unknown[]): Cfg[] {
   for (const g of (Array.isArray(c.spatialGroups) ? c.spatialGroups : []) as Cfg[]) {
     add(g?.objects);
   }
-  add(objects);
   return out;
+}
+
+function rootsOf(composition: unknown, objects?: unknown[]): Cfg[] {
+  const out = compositionRoots(composition);
+  const seen = new Set<unknown>(out);
+  for (const x of Array.isArray(objects) ? objects : []) {
+    if (x && typeof x === 'object' && !seen.has(x)) {
+      seen.add(x);
+      out.push(x as Cfg);
+    }
+  }
+  return out;
+}
+
+/**
+ * Canonical form of a plain AST node: every key and value, in sorted-key order, except `loc`
+ * (source position is not meaning) and undefined-valued keys (a JSON copy drops them). Returns null for anything that is not plain data (cycles,
+ * Maps, binary, functions) — such a node is never treated as a copy of another.
+ */
+function canonicalAstNode(v: unknown, seen = new Set<unknown>()): string | null {
+  if (v === null) return 'null';
+  if (typeof v === 'string') return JSON.stringify(v);
+  if (typeof v === 'number') return Object.is(v, -0) ? '-0' : String(v);
+  if (typeof v === 'boolean' || typeof v === 'undefined') return String(v);
+  if (typeof v === 'bigint') return `${v}n`;
+  if (typeof v !== 'object' || seen.has(v)) return null;
+  seen.add(v);
+  try {
+    if (Array.isArray(v)) {
+      const parts: string[] = [];
+      for (const x of v) {
+        const p = canonicalAstNode(x, seen);
+        if (p === null) return null;
+        parts.push(p);
+      }
+      return `[${parts.join(',')}]`;
+    }
+    const proto = Object.getPrototypeOf(v);
+    if (proto !== Object.prototype && proto !== null) return null;
+    const parts: string[] = [];
+    for (const k of Object.keys(v as Cfg).sort()) {
+      if (k === 'loc' || (v as Cfg)[k] === undefined) continue;
+      const p = canonicalAstNode((v as Cfg)[k], seen);
+      if (p === null) return null;
+      parts.push(`${JSON.stringify(k)}:${p}`);
+    }
+    return `{${parts.join(',')}}`;
+  } finally {
+    seen.delete(v);
+  }
+}
+
+/**
+ * The `objects` argument is a second VIEW of the composition, not a second declaration:
+ * compile() and NextJS pass composition.objects / ui.elements, and identity de-dupe has
+ * always counted that once. A separately-parsed copy of the same node (R20) is the same
+ * view, so an objects root structurally identical to a composition root — every field
+ * but `loc` — is dropped, one copy per composition root. Anything that differs in any
+ * field (asset, reader, pool, traits, extra keys) stays and is validated, so a same-name
+ * tape with a different config is still HT_DUPLICATE; duplicates WITHIN either view are
+ * never de-duped here.
+ */
+function objectsBeyondComposition(composition: unknown, objects?: unknown[]): unknown[] | undefined {
+  if (!Array.isArray(objects)) return objects;
+  const counts = new Map<string, number>();
+  for (const r of compositionRoots(composition)) {
+    const k = canonicalAstNode(r);
+    if (k !== null) counts.set(k, (counts.get(k) ?? 0) + 1);
+  }
+  return objects.filter((x) => {
+    if (!x || typeof x !== 'object') return true;
+    const k = canonicalAstNode(x);
+    const n = k === null ? 0 : (counts.get(k) ?? 0);
+    if (k === null || n === 0) return true;
+    counts.set(k, n - 1);
+    return false;
+  });
 }
 
 function walk(roots: Cfg[]): Node[] {
@@ -1716,8 +1792,11 @@ export function checkHouseTapeComposition(
   if (!houseTapeIn(composition, options.objects)) {
     return { active: false, tapes: [], tapeAssets: Object.create(null), diagnostics: [], spokenLegends: [] };
   }
+  // One declaration, however many views: drop objects roots that are the composition's
+  // own nodes copied (R20), then validate what remains exactly as before.
+  const objects = objectsBeyondComposition(composition, options.objects);
   // Validation walk (capped at HOUSE_TAPE_WALK_LIMIT).
-  const walked = houseTapeWalk(composition, options.objects);
+  const walked = houseTapeWalk(composition, objects);
   const sites = walked.sites;
   // Null-prototype map: a tape named "constructor" is a lawful name, and
   // the prototype must never answer for a tape that was not declared.
@@ -1732,7 +1811,7 @@ export function checkHouseTapeComposition(
     return plan;
   }
   // N-r4-4: a malformed shape gets a plain HT_SHAPE, before any later check can trip on it.
-  const shapeIssues = houseTapeShapeIssues(composition, options.objects);
+  const shapeIssues = houseTapeShapeIssues(composition, objects);
   if (shapeIssues.length) {
     for (const where of shapeIssues) {
       plan.diagnostics.push({
@@ -1745,7 +1824,7 @@ export function checkHouseTapeComposition(
     }
     return plan;
   }
-  const nodes = walk(rootsOf(composition, options.objects));
+  const nodes = walk(rootsOf(composition, objects));
   const tapes = nodes.filter((n) => n.traits.has(HOUSE_TAPE_TRAIT));
   plan.tapes = tapes.map((t) => t.name);
   for (const t of tapes) {
