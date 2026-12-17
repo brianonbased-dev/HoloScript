@@ -1451,7 +1451,8 @@ export default ${safeName}Component;${contractExport}
     const a = (s: string) =>
       isReact ? `{${JSON.stringify(s)}}` : `"${this.escapeHouseTapeHtml(s)}"`;
     if (traits.tape_performance) {
-      const perfAsset = this._houseTapeAssets[String(traits.tape_performance.tape)];
+      const perfAsset = Object.prototype.hasOwnProperty.call(this._houseTapeAssets, String(traits.tape_performance.tape))
+        ? this._houseTapeAssets[String(traits.tape_performance.tape)] : undefined;
       if (!perfAsset) throw new Error('[HT_ASSET] tape component names no validated @house_tape');
       const b = houseTapePerformanceBlock(traits.tape_performance, perfAsset);
       return `<div data-holo-tape-performance=${a(b.tape)}${block}>
@@ -1460,7 +1461,8 @@ export default ${safeName}Component;${contractExport}
         <p data-holo-legend-context=""${text}>${t(b.context)}</p>
       </div>`;
     }
-    const priceAsset = this._houseTapeAssets[String(traits.tape_price.tape)];
+    const priceAsset = Object.prototype.hasOwnProperty.call(this._houseTapeAssets, String(traits.tape_price.tape))
+        ? this._houseTapeAssets[String(traits.tape_price.tape)] : undefined;
     if (!priceAsset) throw new Error('[HT_ASSET] tape component names no validated @house_tape');
     const p = houseTapePriceBlock(traits.tape_price, priceAsset);
     return `<div data-holo-tape-price=${a(p.tape)} data-holo-tape-field=${a(p.field)} data-holo-provenance=${a(p.provenance)} data-holo-tape-status="unknown"${block}>

@@ -4,7 +4,9 @@
  * A labelled BRIDGE: the value is a wrapped-BTC pool price, read from a Harbor-compatible
  * reader the user runs (fifteen-minute-ride `services/own-tape-reader`, READER_VERSION 0.3).
  * It is not BTC spot and not a native Bitcoin price. v1 binds ONLY to a reader URL the user
- * supplies (Chief Linguist Q1); HoloScript ships no endpoint of its own. Closed BTC/ETH map (2026-12-17 clerk conditions; not Lawyer's six).
+ * supplies (Chief Linguist Q1); HoloScript ships no endpoint of its own. Closed BTC/ETH map (2026-12-17 clerk conditions, docs/house-tape-clerk-conditions-2026-12-17.md; not Lawyer's six).
+ * HoloScript fetches nothing; the host reads only the reader address it supplies
+ * and hands the payload in. Without that host read, the dial stays UNKNOWN.
  *
  * Until a reader-identity handshake exists (named gap, Chief Linguist R7), the output label is
  * "wrapped-BTC pool price (from your reader, unverified), ungraded" — not "house-computed".
@@ -481,8 +483,10 @@ function componentsWellShaped(comps: Array<Record<string, unknown>>, asset: Hous
         !(sets.quotes as readonly string[]).includes(c.quote)) return false;
     if (!new RegExp(`^${c.chain}:${c.wrapper}/${c.quote}@0x[0-9a-fA-F]{8}$`).test(c.pool)) return false;
     if (typeof c.price !== 'number' || !Number.isFinite(c.price) || c.price <= 0) return false;
-    if (ids.has(c.pool)) return false;
-    ids.add(c.pool);
+    // Hex case is not a second pool: 0x8ad599c3 and 0x8AD599C3 are one.
+    const id = c.pool.toLowerCase();
+    if (ids.has(id)) return false;
+    ids.add(id);
   }
   return true;
 }
@@ -580,7 +584,7 @@ export function readHouseTape(payload: unknown, options: HouseTapeReadOptions): 
 const escapeHouseTapeText = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;')
   .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
-/** One display-only consumer block. Drives only this block; no fetch or handlers. */
+/** One display-only consumer block over a host-supplied payload. Drives only this block; HoloScript fetches nothing, and there are no handlers. */
 export function houseTapeDisplayBlock(payload: unknown, options: HouseTapeReadOptions & { field: HouseTapeField }) {
   const reading = readHouseTape(payload, options);
   const value = options.field === 'twap_15m' ? reading.twap_15m : reading.reader_value;
@@ -1710,12 +1714,14 @@ export function checkHouseTapeComposition(
   // Detection walk (uncapped): is there a tape trait anywhere? Non-tape compositions of any
   // size leave here exactly as before.
   if (!houseTapeIn(composition, options.objects)) {
-    return { active: false, tapes: [], tapeAssets: {}, diagnostics: [], spokenLegends: [] };
+    return { active: false, tapes: [], tapeAssets: Object.create(null), diagnostics: [], spokenLegends: [] };
   }
   // Validation walk (capped at HOUSE_TAPE_WALK_LIMIT).
   const walked = houseTapeWalk(composition, options.objects);
   const sites = walked.sites;
-  const plan: HouseTapePlan = { active: true, tapes: [], tapeAssets: {}, diagnostics: [], spokenLegends: [] };
+  // Null-prototype map: a tape named "constructor" is a lawful name, and
+  // the prototype must never answer for a tape that was not declared.
+  const plan: HouseTapePlan = { active: true, tapes: [], tapeAssets: Object.create(null), diagnostics: [], spokenLegends: [] };
   // N-r4-1: a tape composition larger than the validation cap cannot be fully checked. Fail closed.
   if (walked.truncated) {
     plan.diagnostics.push({
@@ -1744,7 +1750,7 @@ export function checkHouseTapeComposition(
   plan.tapes = tapes.map((t) => t.name);
   for (const t of tapes) {
     const a = t.traits.get(HOUSE_TAPE_TRAIT)!.asset;
-    if ((a === 'BTC' || a === 'ETH') && !(t.name in plan.tapeAssets)) plan.tapeAssets[t.name] = a;
+    if ((a === 'BTC' || a === 'ETH') && !Object.prototype.hasOwnProperty.call(plan.tapeAssets, t.name)) plan.tapeAssets[t.name] = a;
   }
   // Linear de-dupe (R8 addition).
   const seenDiag = new Set<string>();
@@ -1865,7 +1871,7 @@ export function checkHouseTapeComposition(
       const tapeRef = cfg.tape;
       if (typeof tapeRef !== 'string' || !tapeNames.has(tapeRef)) {
         diag('HT_VALUE', n, HOUSE_TAPE_MESSAGES.componentTape);
-      } else if (cfg.asset !== undefined && cfg.asset !== plan.tapeAssets[tapeRef]) {
+      } else if (cfg.asset !== undefined && cfg.asset !== (Object.prototype.hasOwnProperty.call(plan.tapeAssets, tapeRef) ? plan.tapeAssets[tapeRef] : undefined)) {
         diag('HT_ASSET', n, HOUSE_TAPE_MESSAGES.asset);
       }
       if (price && !HOUSE_TAPE_PRICE_FIELDS.includes(String(price.field))) {
@@ -1884,7 +1890,8 @@ export function checkHouseTapeComposition(
           if (performance.spoken !== true)
             diag('HT_LEGEND_SPOKEN', n, HOUSE_TAPE_MESSAGES.legendSpoken);
           else {
-            const tapeAsset = plan.tapeAssets[String(performance.tape)];
+            const tapeAsset = Object.prototype.hasOwnProperty.call(plan.tapeAssets, String(performance.tape))
+              ? plan.tapeAssets[String(performance.tape)] : undefined;
             if (tapeAsset) {
               const b = houseTapePerformanceBlock(performance, tapeAsset);
               plan.spokenLegends.push({

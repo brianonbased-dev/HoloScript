@@ -1,7 +1,8 @@
 /**
- * BTC/ETH amendment proof (2026-12-17 clerk conditions; not Lawyer's six).
+ * BTC/ETH amendment proof (2026-12-17 clerk conditions, docs/house-tape-clerk-conditions-2026-12-17.md; not Lawyer's six).
  * Real reader v0.3 second rows, 2026-12-16T23:59:59Z, Systems-supplied.
  * Host payload is unauthenticated; no endpoint/fetch/default/demo data ships.
+ * HoloScript fetches nothing; the host reads only the reader address it supplies.
  */
 import { describe, it } from 'vitest';
 import assert from 'node:assert/strict';
@@ -252,5 +253,38 @@ describe('house tape BTC/ETH display consumer', () => {
   it('unknown runtime asset never prints an undefined label', () => {
     const b=show(clone(ETH),{asset:'SOL'}); bad(b,'invalid');
     assert.doesNotMatch(b.text,/undefined/);
+  });
+  // Problem Finder cure2 plants (2026-12-17): RED on 315ee014, green cured.
+  it('pool floor counts a hex-case duplicate once', () => {
+    const dup=clone(ETH);
+    const d=clone(dup.components[0]); d.pool='ethereum:WETH/USDC@0x8AD599C3';
+    dup.components=[clone(dup.components[0]),d,clone(dup.components[1])];
+    bad(show(dup),'invalid');
+    // Uppercase hex on a genuinely distinct pool is still lawful.
+    const ok=clone(ETH); ok.components[0].pool='ethereum:WETH/USDC@0x8AD599C3';
+    assert.equal(show(ok).state,'fresh');
+  });
+  it('a tape named constructor keeps its asset; prototype names never leak in', () => {
+    const pool='ethereum:0x1F98431c8aD98523631AE4a59f267346ea31F984';
+    const tape=(name:string,asset:string)=>({name,traits:[{name:'house_tape',config:{asset,reader_url:{ref:'user.reader'},source:'bridge',pool}}]});
+    const readout=(t:string)=>({name:'readout',traits:[{name:'tape_price',config:{tape:t,field:'reader_value'}}]});
+    const plan=m.checkHouseTapeComposition({name:'Desk',objects:[tape('constructor','ETH'),readout('constructor')]});
+    assert.deepEqual(plan.diagnostics,[]);
+    assert.ok(Object.prototype.hasOwnProperty.call(plan.tapeAssets,'constructor'));
+    assert.equal(plan.tapeAssets.constructor,'ETH');
+    const perf={name:'perf',traits:[{name:'tape_performance',config:{tape:'constructor',spoken:true}}]};
+    const voice=m.checkHouseTapeComposition({name:'Desk',objects:[tape('constructor','ETH'),perf]},{surface:'voice'});
+    assert.deepEqual(voice.diagnostics,[]);
+    assert.equal(voice.spokenLegends.length,1);
+    assert.match(voice.spokenLegends[0].text,/WETH pool price/);
+    assert.doesNotMatch(voice.spokenLegends[0].text,/unknown tape asset/);
+    // No such tape: the prototype must not answer for it.
+    const none=m.checkHouseTapeComposition({name:'Desk',objects:[tape('tape','ETH'),readout('constructor')]});
+    assert.ok(none.diagnostics.some((d:{code:string})=>d.code==='HT_VALUE'));
+    // Other prototype-family names fail the tape-name rule, never silently register.
+    for (const name of ['toString','__proto__','hasOwnProperty','valueOf']) {
+      const q=m.checkHouseTapeComposition({name:'Desk',objects:[tape(name,'ETH'),readout(name)]});
+      assert.ok(q.diagnostics.some((d:{code:string})=>d.code==='HT_NAME'), name);
+    }
   });
 });
