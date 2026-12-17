@@ -80,9 +80,9 @@ const secondRow = (t: number) => ({
   twap_15m: 96990.2,
   twap_age_s: 12.5,
   components: [
-    { wrapper: 'cbBTC', quote: 'USDC' },
-    { wrapper: 'WBTC', quote: 'WETH' },
-    { wrapper: 'WBTC', quote: 'USDC' },
+    { pool: 'ethereum:cbBTC/USDC@0x54e58c98', chain: 'ethereum', wrapper: 'cbBTC', quote: 'USDC', price: 96990.1 },
+    { pool: 'ethereum:WBTC/WETH@0x4585fe77', chain: 'ethereum', wrapper: 'WBTC', quote: 'WETH', price: 97010.2 },
+    { pool: 'ethereum:WBTC/USDC@0x99ac8ca7', chain: 'ethereum', wrapper: 'WBTC', quote: 'USDC', price: 97000.1 },
   ],
   breaker: { state: 'ok', divergence_bp: 1 },
   version: '0.3',

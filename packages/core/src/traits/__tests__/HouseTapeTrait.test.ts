@@ -193,7 +193,7 @@ describe('runtime construction floor (Lawyer #3 analog)', () => {
     expect(r.reader_value).toBeNull();
   });
 
-  const row = (components: Array<{ wrapper: string; quote: string }>) => ({
+  const row = (components: Array<Record<string, unknown>>) => ({
     type: 'second',
     t: 1_000_000,
     asset: 'BTC',
@@ -208,9 +208,9 @@ describe('runtime construction floor (Lawyer #3 analog)', () => {
   it('R-RT8b one wrapper only (second row components) → unknown floor', async () => {
     const m = await load();
     const comps = [
-      { wrapper: 'cbBTC', quote: 'USDC' },
-      { wrapper: 'cbBTC', quote: 'WETH' },
-      { wrapper: 'cbBTC', quote: 'USDT' },
+      { pool: 'ethereum:cbBTC/USDC@0x54e58c98', chain: 'ethereum', wrapper: 'cbBTC', quote: 'USDC', price: 96990.1 },
+      { pool: 'ethereum:cbBTC/WETH@0x15aa0158', chain: 'ethereum', wrapper: 'cbBTC', quote: 'WETH', price: 97005.3 },
+      { pool: 'base:cbBTC/USDC@0xfbb6eed8', chain: 'base', wrapper: 'cbBTC', quote: 'USDC', price: 96995.4 },
     ];
     const r = m.readHouseTape(row(comps), { asset: 'BTC', readerUrl: READER, label: LABEL, nowS: 1_000_001 });
     expect(r.reason).toBe(FLOOR);
@@ -218,9 +218,9 @@ describe('runtime construction floor (Lawyer #3 analog)', () => {
   it('R-RT8c one quote leg only → unknown floor', async () => {
     const m = await load();
     const comps = [
-      { wrapper: 'cbBTC', quote: 'USDC' },
-      { wrapper: 'WBTC', quote: 'USDC' },
-      { wrapper: 'WBTC', quote: 'USDC' },
+      { pool: 'ethereum:cbBTC/USDC@0x54e58c98', chain: 'ethereum', wrapper: 'cbBTC', quote: 'USDC', price: 96990.1 },
+      { pool: 'ethereum:WBTC/USDC@0x99ac8ca7', chain: 'ethereum', wrapper: 'WBTC', quote: 'USDC', price: 97000.1 },
+      { pool: 'base:cbBTC/USDC@0xfbb6eed8', chain: 'base', wrapper: 'cbBTC', quote: 'USDC', price: 96995.4 },
     ];
     const r = m.readHouseTape(row(comps), { asset: 'BTC', readerUrl: READER, label: LABEL, nowS: 1_000_001 });
     expect(r.reason).toBe(FLOOR);
@@ -228,9 +228,9 @@ describe('runtime construction floor (Lawyer #3 analog)', () => {
   it('R-RT8d floor met in a second row → ok, twap_age_s carried', async () => {
     const m = await load();
     const comps = [
-      { wrapper: 'cbBTC', quote: 'USDC' },
-      { wrapper: 'WBTC', quote: 'WETH' },
-      { wrapper: 'WBTC', quote: 'USDC' },
+      { pool: 'ethereum:cbBTC/USDC@0x54e58c98', chain: 'ethereum', wrapper: 'cbBTC', quote: 'USDC', price: 96990.1 },
+      { pool: 'ethereum:WBTC/WETH@0x4585fe77', chain: 'ethereum', wrapper: 'WBTC', quote: 'WETH', price: 97010.2 },
+      { pool: 'ethereum:WBTC/USDC@0x99ac8ca7', chain: 'ethereum', wrapper: 'WBTC', quote: 'USDC', price: 97000.1 },
     ];
     const r = m.readHouseTape(row(comps), { asset: 'BTC', readerUrl: READER, label: LABEL, nowS: 1_000_001 });
     expect(r.status).toBe('ok');

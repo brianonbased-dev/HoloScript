@@ -68,7 +68,10 @@ export const HOUSE_TAPE_LABELS = Object.freeze({
   ETH: 'WETH pool price (from your reader, unverified)',
 } as const);
 export function houseTapeOutputLabel(asset: HouseTapeAsset): string {
-  return `${HOUSE_TAPE_LABELS[asset]}${HOUSE_TAPE_UNGRADED_SUFFIX}; not spot, not a contract's settlement`;
+  const label = HOUSE_TAPE_ASSETS.includes(asset)
+    ? HOUSE_TAPE_LABELS[asset]
+    : 'unknown tape asset (from your reader, unverified)';
+  return `${label}${HOUSE_TAPE_UNGRADED_SUFFIX}; not spot, not a contract's settlement`;
 }
 export const HOUSE_TAPE_OUTPUT_LABEL = houseTapeOutputLabel('BTC');
 
@@ -176,6 +179,7 @@ export const HOUSE_TAPE_MESSAGES = Object.freeze({
   readOnly:
     'This tape is read-only. It cannot trade, place an order, bet, swap, or add or pull liquidity.',
   asset: 'This tape asset must be BTC or ETH (WETH pools).',
+  duplicateTape: 'Each @house_tape needs its own name. Two tapes with one name cannot be told apart.',
   value:
     'Show tape values only with @tape_price or @tape_performance. Binds, charts, @each, @when and expressions on a tape value are not allowed.',
   componentTape:
@@ -413,8 +417,10 @@ function payloadIssue(payload: unknown): 'invalid' | 'venue' | null {
     if (++nodes > 2000 || d > 8) return 'invalid';
     if (typeof v === 'string') {
       if (v.length > 4096) return 'invalid';
-      if (/^(source|label|crosscheck_source|service|endpoint)$/i.test(key) &&
-          /\b(kalshi|coinbase|deribit|okx)\b/i.test(v)) return 'venue';
+      // Substrings, not word boundaries: "KalshiExchange" is a venue label.
+      // Unlabelled venue data stays the named spoof bound (labels, not provenance).
+      if (/^(source|label|crosscheck_source|service|endpoint|provider|origin|venue|exchange)$/i.test(key) &&
+          /(kalshi|coinbase|deribit|okx)/i.test(v)) return 'venue';
     } else if (v && typeof v === 'object') {
       if (seen.has(v)) return 'invalid';
       seen.add(v);
@@ -452,6 +458,33 @@ function normalize(payload: unknown, asset: HouseTapeAsset, nowS?: number):
     breaker: normalizeBreaker(a.breaker), pools: num(a.pools), wrappers: null, quoteLegs: null,
     components: [], ageS: age.age, clockInvalid: age.clockInvalid,
     version: typeof p.version === 'string' ? p.version : null, computedSrc: null } };
+}
+/** Reader v0.3 live pool specs: the closed chain/wrapper/quote sets per asset. */
+const HOUSE_TAPE_COMPONENT_SETS = Object.freeze({
+  BTC: { chains: ['ethereum', 'base'], wrappers: ['WBTC', 'cbBTC'], quotes: ['USDC', 'USDT', 'WETH'] },
+  ETH: { chains: ['ethereum', 'base'], wrappers: ['WETH'], quotes: ['USDC', 'USDT'] },
+} as const);
+/**
+ * The floor counts pools, not rows: distinct pool ids, each carrying
+ * pool/chain/wrapper/quote in the closed v0.3 sets, a pool id that matches
+ * its own chain/wrapper/quote, and a positive finite component price.
+ * A spoofed payload can still invent all of this — unauthenticated bound.
+ */
+function componentsWellShaped(comps: Array<Record<string, unknown>>, asset: HouseTapeAsset): boolean {
+  const sets = HOUSE_TAPE_COMPONENT_SETS[asset];
+  const ids = new Set<string>();
+  for (const c of comps) {
+    if (typeof c.pool !== 'string' || typeof c.chain !== 'string' ||
+        typeof c.wrapper !== 'string' || typeof c.quote !== 'string') return false;
+    if (!(sets.chains as readonly string[]).includes(c.chain) ||
+        !(sets.wrappers as readonly string[]).includes(c.wrapper) ||
+        !(sets.quotes as readonly string[]).includes(c.quote)) return false;
+    if (!new RegExp(`^${c.chain}:${c.wrapper}/${c.quote}@0x[0-9a-fA-F]{8}$`).test(c.pool)) return false;
+    if (typeof c.price !== 'number' || !Number.isFinite(c.price) || c.price <= 0) return false;
+    if (ids.has(c.pool)) return false;
+    ids.add(c.pool);
+  }
+  return true;
 }
 function positive(v: unknown): string | null {
   return typeof v === 'number' && Number.isFinite(v) && v > 0 ? String(v) : null;
@@ -503,7 +536,13 @@ export function readHouseTape(payload: unknown, options: HouseTapeReadOptions): 
     if (!ok) return bad('mismatched', 'pool', 'declared pool is not in this payload');
   }
   switch (n.breaker.state) {
-    case 'ok': break;
+    case 'ok':
+      // The state never outranks its number: real v0.3 ok always has both medians.
+      if (n.breaker.divergence_bp === null || n.breaker.divergence_bp < 0 ||
+          n.breaker.divergence_bp > HOUSE_TAPE_BREAKER_BP)
+        return bad('breaker', 'breaker_divergence',
+          'freeze gate: breaker says ok without a divergence at or under 75 bp');
+      break;
     case 'stale': return bad('stale', 'breaker_stale', HOUSE_TAPE_REASONS.stale);
     case 'no_data': return bad('missing', 'no_data', HOUSE_TAPE_REASONS.noData);
     case 'single_set': return bad('breaker', 'single_set', HOUSE_TAPE_REASONS.singleSet);
@@ -518,6 +557,7 @@ export function readHouseTape(payload: unknown, options: HouseTapeReadOptions): 
     ? n.wrappers.length === 1 && n.wrappers[0] === 'WETH'
     : n.wrappers.length >= 2 && n.wrappers.every(w => w === 'WBTC' || w === 'cbBTC'));
   if (n.pools === null || !Number.isInteger(n.pools) || n.pools < floor.pools || !wrappersOk ||
+      (n.shape === 'second' && !componentsWellShaped(n.components, asset)) ||
       (n.quoteLegs !== null && n.quoteLegs.length < floor.quoteLegs))
     return bad('invalid', 'floor', asset === 'BTC' ? HOUSE_TAPE_REASONS.floor
       : 'not enough pools to trust this tape (need at least 3 WETH pools and 2 quote legs).');
@@ -1118,7 +1158,7 @@ export function houseTapeDescriptor(cfg: Record<string, unknown>): Record<string
     typeof r === 'string' ? r : r && typeof r === 'object' ? { ref: (r as Cfg).ref } : null;
   return {
     asset: cfg.asset,
-    label: cfg.asset === 'ETH' ? houseTapeOutputLabel('ETH') : HOUSE_TAPE_OUTPUT_LABEL,
+    label: houseTapeOutputLabel(cfg.asset as HouseTapeAsset),
     source: HOUSE_TAPE_SOURCE_CLASS,
     grade: HOUSE_TAPE_GRADE,
     pool: typeof cfg.pool === 'string' ? cfg.pool : null,
@@ -1702,7 +1742,10 @@ export function checkHouseTapeComposition(
   const nodes = walk(rootsOf(composition, options.objects));
   const tapes = nodes.filter((n) => n.traits.has(HOUSE_TAPE_TRAIT));
   plan.tapes = tapes.map((t) => t.name);
-  for (const t of tapes) { const a = t.traits.get(HOUSE_TAPE_TRAIT)!.asset; if (a === 'BTC' || a === 'ETH') plan.tapeAssets[t.name] = a; }
+  for (const t of tapes) {
+    const a = t.traits.get(HOUSE_TAPE_TRAIT)!.asset;
+    if ((a === 'BTC' || a === 'ETH') && !(t.name in plan.tapeAssets)) plan.tapeAssets[t.name] = a;
+  }
   // Linear de-dupe (R8 addition).
   const seenDiag = new Set<string>();
   const diag = (code: string, n: { name: string }, message: string) => {
@@ -1712,6 +1755,15 @@ export function checkHouseTapeComposition(
     plan.diagnostics.push({ code, object: n.name, message });
   };
   const tapeNames = new Set(tapes.map((t) => t.name));
+  // One name, one tape: a duplicate (mixed or same asset) cross-wires every
+  // component that names it, so it is a diagnostic, never last-wins.
+  {
+    const seen = new Set<string>();
+    for (const t of tapes) {
+      if (seen.has(t.name)) diag('HT_DUPLICATE', t, HOUSE_TAPE_MESSAGES.duplicateTape);
+      seen.add(t.name);
+    }
+  }
   const comp = (composition ?? {}) as Cfg;
   const compNode = { name: String(comp.name ?? '') };
 
@@ -1832,12 +1884,15 @@ export function checkHouseTapeComposition(
           if (performance.spoken !== true)
             diag('HT_LEGEND_SPOKEN', n, HOUSE_TAPE_MESSAGES.legendSpoken);
           else {
-            const b = houseTapePerformanceBlock(performance, plan.tapeAssets[String(performance.tape)] ?? 'BTC');
-            plan.spokenLegends.push({
-              figure: n.name,
-              legend: b.legend,
-              text: `${b.figure}. ${b.legend} ${b.context}`,
-            });
+            const tapeAsset = plan.tapeAssets[String(performance.tape)];
+            if (tapeAsset) {
+              const b = houseTapePerformanceBlock(performance, tapeAsset);
+              plan.spokenLegends.push({
+                figure: n.name,
+                legend: b.legend,
+                text: `${b.figure}. ${b.legend} ${b.context}`,
+              });
+            }
           }
         }
       }

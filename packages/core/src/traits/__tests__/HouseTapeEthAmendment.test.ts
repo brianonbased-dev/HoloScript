@@ -211,4 +211,46 @@ describe('house tape BTC/ETH display consumer', () => {
     assert.equal(b.figure,'UNKNOWN'); assert.equal(b.legend,m.HYPOTHETICAL_PERFORMANCE_LEGEND_17CFR441);
     assert.match(b.context,/WETH/);
   });
+  // Problem Finder cure plants (2026-12-17): RED on dc383505, green cured.
+  it('duplicate tape name is a diagnostic, mixed or same asset', () => {
+    const pool='ethereum:0x1F98431c8aD98523631AE4a59f267346ea31F984';
+    const tape=(name:string,asset:string)=>({name,traits:[{name:'house_tape',config:{asset,reader_url:{ref:'user.reader'},source:'bridge',pool}}]});
+    const readout={name:'readout',traits:[{name:'tape_price',config:{tape:'tape',field:'reader_value'}}]};
+    for (const assets of [['BTC','ETH'],['ETH','ETH']]) {
+      const plan=m.checkHouseTapeComposition({name:'Desk',objects:[tape('tape',assets[0]),tape('tape',assets[1]),readout]});
+      assert.ok(plan.diagnostics.some((d:{code:string})=>d.code==='HT_DUPLICATE'), JSON.stringify(plan.diagnostics));
+    }
+    const clean=m.checkHouseTapeComposition({name:'Desk',objects:[tape('btc_tape','BTC'),tape('eth_tape','ETH'),
+      {name:'r1',traits:[{name:'tape_price',config:{tape:'eth_tape',field:'reader_value'}}]}]});
+    assert.deepEqual(clean.diagnostics,[]);
+  });
+  it('breaker ok requires a finite divergence at or under 75bp', () => {
+    for (const v of [500,75.001,null,NaN,-1,'10']) { const p=clone(ETH); p.breaker.divergence_bp=v; bad(show(p),'breaker'); }
+    const p=clone(ETH); p.breaker.divergence_bp=75; assert.equal(show(p).state,'fresh');
+    const h={version:'0.3',assets:{ETH:{computed:1355.65,twap_15m:1355.12,breaker:{state:'ok',divergence_bp:500},pools:3,age_s:1}}};
+    bad(show(h),'breaker');
+  });
+  it('floor counts distinct well-shaped pools in closed chain/quote sets', () => {
+    const dup=clone(ETH); dup.components=[clone(dup.components[0]),clone(dup.components[0]),{...clone(dup.components[0]),quote:'USDT'}];
+    bad(show(dup),'invalid');
+    const fake=clone(ETH); fake.components.forEach((x:{quote:string},i:number)=>x.quote=['AAA','BBB','AAA'][i]); bad(show(fake),'invalid');
+    for (const k of ['pool','chain','wrapper','quote']) { const p=clone(ETH); delete p.components[0][k]; bad(show(p),'invalid'); }
+    const chain=clone(ETH); chain.components[0].chain='solana'; bad(show(chain),'invalid');
+    const neg=clone(ETH); neg.components[0].price=-5; bad(show(neg),'invalid');
+    const btcFake=clone(BTC); btcFake.components[0].quote='AAA'; bad(show(btcFake,{asset:'BTC'}),'invalid');
+    assert.equal(show(clone(ETH)).state,'fresh'); assert.equal(show(clone(BTC),{asset:'BTC'}).state,'fresh');
+  });
+  it('venue labels in source-like fields match as substrings', () => {
+    for (const k of ['source','label','crosscheck_source','service','endpoint','provider','origin','venue','exchange']) {
+      const p=clone(ETH); p[k]='KalshiExchange'; bad(show(p),'mismatched');
+    }
+    const p=clone(ETH); p.provider='coinbase'; bad(show(p),'mismatched');
+    const q=clone(ETH); q.origin='xOKXy'; bad(show(q),'mismatched');
+    // Unlabelled data stays the named spoof bound: labels, not provenance.
+    assert.equal(show(clone(ETH)).state,'fresh');
+  });
+  it('unknown runtime asset never prints an undefined label', () => {
+    const b=show(clone(ETH),{asset:'SOL'}); bad(b,'invalid');
+    assert.doesNotMatch(b.text,/undefined/);
+  });
 });
