@@ -283,7 +283,63 @@ describe('house tape BTC/ETH display consumer', () => {
     }
   });
 
-  // Cure10 no-repeat guard (2026-12-17, Lawyer clerk memo), as a contract:
+  // Cure11 (2026-12-17, Claude round-2 faults at d53afa45, reproduced at
+  // cure10): pool identity is chain + address, and source-like keys match
+  // by pattern. Synthetic plants only, from the builder above.
+  it('one pool address relabelled never fills the floor; two chains stay distinct', () => {
+    const b = clone(BTC); b.components = [
+      pool('000000aa', 'ethereum', 'WBTC', 'USDC', 49900),
+      pool('000000aa', 'ethereum', 'cbBTC', 'USDC', 50000),
+      pool('000000aa', 'ethereum', 'WBTC', 'USDT', 50100)];
+    bad(show(b, { asset: 'BTC' }), 'invalid');
+    const e = clone(ETH); e.components = [
+      pool('000000a1', 'ethereum', 'WETH', 'USDC', 1999),
+      pool('000000a1', 'ethereum', 'WETH', 'USDT', 2000),
+      pool('000000a3', 'base', 'WETH', 'USDC', 2001)];
+    bad(show(e), 'invalid');
+    const h = clone(BTC); h.components = [
+      pool('000000aa', 'ethereum', 'WBTC', 'USDC', 49900),
+      pool('000000AA', 'ethereum', 'cbBTC', 'USDT', 50000),
+      pool('000000b3', 'base', 'cbBTC', 'USDC', 50100)];
+    bad(show(h, { asset: 'BTC' }), 'invalid'); // relabel plus hex case
+    const d = clone(ETH); d.components.push(pool('000000a1', 'ethereum', 'WETH', 'USDT', 2000));
+    bad(show(d), 'invalid'); // a duplicate beside three distinct still stops
+    const ok = clone(ETH); ok.components = [
+      pool('000000a1', 'ethereum', 'WETH', 'USDC', 1999),
+      pool('000000a1', 'base', 'WETH', 'USDT', 2000),
+      pool('000000a2', 'ethereum', 'WETH', 'USDC', 2001)];
+    assert.equal(show(ok).state, 'fresh'); // same address, two chains
+    for (const id of ['ethereum:WETH/USDC', 'ethereum:WETH/USDC@0x0000a1',
+                      'base:WETH/USDC@0x000000a1', 'ethereum:WETH/USDC@0x000000zz']) {
+      const p = clone(ETH); p.components[0].pool = id; bad(show(p), 'invalid');
+    }
+  });
+  it('venue names in source-like keys by pattern, nested and respelled, stop', () => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    for (const [k, v] of [['data_source', 'Coinbase'], ['price_source', 'coinbase'],
+      ['sources', ['coinbase']], ['source', 'Coin Base'], ['source', 'coin-base'],
+      ['source', 'Ｃｏｉｎｂａｓｅ'], ['source', 'kal\u200bshi'], ['vendor', 'okx'],
+      ['provider_name', 'kalshi'], ['upstream', { name: 'kalshi' }],
+      ['origin_label', 'deribit'], ['source', { name: 'coinbase' }],
+      ['sources', [{ x: 'coinbase' }]], ['DATA-SOURCE', 'coinbase'],
+      ['priceSource', 'coinbase'], ['exchange_name', 'kalshi'], ['feed_service', 'deribit'],
+      ['src', 'coinbase'], ['source', 'deri-bit'], ['source', 'O K X'],
+      ['source', 'look x']] as any[]) {
+      const p = clone(ETH); p[k] = v; bad(show(p), 'mismatched');
+    }
+    const n = clone(ETH); n.meta = { upstream: { detail: { name: 'coinbase' } } };
+    bad(show(n), 'mismatched');
+    const c = clone(ETH); c.components[0].data_source = 'kalshi'; bad(show(c), 'mismatched');
+    // Clean house/host controls stay fresh; false stops go only to UNKNOWN.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    for (const [k, v] of [['data_source', 'your reader'], ['provider', 'host'],
+      ['sources', ['on-chain pools']], ['vendor', 'house'], ['upstream', 'your own node'],
+      ['label', 'WETH pool price'], ['service', 'self-hosted']] as any[]) {
+      const p = clone(ETH); p[k] = v; assert.equal(show(p).state, 'fresh', k);
+    }
+  });
+
+  // Cure11 no-repeat guard (2026-12-17, Lawyer clerk memo), as a contract:
   // walk the repo root once and scan every text file — apps, benchmarks,
   // services, docs, scripts, research and .claude are NOT skipped, because
   // each is an ordinary home data could repeat through. Snapshot files,
@@ -296,9 +352,14 @@ describe('house tape BTC/ETH display consumer', () => {
   // entity and unicode/hex/octal escapes decoded, camelCase split,
   // lowercased, concatenation glue tokens and format placeholders dropped,
   // hyphens read as underscores, all other punctuation and whitespace
-  // dropped — so parenthesized, join/concat/append, SQL, PHP, Python, Rust,
-  // Go, Java and C# literal constructions, case/hyphen data headers and
-  // entity/URL-encoded keys count like the plain key. The distinctive
+  // dropped — and each view is also counted separator-collapsed (underscores
+  // dropped with the other punctuation, against the collapsed keys), so
+  // parenthesized, join/concat/append, separator joins where the separator
+  // is an argument, placeholders-first formats, SQL, PHP, Python, Rust, Go,
+  // Java and C# literal constructions, case and separator data headers and
+  // entity/URL-encoded keys count like the plain key. The collapsed view can
+  // join fragments across statements and prose; that false-positive risk is
+  // part of the checkout gate below, not hidden. The distinctive
   // payload-shape keys are counted exactly per inventoried file, zero
   // elsewhere, inventory by exact path only: no sibling extension inherits
   // a row (the named trait .js row is the one sibling listed), so a
@@ -309,7 +370,13 @@ describe('house tape BTC/ETH display consumer', () => {
   // Provenance is a normalized word-window on relevant files only —
   // relevant means mechanically a house-tape name, a house_tape/HouseTape
   // mention, or a shape key — so an ordinary historical document elsewhere
-  // is not provenance language. Bounds measured on the exact cure9 tree
+  // is not provenance language. Provenance targets also cover data, samples,
+  // ticks, figures, readings and observations on house-tape-named or
+  // shape-key files (a compiler that merely mentions the tape keeps its
+  // ordinary data-binding prose; strong reader/row targets
+  // still apply there), transfer verbs near Systems,
+  // and a weak-stem copy of the reader or tape. Bounds measured on the exact
+  // cure10 tree
   // (21,542 text files, 272.5 MiB, largest 10.4 MiB) and fail closed, never
   // silently: 30,000 files, 16 MiB each, 384 MiB total. The explicit test
   // timeout carries the full checkout walk; contents, false positives and
@@ -317,7 +384,9 @@ describe('house tape BTC/ETH display consumer', () => {
   // proven by a lane closure. Limit, plainly: a scanner catches
   // declarations, routes and shapes, not numeric provenance — an in-place
   // numeric edit, base64 or otherwise encoded data beyond the decodings
-  // above, a key built from runtime values or variables, symlinks, binary
+  // above (char-code/chr, reverse, replace, CSS-escape, quoted-printable and
+  // semicolon-less entity forms included), a key built from runtime values,
+  // variables or interleaved literal text, symlinks, binary
   // extensions and skipped build trees are beyond it; review checks
   // construction. No earlier values or value-derived fingerprints embedded.
   it('house-tape fixtures are declared synthetic; real provenance language is refused', () => {
@@ -330,9 +399,11 @@ describe('house tape BTC/ETH display consumer', () => {
     const SRC = W('snap shot|snap shots|cap tured|cop ied|tak en|pul led|fet ched|exp orted|exp ort|dum ped|rec orded|arc hive|arc hived|dow nloaded|ver batim|tra nscribed');
     const GIVE = W('pro vided|sup plied');
     const TGT = W('rea der|ro w|ro ws|pay load|pay loads|sec ond|sec onds|val ues|num bers|pri ces');
+    const GEN = W('da ta|sam ples|ti cks|fig ures|rea dings|obs ervations');
     const WEAK = W('ra w|ori ginal|exa ct|unm odified|tr ue');
     const ROW = W('rea der|ro w|ro ws|pay load|pay loads|sec ond|sec onds');
-    const VAL = W('val ues|num bers|pri ces');
+    const VAL = W('val ues|num bers|pri ces|da ta|sam ples|ti cks|fig ures|rea dings|obs ervations');
+    const SYSGIVE = W('han ded|ga ve|se nt');
     const ENT: Record<string, string> = { lowbar: '_', underscore: '_', hyphen: '-',
       minus: '-', period: '.', quot: '"', apos: "'", amp: '&', lt: '<', gt: '>', nbsp: ' ',
       sol: '/', bsol: '\\', plus: '+', equals: '=', colon: ':', comma: ',', semi: ';' };
@@ -355,13 +426,17 @@ describe('house tape BTC/ETH display consumer', () => {
       .toLowerCase()
       .replace(/\b(concat|join|append|format|sprintf|printf|to_owned|to_string|tostring|push_str|writestring)\b/g, '')
       .replace(/%[-+0-9.]*[sdqf]/g, '').replace(/-/g, '_').replace(/[^a-z0-9_]/g, '');
-    // Two views: comments kept, and comments dropped (see header).
-    const canon = (s: string) => [flat(s), flat(s.replace(/\/\*[\s\S]*?\*\//g, ' ')
-      .replace(/<!--[\s\S]*?-->/g, ' ').replace(/(^|\s)(\/\/|#|--)[^\n]*/g, '$1'))];
+    // Two comment views, each also separator-collapsed (see header).
+    const canon = (s: string) => {
+      const v = [flat(s), flat(s.replace(/\/\*[\s\S]*?\*\//g, ' ')
+        .replace(/<!--[\s\S]*?-->/g, ' ').replace(/(^|\s)(\/\/|#|--)[^\n]*/g, '$1'))];
+      return [...v, ...v.map(x => x.replace(/_/g, ''))];
+    };
+    const keyFor = (i: number, k: string) => i < 2 ? k : k.replace(/_/g, '');
     const words = (s: string) => s.replace(/'s\b/g, '')
       .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2').replace(/([a-z0-9])([A-Z])/g, '$1 $2')
       .toLowerCase().match(/[a-z0-9]+/g) ?? [];
-    const provenance = (s: string) => {
+    const provenance = (s: string, generic = true) => {
       const t = words(s), near = (i: number, a: number, b: number, set: Set<string>) =>
         t.slice(Math.max(0, i + a), i + b + 1).some(x => set.has(x));
       const CODE = new Set(['new', 'set', 'map', 'const', 'let', 'var', 'function',
@@ -370,22 +445,25 @@ describe('house tape BTC/ETH display consumer', () => {
         [1, 2, 3, 4, 5, 6, 7].filter(j => j <= max).some(j =>
         !t.slice(i + 1, i + j).some(x => brk.has(x)) &&
         ((set.has(t[i + j]) && (j <= 3 || !/^seconds?$/.test(t[i + j]))) || (t[i + j] === 'tape' &&
-          near(i + j, 1, 2, new Set(['data', 'row', 'rows', 'payload', 'payloads', 'values', 'numbers', 'prices'])))));
+          near(i + j, 1, 2, new Set(['data', 'row', 'rows', 'payload', 'payloads', 'values', 'numbers', 'prices', 'samples', 'ticks', 'figures', 'readings', 'observations'])))));
       return t.some((w, i) =>
-        (ADJ.has(w) && adj(i, 7, TGT)) ||
+        (ADJ.has(w) && adj(i, 7, generic ? new Set([...TGT, ...GEN]) : TGT)) ||
         (WEAK.has(w) && adj(i, 3, ROW,
           new Set([...CODE, 'inventoried', 'synthetic', 'invented', 'declared', 'fixture', 'inventory']))) ||
         (SRC.has(w) && (w !== 'exp' + 'ort' || t[i + 1] === 'of') && (near(i, -6, 6, ROW) || (near(i, -6, 6, VAL) && near(i, -6, 6, new Set(['reader', 'tape']))))) ||
         (GIVE.has(w) && (near(i, -4, 4, new Set(['systems'])) ||
           near(i, -2, -1, new Set(['reader'])) ||
           (!['host', 'user'].includes(t[i - 1]) && near(i, 1, 3, new Set(['reader']))))) ||
+        (SYSGIVE.has(w) && near(i, -4, 4, new Set(['systems']))) ||
+        (WEAK.has(w) && t[i + 1] === 'copy' &&
+          near(i + 1, 1, 4, new Set(['reader', 'tape', 'row', 'rows', 'payload', 'payloads']))) ||
         (w === 'from' && (t[i + 1] === 'reader' || (t[i + 1] === 'the' && t[i + 2] === 'reader'))));
     };
     const check = (src: string, expected = [0, 0, 0, 0, 0], relevant = true,
-                   declared = true, c = canon(src)) => {
+                   declared = true, c = canon(src), generic = true) => {
       const faults: string[] = [];
-      const counts = KEYS.map(k => Math.max(...c.map(v => v.split(k).length - 1)));
-      if (relevant && provenance(src)) faults.push('real-provenance');
+      const counts = KEYS.map(k => Math.max(...c.map((v, i) => v.split(keyFor(i, k)).length - 1)));
+      if (relevant && provenance(src, generic)) faults.push('real-provenance');
       if (counts.some((n, i) => n !== expected[i])) faults.push('payload-inventory');
       if (declared && counts[0] > 0 && !/SYNTHETIC-FIXTURE/.test(src)) faults.push('undeclared-payload');
       return faults;
@@ -408,7 +486,16 @@ describe('house tape BTC/ETH display consumer', () => {
                      `${KEY.slice(0, 8)}\\137${KEY.slice(9)}`, KEY.toUpperCase(),
                      KEY.replace('_', '-'), `${KEY.slice(0, 8)}&#95;${KEY.slice(9)}`,
                      `${KEY.slice(0, 8)}%5F${KEY.slice(9)}`,
-                     KEY.slice(0, 8) + KEY[9].toUpperCase() + KEY.slice(10)])
+                     KEY.slice(0, 8) + KEY[9].toUpperCase() + KEY.slice(10),
+                     `[['${KEY.slice(0, 8)}','${KEY.slice(9)}'].join('_')]`,
+                     `'${'_'}'.join(['${KEY.slice(0, 8)}', '${KEY.slice(9)}'])`,
+                     `concat_ws('_', '${KEY.slice(0, 8)}', '${KEY.slice(9)}')`,
+                     `implode('_', ['${KEY.slice(0, 8)}', '${KEY.slice(9)}'])`,
+                     `'{}_{}'.format('${KEY.slice(0, 8)}', '${KEY.slice(9)}')`,
+                     `sprintf("%s_%s", "${KEY.slice(0, 8)}", "${KEY.slice(9)}")`,
+                     `${KEY.slice(0, 8)} ${KEY.slice(9)}`,
+                     `${KEY.slice(0, 8)}.${KEY.slice(9)}`,
+                     `${KEY.slice(0, 8)}/${KEY.slice(9)}`])
       assert.ok(check(`const p = ${p};`).length, p);
     for (const p of ['re*al BTC rea*der row', 'pro*duction BTC row', 'li*ve BTC payload',
                      "rea*der's re*al row", 'pro*vided by the Systems desk', 'rea*der snap*shot',
@@ -423,7 +510,11 @@ describe('house tape BTC/ETH display consumer', () => {
                      'exp*ort of rea*der rows', 'from the rea*der', 're*al on-chain rea*der row',
                      'ac*tual v0.3 BTC row', 'rec*orded rea*der row', 'ver*batim rea*der row',
                      'his*torical rea*der row', 'obs*erved rea*der row', 'arc*hive rea*der row',
-                     'dow*nloaded rea*der row', 're*al BTC on chain v0 3 rea*der row'])
+                     'dow*nloaded rea*der row', 're*al BTC on chain v0 3 rea*der row',
+                     're*al da*ta', 'pro*duction da*ta', 'li*ve sam*ples', 'li*ve ti*cks',
+                     'ac*tual fig*ures', 'pro*duction rea*dings', 'gen*uine obs*ervations',
+                     'Systems han*ded us this ro*w', 'Systems ga*ve us this ro*w',
+                     'se*nt by Systems', 'exa*ct copy of the rea*der'])
       assert.ok(check('// ' + p.replace(/\*/g, '')).length, p);
     for (const p of ['the host reads only the reader address it supplies',
                      'user-supplied reader URL only, no default',
@@ -435,7 +526,9 @@ describe('house tape BTC/ETH display consumer', () => {
     for (const p of ['exa*ct head and exa*ct tree, checked first',
                      'ori*ginal design, ra*w text unrelated to any feed',
                      'the tr*ue side word only, shown plainly',
-                     'covers only the exa*ct inventoried payload occurrence'])
+                     'covers only the exa*ct inventoried payload occurrence',
+                     'synthetic da*ta, invented sam*ples and ti*cks only',
+                     'exa*ct copy of the design, checked first'])
       assert.deepEqual(check('// ' + p.replace(/\*/g, '')), [], p);
     // Exact inventory: [price, twap, source, age, divergence] key counts.
     const inventory: Record<string, number[]> = {
@@ -444,9 +537,9 @@ describe('house tape BTC/ETH display consumer', () => {
       'packages/core/src/compiler/__tests__/HouseTapeBypass.test.ts': [1, 2, 1, 1, 2],
       'packages/core/src/compiler/__tests__/HouseTapeR3.test.ts': [1, 3, 1, 1, 1],
       'packages/core/src/compiler/__tests__/HouseTapeCompiler.test.ts': [0, 6, 0, 0, 0],
-      'packages/core/src/traits/HouseTapeTrait.ts': [2, 14, 14, 4, 10],
+      'packages/core/src/traits/HouseTapeTrait.ts': [2, 14, 14, 5, 11],
       // Transpiled sibling, types stripped; absent from the repo tree.
-      'packages/core/src/traits/HouseTapeTrait.js': [2, 12, 12, 3, 8],
+      'packages/core/src/traits/HouseTapeTrait.js': [2, 12, 12, 4, 9],
     };
     // Production code carries the keys, not a fixture: declaration-exempt
     // by exact path only, counts above still exact.
@@ -485,9 +578,11 @@ describe('house tape BTC/ETH display consumer', () => {
       const src = readFileSync(resolve(root, rel), 'utf8');
       const c = canon(src);
       const relevant = !provenanceExempt.has(rel) && (/house[-_]?tape/i.test(rel) || /house_tape|HouseTape/.test(src) ||
-        KEYS.some(k => c.some(v => v.includes(k))));
+        KEYS.some(k => c.some((v, i) => v.includes(keyFor(i, k)))));
+      const generic = /house[-_]?tape/i.test(rel) ||
+        KEYS.some(k => c.some((v, i) => v.includes(keyFor(i, k))));
       assert.deepEqual(check(src, inventory[rel] ?? [0, 0, 0, 0, 0], relevant,
-        !declarationExempt.has(rel), c), [], rel);
+        !declarationExempt.has(rel), c, generic), [], rel);
     }
     assert.ok(total <= 384 * 1024 * 1024, `total size bound: ${total}`);
   }, 180_000);

@@ -411,23 +411,33 @@ function normalizeBreaker(b: unknown): Normalized['breaker'] {
 }
 /** Bounded, cycle-safe payload check. Deny-lists catch labels, not provenance. */
 function payloadIssue(payload: unknown): 'invalid' | 'venue' | null {
+  // Source-like keys by pattern, not an exact list (Claude round 2): a key
+  // whose letters carry a source/provider/vendor/origin/upstream/venue/
+  // exchange/label/feed/service/endpoint/src stem, plurals and compounds
+  // included, and every nested or array value under it inherits the check.
+  // Values read as NFKC + lowercase + letters only, so space, hyphen,
+  // fullwidth and zero-width spellings count like the plain name; substrings,
+  // not word boundaries ("KalshiExchange" is a venue label). The trade-off
+  // is a few false stops ("look x" reads as okx), each failing closed to
+  // UNKNOWN with a reason and a fix. Unlabelled venue data stays the named
+  // spoof bound (labels, not provenance).
+  const letters = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[^a-z]/g, '');
+  const sourceLike = (key: string) =>
+    /(source|src|provider|vendor|origin|upstream|venue|exchange|label|feed|service|endpoint)/.test(letters(key));
   let nodes = 0;
   const seen = new Set<unknown>();
-  const stack: Array<[unknown, number, string]> = [[payload, 0, '']];
+  const stack: Array<[unknown, number, boolean]> = [[payload, 0, false]];
   while (stack.length) {
-    const [v, d, key] = stack.pop()!;
+    const [v, d, src] = stack.pop()!;
     if (++nodes > 2000 || d > 8) return 'invalid';
     if (typeof v === 'string') {
       if (v.length > 4096) return 'invalid';
-      // Substrings, not word boundaries: "KalshiExchange" is a venue label.
-      // Unlabelled venue data stays the named spoof bound (labels, not provenance).
-      if (/^(source|label|crosscheck_source|service|endpoint|provider|origin|venue|exchange)$/i.test(key) &&
-          /(kalshi|coinbase|deribit|okx)/i.test(v)) return 'venue';
+      if (src && /(kalshi|coinbase|deribit|okx)/.test(letters(v))) return 'venue';
     } else if (v && typeof v === 'object') {
       if (seen.has(v)) return 'invalid';
       seen.add(v);
-      if (Array.isArray(v)) { if (v.length > 256) return 'invalid'; for (const x of v) stack.push([x, d + 1, key]); }
-      else for (const [k, x] of Object.entries(v as Record<string, unknown>)) stack.push([x, d + 1, k]);
+      if (Array.isArray(v)) { if (v.length > 256) return 'invalid'; for (const x of v) stack.push([x, d + 1, src]); }
+      else for (const [k, x] of Object.entries(v as Record<string, unknown>)) stack.push([x, d + 1, src || sourceLike(k)]);
     }
   }
   try { if (JSON.stringify(payload)?.length > 65536) return 'invalid'; } catch { return 'invalid'; }
@@ -467,7 +477,8 @@ const HOUSE_TAPE_COMPONENT_SETS = Object.freeze({
   ETH: { chains: ['ethereum', 'base'], wrappers: ['WETH'], quotes: ['USDC', 'USDT'] },
 } as const);
 /**
- * The floor counts pools, not rows: distinct pool ids, each carrying
+ * The floor counts pools, not rows: distinct chain + address identities,
+ * each carrying
  * pool/chain/wrapper/quote in the closed v0.3 sets, a pool id that matches
  * its own chain/wrapper/quote, and a positive finite component price.
  * A spoofed payload can still invent all of this — unauthenticated bound.
@@ -483,8 +494,12 @@ function componentsWellShaped(comps: Array<Record<string, unknown>>, asset: Hous
         !(sets.quotes as readonly string[]).includes(c.quote)) return false;
     if (!new RegExp(`^${c.chain}:${c.wrapper}/${c.quote}@0x[0-9a-fA-F]{8}$`).test(c.pool)) return false;
     if (typeof c.price !== 'number' || !Number.isFinite(c.price) || c.price <= 0) return false;
-    // Hex case is not a second pool: 0x8ad599c3 and 0x8AD599C3 are one.
-    const id = c.pool.toLowerCase();
+    // Identity is chain + address, not the whole label (Claude round 2):
+    // one address relabelled under several wrapper/quote labels, or in
+    // another hex case, is one pool and cannot fill the floor, depth or
+    // diversity; the same address on two chains stays two contracts.
+    // Malformed or missing identity already failed the shape checks above.
+    const id = `${c.chain}:${c.pool.slice(c.pool.indexOf('@') + 1).toLowerCase()}`;
     if (ids.has(id)) return false;
     ids.add(id);
   }
