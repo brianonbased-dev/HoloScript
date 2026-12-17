@@ -2,10 +2,15 @@
  * BTC/ETH amendment proof (2026-12-17 clerk conditions, docs/house-tape-clerk-conditions-2026-12-17.md; not Lawyer's six).
  * SYNTHETIC-FIXTURE: invented test data below — not a reader row, not spot,
  * not a contract's settlement, no performance claim. Constants come from the
- * floor design alone (round prices, fixed test time, invented pool ids,
- * minimal 3-pool floors); only the reader v0.3 shape and closed
- * chain/wrapper/quote classes are preserved. Earlier branch history still
- * carries the earlier rows disclosed in the PR body; this file does not.
+ * floor design alone (round prices, fixed test time, minimal 3-pool
+ * floors); only the reader v0.3 shape and closed chain/wrapper/quote
+ * classes are preserved. The row builder's pool ids are invented; two pool
+ * strings in the compile plants below are public chain ids, not invented
+ * and not reader values — the Uniswap V3 factory address, and one public
+ * Uniswap V3 pool address in the duplicate-identity plant. Every row value
+ * (prices, twaps, ages, divergence) is invented. Earlier branch history
+ * still carries the earlier rows disclosed in the PR body; this file
+ * does not.
  * Host payload is unauthenticated; no endpoint/fetch/default/demo data ships.
  * HoloScript fetches nothing; the host reads only the reader address it supplies.
  */
@@ -405,6 +410,72 @@ describe('house tape BTC/ETH display consumer', () => {
     }
   });
 
+  it('venue names under ordinary address, market and settlement keys stop', () => {
+    // Cure14 (Claude round 3, Fault A): only source-like keys carried
+    // the venue check, so a barred venue named under the ordinary keys
+    // an honest host writes the same facts in — address/URL, market,
+    // settlement/grading — read fresh at cure13. The cure reads every
+    // string leaf for a venue name, whatever its key, and reads the
+    // leaves of one field's value together, so fragments inside one
+    // field's value under an ordinary key stop too. Clean house/host
+    // values under the same keys stay fresh; false stops go only to
+    // UNKNOWN.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    for (const [k, v] of [['url', 'https://api.coinbase.com/v2'],
+      ['api_url', 'https://api.kalshi.com/trade-api/v2'],
+      ['base_url', 'https://www.deribit.com/api/v2'], ['price_url', 'okx'],
+      ['rpc', 'https://rpc.coinbase.com'], ['host', 'api.kalshi.com'],
+      ['ws', 'wss://ws-feed.deribit.com/ws/api/v2'],
+      ['market', 'COINBASE:ETHUSD'], ['ticker', 'kalshi'],
+      ['symbol', 'OKX:BTCUSDT'], ['pair', 'deribit'],
+      ['settlement', 'kalshi'], ['settled_by', 'coinbase'],
+      ['graded_by', 'deribit'], ['oracle', 'okx'], ['index', 'coinbase'],
+      ['benchmark', 'kalshi']] as any[]) {
+      const p = clone(ETH); p[k] = v; bad(show(p), 'mismatched');
+    }
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    for (const mut of [
+      (p: any) => { p.url = ['coin', 'base']; },
+      (p: any) => { p.market = { a: 'deri', b: 'bit' }; },
+      (p: any) => { p.components[0].url = 'coinbase'; },
+      (p: any) => { p.meta = { link: { url: 'okx' } }; },
+    ]) { const p = clone(ETH); mut(p); bad(show(p), 'mismatched'); }
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    for (const [k, v] of [['url', 'http://127.0.0.1:8080/health'],
+      ['api_url', 'http://localhost:9100/tape'], ['host', '127.0.0.1'],
+      ['rpc', 'http://127.0.0.1:8545'], ['ws', 'ws://127.0.0.1:8080/feed'],
+      ['market', 'WETH/USDC'], ['ticker', 'ETH-USD'], ['symbol', 'WETH'],
+      ['pair', 'WETH/USDC'], ['settlement', 'house reader'],
+      ['settled_by', 'your own reader'], ['graded_by', 'house'],
+      ['oracle', 'house reader'], ['index', 'house'],
+      ['benchmark', 'house pools']] as any[]) {
+      const p = clone(ETH); p[k] = v; assert.equal(show(p).state, 'fresh', k);
+    }
+  });
+
+  it('a present depth is floored: positive finite or the read stops', () => {
+    // Cure14 (Claude round 3, Fault B; clerk condition 7): the field is
+    // floored if present, but at cure13 a component depth of 0, -5 or
+    // "x" — or one at the top — read fresh. Reader v0.3 carries no
+    // depth field; the floor stands for any payload that carries one,
+    // and an absent depth keeps the behaviour it always had (every
+    // other group in this file reads without one and stays fresh).
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    for (const mut of [
+      (p: any) => { p.components[0].depth = 0; },
+      (p: any) => { p.components[1].depth = -5; },
+      (p: any) => { p.components[2].depth = 'x'; },
+      (p: any) => { p.components[0].depth = null; },
+      (p: any) => { for (const c of p.components) c.depth = 0; },
+      (p: any) => { p.depth = 0; },
+      (p: any) => { p.depth = -5; },
+      (p: any) => { p.depth = 'x'; },
+    ]) { const p = clone(ETH); mut(p); bad(show(p), 'invalid'); }
+    const q = clone(ETH); for (const c of q.components) c.depth = 250000.5;
+    assert.equal(show(q).state, 'fresh');
+    const r = clone(ETH); r.depth = 100; assert.equal(show(r).state, 'fresh');
+  });
+
   // Cure11 no-repeat guard (2026-12-17, Lawyer clerk memo), as a contract:
   // walk the repo root once and scan every text file — apps, benchmarks,
   // services, docs, scripts, research and .claude are NOT skipped, because
@@ -466,7 +537,12 @@ describe('house tape BTC/ETH display consumer', () => {
   // variables or interleaved literal text, symlinks, binary
   // extensions and skipped build trees are beyond it; review checks
   // construction. No earlier values or value-derived fingerprints embedded.
-  it('house-tape fixtures are declared synthetic; real provenance language is refused', () => {
+  // The provenance half catches the listed vocabulary — the word sets
+  // spelled out in the test below — and no other words: an unlisted
+  // synonym passes, and that bound is stated here rather than widened
+  // again (cure14, Claude round 3 note; a word list cannot be completed,
+  // and the exact shape inventory above is the strong half).
+  it('house-tape fixtures are declared synthetic; the listed provenance vocabulary is refused', () => {
     // Keys and marker words assembled so the guard does not trip itself.
     const KEYS = ['ecirp_detupmoc', 'm51_pawt', 'crs_detupmoc', 's_ega_pawt',
                   'pb_ecnegrevid'].map(s => [...s].reverse().join(''));

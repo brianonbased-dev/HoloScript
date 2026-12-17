@@ -410,7 +410,7 @@ function normalizeBreaker(b: unknown): Normalized['breaker'] {
   return typeof o.state === 'string' ? { state: o.state, divergence_bp: num(o.divergence_bp) } : null;
 }
 /** Bounded, cycle-safe payload check. Deny-lists catch labels, not provenance. */
-function payloadIssue(payload: unknown): 'invalid' | 'venue' | null {
+function payloadIssue(payload: unknown): 'invalid' | 'venue' | 'depth' | null {
   // Source-like keys by pattern, not an exact list (Claude round 2, widened
   // at cure12 on Problem Finder's cure11 plants and at cure13 on its
   // cure12 observation): a key whose letters carry
@@ -441,6 +441,32 @@ function payloadIssue(payload: unknown): 'invalid' | 'venue' | null {
   // label split across separate objects is beyond this check, named in
   // the cure12 report. The trade-off is a few false stops ("look x" reads
   // as okx), each failing closed to UNKNOWN with a reason and a fix.
+  // Cure14 (Claude round 3) widens where values are read, not the key
+  // pattern: a barred venue named under ordinary keys — an address or
+  // URL key (url, api_url, rpc, host), a market key (market, ticker,
+  // symbol, pair), a settlement or grading key (settlement, settled_by,
+  // graded_by, oracle, index, benchmark) — read fresh, because only
+  // source-like keys carried the check. Those classes name the same
+  // facts the source-like keys name, in the places an honest host
+  // writes them, and a stem list for them would be one more list the
+  // next ordinary key escapes. So every string leaf is now read for a
+  // venue name, whatever its key, and the leaves of one field's value
+  // are read together, so a label fragmented inside one field's value
+  // stops under an ordinary key as it already did under a source-like
+  // key. The wider join across sibling keys of one object stays scoped
+  // to source-like keys: joining every field of an object would let
+  // innocent neighbours spell a venue by accident (a breaker state of
+  // ok beside an x-initial note). Named bounds, honestly: a label
+  // fragmented across sibling ordinary keys of one object is beyond
+  // this check, as is one split across separate objects; a venue name
+  // carried as a key itself is not read, because keys are not values;
+  // unlabelled venue data stays the spoof bound below. The false-stop
+  // direction is unchanged: UNKNOWN with a reason and a fix, never a
+  // wrong number. A present depth is floored in the same walk (clerk
+  // condition 7): on a component or at the top, the field named depth
+  // must hold a positive finite number or the read stops. Reader v0.3
+  // carries no depth field; the floor stands for any payload that
+  // carries one, and an absent depth keeps the behaviour it always had.
   // Unlabelled venue data stays the named spoof bound (labels, not
   // provenance). Diacritic, homoglyph and leet respellings of a value are
   // likewise beyond the four named respellings, named residual since
@@ -466,18 +492,26 @@ function payloadIssue(payload: unknown): 'invalid' | 'venue' | null {
     if (++nodes > 2000 || d > 8) return 'invalid';
     if (typeof v === 'string') {
       if (v.length > 4096) return 'invalid';
-      if (src && venueName.test(letters(v))) return 'venue';
+      if (venueName.test(letters(v))) return 'venue';
     } else if (v && typeof v === 'object') {
       if (seen.has(v)) return 'invalid';
       seen.add(v);
       if (Array.isArray(v)) { if (v.length > 256) return 'invalid'; for (const x of v) stack.push([x, d + 1, src]); }
       else {
-        const entries = Object.entries(v as Record<string, unknown>);
+        const o = v as Record<string, unknown>;
+        if (Object.prototype.hasOwnProperty.call(o, 'depth')) {
+          const dv = o.depth;
+          if (dv !== undefined &&
+              !(typeof dv === 'number' && Number.isFinite(dv) && dv > 0)) return 'depth';
+        }
+        const entries = Object.entries(o);
         const frag: string[] = [];
-        for (const [k, x] of entries) if (sourceLike(k)) {
+        for (const [k, x] of entries) {
           const budget = { n: 512 };
-          frag.push(...collect(x, d + 1, budget));
+          const leaves = collect(x, d + 1, budget);
           if (budget.n <= 0) return 'invalid';
+          if (leaves.length && venueName.test(leaves.join(''))) return 'venue';
+          if (sourceLike(k)) frag.push(...leaves);
         }
         if (frag.length && venueName.test(frag.join(''))) return 'venue';
         for (const [k, x] of entries) stack.push([x, d + 1, src || sourceLike(k)]);
@@ -584,6 +618,7 @@ export function readHouseTape(payload: unknown, options: HouseTapeReadOptions): 
   const classified = classifyHouseTapeUrl(options.readerUrl);
   if (!classified.ok) return bad(classified.issue === 'denied' ? 'mismatched' : 'invalid', classified.issue, messageForIssue(classified.issue));
   if (issue === 'venue') return bad('mismatched', 'venue_payload', HOUSE_TAPE_MESSAGES.denied);
+  if (issue === 'depth') return bad('invalid', 'depth', 'a present depth is not a positive finite number');
   if (issue) return bad('invalid', 'payload_bounds', 'payload is malformed or too large');
   if (!got || !('n' in got)) return bad(got?.error ?? 'missing', got?.code ?? 'no_data', got?.reason ?? HOUSE_TAPE_REASONS.noData);
   if (!n) return bad('missing', 'no_data', HOUSE_TAPE_REASONS.noData);
