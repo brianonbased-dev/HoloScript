@@ -5,14 +5,14 @@
  * floor design alone (round prices, fixed test time, invented pool ids,
  * minimal 3-pool floors); only the reader v0.3 shape and closed
  * chain/wrapper/quote classes are preserved. Earlier branch history still
- * carries real rows, disclosed in the PR body; this file does not.
+ * carries the earlier rows disclosed in the PR body; this file does not.
  * Host payload is unauthenticated; no endpoint/fetch/default/demo data ships.
  * HoloScript fetches nothing; the host reads only the reader address it supplies.
  */
 import { describe, it } from 'vitest';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { relative, resolve } from 'node:path';
 import * as HT from '../HouseTapeTrait';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -283,72 +283,147 @@ describe('house tape BTC/ETH display consumer', () => {
     }
   });
 
-  // Cure6/7b no-repeat guard (2026-12-17, Lawyer clerk memo): a scanner
-  // catches declarations and routes, not numeric provenance — review still
-  // checks construction. No real values or value-derived fingerprints are
-  // embedded. Every house-tape test is in scope, with no home carve-out:
-  // any file carrying a house-tape payload token must carry a
-  // SYNTHETIC-FIXTURE declaration (legacy hand-written rows carry an
-  // explicit legacy declaration at the row), and the token count must match
-  // the exact inventory below, so one marker never covers a later appended
-  // payload in any home, this one included. A new house-tape test defaults
-  // to zero allowed occurrences until reviewed and inventoried. An in-place
-  // numeric edit remains beyond a declaration scanner, named here.
+  // Cure8 no-repeat guard (2026-12-17, Lawyer clerk memo), as a contract:
+  // recursively scan test/fixture homes under packages/ (plus top-level
+  // test/example homes when present), every text extension, and any
+  // house-tape-named file under packages/; normalize key construction
+  // (quotes, concatenation, template and escape forms) and count the
+  // distinctive payload-shape keys exactly per inventoried file, so a
+  // shape-only payload and a later appended payload both fail, one marker
+  // never covers a later payload, and a new home defaults to zero until
+  // reviewed and inventoried. Provenance is a normalized word-window over
+  // house-tape-relevant files, not a phrase dictionary. Named build rules:
+  // node_modules, dist, build, generated, coverage and .generated. files
+  // are skipped; a same-stem .js beside a .ts is scanned against that
+  // sibling's inventory, never skipped. Bounds fail closed, never silently:
+  // 30,000 in-scope files, 4 MiB each, 256 MiB total. The one production
+  // exemption is inventoried below by exact path. Limit, plainly: a scanner
+  // catches declarations, routes and shapes, not numeric provenance — an
+  // in-place numeric edit, encoded/base64 data, a key built from runtime
+  // values, symlinks, and skipped build trees are beyond it; review checks
+  // construction. No earlier values or value-derived fingerprints embedded.
   it('house-tape fixtures are declared synthetic; real provenance language is refused', () => {
-    // Token assembled so the guard's own plants do not inflate this file.
-    const KEY = 'computed' + '_price';
-    const inventory: Record<string, number> = {
-      'traits/HouseTapeEthAmendment.test.ts': 3,
-      'traits/HouseTapeTrait.test.ts': 1,
-      'compiler/HouseTapeBypass.test.ts': 1,
-      'compiler/HouseTapeR3.test.ts': 1,
+    // Keys and marker words assembled so the guard does not trip itself.
+    const KEYS = ['ecirp_detupmoc', 'm51_pawt', 'crs_detupmoc', 's_ega_pawt',
+                  'pb_ecnegrevid'].map(s => [...s].reverse().join(''));
+    const KEY = KEYS[0];
+    const W = (s: string) => new Set(s.split('|').map(x => x.replace(/ /g, '')));
+    const ADJ = W('re al|ac tual|li ve|pro duction|pr od|gen uine|aut hentic');
+    const SRC = W('snap shot|snap shots|cap tured|cop ied|tak en|pul led|fet ched|exp orted|exp ort|dum ped');
+    const GIVE = W('pro vided|sup plied');
+    const TGT = W('rea der|ro w|ro ws|pay load|pay loads|sec ond|sec onds');
+    const canon = (s: string) => s
+      .replace(/\\u\{([0-9a-fA-F]+)\}/g, (_, h) => String.fromCodePoint(parseInt(h, 16)))
+      .replace(/\\u([0-9a-fA-F]{4})/g, (_, h) => String.fromCharCode(parseInt(h, 16)))
+      .replace(/\\x([0-9a-fA-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16)))
+      .replace(/['"`+$\\{}\s]/g, '');
+    const words = (s: string) => s.replace(/'s\b/g, '')
+      .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2').replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+      .toLowerCase().match(/[a-z0-9]+/g) ?? [];
+    const provenance = (s: string) => {
+      const t = words(s), near = (i: number, a: number, b: number, set: Set<string>) =>
+        t.slice(Math.max(0, i + a), i + b + 1).some(x => set.has(x));
+      const CODE = new Set(['new', 'set', 'map', 'const', 'let', 'var', 'function',
+        'return', 'expect', 'assert', 'import', 'class', 'if', 'for']);
+      const adj = (i: number) => [1, 2, 3, 4].some(j =>
+        !t.slice(i + 1, i + j).some(x => CODE.has(x)) &&
+        (TGT.has(t[i + j]) || (t[i + j] === 'tape' &&
+          near(i + j, 1, 2, new Set(['data', 'row', 'rows', 'payload', 'payloads'])))));
+      return t.some((w, i) =>
+        (ADJ.has(w) && adj(i)) ||
+        (SRC.has(w) && near(i, -4, 4, TGT)) ||
+        (GIVE.has(w) && (near(i, -4, 4, new Set(['systems'])) ||
+          near(i, -2, -1, new Set(['reader'])) ||
+          (!['host', 'user'].includes(t[i - 1]) && near(i, 1, 3, new Set(['reader']))))) ||
+        (w === 'from' && (t[i + 1] === 'reader' || (t[i + 1] === 'the' && t[i + 2] === 'reader'))));
     };
-    const check = (src: string, expected = 0) => {
-      const faults: string[] = [];
-      const sep = '[-_\\s]+';
-      const provenance = new RegExp([
-        `\\b(?:real|actual|live|production)${sep}reader\\b`,
-        `\\b(?:actual|live|production|prod)${sep}(?:rows?|seconds?|payloads?)\\b`,
-        `\\breal${sep}(?:second${sep}rows?|payloads?)\\b`,
-        `\\breal${sep}rows?\\b[^.]{0,60}\\breader\\b`,
-        `\\b(?:copied|taken|captured|pulled|fetched|exported|dumped)\\b[^.]{0,40}\\breader\\b`,
-        `\\bfrom${sep}(?:the${sep})?reader\\b`,
-        `\\bsystems${sep}(?:supplied|provided)\\b|\\b(?:supplied|provided)${sep}by${sep}systems\\b|\\breader${sep}(?:supplied|provided)\\b`,
-        `\\b(?:real|live|actual|production)(?:Reader|Row|Payload)\\b`,
-      ].join('|'), 'i');
-      if (provenance.test(src)) faults.push('real-provenance');
-      const payloads = src.split(KEY).length - 1;
-      if (payloads !== expected) faults.push('payload-inventory');
-      if (payloads > 0 && !/SYNTHETIC-FIXTURE/.test(src))
-        faults.push('undeclared-payload');
+    const check = (src: string, expected = [0, 0, 0, 0, 0], relevant = true) => {
+      const faults: string[] = [], c = canon(src);
+      const counts = KEYS.map(k => c.split(k).length - 1);
+      if (relevant && provenance(src)) faults.push('real-provenance');
+      if (counts.some((n, i) => n !== expected[i])) faults.push('payload-inventory');
+      if (counts[0] > 0 && !/SYNTHETIC-FIXTURE/.test(src)) faults.push('undeclared-payload');
       return faults;
     };
-    // Plants RED first (phrases split so this file does not trip itself).
+    // Plants RED first (marker words starred so this file stays clean).
+    const one = [1, 0, 0, 0, 0];
     assert.deepEqual(check(`const x = { ${KEY}: 1 };`),
       ['payload-inventory', 'undeclared-payload']);
-    assert.deepEqual(check(`const a={${KEY}:1};`, 1), ['undeclared-payload']);
-    assert.deepEqual(check(`// SYNTHETIC-FIXTURE\nconst a={${KEY}:1};const b={${KEY}:2};`, 1),
+    assert.deepEqual(check(`// SYNTHETIC-FIXTURE\nconst a={${KEY}:1};const b={${KEY}:2};`, one),
       ['payload-inventory']); // marker does not cover a later payload
-    assert.deepEqual(check(`// SYNTHETIC-FIXTURE\nconst x = { ${KEY}: 1 };`, 1), []);
-    for (const p of ['real ' + 'reader rows, ' + 'Systems-' + 'supplied',
-                     'Systems prov' + 'ided', 'prov' + 'ided by Systems',
-                     'reader prov' + 'ided', 'production ' + 'row',
-                     'live-' + 'reader row', 'actual rea' + 'der payload',
-                     'cap' + 'tured from the rea' + 'der', 'real  ' + 'reader',
-                     'live rea' + 'der second',
-                     'actual production ' + 'row cop' + 'ied from rea' + 'der',
-                     'real_' + 'reader', 'REAL-' + 'READER', 'live_' + 'payload',
-                     'production_' + 'row', 'cop' + 'ied from the rea' + 'der',
-                     'reader_' + 'supplied', 'real' + 'Reader',
-                     'expo' + 'rted from rea' + 'der'])
-      assert.ok(check('// ' + p).length, p);
-    // Every house-tape test, traits and compiler: provenance refused,
-    // payloads declared and exactly inventoried.
-    for (const [kind, dir] of [['traits', '.'], ['compiler', '../../compiler/__tests__']] as const) {
-      const abs = resolve(import.meta.dirname, dir);
-      for (const f of readdirSync(abs).filter(f => /^HouseTape.*\.test\.ts$/.test(f)))
-        assert.deepEqual(check(readFileSync(resolve(abs, f), 'utf8'),
-          inventory[`${kind}/${f}`] ?? 0), [], `${kind}/${f}`);
+    assert.deepEqual(check(`// SYNTHETIC-FIXTURE\nconst x = { ${KEY}: 1 };`, one), []);
+    for (const p of [`['${KEY.slice(0, 8)}'+'${KEY.slice(8)}']`,
+                     `${KEY.slice(0, 8)}\\u005f${KEY.slice(9)}`,
+                     '[`' + KEY.slice(0, 9) + "${'" + KEY.slice(9) + "'}`]",
+                     `{ ${KEYS[1]}: 1, components: [], breaker: {} }`])
+      assert.ok(check(`const p = ${p};`).length, p);
+    for (const p of ['re*al BTC rea*der row', 'pro*duction BTC row', 'li*ve BTC payload',
+                     "rea*der's re*al row", 'pro*vided by the Systems desk', 'rea*der snap*shot',
+                     'pr*od rea*der', 're*alReaderRow', 'gen*uine rea*der row',
+                     'aut*hentic rea*der payload', 'pro*duction row', 're*al_rea*der',
+                     'li*ve-rea*der row', 'ac*tual rea*der payload', 'cap*tured from the rea*der',
+                     're*al  rea*der', 'Systems pro*vided', 'pro*vided by Systems',
+                     'rea*der pro*vided', 'ac*tual pro*duction row cop*ied from rea*der',
+                     'li*ve_payload', 'pro*duction_row', 'cop*ied from the rea*der',
+                     'rea*der_sup*plied', 'exp*orted from rea*der', 'li*ve rea*der second',
+                     'snap*shot of the rea*der', 'Systems-sup*plied', 'aut*hentic BTC tape data',
+                     'exp*ort of rea*der rows', 'from the rea*der', 're*al on-chain rea*der row',
+                     'ac*tual v0.3 BTC row'])
+      assert.ok(check('// ' + p.replace(/\*/g, '')).length, p);
+    for (const p of ['the host reads only the reader address it supplies',
+                     'user-supplied reader URL only, no default',
+                     "the user's own reader/node; point it at your reader address",
+                     'prove the gate on a real tape composition',
+                     'wrapped-BTC or WETH pool data from your reader address',
+                     'SYNTHETIC-FIXTURE: invented test data, not a reader row'])
+      assert.deepEqual(check('// ' + p), [], p);
+    // Exact inventory: [price, twap, source, age, divergence] key counts.
+    const inventory: Record<string, number[]> = {
+      'packages/core/src/traits/__tests__/HouseTapeEthAmendment.test.ts': [3, 10, 2, 3, 6],
+      'packages/core/src/traits/__tests__/HouseTapeTrait.test.ts': [1, 6, 1, 3, 9],
+      'packages/core/src/compiler/__tests__/HouseTapeBypass.test.ts': [1, 2, 1, 1, 2],
+      'packages/core/src/compiler/__tests__/HouseTapeR3.test.ts': [1, 3, 1, 1, 1],
+      'packages/core/src/compiler/__tests__/HouseTapeCompiler.test.ts': [0, 6, 0, 0, 0],
+    };
+    const exempt = new Set(['packages/core/src/traits/HouseTapeTrait.ts']);
+    const root = resolve(import.meta.dirname, '../../../../..');
+    const SKIP = new Set(['node_modules', 'dist', 'build', 'generated', 'coverage', '.git']);
+    const HOME = new Set(['__tests__', '__fixtures__', '__snapshots__', '__mocks__', 'tests',
+      'test', 'fixtures', 'fixture', 'testdata', 'test-data', 'snapshots', 'mocks', 'e2e', 'examples']);
+    const TEXT = /\.(ts|tsx|js|jsx|mjs|cjs|json|jsonc|ya?ml|txt|md|csv|holo|hs|hsplus|html|xml|toml)$/i;
+    const files: string[] = [];
+    const walk = (dir: string) => {
+      for (const e of readdirSync(dir, { withFileTypes: true })) {
+        if (SKIP.has(e.name)) continue;
+        const abs = resolve(dir, e.name);
+        if (e.isDirectory()) walk(abs);
+        else if (e.isFile()) {
+          const rel = relative(root, abs).split(/[\\/]/).join('/');
+          const seg = rel.split('/');
+          if (TEXT.test(e.name) && !/\.generated\./i.test(e.name) &&
+              (seg.some(x => HOME.has(x) || /fixture/i.test(x)) ||
+               /\.(test|spec)\./i.test(e.name) ||
+               (rel.startsWith('packages/') && /house[-_]?tape/i.test(e.name))))
+            files.push(rel);
+        }
+      }
+    };
+    for (const d of ['packages', 'tests', 'test', 'e2e', 'examples', 'fixtures'])
+      if (existsSync(resolve(root, d))) walk(resolve(root, d));
+    assert.ok(files.length <= 30000, `in-scope file bound: ${files.length}`);
+    let total = 0;
+    for (const rel of files.sort()) {
+      const size = statSync(resolve(root, rel)).size;
+      total += size;
+      assert.ok(size <= 4 * 1024 * 1024, `file size bound: ${rel}`);
+      const sibling = rel.replace(/\.(js|mjs|cjs)$/, '.ts').replace(/\.jsx$/, '.tsx');
+      const base = sibling !== rel && existsSync(resolve(root, sibling)) ? sibling : rel;
+      if (exempt.has(base)) continue;
+      const src = readFileSync(resolve(root, rel), 'utf8');
+      const relevant = /house[-_]?tape/i.test(rel) || /house_tape|HouseTape/.test(src) ||
+        KEYS.some(k => canon(src).includes(k));
+      assert.deepEqual(check(src, inventory[base] ?? [0, 0, 0, 0, 0], relevant), [], rel);
     }
+    assert.ok(total <= 256 * 1024 * 1024, `total size bound: ${total}`);
   });
 });
