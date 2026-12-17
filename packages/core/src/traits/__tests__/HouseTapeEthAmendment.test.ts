@@ -1,133 +1,47 @@
 /**
  * BTC/ETH amendment proof (2026-12-17 clerk conditions, docs/house-tape-clerk-conditions-2026-12-17.md; not Lawyer's six).
- * Real reader v0.3 second rows, 2026-12-16T23:59:59Z, Systems-supplied.
+ * SYNTHETIC-FIXTURE: invented test data below — not a reader row, not spot,
+ * not a contract's settlement, no performance claim. Constants come from the
+ * floor design alone (round prices, fixed test time, invented pool ids,
+ * minimal 3-pool floors); only the reader v0.3 shape and closed
+ * chain/wrapper/quote classes are preserved. Earlier branch history still
+ * carries real rows, disclosed in the PR body; this file does not.
  * Host payload is unauthenticated; no endpoint/fetch/default/demo data ships.
  * HoloScript fetches nothing; the host reads only the reader address it supplies.
  */
 import { describe, it } from 'vitest';
 import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import * as HT from '../HouseTapeTrait';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const m = HT as any;
-const ETH = {
-  "type": "second",
-  "t": 1797465599,
-  "asset": "ETH",
-  "computed_price": 1355.647961777876,
-  "computed_src": "wmean",
-  "twap_15m": 1355.115633254492,
-  "twap_age_s": 58.1,
-  "components": [
-    {
-      "pool": "ethereum:WETH/USDC@0x8ad599c3",
-      "chain": "ethereum",
-      "wrapper": "WETH",
-      "quote": "USDC",
-      "price": 1355.2366441500649,
-      "twap": 1354.980135240968,
-      "corrected": false
-    },
-    {
-      "pool": "ethereum:WETH/USDT@0x11b815ef",
-      "chain": "ethereum",
-      "wrapper": "WETH",
-      "quote": "USDT",
-      "price": 1358.4732102159217,
-      "twap": 1355.5291060197837,
-      "corrected": false
-    },
-    {
-      "pool": "base:WETH/USDC@0x6c561b44",
-      "chain": "base",
-      "wrapper": "WETH",
-      "quote": "USDC",
-      "price": 1355.494881062793,
-      "twap": 1355.115633254492,
-      "corrected": false
-    }
-  ],
-  "crosscheck": null,
-  "crosscheck_source": "second-pool-divergence",
-  "breaker": {
-    "state": "ok",
-    "divergence_bp": 10.028545109231565
-  },
-  "version": "0.3"
-};
+// SYNTHETIC-FIXTURE builder: the only route for house-tape payloads in this
+// file (guard test below). Prices are round design constants around the
+// computed value; TWAP is 99% of it; ages/divergence are fixed round numbers.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const BTC: any = {
-  "type": "second",
-  "t": 1797465599,
-  "asset": "BTC",
-  "computed_price": 44029.254123984276,
-  "computed_src": "wmean",
-  "twap_15m": 44042.72109919808,
-  "twap_age_s": 58.1,
-  "components": [
-    {
-      "pool": "ethereum:WBTC/USDC@0x99ac8ca7",
-      "chain": "ethereum",
-      "wrapper": "WBTC",
-      "quote": "USDC",
-      "price": 44035.801826082825,
-      "twap": 44031.59891675512,
-      "corrected": true
-    },
-    {
-      "pool": "ethereum:WBTC/USDT@0x9db9e0e5",
-      "chain": "ethereum",
-      "wrapper": "WBTC",
-      "quote": "USDT",
-      "price": 44055.541478692336,
-      "twap": 44053.843281641035,
-      "corrected": true
-    },
-    {
-      "pool": "ethereum:WBTC/WETH@0x4585fe77",
-      "chain": "ethereum",
-      "wrapper": "WBTC",
-      "quote": "WETH",
-      "price": 44019.6463116261,
-      "twap": 44074.88978264737,
-      "corrected": true
-    },
-    {
-      "pool": "ethereum:cbBTC/USDC@0x54e58c98",
-      "chain": "ethereum",
-      "wrapper": "cbBTC",
-      "quote": "USDC",
-      "price": 43983.137300012226,
-      "twap": 43996.521646017325,
-      "corrected": false
-    },
-    {
-      "pool": "ethereum:cbBTC/WETH@0x15aa0158",
-      "chain": "ethereum",
-      "wrapper": "cbBTC",
-      "quote": "WETH",
-      "price": 44050.04393478116,
-      "twap": 44123.52895369437,
-      "corrected": false
-    },
-    {
-      "pool": "base:cbBTC/USDC@0xfbb6eed8",
-      "chain": "base",
-      "wrapper": "cbBTC",
-      "quote": "USDC",
-      "price": 43999.431174491154,
-      "twap": 43952.549312782125,
-      "corrected": false
-    }
-  ],
-  "crosscheck": null,
-  "crosscheck_source": "second-pool-divergence",
-  "breaker": {
-    "state": "ok",
-    "divergence_bp": 8.262748981747777
-  },
-  "version": "0.3"
-};
+const syntheticRow = (asset: string, price: number, components: any[]) => ({
+  type: 'second', t: 1_900_000_000, asset, computed_price: price,
+  computed_src: 'wmean', twap_15m: price * 0.99, twap_age_s: 30, components,
+  crosscheck: null, crosscheck_source: 'second-pool-divergence',
+  breaker: { state: 'ok', divergence_bp: 10 }, version: '0.3',
+});
+const pool = (id: string, chain: string, wrapper: string, quote: string, price: number) => ({
+  pool: `${chain}:${wrapper}/${quote}@0x${id}`, chain, wrapper, quote,
+  price, twap: price - (price >= 10000 ? 500 : 20), corrected: false,
+});
+const ETH = syntheticRow('ETH', 2000, [
+  pool('000000a1', 'ethereum', 'WETH', 'USDC', 1999),
+  pool('000000a2', 'ethereum', 'WETH', 'USDT', 2000),
+  pool('000000a3', 'base', 'WETH', 'USDC', 2001),
+]);
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const BTC: any = syntheticRow('BTC', 50000, [
+  pool('000000b1', 'ethereum', 'WBTC', 'USDC', 49900),
+  pool('000000b2', 'ethereum', 'cbBTC', 'USDT', 50000),
+  pool('000000b3', 'base', 'cbBTC', 'USDC', 50100),
+]);
 const NOW = ETH.t + 1;
 const URL_ = 'http://127.0.0.1:8080/health';
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -138,14 +52,19 @@ const show = (p: any, o: any = {}) =>
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const bad = (b: any, state: string) => {
   assert.equal(b.state, state, b.text);
-  assert.match(b.text, /UNKNOWN/);
+  assert.match(b.text, /^UNKNOWN/);
   assert.ok(b.reading.reason && b.reading.recovery);
+  // Clerk condition 6: every stop gives a reason and a recovery step, in the
+  // text a person sees — not only on the reading object (Claude F5, cure5).
+  assert.ok(b.reading.recovery.trim().length >= 10, b.text);
+  assert.ok(b.text.includes(b.reading.reason), b.text);
+  assert.ok(b.text.includes(b.reading.recovery), b.text);
   assert.equal(b.reading.reader_value, null);
   assert.equal(b.reading.twap_15m, null);
 };
 
 describe('house tape BTC/ETH display consumer', () => {
-  it('clean real ETH and BTC rows, WETH label, age and computed_src, no pool median claim', () => {
+  it('clean synthetic ETH and BTC rows, WETH label, age and computed_src, no pool median claim', () => {
     const e = show(clone(ETH)); assert.equal(e.state, 'fresh', e.text);
     assert.match(e.text, /WETH pool price \(from your reader, unverified\), ungraded; not spot, not a contract's settlement/);
     assert.match(e.text, /age 1s/); assert.match(e.text, /wmean/); assert.doesNotMatch(e.text, /pool median/);
@@ -159,7 +78,7 @@ describe('house tape BTC/ETH display consumer', () => {
     const q=clone(ETH); q.twap_age_s=1000; bad(show(q,{field:'twap_15m'}),'stale');
   });
   it('invalid values, TWAP, clock, URL, floor, size', () => {
-    for (const v of [0,-1,NaN,'1355',null]) { const p=clone(ETH); p.computed_price=v; bad(show(p),'invalid'); }
+    for (const v of [0,-1,NaN,'2001',null]) { const p=clone(ETH); p.computed_price=v; bad(show(p),'invalid'); }
     for (const v of [0,-1,NaN,'x',null]) { const p=clone(ETH); p.twap_15m=v; bad(show(p,{field:'twap_15m'}),'invalid'); }
     bad(show(clone(ETH),{nowS:ETH.t-1}),'invalid');
     bad(show(clone(ETH),{readerUrl:'not a url'}),'invalid');
@@ -176,7 +95,7 @@ describe('house tape BTC/ETH display consumer', () => {
     for (const s of ['tripped','single_set']) { const p=clone(ETH); p.breaker.state=s; bad(show(p),'breaker'); }
   });
   it('missing ETH beside fresh BTC does not cross-wire', () => {
-    const h={version:'0.3',assets:{BTC:{computed:44029.25,twap_15m:44042.72,breaker:{state:'ok',divergence_bp:8.3},pools:6,age_s:1}}};
+    const h={version:'0.3',assets:{BTC:{computed:50000,twap_15m:49500,breaker:{state:'ok',divergence_bp:10},pools:3,age_s:1}}};
     bad(show(h),'missing'); assert.equal(show(h,{asset:'BTC'}).state,'fresh');
     bad(show(h,{asset:'BTC',field:'twap_15m'}),'missing');
   });
@@ -189,7 +108,7 @@ describe('house tape BTC/ETH display consumer', () => {
   it('no last-value reuse and HTML injection escaped', () => {
     assert.equal(show(clone(ETH)).state,'fresh');
     const p=clone(ETH); p.breaker.state='tripped'; const b=show(p); bad(b,'breaker');
-    assert.doesNotMatch(b.text,/1355\.64/);
+    assert.doesNotMatch(b.text,/2000/);
     const q=clone(ETH); q.version='<script>alert(1)</script>'; const c=show(q);
     assert.doesNotMatch(c.html,/<script>/); assert.match(c.html,/&lt;script&gt;|mismatched/);
   });
@@ -228,7 +147,7 @@ describe('house tape BTC/ETH display consumer', () => {
   it('breaker ok requires a finite divergence at or under 75bp', () => {
     for (const v of [500,75.001,null,NaN,-1,'10']) { const p=clone(ETH); p.breaker.divergence_bp=v; bad(show(p),'breaker'); }
     const p=clone(ETH); p.breaker.divergence_bp=75; assert.equal(show(p).state,'fresh');
-    const h={version:'0.3',assets:{ETH:{computed:1355.65,twap_15m:1355.12,breaker:{state:'ok',divergence_bp:500},pools:3,age_s:1}}};
+    const h={version:'0.3',assets:{ETH:{computed:2000,twap_15m:1980,breaker:{state:'ok',divergence_bp:500},pools:3,age_s:1}}};
     bad(show(h),'breaker');
   });
   it('floor counts distinct well-shaped pools in closed chain/quote sets', () => {
@@ -257,11 +176,11 @@ describe('house tape BTC/ETH display consumer', () => {
   // Problem Finder cure2 plants (2026-12-17): RED on 315ee014, green cured.
   it('pool floor counts a hex-case duplicate once', () => {
     const dup=clone(ETH);
-    const d=clone(dup.components[0]); d.pool='ethereum:WETH/USDC@0x8AD599C3';
+    const d=clone(dup.components[0]); d.pool='ethereum:WETH/USDC@0x000000A1';
     dup.components=[clone(dup.components[0]),d,clone(dup.components[1])];
     bad(show(dup),'invalid');
     // Uppercase hex on a genuinely distinct pool is still lawful.
-    const ok=clone(ETH); ok.components[0].pool='ethereum:WETH/USDC@0x8AD599C3';
+    const ok=clone(ETH); ok.components[0].pool='ethereum:WETH/USDC@0x000000A1';
     assert.equal(show(ok).state,'fresh');
   });
   it('a tape named constructor keeps its asset; prototype names never leak in', () => {
@@ -337,5 +256,60 @@ describe('house tape BTC/ETH display consumer', () => {
     const dagComp={name:'Desk',objects:[tape(dag(24)),readout]};
     assert.deepEqual(m.checkHouseTapeComposition(dagComp,{objects:[tape(dag(24))]}).diagnostics,[]);
     assert.ok(dup(m.checkHouseTapeComposition(dagComp,{objects:[tape(dag(24,'other'))]})));
+  });
+
+  // Cure5 (2026-12-17, Claude cross-family F5): deleting the recovery (or the
+  // reason) from the UNKNOWN text left this suite green at d53afa45. Every
+  // UNKNOWN class the clerk conditions name, both assets, must show both.
+  it('every UNKNOWN class shows its reason and what to fix, BTC and ETH', () => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    for (const [asset, row, other] of [['ETH', ETH, BTC], ['BTC', BTC, ETH]] as any[]) {
+      const at = (p: unknown, o: object = {}) => show(p, { asset, ...o });
+      assert.equal(at(clone(row)).state, 'fresh');
+      bad(at(clone(row), { nowS: NOW + 31 }), 'stale');
+      const tw = clone(row); tw.twap_age_s = 1000;
+      bad(at(tw, { field: 'twap_15m' }), 'stale');
+      const inv = clone(row); inv.computed_price = 0; bad(at(inv), 'invalid');
+      const fl = clone(row); fl.components = fl.components.slice(0, 2); bad(at(fl), 'invalid');
+      bad(at(clone(row), { nowS: row.t - 1 }), 'invalid');
+      bad(at(clone(other)), 'mismatched');
+      const ver = clone(row); ver.version = '0.2'; bad(at(ver), 'mismatched');
+      const ven = clone(row); ven.source = 'kalshi'; bad(at(ven), 'mismatched');
+      const tr = clone(row); tr.breaker.state = 'tripped'; bad(at(tr), 'breaker');
+      const ok500 = clone(row); ok500.breaker.divergence_bp = 500; bad(at(ok500), 'breaker');
+      bad(at(null), 'missing');
+      bad(at({ version: '0.3', assets: {} }), 'missing');
+      const nd = clone(row); nd.breaker.state = 'no_data'; bad(at(nd), 'missing');
+    }
+  });
+
+  // Cure6 no-repeat guard (2026-12-17, Lawyer clerk memo): a scanner catches
+  // declarations and routes, not numeric provenance — review still checks
+  // construction. No real values or value-derived fingerprints are embedded.
+  it('house-tape fixtures are declared synthetic; real provenance language is refused', () => {
+    const check = (src: string, requireDeclaration: boolean) => {
+      const faults: string[] = [];
+      if (/\breal[- ](reader|second rows?|payload|rows?\b[^.]*\breader)/i.test(src) ||
+          /systems[- ]supplied|supplied\s+by\s+systems|reader[- ]supplied|live reader (row|second|payload)/i.test(src))
+        faults.push('real-provenance');
+      if (requireDeclaration && /computed_price/.test(src) && !/SYNTHETIC-FIXTURE/.test(src))
+        faults.push('undeclared-payload');
+      return faults;
+    };
+    // Plants RED first.
+    assert.deepEqual(check('const x = { computed_price: 1 };', true), ['undeclared-payload']);
+    assert.ok(check('// ' + 'real ' + 'reader rows, ' + 'Systems-' + 'supplied', false).length);
+    assert.ok(check('// ' + 'live reader ' + 'second', false).length);
+    assert.deepEqual(check('// SYNTHETIC-FIXTURE\nconst x = { computed_price: 1 };', true), []);
+    // This file is the amendment fixture home: declaration required.
+    const here = readFileSync(resolve(import.meta.dirname, 'HouseTapeEthAmendment.test.ts'), 'utf8');
+    assert.deepEqual(check(here, true), []);
+    // Every house-tape test: provenance language refused. Legacy payloads in
+    // older files are not certified synthetic by this guard (named bound).
+    for (const dir of ['.', '../../compiler/__tests__']) {
+      const abs = resolve(import.meta.dirname, dir);
+      for (const f of readdirSync(abs).filter(f => /^HouseTape.*\.test\.ts$/.test(f)))
+        assert.deepEqual(check(readFileSync(resolve(abs, f), 'utf8'), false), [], f);
+    }
   });
 });
