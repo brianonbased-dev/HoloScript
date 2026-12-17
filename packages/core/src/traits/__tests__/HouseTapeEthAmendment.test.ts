@@ -330,6 +330,49 @@ describe('house tape BTC/ETH display consumer', () => {
     const n = clone(ETH); n.meta = { upstream: { detail: { name: 'coinbase' } } };
     bad(show(n), 'mismatched');
     const c = clone(ETH); c.components[0].data_source = 'kalshi'; bad(show(c), 'mismatched');
+  });
+  it('venue labels fragmented under source-like keys, and wider source-like keys, stop', () => {
+    // Cure12 (PF cure11): a label split into fragments under one object's
+    // source-like keys counts like the plain label — the string leaves
+    // under those keys are read joined in key order — and ordinary
+    // source-like keys outside the cure11 stems carry the check too:
+    // supplier and from forms, sourc/servic/provid gerunds, and the
+    // judged-in attribution, channel and platform stems.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    for (const mut of [
+      (p: any) => { p.source = ['coin', 'base']; },
+      (p: any) => { p.source = { first: 'coin', second: 'base' }; },
+      (p: any) => { p.source = 'coin'; p.vendor = 'base'; },
+      (p: any) => { p.source = { a: { x: 'coin' }, b: 'base' }; },
+      (p: any) => { p.source = ['Coin', 'Base']; },
+      (p: any) => { p.sources = ['kal', 'shi']; },
+      (p: any) => { p.sources = [['coin'], ['base']]; },
+      (p: any) => { p.components[0].source = ['deri', 'bit']; },
+    ]) { const p = clone(ETH); mut(p); bad(show(p), 'mismatched'); }
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    for (const [k, v] of [['supplier', 'coinbase'], ['suppliers', 'kalshi'],
+      ['supplied_by', 'coinbase'], ['data_from', 'coinbase'], ['derived_from', 'coinbase'],
+      ['dataFrom', 'kalshi'], ['price_from', 'okx'], ['sourcing', 'coinbase'],
+      ['servicing', 'deribit'], ['attribution', 'coinbase'], ['channel', 'coinbase'],
+      ['platform', 'kalshi']] as any[]) {
+      const p = clone(ETH); p[k] = v; bad(show(p), 'mismatched');
+    }
+    // Clean fragments and clean wider keys stay fresh; false stops go
+    // only to UNKNOWN.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    for (const mut of [
+      (p: any) => { p.source = ['your', 'reader']; },
+      (p: any) => { p.source = { first: 'your', second: 'reader' }; },
+      (p: any) => { p.source = 'your'; p.vendor = 'reader'; },
+      (p: any) => { p.sources = ['on-chain', 'pools']; },
+    ]) { const p = clone(ETH); mut(p); assert.equal(show(p).state, 'fresh'); }
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    for (const [k, v] of [['supplier', 'house'], ['data_from', 'your reader'],
+      ['derived_from', 'on-chain pools'], ['sourcing', 'house pools'],
+      ['servicing', 'self-hosted'], ['attribution', 'house reader'],
+      ['channel', 'house'], ['platform', 'house']] as any[]) {
+      const p = clone(ETH); p[k] = v; assert.equal(show(p).state, 'fresh', k);
+    }
     // Clean house/host controls stay fresh; false stops go only to UNKNOWN.
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     for (const [k, v] of [['data_source', 'your reader'], ['provider', 'host'],
@@ -375,8 +418,15 @@ describe('house tape BTC/ETH display consumer', () => {
   // shape-key files (a compiler that merely mentions the tape keeps its
   // ordinary data-binding prose; strong reader/row targets
   // still apply there), transfer verbs near Systems,
-  // and a weak-stem copy of the reader or tape. Bounds measured on the exact
-  // cure10 tree
+  // and a weak-stem copy of the reader or tape. The Systems transfer-verb
+  // set and the source-verb set both widened at cure12 on the cure11
+  // audit's plants: forwarded, shared, transmitted, relayed and delivered
+  // join the transfer set, and the base forms dump and pull join the
+  // source set beside their inflected forms. The base forms fetch and
+  // capture stay out on purpose: ordinary compiler prose (fetch rows,
+  // fetch templates) uses them for unrelated machinery, so the base form
+  // cannot carry provenance here; their inflected forms stay in the set.
+  // Bounds measured on the exact cure11 tree
   // (21,542 text files, 272.5 MiB, largest 10.4 MiB) and fail closed, never
   // silently: 30,000 files, 16 MiB each, 384 MiB total. The explicit test
   // timeout carries the full checkout walk; contents, false positives and
@@ -396,14 +446,18 @@ describe('house tape BTC/ETH display consumer', () => {
     const KEY = KEYS[0];
     const W = (s: string) => new Set(s.split('|').map(x => x.replace(/ /g, '')));
     const ADJ = W('re al|ac tual|li ve|pro duction|pr od|gen uine|aut hentic|rec orded|ver batim|his torical|obs erved|arc hive|arc hived|dow nloaded');
-    const SRC = W('snap shot|snap shots|cap tured|cop ied|tak en|pul led|fet ched|exp orted|exp ort|dum ped|rec orded|arc hive|arc hived|dow nloaded|ver batim|tra nscribed');
+    const SRC = W('snap shot|snap shots|cap tured|cop ied|tak en|pul led|fet ched|exp orted|exp ort|dum ped|rec orded|arc hive|arc hived|dow nloaded|ver batim|tra nscribed|du mp|pu ll');
     const GIVE = W('pro vided|sup plied');
     const TGT = W('rea der|ro w|ro ws|pay load|pay loads|sec ond|sec onds|val ues|num bers|pri ces');
     const GEN = W('da ta|sam ples|ti cks|fig ures|rea dings|obs ervations');
     const WEAK = W('ra w|ori ginal|exa ct|unm odified|tr ue');
     const ROW = W('rea der|ro w|ro ws|pay load|pay loads|sec ond|sec onds');
     const VAL = W('val ues|num bers|pri ces|da ta|sam ples|ti cks|fig ures|rea dings|obs ervations');
-    const SYSGIVE = W('han ded|ga ve|se nt');
+    const SYSGIVE = W('han ded|ga ve|se nt|for warded|sha red|trans mitted|rel ayed|del ivered');
+    // Base verb forms are ordinary prose far more often than their
+    // inflected forms, so they fire only beside a row word or the tape
+    // itself, not on the wider value window.
+    const BASESRC = new Set(['dump', 'pull', 'dumps', 'pulls', 'dumped', 'pulled']);
     const ENT: Record<string, string> = { lowbar: '_', underscore: '_', hyphen: '-',
       minus: '-', period: '.', quot: '"', apos: "'", amp: '&', lt: '<', gt: '>', nbsp: ' ',
       sol: '/', bsol: '\\', plus: '+', equals: '=', colon: ':', comma: ',', semi: ';' };
@@ -450,7 +504,10 @@ describe('house tape BTC/ETH display consumer', () => {
         (ADJ.has(w) && adj(i, 7, generic ? new Set([...TGT, ...GEN]) : TGT)) ||
         (WEAK.has(w) && adj(i, 3, ROW,
           new Set([...CODE, 'inventoried', 'synthetic', 'invented', 'declared', 'fixture', 'inventory']))) ||
-        (SRC.has(w) && (w !== 'exp' + 'ort' || t[i + 1] === 'of') && (near(i, -6, 6, ROW) || (near(i, -6, 6, VAL) && near(i, -6, 6, new Set(['reader', 'tape']))))) ||
+        (SRC.has(w) && (w !== 'exp' + 'ort' || t[i + 1] === 'of') &&
+          (BASESRC.has(w)
+            ? (near(i, -6, 6, ROW) || near(i, -2, 2, new Set(['tape'])))
+            : (near(i, -6, 6, ROW) || (near(i, -6, 6, VAL) && near(i, -6, 6, new Set(['reader', 'tape'])))))) ||
         (GIVE.has(w) && (near(i, -4, 4, new Set(['systems'])) ||
           near(i, -2, -1, new Set(['reader'])) ||
           (!['host', 'user'].includes(t[i - 1]) && near(i, 1, 3, new Set(['reader']))))) ||
@@ -514,9 +571,14 @@ describe('house tape BTC/ETH display consumer', () => {
                      're*al da*ta', 'pro*duction da*ta', 'li*ve sam*ples', 'li*ve ti*cks',
                      'ac*tual fig*ures', 'pro*duction rea*dings', 'gen*uine obs*ervations',
                      'Systems han*ded us this ro*w', 'Systems ga*ve us this ro*w',
-                     'se*nt by Systems', 'exa*ct copy of the rea*der'])
+                     'se*nt by Systems', 'exa*ct copy of the rea*der',
+                     'Systems for*warded us this ro*w', 'Systems sha*red this ro*w',
+                     'Systems trans*mitted this ro*w', 'rea*der du*mp',
+                     'du*mp of rea*der ro*ws', 'ta*pe pu*ll'])
       assert.ok(check('// ' + p.replace(/\*/g, '')).length, p);
     for (const p of ['the host reads only the reader address it supplies',
+                     'the host shared only the reader address it supplies',
+                     'forwarded by the user to their own reader address',
                      'user-supplied reader URL only, no default',
                      "the user's own reader/node; point it at your reader address",
                      'prove the gate on a real tape composition',

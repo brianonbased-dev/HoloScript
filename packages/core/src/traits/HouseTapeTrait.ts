@@ -411,19 +411,44 @@ function normalizeBreaker(b: unknown): Normalized['breaker'] {
 }
 /** Bounded, cycle-safe payload check. Deny-lists catch labels, not provenance. */
 function payloadIssue(payload: unknown): 'invalid' | 'venue' | null {
-  // Source-like keys by pattern, not an exact list (Claude round 2): a key
-  // whose letters carry a source/provider/vendor/origin/upstream/venue/
-  // exchange/label/feed/service/endpoint/src stem, plurals and compounds
+  // Source-like keys by pattern, not an exact list (Claude round 2, widened
+  // at cure12 on Problem Finder's cure11 plants): a key whose letters carry
+  // a sourc/provid/servic stem (gerunds like sourcing and servicing
+  // included), a suppl or from form (supplier, data_from, derived_from), an
+  // attribution, channel or platform stem, or a vendor/origin/upstream/
+  // venue/exchange/label/feed/endpoint/src stem, plurals and compounds
   // included, and every nested or array value under it inherits the check.
-  // Values read as NFKC + lowercase + letters only, so space, hyphen,
-  // fullwidth and zero-width spellings count like the plain name; substrings,
-  // not word boundaries ("KalshiExchange" is a venue label). The trade-off
-  // is a few false stops ("look x" reads as okx), each failing closed to
-  // UNKNOWN with a reason and a fix. Unlabelled venue data stays the named
-  // spoof bound (labels, not provenance).
+  // Attribution, channel and platform are judged in, with receipts in the
+  // cure12 report: they are ordinary provenance labels, and a false stop
+  // under one still fails only to UNKNOWN with a reason and a fix, never
+  // to a wrong number. Values read as NFKC + lowercase + letters only, so
+  // space, hyphen, fullwidth and zero-width spellings count like the plain
+  // name; substrings, not word boundaries ("KalshiExchange" is a venue
+  // label). A label split into fragments under one object's source-like
+  // keys also counts like the plain label: the string leaves under those
+  // keys, joined in key order inside the same bounded walk, are read as
+  // one label, so an array of fragments, a fragment object, and fragments
+  // spread across sibling source-like keys of one object all stop; a
+  // label split across separate objects is beyond this check, named in
+  // the cure12 report. The trade-off is a few false stops ("look x" reads
+  // as okx), each failing closed to UNKNOWN with a reason and a fix.
+  // Unlabelled venue data stays the named spoof bound (labels, not
+  // provenance). Diacritic, homoglyph and leet respellings of a value are
+  // likewise beyond the four named respellings, named residual since
+  // cure11.
   const letters = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[^a-z]/g, '');
+  const venueName = /(kalshi|coinbase|deribit|okx)/;
   const sourceLike = (key: string) =>
-    /(source|src|provider|vendor|origin|upstream|venue|exchange|label|feed|service|endpoint)/.test(letters(key));
+    /(sourc|src|provid|suppl|from|vendor|origin|upstream|venue|exchange|label|feed|servic|endpoint|attribution|channel|platform)/.test(letters(key));
+  // String leaves of a value in key order, bounded like the walk below.
+  const collect = (v: unknown, d: number, budget: { n: number }): string[] => {
+    if (d > 8 || budget.n-- <= 0) return [];
+    if (typeof v === 'string') return [letters(v)];
+    if (Array.isArray(v)) return v.flatMap(x => collect(x, d + 1, budget));
+    if (v && typeof v === 'object')
+      return Object.values(v as Record<string, unknown>).flatMap(x => collect(x, d + 1, budget));
+    return [];
+  };
   let nodes = 0;
   const seen = new Set<unknown>();
   const stack: Array<[unknown, number, boolean]> = [[payload, 0, false]];
@@ -432,12 +457,22 @@ function payloadIssue(payload: unknown): 'invalid' | 'venue' | null {
     if (++nodes > 2000 || d > 8) return 'invalid';
     if (typeof v === 'string') {
       if (v.length > 4096) return 'invalid';
-      if (src && /(kalshi|coinbase|deribit|okx)/.test(letters(v))) return 'venue';
+      if (src && venueName.test(letters(v))) return 'venue';
     } else if (v && typeof v === 'object') {
       if (seen.has(v)) return 'invalid';
       seen.add(v);
       if (Array.isArray(v)) { if (v.length > 256) return 'invalid'; for (const x of v) stack.push([x, d + 1, src]); }
-      else for (const [k, x] of Object.entries(v as Record<string, unknown>)) stack.push([x, d + 1, src || sourceLike(k)]);
+      else {
+        const entries = Object.entries(v as Record<string, unknown>);
+        const frag: string[] = [];
+        for (const [k, x] of entries) if (sourceLike(k)) {
+          const budget = { n: 512 };
+          frag.push(...collect(x, d + 1, budget));
+          if (budget.n <= 0) return 'invalid';
+        }
+        if (frag.length && venueName.test(frag.join(''))) return 'venue';
+        for (const [k, x] of entries) stack.push([x, d + 1, src || sourceLike(k)]);
+      }
     }
   }
   try { if (JSON.stringify(payload)?.length > 65536) return 'invalid'; } catch { return 'invalid'; }
