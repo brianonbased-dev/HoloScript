@@ -687,41 +687,119 @@ function rootsOf(composition: unknown, objects?: unknown[]): Cfg[] {
 }
 
 /**
- * Canonical form of a plain AST node: every key and value, in sorted-key order, except `loc`
- * (source position is not meaning) and undefined-valued keys (a JSON copy drops them). Returns null for anything that is not plain data (cycles,
- * Maps, binary, functions) — such a node is never treated as a copy of another.
+ * Canonical identity of a plain AST node: every key and value, in sorted-key order, except
+ * `loc` (source position is not meaning) and undefined-valued keys (a JSON copy drops them).
+ * Bounded and iterative, like this file's other walks (cure4, PF cure3 fault): no recursion
+ * to overflow, an explicit depth / work / text budget shared across one de-dupe call, and
+ * identity-memoised interned tokens instead of an expanded string, so a shared-subobject DAG
+ * costs its unique nodes, never its expansions. Interning is exact, not a hash: a token is
+ * the node's own keys and primitive tokens plus its children's token ids, so two nodes share
+ * an id only when every field matches. Returns null for anything that is not plain data
+ * (cycles, Maps, binary, functions) and for anything over budget — such a node is never
+ * treated as a copy of another, so it stays and is validated (fail closed).
  */
-function canonicalAstNode(v: unknown, seen = new Set<unknown>()): string | null {
-  if (v === null) return 'null';
-  if (typeof v === 'string') return JSON.stringify(v);
-  if (typeof v === 'number') return Object.is(v, -0) ? '-0' : String(v);
-  if (typeof v === 'boolean' || typeof v === 'undefined') return String(v);
-  if (typeof v === 'bigint') return `${v}n`;
-  if (typeof v !== 'object' || seen.has(v)) return null;
-  seen.add(v);
-  try {
-    if (Array.isArray(v)) {
-      const parts: string[] = [];
-      for (const x of v) {
-        const p = canonicalAstNode(x, seen);
-        if (p === null) return null;
-        parts.push(p);
-      }
-      return `[${parts.join(',')}]`;
-    }
-    const proto = Object.getPrototypeOf(v);
-    if (proto !== Object.prototype && proto !== null) return null;
-    const parts: string[] = [];
-    for (const k of Object.keys(v as Cfg).sort()) {
-      if (k === 'loc' || (v as Cfg)[k] === undefined) continue;
-      const p = canonicalAstNode((v as Cfg)[k], seen);
-      if (p === null) return null;
-      parts.push(`${JSON.stringify(k)}:${p}`);
-    }
-    return `{${parts.join(',')}}`;
-  } finally {
-    seen.delete(v);
+const HOUSE_TAPE_CANONICAL_DEPTH = 1_000;
+// Entries/elements/objects across both views: the validation cap counts objects only, and
+// a copied view presents the composition twice, so the work budget is ten walk caps.
+const HOUSE_TAPE_CANONICAL_WORK = 2_000_000;
+const HOUSE_TAPE_CANONICAL_TEXT = 8_000_000;
+
+interface CanonicalState {
+  intern: Map<string, number>;
+  memo: Map<object, number>;
+  work: number;
+  text: number;
+}
+
+function canonicalPrimitive(v: unknown, state: CanonicalState): string | null {
+  let token: string;
+  if (v === null) token = 'null';
+  else if (typeof v === 'string') {
+    if (v.length > HOUSE_TAPE_CANONICAL_TEXT - state.text) return null;
+    token = JSON.stringify(v);
+  } else if (typeof v === 'number') token = Object.is(v, -0) ? '-0' : String(v);
+  else if (typeof v === 'boolean' || typeof v === 'undefined') token = String(v);
+  else if (typeof v === 'bigint') token = `${v}n`;
+  else return null; // functions, symbols: not plain data
+  state.text += token.length;
+  return state.text > HOUSE_TAPE_CANONICAL_TEXT ? null : token;
+}
+
+function canonicalAstNode(root: object, state: CanonicalState): number | null {
+  const known = state.memo.get(root);
+  if (known !== undefined) return known;
+  interface Frame {
+    v: object;
+    depth: number;
+    keys: string[] | null; // sorted keys, or null for an array (order kept)
+    size: number;
+    i: number;
+    parts: string[];
+    pending: string; // prefix awaiting the child frame's token id
   }
+  const onPath = new Set<object>();
+  const stack: Frame[] = [];
+  const enter = (v: object, depth: number): boolean => {
+    let keys: string[] | null = null;
+    let size: number;
+    if (Array.isArray(v)) {
+      size = v.length;
+    } else {
+      const proto = Object.getPrototypeOf(v);
+      if (proto !== Object.prototype && proto !== null) return false;
+      keys = Object.keys(v as Cfg).filter((k) => k !== 'loc' && (v as Cfg)[k] !== undefined);
+      size = keys.length;
+    }
+    state.work += size + 1;
+    if (state.work > HOUSE_TAPE_CANONICAL_WORK) return false;
+    if (keys) keys.sort();
+    onPath.add(v);
+    stack.push({ v, depth, keys, size, i: 0, parts: [], pending: '' });
+    return true;
+  };
+  if (!enter(root, 0)) return null;
+  while (stack.length) {
+    const f = stack[stack.length - 1];
+    if (f.i < f.size) {
+      const k = f.keys ? f.keys[f.i] : null;
+      const child = k === null ? (f.v as unknown[])[f.i] : (f.v as Cfg)[k];
+      f.i++;
+      const prefix = k === null ? '' : `${JSON.stringify(k)}:`;
+      state.text += prefix.length;
+      if (state.text > HOUSE_TAPE_CANONICAL_TEXT) return null;
+      if (!child || typeof child !== 'object') {
+        const token = canonicalPrimitive(child, state);
+        if (token === null) return null;
+        f.parts.push(prefix + token);
+        continue;
+      }
+      const id = state.memo.get(child);
+      if (id !== undefined) {
+        f.parts.push(`${prefix}#${id}`);
+        continue;
+      }
+      // A cycle, or deeper than the budget: never a copy.
+      if (onPath.has(child) || f.depth + 1 > HOUSE_TAPE_CANONICAL_DEPTH) return null;
+      f.pending = prefix;
+      if (!enter(child, f.depth + 1)) return null;
+      continue;
+    }
+    const signature = f.keys ? `{${f.parts.join(',')}}` : `[${f.parts.join(',')}]`;
+    state.text += signature.length;
+    if (state.text > HOUSE_TAPE_CANONICAL_TEXT) return null;
+    let id = state.intern.get(signature);
+    if (id === undefined) {
+      id = state.intern.size;
+      state.intern.set(signature, id);
+    }
+    state.memo.set(f.v, id);
+    onPath.delete(f.v);
+    stack.pop();
+    if (!stack.length) return id;
+    const parent = stack[stack.length - 1];
+    parent.parts.push(`${parent.pending}#${id}`);
+  }
+  return null;
 }
 
 /**
@@ -732,18 +810,29 @@ function canonicalAstNode(v: unknown, seen = new Set<unknown>()): string | null 
  * but `loc` — is dropped, one copy per composition root. Anything that differs in any
  * field (asset, reader, pool, traits, extra keys) stays and is validated, so a same-name
  * tape with a different config is still HT_DUPLICATE; duplicates WITHIN either view are
- * never de-duped here.
+ * never de-duped here. An empty view, and a view of the composition's own nodes by
+ * identity, do no canonical work at all.
  */
 function objectsBeyondComposition(composition: unknown, objects?: unknown[]): unknown[] | undefined {
-  if (!Array.isArray(objects)) return objects;
-  const counts = new Map<string, number>();
-  for (const r of compositionRoots(composition)) {
-    const k = canonicalAstNode(r);
+  if (!Array.isArray(objects) || objects.length === 0) return objects;
+  const roots = compositionRoots(composition);
+  // Identity first: each composition root answers for one occurrence of itself.
+  const unconsumed = new Set<object>(roots);
+  const rest = objects.filter((x) => {
+    if (!x || typeof x !== 'object' || !unconsumed.has(x)) return true;
+    unconsumed.delete(x);
+    return false;
+  });
+  if (rest.length === 0 || unconsumed.size === 0) return rest;
+  const state: CanonicalState = { intern: new Map(), memo: new Map(), work: 0, text: 0 };
+  const counts = new Map<number, number>();
+  for (const r of unconsumed) {
+    const k = canonicalAstNode(r, state);
     if (k !== null) counts.set(k, (counts.get(k) ?? 0) + 1);
   }
-  return objects.filter((x) => {
+  return rest.filter((x) => {
     if (!x || typeof x !== 'object') return true;
-    const k = canonicalAstNode(x);
+    const k = canonicalAstNode(x, state);
     const n = k === null ? 0 : (counts.get(k) ?? 0);
     if (k === null || n === 0) return true;
     counts.set(k, n - 1);

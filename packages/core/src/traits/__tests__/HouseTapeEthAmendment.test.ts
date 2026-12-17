@@ -313,4 +313,29 @@ describe('house tape BTC/ETH display consumer', () => {
     assert.ok(dup(m.checkHouseTapeComposition(comp,{objects:[tape('tape','ETH'),tape('tape','ETH')]})));
     assert.ok(dup(m.checkHouseTapeComposition({name:'Desk',objects:[tape('tape','ETH'),tape('tape','ETH'),readout]})));
   });
+  // Cure4 (2026-12-17, PF cure3 fault): RED on 33cf49b4 — the canonical form was uncapped
+  // recursion building an expanded string, run even for an empty view. Bounded, iterative
+  // and identity-memoised now; over budget is never a copy, so it fails closed.
+  it('deep or shared ASTs never crash or hang the copied-view check', () => {
+    const pool='ethereum:0x1F98431c8aD98523631AE4a59f267346ea31F984';
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const tape=(meta:any)=>({name:'tape',meta,traits:[{name:'house_tape',config:{asset:'ETH',reader_url:{ref:'user.reader'},source:'bridge',pool}}]});
+    const readout={name:'readout',traits:[{name:'tape_price',config:{tape:'tape',field:'reader_value'}}]};
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const deep=(n:number)=>{let x:any={v:1};for(let i=0;i<n;i++)x={x};return x;};
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const dag=(n:number,leaf='leaf')=>{let x:any={v:leaf};for(let i=0;i<n;i++)x={a:x,b:x};return x;};
+    const dup=(p:{diagnostics:Array<{code:string}>})=>p.diagnostics.some(d=>d.code==='HT_DUPLICATE');
+    const deepComp={name:'Desk',objects:[tape(deep(20000)),readout]};
+    // Empty and identity views do no canonical work; a copy over the depth budget fails closed.
+    assert.deepEqual(m.checkHouseTapeComposition(deepComp,{objects:[]}).diagnostics,[]);
+    assert.deepEqual(m.checkHouseTapeComposition(deepComp,{objects:deepComp.objects}).diagnostics,[]);
+    assert.ok(dup(m.checkHouseTapeComposition(deepComp,{objects:[tape(deep(20000))]})));
+    // Within budget a deep copy is still one tape.
+    assert.deepEqual(m.checkHouseTapeComposition({name:'Desk',objects:[tape(deep(500)),readout]},{objects:[tape(deep(500))]}).diagnostics,[]);
+    // A shared-subobject DAG costs its unique nodes, and a differing leaf is never merged.
+    const dagComp={name:'Desk',objects:[tape(dag(24)),readout]};
+    assert.deepEqual(m.checkHouseTapeComposition(dagComp,{objects:[tape(dag(24))]}).diagnostics,[]);
+    assert.ok(dup(m.checkHouseTapeComposition(dagComp,{objects:[tape(dag(24,'other'))]})));
+  });
 });
