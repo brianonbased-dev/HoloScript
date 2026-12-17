@@ -71,6 +71,11 @@ const OK = {
   pools: 5,
   age_s: 2.1,
 };
+// SYNTHETIC-FIXTURE-LEGACY (declared 2026-12-17): hand-written test
+// row below; not spot or a contract's settlement, no performance claim.
+// The declaration covers only the exact inventoried payload occurrence
+// in this file; a declaration scanner does not certify numeric
+// provenance, so review still checks construction.
 const secondRow = (t: number) => ({
   type: 'second',
   t,

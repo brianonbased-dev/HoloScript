@@ -283,33 +283,72 @@ describe('house tape BTC/ETH display consumer', () => {
     }
   });
 
-  // Cure6 no-repeat guard (2026-12-17, Lawyer clerk memo): a scanner catches
-  // declarations and routes, not numeric provenance — review still checks
-  // construction. No real values or value-derived fingerprints are embedded.
+  // Cure6/7b no-repeat guard (2026-12-17, Lawyer clerk memo): a scanner
+  // catches declarations and routes, not numeric provenance — review still
+  // checks construction. No real values or value-derived fingerprints are
+  // embedded. Every house-tape test is in scope, with no home carve-out:
+  // any file carrying a house-tape payload token must carry a
+  // SYNTHETIC-FIXTURE declaration (legacy hand-written rows carry an
+  // explicit legacy declaration at the row), and the token count must match
+  // the exact inventory below, so one marker never covers a later appended
+  // payload in any home, this one included. A new house-tape test defaults
+  // to zero allowed occurrences until reviewed and inventoried. An in-place
+  // numeric edit remains beyond a declaration scanner, named here.
   it('house-tape fixtures are declared synthetic; real provenance language is refused', () => {
-    const check = (src: string, requireDeclaration: boolean) => {
+    // Token assembled so the guard's own plants do not inflate this file.
+    const KEY = 'computed' + '_price';
+    const inventory: Record<string, number> = {
+      'traits/HouseTapeEthAmendment.test.ts': 3,
+      'traits/HouseTapeTrait.test.ts': 1,
+      'compiler/HouseTapeBypass.test.ts': 1,
+      'compiler/HouseTapeR3.test.ts': 1,
+    };
+    const check = (src: string, expected = 0) => {
       const faults: string[] = [];
-      if (/\breal[- ](reader|second rows?|payload|rows?\b[^.]*\breader)/i.test(src) ||
-          /systems[- ]supplied|supplied\s+by\s+systems|reader[- ]supplied|live reader (row|second|payload)/i.test(src))
-        faults.push('real-provenance');
-      if (requireDeclaration && /computed_price/.test(src) && !/SYNTHETIC-FIXTURE/.test(src))
+      const sep = '[-_\\s]+';
+      const provenance = new RegExp([
+        `\\b(?:real|actual|live|production)${sep}reader\\b`,
+        `\\b(?:actual|live|production|prod)${sep}(?:rows?|seconds?|payloads?)\\b`,
+        `\\breal${sep}(?:second${sep}rows?|payloads?)\\b`,
+        `\\breal${sep}rows?\\b[^.]{0,60}\\breader\\b`,
+        `\\b(?:copied|taken|captured|pulled|fetched|exported|dumped)\\b[^.]{0,40}\\breader\\b`,
+        `\\bfrom${sep}(?:the${sep})?reader\\b`,
+        `\\bsystems${sep}(?:supplied|provided)\\b|\\b(?:supplied|provided)${sep}by${sep}systems\\b|\\breader${sep}(?:supplied|provided)\\b`,
+        `\\b(?:real|live|actual|production)(?:Reader|Row|Payload)\\b`,
+      ].join('|'), 'i');
+      if (provenance.test(src)) faults.push('real-provenance');
+      const payloads = src.split(KEY).length - 1;
+      if (payloads !== expected) faults.push('payload-inventory');
+      if (payloads > 0 && !/SYNTHETIC-FIXTURE/.test(src))
         faults.push('undeclared-payload');
       return faults;
     };
-    // Plants RED first.
-    assert.deepEqual(check('const x = { computed_price: 1 };', true), ['undeclared-payload']);
-    assert.ok(check('// ' + 'real ' + 'reader rows, ' + 'Systems-' + 'supplied', false).length);
-    assert.ok(check('// ' + 'live reader ' + 'second', false).length);
-    assert.deepEqual(check('// SYNTHETIC-FIXTURE\nconst x = { computed_price: 1 };', true), []);
-    // This file is the amendment fixture home: declaration required.
-    const here = readFileSync(resolve(import.meta.dirname, 'HouseTapeEthAmendment.test.ts'), 'utf8');
-    assert.deepEqual(check(here, true), []);
-    // Every house-tape test: provenance language refused. Legacy payloads in
-    // older files are not certified synthetic by this guard (named bound).
-    for (const dir of ['.', '../../compiler/__tests__']) {
+    // Plants RED first (phrases split so this file does not trip itself).
+    assert.deepEqual(check(`const x = { ${KEY}: 1 };`),
+      ['payload-inventory', 'undeclared-payload']);
+    assert.deepEqual(check(`const a={${KEY}:1};`, 1), ['undeclared-payload']);
+    assert.deepEqual(check(`// SYNTHETIC-FIXTURE\nconst a={${KEY}:1};const b={${KEY}:2};`, 1),
+      ['payload-inventory']); // marker does not cover a later payload
+    assert.deepEqual(check(`// SYNTHETIC-FIXTURE\nconst x = { ${KEY}: 1 };`, 1), []);
+    for (const p of ['real ' + 'reader rows, ' + 'Systems-' + 'supplied',
+                     'Systems prov' + 'ided', 'prov' + 'ided by Systems',
+                     'reader prov' + 'ided', 'production ' + 'row',
+                     'live-' + 'reader row', 'actual rea' + 'der payload',
+                     'cap' + 'tured from the rea' + 'der', 'real  ' + 'reader',
+                     'live rea' + 'der second',
+                     'actual production ' + 'row cop' + 'ied from rea' + 'der',
+                     'real_' + 'reader', 'REAL-' + 'READER', 'live_' + 'payload',
+                     'production_' + 'row', 'cop' + 'ied from the rea' + 'der',
+                     'reader_' + 'supplied', 'real' + 'Reader',
+                     'expo' + 'rted from rea' + 'der'])
+      assert.ok(check('// ' + p).length, p);
+    // Every house-tape test, traits and compiler: provenance refused,
+    // payloads declared and exactly inventoried.
+    for (const [kind, dir] of [['traits', '.'], ['compiler', '../../compiler/__tests__']] as const) {
       const abs = resolve(import.meta.dirname, dir);
       for (const f of readdirSync(abs).filter(f => /^HouseTape.*\.test\.ts$/.test(f)))
-        assert.deepEqual(check(readFileSync(resolve(abs, f), 'utf8'), false), [], f);
+        assert.deepEqual(check(readFileSync(resolve(abs, f), 'utf8'),
+          inventory[`${kind}/${f}`] ?? 0), [], `${kind}/${f}`);
     }
   });
 });

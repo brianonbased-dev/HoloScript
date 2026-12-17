@@ -545,6 +545,11 @@ describe('Mapping N1 / R6 amendment: verbs', () => {
 });
 
 describe('Mapping B4 residual / R14: future and negative clocks', () => {
+  // SYNTHETIC-FIXTURE-LEGACY (declared 2026-12-17): hand-written test
+  // row below; not spot or a contract's settlement, no performance claim.
+  // The declaration covers only the exact inventoried payload occurrence
+  // in this file; a declaration scanner does not certify numeric
+  // provenance, so review still checks construction.
   const row = (t: number) => ({
     type: 'second',
     t,
