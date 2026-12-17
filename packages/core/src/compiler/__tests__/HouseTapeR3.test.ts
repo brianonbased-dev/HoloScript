@@ -39,7 +39,7 @@ const TAPE = (extra = '', more = '') => `
     ${more}
   }`;
 const PRICE = `
-  object "price" { @tape_price { tape: "btc_tape" field: "pool_median" } }`;
+  object "price" { @tape_price { tape: "btc_tape" field: "reader_value" } }`;
 /** A7 revised (9:50 PM MST): @tape_performance takes no figure, n or period in v1. */
 const PERF = (extra = '') => `
   object "sim" { @tape_performance { tape: "btc_tape" ${extra} } }`;
@@ -52,7 +52,7 @@ const desk = (body = '', tapeExtra = '', tapeMore = '') => `composition "Desk" {
 const wrapped = (wrapTraits: string, siblings = '') => `composition "Desk" {${TAPE()}
   object "wrap" {
     ${wrapTraits}
-    object "price" { @tape_price { tape: "btc_tape" field: "pool_median" } }
+    object "price" { @tape_price { tape: "btc_tape" field: "reader_value" } }
     ${siblings}
   }${PERF()}
 }`;
@@ -452,7 +452,7 @@ describe('Mapping B5(a) / R8: tape values only through owned components', () => 
     }
   });
   it('R8 negative: @tape_price on an unknown field or missing tape is a compile error', () => {
-    bothThrow(desk().replace('field: "pool_median"', 'field: "spot"'), /\[HT_VALUE\]/);
+    bothThrow(desk().replace('field: "reader_value"', 'field: "spot"'), /\[HT_VALUE\]/);
     bothThrow(
       desk().replace('@tape_price { tape: "btc_tape"', '@tape_price { tape: "eth_tape"'),
       /\[HT_VALUE\]/
@@ -550,6 +550,7 @@ describe('Mapping B4 residual / R14: future and negative clocks', () => {
     t,
     asset: 'BTC',
     computed_price: 97000.1,
+    computed_src: 'wmean',
     twap_15m: 96990.2,
     twap_age_s: 12.5,
     components: [
@@ -558,15 +559,15 @@ describe('Mapping B4 residual / R14: future and negative clocks', () => {
       { wrapper: 'WBTC', quote: 'USDC' },
     ],
     breaker: { state: 'ok', divergence_bp: 1 },
-    version: '0.1',
+    version: '0.3',
   });
   const read = (payload: unknown, nowS?: number) =>
-    HT.readHouseTape(payload, { readerUrl: 'http://127.0.0.1:8080/health', nowS });
+    HT.readHouseTape(payload, { asset: 'BTC', readerUrl: 'http://127.0.0.1:8080/health', nowS });
   it('Clock negative: a second row 5 s in the future is UNKNOWN "clock invalid"', () => {
     const r = read(row(1_000_005), 1_000_000);
     expect(r.status).toBe('unknown');
     expect(r.reason).toBe('clock invalid');
-    expect(r.pool_median).toBeNull();
+    expect(r.reader_value).toBeNull();
   });
   it('Clock negative: a second row 1e9 s in the future is UNKNOWN "clock invalid"', () => {
     const r = read(row(1_000_000 + 1e9), 1_000_000);
