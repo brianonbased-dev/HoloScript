@@ -633,7 +633,7 @@ describe('house tape BTC/ETH display consumer', () => {
   // so a payload in a comment counts; comments dropped, so a comment
   // between concatenation operands cannot hide one): NFKC, percent, HTML
   // entity (named references fold as a class, decoded and
-  // stripped together to a fixpoint — the cure20 paragraph
+  // stripped together to a fixpoint — the cure21 paragraph
   // below)
   // and unicode/hex/octal escapes decoded, camelCase split,
   // lowercased, concatenation glue tokens and format placeholders dropped,
@@ -746,9 +746,63 @@ describe('house tape BTC/ETH display consumer', () => {
   // \, the numeric marker #, the terminator ;, and the
   // brace delimiters { and } — each denoted by a named
   // reference, each in the table, each pinned. The form
-  // letters and digit positions in the same grammar have
-  // no denoting name; the table comment disposes of them.
-  // What still slips is named here, not closed over: a
+  // letters and digit positions in the same grammar were
+  // stated there to have no denoting name; that sentence
+  // did not survive cure21, next.
+  // At cure21 (Problem Finder's cure20 verdict: FAULTS
+  // narrow, one bound fault in the guard, no claimed catch
+  // failing) the derivation is carried from characters to
+  // names. Cure20's class was complete over the decoder's
+  // special CHARACTERS, but the fold keys on NAMES, and
+  // denoting names outside the table existed on both
+  // flanks: the braces have alias names (&lbrace; and
+  // &rbrace; denote the very { and } the class claimed
+  // covered), and styled names denote the form letters and
+  // digit positions the cure20 text said had no denoting
+  // name (&xopf; in the &#x and \x positions, &uopf;,
+  // &Uopf;, &aopf;/&bopf;/&fopf; as hex digits, &sup3; as
+  // a decimal digit — each denotes a styled variant whose
+  // NFKC fold is exactly the position's character). Both
+  // shapes were proven missed on extracted code and end to
+  // end. The cure does not hand-add the names: the fold
+  // map is DERIVED from the closed universe — the WHATWG
+  // HTML named-reference table (entities.json from
+  // html.spec.whatwg.org, pinned by SHA-256 at the tables
+  // below) — by one rule: a semicolon-terminated name in
+  // the table folds to a character exactly when the NFKC
+  // fold of its denotation is a single character in the
+  // decoder's structural-or-position set (the seven
+  // punctuation characters of cure20's derivation; the
+  // form letters x, X, u and U as the grammar reads them
+  // — the &#x form is case-insensitive, the \x form
+  // lowercase-only; the hex letters a-f and A-F; the
+  // decimal digits). Alias names and styled variants fall
+  // out of the rule mechanically, and the derivation's
+  // complement is equally mechanical: a name in neither
+  // table has, under the pinned table, no denotation the
+  // decoder can use. The tables below state the source,
+  // the hash, the derived counts and the map digest; the
+  // derivation script in the cure record re-derives the
+  // map from the pinned table and checks the checked-in
+  // tables against it. Two of the names Problem Finder
+  // planted are disposed of, not folded: &OpenCurlyBracket;
+  // and &CloseCurlyBracket; are not names in the pinned
+  // table — nor in the W3C XML entity definitions or
+  // their master database, both checked for this cure —
+  // so they denote nothing to the modelled pipeline (the
+  // table carries the OpenCurlyQuote pair, not a bracket
+  // pair); they are asserted still missed in the pin with
+  // this reason at the pin site, and if a future standard
+  // table carries them the derivation produces them
+  // mechanically and the digest forces a restatement here.
+  // Entity vocabularies outside the two standard tables
+  // are not modelled. The fold is case-faithful: a derived
+  // name folds to the character it denotes, in its case —
+  // a styled capital X completes the case-insensitive
+  // &#x form but not the lowercase-only \x form, exactly
+  // as the literal character behaves; that shape is named
+  // in the list below and pinned as missed. What still
+  // slips is named here, not closed over: a
   // markdown link split (the link target sits between the two
   // words; the reference-style link and the footnote marker
   // are the same class); a possessive; the semicolon-less
@@ -769,10 +823,21 @@ describe('house tape BTC/ETH display consumer', () => {
   // a comment — the comment's replacement (a space in the
   // dropped view, its own text in the kept view) stands
   // between the fragments in every view, so the reference
-  // is never reassembled; and a letter of the pair spelled
-  // as a named reference denoting a styled variant of that
-  // letter (&Hopf;, &topf;, &escr; and their kin, named at
-  // cure20) — the name folds to the separator, the letter
+  // is never reassembled; a styled capital letter standing
+  // in a lowercase-only form position (a styled X spelled
+  // into a \x form: the fold is case-faithful, the denoted
+  // capital forms no lowercase escape, exactly as the
+  // literal character behaves); and a letter of the pair
+  // spelled as a named reference denoting a styled variant
+  // of that letter whose folded base sits OUTSIDE the
+  // position set — at cure21 the styled-letter residual
+  // narrows to exactly those: the styled a, e and u (and
+  // their capitals) fold under the derivation, because
+  // those bases are position characters, and are caught in
+  // letter position too (&escr; among them, a cure20
+  // residual until now); the styled h, o, s, t and p and
+  // their capitals (&Hopf;, &topf;, &oopf;, &sopf; and
+  // their kin) still fold to the separator, the letter
   // itself is lost, and the word never completes, where
   // the numeric form of the same letter decodes to the
   // character and the second NFKC folds it back in (the
@@ -890,6 +955,121 @@ describe('house tape BTC/ETH display consumer', () => {
     // strip's delimiters, and their names already fold to
     // the characters, so a shield spelled on one is joined
     // by the strip and caught — probed at cure20.)
+    // Cure21 (Problem Finder's cure20 fault) derives the
+    // fold's NAME coverage from the closed universe instead
+    // of extending the table by hand. Cure20's derivation
+    // was complete over characters, but the fold keys on
+    // names, and denoting names outside the table existed
+    // on both flanks: aliases for covered characters
+    // (&lbrace;, &rbrace; for the braces) and styled names
+    // for the position characters (&xopf;, &uopf;, &Uopf;,
+    // &aopf;/&bopf;/&fopf;, &sup3;), each missed, two of
+    // them end to end. The map in FOLD_ALIAS and
+    // FOLD_STYLED below is generated by script from the
+    // WHATWG HTML named-reference table — entities.json,
+    // https://html.spec.whatwg.org/entities.json, SHA-256
+    // d741d877ac77c4194c4ad526b5b4a19aef8dfe411ab840a466891cdbb9f362e6
+    // (2,231 entries; 2,125 semicolon-terminated, 106
+    // legacy semicolon-less) — by one rule: a
+    // semicolon-terminated name folds to a character
+    // exactly when the NFKC fold of its denotation is a
+    // single character in the structural-or-position set
+    // (the seven punctuation characters above; the form
+    // letters x, X, u, U as the grammar reads them; the
+    // hex letters a-f, A-F; the decimal digits 0-9). The
+    // rule yields 75 names: 10 direct (the denotation is
+    // the character itself) and 65 styled (a styled or
+    // compatibility variant NFKC-folds to it). ENT already
+    // carried 8 of them (the seven structural members,
+    // amp's capital variant riding the lower-cased lookup);
+    // the 67 new names are checked in below — 2 direct in
+    // FOLD_ALIAS, 65 styled in FOLD_STYLED — and each flank
+    // is pinned, so dropping one flank turns this test red
+    // at that flank's first spelling. Derived-map digest
+    // (sha256): 72d6f7cc603363fc448f3449b90076181db9030bf010a66817f5ec9cf1b924bb
+    // — the SHA-256 of the full derived map's sorted
+    // name=char lines; the derivation script in the cure
+    // record re-derives the map from the pinned table and
+    // checks these tables and that digest against it.
+    // What the digest proves: the checked-in tables are
+    // exactly the map the stated rule derives from the
+    // pinned table. What it does not prove: that the rule
+    // is the right rule, or the table the right universe —
+    // those are the header's stated claims, open to the
+    // next checker like any other.
+    // The lookup is case-faithful for the derived tables:
+    // table names are case-sensitive, and a derived name
+    // folds to the character it denotes in its own case,
+    // because the grammar itself is case-sensitive in the
+    // \x and \u forms and case-insensitive only in &#x —
+    // a styled capital X (&Xopf;) completes an &#x form
+    // and not a \x form, exactly as the literal character
+    // behaves (pinned both ways below). ENT's standing
+    // lower-cased lookup is unchanged: its names denote
+    // case-insensitive characters (the &AMP; variant
+    // denotes the same & as &amp;).
+    // ENT reconciliation, mechanically checked by the
+    // same script: of ENT's 22 entries the derivation
+    // reproduces the 7 structural members; the other 15
+    // it does not produce, and each is justified outside
+    // the rule, by class: lt, gt and sol are the strip's
+    // delimiters (fold to the character so the strip sees
+    // a tag whole — the tag-split pins); lowbar and
+    // underscore fold to the alphabet's own underscore, so
+    // a key spelled with one forms in the kept views (the
+    // numeric &#95; path is their twin); hyphen and minus
+    // fold to the ASCII hyphen flat() reads as an
+    // underscore (minus denotes U+2212; the fold to the
+    // ASCII character is a stated normalization, and the
+    // literal U+2212 in text drops as punctuation, so the
+    // named form is read one step further than the literal
+    // character — named here so the asymmetry is not
+    // silent); nbsp denotes the separator space itself, so
+    // its fold and the unknown-name fold coincide; and
+    // period, quot, apos, plus, equals, colon and comma
+    // are honest-decoder punctuation folds — the denoted
+    // characters are dropped by flat()'s alphabet either
+    // way, so folding to the character and folding to the
+    // separator are outcome-identical for them, and they
+    // stay so decode() remains an honest decoder of the
+    // names it tables. No ENT entry diverges from the
+    // derivation on a character both cover (the script
+    // checks the overlap: none conflicts).
+    // The derivation's boundary, probed against the table
+    // for this cure: names whose folded denotation runs
+    // longer than one character while containing a set
+    // character (23 of them — the ligatures and the
+    // fraction names, &frac12; the standing specimen) are
+    // outside the rule and fold to the separator like any
+    // untabled name: the fold replaces the whole reference
+    // with the separator, the denoted string is never
+    // emitted, so no decode form can be completed by one.
+    // The probe found 22 of the 23 carry at least one
+    // character outside the set; the exception is &fflig;,
+    // whose fold is two set characters (ff) — it stays
+    // safe only because the fold never emits denotations,
+    // and a form-completion spelling on it is pinned as
+    // missed below, so a future fold that started emitting
+    // denotations would trip on it.
+    // No name reaches a set character only through case
+    // folding beyond NFKC (probed: none — the position
+    // letters' case variants are all in the set already).
+    // The table's 106 legacy semicolon-less entries are
+    // outside the derivation: the decoder's named form
+    // requires the semicolon, so they are never read —
+    // the standing semicolon-less residual in the header.
+    // Two names Problem Finder planted sit outside the
+    // universe entirely: &OpenCurlyBracket; and
+    // &CloseCurlyBracket; are in neither the pinned table
+    // nor the W3C XML entity definitions (their sets and
+    // master database were checked for this cure), so
+    // they denote nothing to the modelled pipeline; they
+    // are pinned as missed below with this reason, and a
+    // future table carrying them changes the derived map
+    // and its digest, forcing a restatement here.
+    const FOLD_ALIAS: Record<string, string> = { lbrace: "{", rbrace: "}" };
+    const FOLD_STYLED: Record<string, string> = { Afr: "A", Aopf: "A", Ascr: "A", Bernoullis: "B", Bfr: "B", Bopf: "B", Bscr: "B", CapitalDifferentialD: "D", Cayleys: "C", Cfr: "C", Copf: "C", Cscr: "C", DD: "D", Dfr: "D", DifferentialD: "d", Dopf: "D", Dscr: "D", Efr: "E", Eopf: "E", Escr: "E", ExponentialE: "e", Ffr: "F", Fopf: "F", Fouriertrf: "F", Fscr: "F", Ufr: "U", Uopf: "U", Uscr: "U", Xfr: "X", Xopf: "X", Xscr: "X", afr: "a", aopf: "a", ascr: "a", bernou: "B", bfr: "b", bopf: "b", bscr: "b", cfr: "c", complexes: "C", copf: "c", cscr: "c", dd: "d", dfr: "d", dopf: "d", dscr: "d", ee: "e", efr: "e", eopf: "e", escr: "e", expectation: "E", exponentiale: "e", ffr: "f", fopf: "f", fscr: "f", ordf: "a", sup1: "1", sup2: "2", sup3: "3", ufr: "u", uopf: "u", uscr: "u", xfr: "x", xopf: "x", xscr: "x" };
+    const DERIVED: Record<string, string> = { ...FOLD_ALIAS, ...FOLD_STYLED };
     // Cure17 (Problem Finder's cure16 fault): a named reference
     // outside ENT folds to the separator itself, not to its own
     // name's letters — the fold covers the entity FORM (a letter,
@@ -904,6 +1084,15 @@ describe('house tape BTC/ETH display consumer', () => {
     // outside the alphabet and dropped; cure18's fixpoint and
     // second NFKC — at flat() below — fold it back in, and that
     // case is caught and pinned there.)
+    // Cure21 corrects one sentence of this note: "no named
+    // reference denotes a letter, digit or underscore of the
+    // alphabet" held only for plain denotations — styled names
+    // denote styled letters and digits whose NFKC folds are
+    // alphabet letters and digits, and the position ones fold
+    // under the cure21 derivation above; what survives of the
+    // sentence is its mechanism for a name in neither table,
+    // whose denotation under the pinned table is never a
+    // character the decoder can use.
     const cp = (n: number) => n <= 0x10ffff ? String.fromCodePoint(n) : '';
     const decode = (s: string) => {
       for (let i = 0; i < 2; i++)
@@ -911,7 +1100,7 @@ describe('house tape BTC/ETH display consumer', () => {
       return s
         .replace(/&#x([0-9a-fA-F]+);?/gi, (_, h) => cp(parseInt(h, 16)))
         .replace(/&#(\d+);?/g, (_, d) => cp(+d))
-        .replace(/&([a-zA-Z][a-zA-Z0-9]*);/g, (m, n) => ENT[n.toLowerCase()] ?? ' ')
+        .replace(/&([a-zA-Z][a-zA-Z0-9]*);/g, (m, n) => ENT[n.toLowerCase()] ?? DERIVED[n] ?? ' ')
         .replace(/\\u\{([0-9a-fA-F]+)\}/g, (_, h) => cp(parseInt(h, 16)))
         .replace(/\\U([0-9a-fA-F]{8})/g, (_, h) => cp(parseInt(h, 16)))
         .replace(/\\u([0-9a-fA-F]{4})/g, (_, h) => String.fromCharCode(parseInt(h, 16)))
@@ -1022,10 +1211,16 @@ describe('house tape BTC/ETH display consumer', () => {
     // the tag strip cannot see whole, the pair inside a
     // vocabulary tag's attribute (dropped with the tag), a
     // reference split by a comment (its replacement stands
-    // between the fragments in every view), and a letter of
+    // between the fragments in every view), a styled capital
+    // in a lowercase-only form position (the case-faithful
+    // fold), the two brace names no standard table carries
+    // (cure21's disposition at the tables), and a letter of
     // the pair spelled as a named reference denoting a
-    // styled variant of that letter (the name folds to the
-    // separator and the letter is lost).
+    // styled variant of that letter whose folded base sits
+    // outside the position set (the styled h, o, s, t, p —
+    // the name folds to the separator and the letter is
+    // lost; the styled a, e, u fold under the cure21
+    // derivation and are caught).
     const mention = (s: string, v = canon(s)) =>
       v[2].includes('housetape') || v[3].includes('housetape');
     const words = (s: string) => s.replace(/'s\b/g, '')
@@ -1119,6 +1314,29 @@ describe('house tape BTC/ETH display consumer', () => {
     // no denoting name, and the numeric spelling is the path
     // they take). The styled-letter residuals are asserted
     // still missed below with the other residuals.
+    // Cure21 extends the pin: the denoting names Problem
+    // Finder planted at cure20, in its own contexts — the
+    // brace aliases (the opening brace spelled &lbrace;,
+    // the closing brace spelled &rbrace;, both together),
+    // the styled position names (the x of &#x and of \x
+    // spelled &xopf;, the u of \u spelled &uopf;, the U of
+    // \U spelled &Uopf;, a hex digit spelled &aopf; inside
+    // an &#x body, &bopf; inside a \u{...} body and &fopf;
+    // inside a percent body, and the decimal digit of a
+    // numeric body spelled &sup3;), the case-faithful
+    // catch (a styled capital X spelled &Xopf; completing
+    // the case-insensitive &#x form), and the styled pair
+    // letters the derivation catches in letter position
+    // (a styled u inside house, a styled e at its end, a
+    // styled a inside tape, and the ordinal &ordf; in the
+    // same place — the derivation is mechanical, not
+    // shaped to the planted list). The residuals asserted
+    // still missed gain the styled h, o and s (their bases
+    // sit outside the position set, beside the styled H
+    // and t already named), the styled capital X in the
+    // lowercase-only \x position, and the two brace names
+    // no standard table carries, with their reason at the
+    // assert.
     for (const s of ['house tape', 'HOUSE TAPE', 'housetape', 'house-tape',
                      'house  tape', 'house_tape', 'HouseTape', 'house\ttape',
                      'house\ntape', 'house.tape', 'house/tape', 'house\u2010tape',
@@ -1154,7 +1372,16 @@ describe('house tape BTC/ETH display consumer', () => {
                      'house\\u&lcub;20&rcub;tape', 'house\\u&lcub;0020}tape',
                      'house&amp&semi;nbsp;tape', 'house&semi;tape',
                      'house&#&#120;20;tape', 'house\\&#120;20tape',
-                     'house\\&#117;0020tape'])
+                     'house\\&#117;0020tape',
+                     'house\\u&lbrace;20}tape', 'house\\u{20&rbrace;tape',
+                     'house\\u&lbrace;20&rbrace;tape',
+                     'house&#&xopf;20;tape', 'house\\&xopf;20tape',
+                     'house\\&uopf;0020tape', 'house\\&Uopf;00000020tape',
+                     'house&#x&aopf;0;tape', 'house\\u{&bopf;0}tape',
+                     'house%0&aopf;tape', 'house%1&fopf;tape',
+                     'house&#&sup3;2;tape', 'house&#&Xopf;20;tape',
+                     'ho&uopf;se tape', 'hous&escr;tape',
+                     'house&Tab;t&aopf;pe', 'house&Tab;t&ordf;pe'])
       assert.ok(mention(s), s);
     for (const s of ['the tape measure', 'a house with a long driveway',
                      'greenhouse effect', 'the warehouse shelf',
@@ -1177,9 +1404,14 @@ describe('house tape BTC/ETH display consumer', () => {
     assert.ok(!mention('house<foo></foo>tape')); // empty non-vocabulary element: its name stays as text
     assert.ok(!mention('<em title="house tape">x</em>')); // vocabulary attribute: dropped with the tag — named bound (cure19)
     assert.ok(!mention('house&am<!--x-->p;nbsp;tape')); // comment-split reference: named residual (cure19)
-    assert.ok(!mention('&Hopf;ouse tape')); // styled letter by name: named residual (cure20)
-    assert.ok(!mention('house &topf;ape')); // styled letter by name, second word (cure20)
-    assert.ok(!mention('hous&escr;tape')); // styled letter by name, last letter (cure20)
+    assert.ok(!mention('&Hopf;ouse tape')); // styled letter, base outside the position set: named residual (cure20, narrowed cure21)
+    assert.ok(!mention('house &topf;ape')); // styled letter by name, second word (cure20, narrowed cure21)
+    assert.ok(!mention('h&oopf;use tape')); // styled o: base outside the position set (cure21)
+    assert.ok(!mention('hou&sopf;e tape')); // styled s: base outside the position set (cure21)
+    assert.ok(!mention('house\\&Xopf;20tape')); // styled capital X in the lowercase-only \x form: case-faithful fold (cure21)
+    assert.ok(!mention('house\\u&OpenCurlyBracket;20}tape')); // not a name in the pinned WHATWG table or the W3C XML entity sets: denotes nothing to the modelled pipeline (cure21)
+    assert.ok(!mention('house\\u{20&CloseCurlyBracket;tape')); // same disposition as its pair (cure21)
+    assert.ok(!mention('house&#x&fflig;1;tape')); // multi-char denotation of set characters only (ff): the fold never emits denotations, so the form never completes (cure21)
     // Plants RED first (marker words starred so this file stays clean).
     const one = [1, 0, 0, 0, 0];
     assert.deepEqual(check(`const x = { ${KEY}: 1 };`),
