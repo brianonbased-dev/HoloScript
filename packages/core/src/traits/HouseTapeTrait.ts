@@ -463,10 +463,13 @@ function payloadIssue(payload: unknown): 'invalid' | 'venue' | 'depth' | null {
   // unlabelled venue data stays the spoof bound below. The false-stop
   // direction is unchanged: UNKNOWN with a reason and a fix, never a
   // wrong number. A present depth is floored in the same walk (clerk
-  // condition 7): on a component or at the top, the field named depth
-  // must hold a positive finite number or the read stops. Reader v0.3
-  // carries no depth field; the floor stands for any payload that
-  // carries one, and an absent depth keeps the behaviour it always had.
+  // condition 7): on any object in the payload — top, component,
+  // breaker, or nested — the field named depth must hold a positive
+  // finite number or the read stops. Reader v0.3 carries no depth
+  // field; the floor stands for any payload that carries one, and an
+  // absent depth keeps the behaviour it always had. (Wording restated
+  // at cure16 on the round-5 answer: the comment now matches the
+  // walk's reach, and the breaker and nested placements are pinned.)
   // Unlabelled venue data stays the named spoof bound (labels, not
   // provenance). Diacritic, homoglyph and leet respellings of a value are
   // likewise beyond the four named respellings, named residual since

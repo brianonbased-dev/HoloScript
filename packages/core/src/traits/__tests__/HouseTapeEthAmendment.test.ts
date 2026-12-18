@@ -493,6 +493,12 @@ describe('house tape BTC/ETH display consumer', () => {
     assert.equal(show(c).state, 'fresh');
     const d = clone(ETH); d.provenance = 'house'; d.vendor = 'reader';
     assert.equal(show(d).state, 'fresh');
+    // Cure16 second spelling (round 5, fault 3): narrowing the stem
+    // to the one pinned spelling (proven -> provenance) read this
+    // fresh; the stem's claimed compounds are pinned with it.
+    const s = clone(ETH); s.proven_by = 'coin'; s.vendor = 'base'; bad(show(s), 'mismatched');
+    const t = clone(ETH); t.proven_by = 'coin'; t.vendor = 'house';
+    assert.equal(show(t).state, 'fresh');
   });
   it('cure15 pin: a label split across a suppl-stem key and a sibling key stops', () => {
     const f = clone(ETH); f.supplier = 'coin'; f.vendor = 'base'; bad(show(f), 'mismatched');
@@ -500,6 +506,11 @@ describe('house tape BTC/ETH display consumer', () => {
     assert.equal(show(c).state, 'fresh');
     const d = clone(ETH); d.supplier = 'your'; d.vendor = 'reader';
     assert.equal(show(d).state, 'fresh');
+    // Cure16 second spelling (round 5, fault 3): suppl -> supplier
+    // read this fresh.
+    const s = clone(ETH); s.supplied_by = 'coin'; s.vendor = 'base'; bad(show(s), 'mismatched');
+    const t = clone(ETH); t.supplied_by = 'coin'; t.vendor = 'house';
+    assert.equal(show(t).state, 'fresh');
   });
   it('cure15 pin: a label split across a from-stem key and a sibling key stops', () => {
     const f = clone(ETH); f.data_from = 'coin'; f.vendor = 'base'; bad(show(f), 'mismatched');
@@ -507,21 +518,42 @@ describe('house tape BTC/ETH display consumer', () => {
     assert.equal(show(c).state, 'fresh');
     const d = clone(ETH); d.data_from = 'your'; d.vendor = 'reader';
     assert.equal(show(d).state, 'fresh');
+    // Cure16 second spellings (round 5, fault 3): from -> datafrom
+    // read both of these fresh.
+    const s = clone(ETH); s.derived_from = 'coin'; s.vendor = 'base'; bad(show(s), 'mismatched');
+    const t = clone(ETH); t.price_from = 'kal'; t.vendor = 'shi'; bad(show(t), 'mismatched');
+    const u = clone(ETH); u.derived_from = 'coin'; u.vendor = 'house';
+    assert.equal(show(u).state, 'fresh');
   });
   it('cure15 pin: a label split across an attribution-stem key and a sibling key stops', () => {
     const f = clone(ETH); f.attribution = 'coin'; f.vendor = 'base'; bad(show(f), 'mismatched');
     const c = clone(ETH); c.attribution = 'house'; c.vendor = 'reader';
     assert.equal(show(c).state, 'fresh');
+    // Cure16 second spelling (round 5, fault 3): anchoring the stem
+    // to the exact word read this compound fresh.
+    const s = clone(ETH); s.attribution_model = 'coin'; s.vendor = 'base'; bad(show(s), 'mismatched');
+    const t = clone(ETH); t.attribution_model = 'coin'; t.vendor = 'house';
+    assert.equal(show(t).state, 'fresh');
   });
   it('cure15 pin: a label split across a channel-stem key and a sibling key stops', () => {
     const f = clone(ETH); f.channel = 'deri'; f.vendor = 'bit'; bad(show(f), 'mismatched');
     const c = clone(ETH); c.channel = 'house'; c.vendor = 'reader';
     assert.equal(show(c).state, 'fresh');
+    // Cure16 second spelling (round 5, fault 3): anchoring the stem
+    // to the exact word read this compound fresh.
+    const s = clone(ETH); s.data_channel = 'deri'; s.vendor = 'bit'; bad(show(s), 'mismatched');
+    const t = clone(ETH); t.data_channel = 'house'; t.vendor = 'reader';
+    assert.equal(show(t).state, 'fresh');
   });
   it('cure15 pin: a label split across a platform-stem key and a sibling key stops', () => {
     const f = clone(ETH); f.platform = 'kal'; f.vendor = 'shi'; bad(show(f), 'mismatched');
     const c = clone(ETH); c.platform = 'house'; c.vendor = 'reader';
     assert.equal(show(c).state, 'fresh');
+    // Cure16 second spelling (round 5, fault 3): anchoring the stem
+    // to the exact word read this plural fresh.
+    const s = clone(ETH); s.platforms = 'kal'; s.vendor = 'shi'; bad(show(s), 'mismatched');
+    const t = clone(ETH); t.platforms = 'house'; t.vendor = 'reader';
+    assert.equal(show(t).state, 'fresh');
   });
   it('cure15 pin: a present depth of Infinity stops (the finite half of the floor)', () => {
     const p = clone(ETH); p.components[0].depth = Infinity; bad(show(p), 'invalid');
@@ -541,6 +573,41 @@ describe('house tape BTC/ETH display consumer', () => {
     assert.equal(b.reading.recovery,
       'Check your reader is running, fresh, and supplying the declared v0.3 shape.');
     assert.equal(b.reading.reader_value, null);
+  });
+  it('cure16 pin: a present depth inside the breaker stops (the breaker placement)', () => {
+    // Round 5 (fault 2): the floor's reach into the breaker was
+    // claimed at cure14 but unpinned — gating the floor to the top
+    // and the components (walk depth d === 0 || d === 2, the old
+    // comment's shape) read this fresh. The breaker object is walked
+    // like any other object in the payload. No string case here: a
+    // string depth beside the breaker's own 'ok' state stops as a
+    // venue label through the per-field leaf join (ok + x) before
+    // the floor is reached — the named false-stop shape, not the
+    // floor — so this pin uses numeric and null cases only.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    for (const v of [0, -5, NaN, null] as any[]) {
+      const p = clone(ETH); p.breaker.depth = v; bad(show(p), 'invalid');
+    }
+    const p = clone(ETH); p.breaker.depth = 0;
+    assert.equal(show(p).reading.reasonCode, 'depth');
+    const c = clone(ETH); c.breaker.depth = 250000;
+    assert.equal(show(c).state, 'fresh');
+  });
+  it('cure16 pin: a present depth inside a nested object stops (the nested placement)', () => {
+    // Round 5 (fault 2): gating the floor to walk depth d <= 2 (top,
+    // breaker and components) read these fresh — each placement sits
+    // in an object the walk reaches at d >= 3, inside a component or
+    // down an ordinary field chain.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    for (const mut of [
+      (p: any) => { p.components[0].extra = { depth: 0 }; },
+      (p: any) => { p.components[2].extra = { depth: 'x' }; },
+      (p: any) => { p.meta = { link: { inner: { depth: -5 } } }; },
+    ]) { const p = clone(ETH); mut(p); bad(show(p), 'invalid'); }
+    const c = clone(ETH); c.components[0].extra = { depth: 100 };
+    assert.equal(show(c).state, 'fresh');
+    const d = clone(ETH); d.meta = { link: { inner: { depth: 250000.5 } } };
+    assert.equal(show(d).state, 'fresh');
   });
   it('cure15 pin: one field past the per-field collect budget stops the read', () => {
     // The bounded collect gives one field's value 512 nodes of budget;
@@ -593,7 +660,22 @@ describe('house tape BTC/ETH display consumer', () => {
   // payload would actually use. The widened trigger was re-checked for
   // false alarms on the tree path list and the lane closure contents
   // before landing here; the full-checkout check stays the named gate
-  // it already was. Provenance targets also cover data, samples,
+  // it already was. At cure16 (Joseph ruling A on Claude round 5,
+  // question Q2) the mention test is lifted out of the walk into the
+  // named mention() below and folded onto the guard's own canon
+  // views: a file mentions the tape when an underscore-free canon
+  // view contains the two words joined, so every separator the canon
+  // already collapses counts like the plain joined spelling — dot,
+  // slash, the Unicode hyphen and minus forms, zero-width and soft
+  // hyphen, and the decoded spellings (percent, entity and escape
+  // forms of a space, fullwidth letters, markdown emphasis, an en
+  // dash) join the space, hyphen, underscore, run-together and case
+  // forms the cure15 widening caught. Two shapes still slip and stay
+  // named residuals: a markdown link split (the link target sits
+  // between the two words) and a possessive. The fold's real-tree
+  // cost was measured at round 5 (0 newly relevant files, 0 new
+  // reds across 21,544); the cure16 head's own full-checkout walk
+  // stays the named Claude/CI gate. Provenance targets also cover data, samples,
   // ticks, figures, readings and observations on house-tape-named or
   // shape-key files (a compiler that merely mentions the tape keeps its
   // ordinary data-binding prose; strong reader/row targets
@@ -676,6 +758,15 @@ describe('house tape BTC/ETH display consumer', () => {
       return [...v, ...v.map(x => x.replace(/_/g, ''))];
     };
     const keyFor = (i: number, k: string) => i < 2 ? k : k.replace(/_/g, '');
+    // The mention test, named at cure16 (round 5, fault 1 and Q2):
+    // a file mentions the tape when an underscore-free canon view
+    // contains the two words joined. The walk calls this function,
+    // and the pin below asserts it directly, so narrowing it back
+    // to the two exact spellings (round 5's undo (h)) turns this
+    // test red. The two shapes it still misses are named in the
+    // header: a markdown link split and a possessive.
+    const mention = (s: string, v = canon(s)) =>
+      v[2].includes('housetape') || v[3].includes('housetape');
     const words = (s: string) => s.replace(/'s\b/g, '')
       .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2').replace(/([a-z0-9])([A-Z])/g, '$1 $2')
       .toLowerCase().match(/[a-z0-9]+/g) ?? [];
@@ -714,6 +805,24 @@ describe('house tape BTC/ETH display consumer', () => {
       if (declared && counts[0] > 0 && !/SYNTHETIC-FIXTURE/.test(src)) faults.push('undeclared-payload');
       return faults;
     };
+    // Pin (cure16): the mention test itself, asserted directly —
+    // every spelling the fold catches, the spellings the earlier
+    // triggers caught, bare-word controls, and the two named
+    // residuals asserted still missed, so a later cure that catches
+    // one must restate the bound here rather than drift past it.
+    for (const s of ['house tape', 'HOUSE TAPE', 'housetape', 'house-tape',
+                     'house  tape', 'house_tape', 'HouseTape', 'house\ttape',
+                     'house\ntape', 'house.tape', 'house/tape', 'house\u2010tape',
+                     'house\u2011tape', 'house\u2212tape', 'house\u2013tape',
+                     'house\u200btape', 'house\u00adtape', 'house%20tape',
+                     'house&nbsp;tape', 'house&#32;tape', 'house\\u0020tape',
+                     'house *tape*', '\uff48\uff4f\uff55\uff53\uff45 \uff54\uff41\uff50\uff45'])
+      assert.ok(mention(s), s);
+    for (const s of ['the tape measure', 'a house with a long driveway',
+                     'greenhouse effect', 'the warehouse shelf'])
+      assert.ok(!mention(s), s);
+    assert.ok(!mention('[house](https://example.com) tape')); // link split: named residual
+    assert.ok(!mention("the house's own tape")); // possessive: named residual
     // Plants RED first (marker words starred so this file stays clean).
     const one = [1, 0, 0, 0, 0];
     assert.deepEqual(check(`const x = { ${KEY}: 1 };`),
@@ -834,7 +943,7 @@ describe('house tape BTC/ETH display consumer', () => {
       assert.ok(size <= 16 * 1024 * 1024, `file size bound: ${rel}`);
       const src = readFileSync(resolve(root, rel), 'utf8');
       const c = canon(src);
-      const relevant = !provenanceExempt.has(rel) && (/house[-_]?tape/i.test(rel) || /house[\s_-]*tape/i.test(src) ||
+      const relevant = !provenanceExempt.has(rel) && (/house[-_]?tape/i.test(rel) || mention(src, c) ||
         KEYS.some(k => c.some((v, i) => v.includes(keyFor(i, k)))));
       const generic = /house[-_]?tape/i.test(rel) ||
         KEYS.some(k => c.some((v, i) => v.includes(keyFor(i, k))));
