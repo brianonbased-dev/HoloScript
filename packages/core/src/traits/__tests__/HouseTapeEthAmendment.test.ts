@@ -632,8 +632,9 @@ describe('house tape BTC/ETH display consumer', () => {
   // text file. Key construction is normalized in two views (comments kept,
   // so a payload in a comment counts; comments dropped, so a comment
   // between concatenation operands cannot hide one): NFKC, percent, HTML
-  // entity (named references fold as a class, decoded to a
-  // fixpoint with markup stripped — the cure18 paragraph below)
+  // entity (named references fold as a class, decoded and
+  // stripped together to a fixpoint — the cure19 paragraph
+  // below)
   // and unicode/hex/octal escapes decoded, camelCase split,
   // lowercased, concatenation glue tokens and format placeholders dropped,
   // hyphens read as underscores, all other punctuation and whitespace
@@ -709,20 +710,48 @@ describe('house tape BTC/ETH display consumer', () => {
   // heading and line-comment spelling (kept view only) and a
   // block-comment split (dropped view only), and each
   // single-view edit (mutants i2, i3) turns this test red.
+  // At cure19 (Problem Finder's cure18 verdict: FAULTS
+  // narrow, two bound gaps, no claimed catch failing) both
+  // gaps close. The entity class rule cure18 stated was one
+  // member short: the decoder reads four introducers — %,
+  // &, \ and # — and the name for # was not in the table, so
+  // a numeric reference shielded by spelling its # as a
+  // reference folded the name to the separator and the
+  // reference it shielded was never formed; num joins the
+  // table on the same rule, each of the four
+  // introducer-denoting names pinned. And the clean-up's
+  // order was a gap of its own: cure18 decoded to a fixpoint
+  // and stripped markup once after, so a reference split by
+  // a vocabulary tag was joined by the strip after decoding
+  // had finished and never decoded; decode, strip and NFKC
+  // now iterate together to one bounded fixpoint (eight
+  // joint iterations), the percent arithmetic re-measured
+  // under it unchanged — sixteen nested layers caught,
+  // seventeen not. The same audit's observation is named as
+  // a bound in the list below: the pair inside a vocabulary
+  // tag's attribute is dropped with the tag.
   // What still slips is named here, not closed over: a
   // markdown link split (the link target sits between the two
   // words; the reference-style link and the footnote marker
   // are the same class); a possessive; the semicolon-less
   // named forms the limit paragraph below already names; a
-  // decode chain needing more than the eight passes (seventeen
-  // or more nested percent layers — the bound sits in flat()
-  // and is stated as a bound, not a silence); and markup the
-  // tag strip does not take — an unclosed tag, a > inside a
-  // quoted attribute value, an empty element outside the
-  // markup vocabulary (a custom or XML element used as the
-  // separator; its name stays as text, so a payload key
-  // spelled as an element name still counts), and non-HTML
-  // markup such as a LaTeX command between the words. The
+  // decode chain needing more than the eight joint
+  // iterations (seventeen or more nested percent layers —
+  // the bound sits in flat() and is stated as a bound, not a
+  // silence); markup the tag strip does not take — an
+  // unclosed tag, a > inside a quoted attribute value, an
+  // empty element outside the markup vocabulary (a custom or
+  // XML element used as the separator; its name stays as
+  // text, so a payload key spelled as an element name still
+  // counts), and non-HTML markup such as a LaTeX command
+  // between the words; the pair spelled inside a vocabulary
+  // tag's attribute, dropped with the tag (an element
+  // outside the vocabulary keeps its attributes as text, so
+  // the pair there still counts); and a reference split by
+  // a comment — the comment's replacement (a space in the
+  // dropped view, its own text in the kept view) stands
+  // between the fragments in every view, so the reference
+  // is never reassembled. The
   // fold's cost was
   // measured at round 6 on the full checkout under the cure17
   // folds (0 false positives across 21,544 files); the cure18
@@ -784,7 +813,7 @@ describe('house tape BTC/ETH display consumer', () => {
     const ENT: Record<string, string> = { lowbar: '_', underscore: '_', hyphen: '-',
       minus: '-', period: '.', quot: '"', apos: "'", amp: '&', lt: '<', gt: '>', nbsp: ' ',
       sol: '/', bsol: '\\', plus: '+', equals: '=', colon: ':', comma: ',', semi: ';',
-      percnt: '%' };
+      percnt: '%', num: '#' };
     // Cure18 adds percnt on a class rule, not as a spelling: a
     // named reference denoting a character the decoder itself
     // reads must fold to that character, so the fixpoint in
@@ -793,6 +822,15 @@ describe('house tape BTC/ETH display consumer', () => {
     // pair one layer down. The rest of that class already sits
     // in the table (amp, bsol, and the punctuation names); every
     // other unknown name folds to the separator, as at cure17.
+    // Cure19 (Problem Finder's cure18 fault 1) completes that
+    // class: the decoder reads four introducers — %, &, \ and
+    // # — and the name for # was missing, so a numeric
+    // reference shielded by spelling its # as a reference
+    // (house&&num;32;tape) folded the name to the separator
+    // and the reference it shielded was never formed. num
+    // joins the table on the same rule, and the four
+    // introducer-denoting names (percnt, amp, bsol, num) are
+    // each pinned below, so dropping one turns this test red.
     // Cure17 (Problem Finder's cure16 fault): a named reference
     // outside ENT folds to the separator itself, not to its own
     // name's letters — the fold covers the entity FORM (a letter,
@@ -873,13 +911,31 @@ describe('house tape BTC/ETH display consumer', () => {
       // bound is eight passes: a chain needing a ninth is
       // named in the header as a residual, not silently
       // closed over.
-      let t = s.normalize('NFKC');
-      for (let i = 0; i < 8; i++) { const d = decode(t); if (d === t) break; t = d; }
-      return t.replace(/<!--[\s\S]*?-->|<\/?([a-zA-Z][a-zA-Z0-9-]*)(?:\s[^>]*)?\/?>/g,
+      // Cure19 (Problem Finder's cure18 fault 2): decode and
+      // the strip now iterate together — decode, strip, NFKC,
+      // repeated until stable, at most eight joint iterations.
+      // Cure18 ran the decode fixpoint first and the strip
+      // once after it, so a reference split by a vocabulary
+      // tag was joined by the strip only after decoding had
+      // finished and the joined reference was never decoded
+      // (house&am<em></em>p;nbsp;tape); under the joint loop
+      // the join is decoded on the next iteration, and a join
+      // that forms a tag is stripped on the one after. The
+      // bound is stated in joint iterations: the percent
+      // arithmetic is unchanged (two layers per decode, so
+      // sixteen layers are caught and seventeen are not,
+      // re-measured under the joint loop), and a chain needing
+      // a ninth joint iteration is named in the header as a
+      // residual. The strip's two measured constraints stand
+      // under the loop — well-formed vocabulary tags only, and
+      // no payload key eaten — re-proven below by the trait
+      // counts and the rows-file plant in the chain.
+      const strip = (u: string) => u.replace(/<!--[\s\S]*?-->|<\/?([a-zA-Z][a-zA-Z0-9-]*)(?:\s[^>]*)?\/?>/g,
           (m, n) => n === undefined ? ' ' + m.slice(4, -3) + ' '
-            : HTML.has(n.toLowerCase()) ? '' : ' ' + m.slice(1, -1) + ' ')
-        .normalize('NFKC')
-        .replace(/([A-Z]+)([A-Z][a-z])/g, '$1_$2').replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+            : HTML.has(n.toLowerCase()) ? '' : ' ' + m.slice(1, -1) + ' ');
+      let t = s.normalize('NFKC');
+      for (let i = 0; i < 8; i++) { const d = strip(decode(t)).normalize('NFKC'); if (d === t) break; t = d; }
+      return t.replace(/([A-Z]+)([A-Z][a-z])/g, '$1_$2').replace(/([a-z0-9])([A-Z])/g, '$1_$2')
         .toLowerCase()
         .replace(/\b(concat|join|append|format|sprintf|printf|to_owned|to_string|tostring|push_str|writestring)\b/g, '')
         .replace(/%[-+0-9.]*[sdqf]/g, '').replace(/-/g, '_').replace(/[^a-z0-9_]/g, '');
@@ -903,8 +959,11 @@ describe('house tape BTC/ETH display consumer', () => {
     // (mutants i2, i3) turns this test red too. The shapes it
     // still misses are named in the header: a markdown link
     // split, a possessive, the semicolon-less named forms, a
-    // decode chain past the eight-pass bound, and markup the
-    // tag strip cannot see whole.
+    // decode chain past the eight joint iterations, markup
+    // the tag strip cannot see whole, the pair inside a
+    // vocabulary tag's attribute (dropped with the tag), and
+    // a reference split by a comment (its replacement stands
+    // between the fragments in every view).
     const mention = (s: string, v = canon(s)) =>
       v[2].includes('housetape') || v[3].includes('housetape');
     const words = (s: string) => s.replace(/'s\b/g, '')
@@ -967,13 +1026,24 @@ describe('house tape BTC/ETH display consumer', () => {
     // spelling per comment view for fault 2 — a heading and a
     // line comment, seen only by the comments-kept view, and
     // the two comment splits (HTML and block), seen only by the
-    // comments-dropped view. Markup in unrelated prose and between
-    // house and a non-tape word rides the controls. The
+    // comments-dropped view.
+    // Cure19 extends the pin: the shielded numeric reference
+    // whose # is spelled as its entity name (the 32 and the 35
+    // body), the backslash member of the introducer class, and
+    // the tag-split references — the named and numeric bodies
+    // split by an empty emphasis pair, a tag between the & and
+    // the numeric body, a split over a shielded reference, a
+    // split revealing the num name, and a join that forms a
+    // tag the next joint iteration strips. Markup in unrelated
+    // prose and between house and a non-tape word rides the
+    // controls. The
     // residuals asserted still missed are the link split in both
     // its forms, the possessive, the semicolon-less named form,
-    // a seventeen-layer percent chain (past the eight-pass
-    // bound), a tag the strip cannot see whole (unclosed, or a
-    // quoted > in an attribute), and a LaTeX command.
+    // a seventeen-layer percent chain (past the eight joint
+    // iterations), a tag the strip cannot see whole (unclosed, or a
+    // quoted > in an attribute), a LaTeX command, the pair
+    // inside a vocabulary tag's attribute (dropped with the
+    // tag), and a reference split by a comment.
     for (const s of ['house tape', 'HOUSE TAPE', 'housetape', 'house-tape',
                      'house  tape', 'house_tape', 'HouseTape', 'house\ttape',
                      'house\ntape', 'house.tape', 'house/tape', 'house\u2010tape',
@@ -996,7 +1066,15 @@ describe('house tape BTC/ETH display consumer', () => {
                      'house&amp;nbsp;tape', 'house&amp;#32;tape',
                      'house&#38;#32;tape', '&#65352;ouse tape',
                      '# House tape notes', '// house tape',
-                     'house<!-- x -->tape', 'house/* x */tape'])
+                     'house<!-- x -->tape', 'house/* x */tape',
+                     'house&&num;32;tape', 'house&&num;35;tape',
+                     'house&bsol;u0020tape',
+                     'house&am<em></em>p;nbsp;tape',
+                     'house&am<em></em>p;#32;tape',
+                     'house&<em></em>#32;tape',
+                     'house<e<em></em>m>tape',
+                     'house&am<em></em>p;amp;nbsp;tape',
+                     'house&am<em></em>p;num;tape'])
       assert.ok(mention(s), s);
     for (const s of ['the tape measure', 'a house with a long driveway',
                      'greenhouse effect', 'the warehouse shelf',
@@ -1012,11 +1090,13 @@ describe('house tape BTC/ETH display consumer', () => {
     assert.ok(!mention('[house][1] tape')); // reference-style link: link-split class
     assert.ok(!mention("the house's own tape")); // possessive: named residual
     assert.ok(!mention('house&nbsp tape')); // semicolon-less named form: named residual
-    assert.ok(!mention('house%2525252525252525252525252525252520tape')); // 17 percent layers: past the eight-pass bound
+    assert.ok(!mention('house%2525252525252525252525252525252520tape')); // 17 percent layers: past the eight joint iterations
     assert.ok(!mention('house<em tape')); // unclosed tag: not seen whole
     assert.ok(!mention('house<a title="x>y">tape')); // quoted > in an attribute: not seen whole
     assert.ok(!mention('house\\footnote{1}tape')); // non-HTML markup: a LaTeX command
     assert.ok(!mention('house<foo></foo>tape')); // empty non-vocabulary element: its name stays as text
+    assert.ok(!mention('<em title="house tape">x</em>')); // vocabulary attribute: dropped with the tag — named bound (cure19)
+    assert.ok(!mention('house&am<!--x-->p;nbsp;tape')); // comment-split reference: named residual (cure19)
     // Plants RED first (marker words starred so this file stays clean).
     const one = [1, 0, 0, 0, 0];
     assert.deepEqual(check(`const x = { ${KEY}: 1 };`),
