@@ -16,9 +16,19 @@ import {
   restoreRealHttpServerEnv,
   type RealHttpServer,
 } from './real-http-server-harness';
+import { PUBLIC_ANON_TOOL_NAMES } from '../security/anonymous-fail-closed';
 import { signStudioConsent } from '../security/studio-consent';
 import { TEST_STUDIO_CONSENT_SECRET } from './consented-test-token';
 import { getAuditLogger } from '../security/audit-log';
+
+/** Tool names on a JSON-RPC tools/list body, sorted. */
+function listedToolNames(body: Record<string, unknown>): string[] {
+  const result = body.result as { tools?: Array<{ name?: string }> } | undefined;
+  return (result?.tools ?? [])
+    .map((tool) => tool.name)
+    .filter((name): name is string => typeof name === 'string')
+    .sort();
+}
 
 // Must match the secret the shared harness signs with: server.tokenWithScope()
 // now goes through the consent flow (consented-test-token.ts), so a different
@@ -419,7 +429,10 @@ describe('R4 DELETE /oauth/clients/:id', () => {
       token: t.access_token,
       body: { jsonrpc: '2.0', id: 1, method: 'tools/list' },
     });
-    expect(mcp.status).toBe(401);
+    // A deleted client's token is not a credential. Anonymous tools/list is
+    // 200 and exactly the six public tools, not that client's catalog.
+    expect(mcp.status, JSON.stringify(mcp.body)).toBe(200);
+    expect(listedToolNames(mcp.body)).toEqual([...PUBLIC_ANON_TOOL_NAMES].sort());
 
     const audit = getAuditLogger()
       .query({ limit: 100_000 })
