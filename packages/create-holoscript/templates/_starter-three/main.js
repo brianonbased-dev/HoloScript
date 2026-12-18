@@ -135,6 +135,9 @@ function makeText(props) {
 const instances = [];
 const byMesh = new Map();
 let hovered = null;
+// The object just clicked keeps its hover light off until the pointer leaves it,
+// so the click's result (e.g. glow switched off) shows at once.
+let resting = null;
 let copies = 0;
 
 function addInstance(decl, { id = decl.name, position, copy = false } = {}) {
@@ -229,6 +232,7 @@ function removeInstance(inst) {
   instances.splice(instances.indexOf(inst), 1);
   if (inst.hasBody) world.removeBody(inst.id);
   if (hovered === inst) hovered = null;
+  if (resting === inst) resting = null;
   if (drag && drag.inst === inst) endDrag(null);
 }
 
@@ -341,7 +345,9 @@ function onPointerMove(event) {
     return;
   }
   const hit = pick(event);
-  setHovered(hit && hit.inst.traits.has('hoverable') ? hit.inst : null);
+  const over = hit && hit.inst.traits.has('hoverable') ? hit.inst : null;
+  if (resting && over !== resting) resting = null;
+  setHovered(over === resting ? null : over);
   renderer.domElement.style.cursor = hit && interactive(hit.inst) ? 'pointer' : '';
 }
 
@@ -372,7 +378,11 @@ function onPointerUp(event) {
   if (down && down.inst.traits.has('clickable')) {
     const moved = Math.hypot(event.clientX - down.x, event.clientY - down.y);
     const hit = pick(event);
-    if (moved < 6 && hit && hit.inst === down.inst) fire('on_click', down.inst);
+    if (moved < 6 && hit && hit.inst === down.inst) {
+      resting = down.inst;
+      setHovered(null);
+      fire('on_click', down.inst);
+    }
   }
   down = null;
 }

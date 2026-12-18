@@ -93,7 +93,7 @@ composition "Hello World" {
         toggle_trait(event.target, "glowing")
       }
       if (event.target == "Button") {
-        spawn("MyCube", [0, 5, -3])
+        spawn("MyCube", [1, 5, -3])
       }
     }
   }

@@ -210,7 +210,7 @@ describe('starter checker: click handlers', () => {
 
   it('refuses a function the starter cannot run', () => {
     expectRefused(
-      HELLO.replace('spawn("MyCube", [0, 5, -3])', 'explode("MyCube")'),
+      HELLO.replace('spawn("MyCube", [1, 5, -3])', 'explode("MyCube")'),
       `this starter can't run "explode(...)" yet`
     );
   });
@@ -241,7 +241,7 @@ describe('starter checker: click handlers', () => {
 
   it('refuses spawn without a proper position', () => {
     expectRefused(
-      HELLO.replace('[0, 5, -3]', '"up high"'),
+      HELLO.replace('[1, 5, -3]', '"up high"'),
       'spawn needs a position like [0, 5, -3]'
     );
   });
@@ -360,7 +360,7 @@ describe('starter logic: running the hello-world click handler', () => {
   });
 
   it('spawns a cube when the button is clicked', () => {
-    expect(click({ id: 'Button', name: 'Button' })).toEqual([['spawn', 'MyCube', [0, 5, -3]]]);
+    expect(click({ id: 'Button', name: 'Button' })).toEqual([['spawn', 'MyCube', [1, 5, -3]]]);
   });
 
   it('does nothing for other objects', () => {
