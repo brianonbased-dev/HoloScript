@@ -139,7 +139,16 @@ async function main(): Promise<void> {
     process.exit(1);
   }
 
-  // Copy template files
+  // Copy the shared starter first (renderer, checker, physics), then the
+  // template's own files (scene, page, README) on top.
+  if (template.shared) {
+    const sharedDir = path.join(templatesRoot, template.shared);
+    if (!fs.existsSync(sharedDir)) {
+      console.error(pc.red(`  ✗ Shared starter files not found at ${sharedDir}`));
+      process.exit(1);
+    }
+    copyDir(sharedDir, projectDir);
+  }
   copyDir(templateDir, projectDir);
   console.log(`  ${pc.green('✓')} Scaffolded project structure`);
 

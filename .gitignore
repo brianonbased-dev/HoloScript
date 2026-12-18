@@ -242,6 +242,10 @@ packages/create-holoscript/templates/**/*.js
 # negation it was silently ignored, leaving every scaffold with a 404'd
 # /main.js and a blank page (board task_1780211348325_9vpa).
 !packages/create-holoscript/templates/**/main.js
+# The shared starter (renderer, scene checker, physics) is hand-written .js
+# that every three.js template copies in at scaffold time; ignoring it would
+# publish scaffolds with no checker and no vite config.
+!packages/create-holoscript/templates/_starter-three/**/*.js
 packages/holoscript/tests/*.d.ts
 packages/holoscript/tests/*.js
 packages/linter/verify-linter.d.ts
