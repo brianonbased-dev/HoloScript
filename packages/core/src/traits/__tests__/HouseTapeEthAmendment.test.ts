@@ -632,7 +632,8 @@ describe('house tape BTC/ETH display consumer', () => {
   // text file. Key construction is normalized in two views (comments kept,
   // so a payload in a comment counts; comments dropped, so a comment
   // between concatenation operands cannot hide one): NFKC, percent, HTML
-  // entity and unicode/hex/octal escapes decoded, camelCase split,
+  // entity (named references fold as a class — the cure17 paragraph
+  // below) and unicode/hex/octal escapes decoded, camelCase split,
   // lowercased, concatenation glue tokens and format placeholders dropped,
   // hyphens read as underscores, all other punctuation and whitespace
   // dropped — and each view is also counted separator-collapsed (underscores
@@ -670,9 +671,27 @@ describe('house tape BTC/ETH display consumer', () => {
   // hyphen, and the decoded spellings (percent, entity and escape
   // forms of a space, fullwidth letters, markdown emphasis, an en
   // dash) join the space, hyphen, underscore, run-together and case
-  // forms the cure15 widening caught. Two shapes still slip and stay
-  // named residuals: a markdown link split (the link target sits
-  // between the two words) and a possessive. The fold's real-tree
+  // forms the cure15 widening caught. At cure17 (Problem Finder's
+  // cure16 fault) the entity spelling in that sentence is made a
+  // class rather than a table: the cure16 header closed the
+  // residual set at the two shapes named below while named HTML
+  // entities outside the guard's small ENT table still slipped
+  // the fold in the same disguise as the advertised nbsp catch —
+  // house&Tab;tape, house&NewLine;tape and their kin spelled a
+  // third word between the fragments. The decoder now folds the
+  // entity FORM: any named reference (a letter, then letters or
+  // digits, between & and ;) or numeric reference sitting
+  // between the fragments collapses to the separator, so the
+  // class is caught, not its current members. What still slips
+  // is named here, not closed over: a markdown link split (the
+  // link target sits between the two words); a possessive; a
+  // reference shielded by another reference — a reference
+  // decoded into & in front of a second reference is decoded
+  // once, and the reference it reveals is not decoded again
+  // (a numeric reference in front of a NAMED one is the
+  // exception: the named pass runs after the numeric pass, so
+  // that one is caught); and the semicolon-less named forms
+  // the limit paragraph below already names. The fold's real-tree
   // cost was measured at round 5 (0 newly relevant files, 0 new
   // reds across 21,544); the cure16 head's own full-checkout walk
   // stays the named Claude/CI gate. Provenance targets also cover data, samples,
@@ -732,6 +751,17 @@ describe('house tape BTC/ETH display consumer', () => {
     const ENT: Record<string, string> = { lowbar: '_', underscore: '_', hyphen: '-',
       minus: '-', period: '.', quot: '"', apos: "'", amp: '&', lt: '<', gt: '>', nbsp: ' ',
       sol: '/', bsol: '\\', plus: '+', equals: '=', colon: ':', comma: ',', semi: ';' };
+    // Cure17 (Problem Finder's cure16 fault): a named reference
+    // outside ENT folds to the separator itself, not to its own
+    // name's letters — the fold covers the entity FORM (a letter,
+    // then letters or digits, between & and ;), not the table's
+    // current members. In the collapsed alphabet that is what
+    // decoding the reference would do anyway: no named reference
+    // denotes a letter, digit or underscore of the alphabet (the
+    // underscore names are in the table), and decode runs after
+    // the one NFKC pass, so even a reference denoting a styled
+    // letter lands outside the alphabet and drops. Before this,
+    // house&Tab;tape collapsed to housetabtape and slipped.
     const cp = (n: number) => n <= 0x10ffff ? String.fromCodePoint(n) : '';
     const decode = (s: string) => {
       for (let i = 0; i < 2; i++)
@@ -739,7 +769,7 @@ describe('house tape BTC/ETH display consumer', () => {
       return s
         .replace(/&#x([0-9a-fA-F]+);?/gi, (_, h) => cp(parseInt(h, 16)))
         .replace(/&#(\d+);?/g, (_, d) => cp(+d))
-        .replace(/&([a-zA-Z]+);/g, (m, n) => ENT[n.toLowerCase()] ?? m)
+        .replace(/&([a-zA-Z][a-zA-Z0-9]*);/g, (m, n) => ENT[n.toLowerCase()] ?? ' ')
         .replace(/\\u\{([0-9a-fA-F]+)\}/g, (_, h) => cp(parseInt(h, 16)))
         .replace(/\\U([0-9a-fA-F]{8})/g, (_, h) => cp(parseInt(h, 16)))
         .replace(/\\u([0-9a-fA-F]{4})/g, (_, h) => String.fromCharCode(parseInt(h, 16)))
@@ -763,8 +793,9 @@ describe('house tape BTC/ETH display consumer', () => {
     // contains the two words joined. The walk calls this function,
     // and the pin below asserts it directly, so narrowing it back
     // to the two exact spellings (round 5's undo (h)) turns this
-    // test red. The two shapes it still misses are named in the
-    // header: a markdown link split and a possessive.
+    // test red. The shapes it still misses are named in the
+    // header: a markdown link split, a possessive, a shielded
+    // reference, and the semicolon-less named forms.
     const mention = (s: string, v = canon(s)) =>
       v[2].includes('housetape') || v[3].includes('housetape');
     const words = (s: string) => s.replace(/'s\b/g, '')
@@ -810,19 +841,37 @@ describe('house tape BTC/ETH display consumer', () => {
     // triggers caught, bare-word controls, and the two named
     // residuals asserted still missed, so a later cure that catches
     // one must restate the bound here rather than drift past it.
+    // Cure17 extends the pin: the entity spellings Problem Finder
+    // planted at cure16 (six named references outside the ENT
+    // table, an invented name, a digit-bearing name, the numeric
+    // forms, a reference inside a word of the pair), entity text
+    // in unrelated words as controls, and the shielded and
+    // semicolon-less residuals asserted still missed.
     for (const s of ['house tape', 'HOUSE TAPE', 'housetape', 'house-tape',
                      'house  tape', 'house_tape', 'HouseTape', 'house\ttape',
                      'house\ntape', 'house.tape', 'house/tape', 'house\u2010tape',
                      'house\u2011tape', 'house\u2212tape', 'house\u2013tape',
                      'house\u200btape', 'house\u00adtape', 'house%20tape',
                      'house&nbsp;tape', 'house&#32;tape', 'house\\u0020tape',
-                     'house *tape*', '\uff48\uff4f\uff55\uff53\uff45 \uff54\uff41\uff50\uff45'])
+                     'house *tape*', '\uff48\uff4f\uff55\uff53\uff45 \uff54\uff41\uff50\uff45',
+                     'house&Tab;tape', 'house&NewLine;tape',
+                     'house&NonBreakingSpace;tape', 'house&ensp;tape',
+                     'house&ast;tape', 'house&num;tape', 'house&foobar;tape',
+                     'house&frac12;tape', 'house&#x20;tape',
+                     'house&#38;nbsp;tape', 'hou&Tab;se tape',
+                     'house ta&Tab;pe'])
       assert.ok(mention(s), s);
     for (const s of ['the tape measure', 'a house with a long driveway',
-                     'greenhouse effect', 'the warehouse shelf'])
+                     'greenhouse effect', 'the warehouse shelf',
+                     'the fish &amp; chips stand',
+                     'a greenhouse&Tab;effect debate',
+                     'house&Tab;hold supplies and gaffer tape'])
       assert.ok(!mention(s), s);
     assert.ok(!mention('[house](https://example.com) tape')); // link split: named residual
     assert.ok(!mention("the house's own tape")); // possessive: named residual
+    assert.ok(!mention('house&amp;nbsp;tape')); // shielded reference: named residual
+    assert.ok(!mention('house&#38;#32;tape')); // shielded numeric: named residual
+    assert.ok(!mention('house&nbsp tape')); // semicolon-less named form: named residual
     // Plants RED first (marker words starred so this file stays clean).
     const one = [1, 0, 0, 0, 0];
     assert.deepEqual(check(`const x = { ${KEY}: 1 };`),
