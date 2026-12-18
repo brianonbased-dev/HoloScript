@@ -633,7 +633,7 @@ describe('house tape BTC/ETH display consumer', () => {
   // so a payload in a comment counts; comments dropped, so a comment
   // between concatenation operands cannot hide one): NFKC, percent, HTML
   // entity (named references fold as a class, decoded and
-  // stripped together to a fixpoint — the cure19 paragraph
+  // stripped together to a fixpoint — the cure20 paragraph
   // below)
   // and unicode/hex/octal escapes decoded, camelCase split,
   // lowercased, concatenation glue tokens and format placeholders dropped,
@@ -730,6 +730,24 @@ describe('house tape BTC/ETH display consumer', () => {
   // seventeen not. The same audit's observation is named as
   // a bound in the list below: the pair inside a vocabulary
   // tag's attribute is dropped with the tag.
+  // At cure20 (Problem Finder's cure19 verdict: FAULTS
+  // narrow, one bound gap, no claimed catch failing) the
+  // introducer class stops being extended and starts being
+  // derived. Cure19 stated it complete at four — %, &, \
+  // and # — the second straight round a member was missing
+  // from a class stated complete: the decoder's own
+  // \u{...} form reads its brace delimiters structurally,
+  // and their names were not in the table, so
+  // house\u&lcub;20}tape and house\u{20&rcub;tape passed,
+  // the first of them end-to-end through the whole guard.
+  // The class is now stated as the derivation itself, at
+  // the ENT table below: exactly the punctuation characters
+  // decode() reads structurally — the introducers %, & and
+  // \, the numeric marker #, the terminator ;, and the
+  // brace delimiters { and } — each denoted by a named
+  // reference, each in the table, each pinned. The form
+  // letters and digit positions in the same grammar have
+  // no denoting name; the table comment disposes of them.
   // What still slips is named here, not closed over: a
   // markdown link split (the link target sits between the two
   // words; the reference-style link and the footnote marker
@@ -751,7 +769,14 @@ describe('house tape BTC/ETH display consumer', () => {
   // a comment — the comment's replacement (a space in the
   // dropped view, its own text in the kept view) stands
   // between the fragments in every view, so the reference
-  // is never reassembled. The
+  // is never reassembled; and a letter of the pair spelled
+  // as a named reference denoting a styled variant of that
+  // letter (&Hopf;, &topf;, &escr; and their kin, named at
+  // cure20) — the name folds to the separator, the letter
+  // itself is lost, and the word never completes, where
+  // the numeric form of the same letter decodes to the
+  // character and the second NFKC folds it back in (the
+  // &#65352; case, caught at cure18). The
   // fold's cost was
   // measured at round 6 on the full checkout under the cure17
   // folds (0 false positives across 21,544 files); the cure18
@@ -813,7 +838,7 @@ describe('house tape BTC/ETH display consumer', () => {
     const ENT: Record<string, string> = { lowbar: '_', underscore: '_', hyphen: '-',
       minus: '-', period: '.', quot: '"', apos: "'", amp: '&', lt: '<', gt: '>', nbsp: ' ',
       sol: '/', bsol: '\\', plus: '+', equals: '=', colon: ':', comma: ',', semi: ';',
-      percnt: '%', num: '#' };
+      percnt: '%', num: '#', lcub: '{', rcub: '}' };
     // Cure18 adds percnt on a class rule, not as a spelling: a
     // named reference denoting a character the decoder itself
     // reads must fold to that character, so the fixpoint in
@@ -831,6 +856,40 @@ describe('house tape BTC/ETH display consumer', () => {
     // joins the table on the same rule, and the four
     // introducer-denoting names (percnt, amp, bsol, num) are
     // each pinned below, so dropping one turns this test red.
+    // Cure20 (Problem Finder's cure19 fault) derives the
+    // class instead of extending it. The class is exactly the
+    // decoder's special-character set, read off decode()
+    // below — its nine replace forms (% runs twice in a loop,
+    // then &#x, &#decimal, &name;, \u{...}, \U, \u, \x and
+    // \octal). The punctuation characters those forms read
+    // structurally are seven: the introducers %, & and \,
+    // the numeric marker #, the terminator ;, and the brace
+    // delimiters { and } of the \u{...} form. A named
+    // reference denotes each of the seven — percnt, amp,
+    // bsol, num, semi, lcub, rcub — and each is in this table
+    // and pinned below, so dropping one turns this test red.
+    // Cure19's statement stopped at the four introducers and
+    // missed the braces: &lcub; and &rcub; folded to the
+    // separator, the \u{...} form they would complete never
+    // formed, and house\u&lcub;20}tape passed the whole
+    // guard; lcub and rcub join the table on the same rule.
+    // Semi was in the table all along but unpinned; its pin
+    // (the terminator spelled as a shield's own semicolon)
+    // joins below. The remaining specials in the forms are
+    // positions, not characters with names: the form letters
+    // x, u and U, and the hex, decimal and octal digit
+    // positions. No named reference denotes an ASCII letter
+    // or digit, so those positions have no member to add;
+    // spelled numerically instead they pass through the
+    // numeric decode and are caught — the x of \x and the u
+    // of \u spelled as numeric references are pinned below.
+    // The table's other punctuation names are not members of
+    // this class: decode() never reads those characters.
+    // (Equals is the probed case — it completes nothing in
+    // any reader; the angle brackets and the slash are the
+    // strip's delimiters, and their names already fold to
+    // the characters, so a shield spelled on one is joined
+    // by the strip and caught — probed at cure20.)
     // Cure17 (Problem Finder's cure16 fault): a named reference
     // outside ENT folds to the separator itself, not to its own
     // name's letters — the fold covers the entity FORM (a letter,
@@ -961,9 +1020,12 @@ describe('house tape BTC/ETH display consumer', () => {
     // split, a possessive, the semicolon-less named forms, a
     // decode chain past the eight joint iterations, markup
     // the tag strip cannot see whole, the pair inside a
-    // vocabulary tag's attribute (dropped with the tag), and
-    // a reference split by a comment (its replacement stands
-    // between the fragments in every view).
+    // vocabulary tag's attribute (dropped with the tag), a
+    // reference split by a comment (its replacement stands
+    // between the fragments in every view), and a letter of
+    // the pair spelled as a named reference denoting a
+    // styled variant of that letter (the name folds to the
+    // separator and the letter is lost).
     const mention = (s: string, v = canon(s)) =>
       v[2].includes('housetape') || v[3].includes('housetape');
     const words = (s: string) => s.replace(/'s\b/g, '')
@@ -1044,6 +1106,19 @@ describe('house tape BTC/ETH display consumer', () => {
     // quoted > in an attribute), a LaTeX command, the pair
     // inside a vocabulary tag's attribute (dropped with the
     // tag), and a reference split by a comment.
+    // Cure20 extends the pin: the brace spellings Problem
+    // Finder planted at cure19 (the opening brace of the
+    // \u{...} form spelled &lcub;, the closing brace spelled
+    // &rcub;, both together, and a longer hex body), the
+    // semi member of the derived class (the terminator
+    // spelled as a shield's own semicolon, and its direct
+    // separator form — in the table since before the class
+    // rule but unpinned until now), and the derivation
+    // controls (the x of &#x, the x of \x and the u of \u
+    // spelled as numeric references: the form letters have
+    // no denoting name, and the numeric spelling is the path
+    // they take). The styled-letter residuals are asserted
+    // still missed below with the other residuals.
     for (const s of ['house tape', 'HOUSE TAPE', 'housetape', 'house-tape',
                      'house  tape', 'house_tape', 'HouseTape', 'house\ttape',
                      'house\ntape', 'house.tape', 'house/tape', 'house\u2010tape',
@@ -1074,7 +1149,12 @@ describe('house tape BTC/ETH display consumer', () => {
                      'house&<em></em>#32;tape',
                      'house<e<em></em>m>tape',
                      'house&am<em></em>p;amp;nbsp;tape',
-                     'house&am<em></em>p;num;tape'])
+                     'house&am<em></em>p;num;tape',
+                     'house\\u&lcub;20}tape', 'house\\u{20&rcub;tape',
+                     'house\\u&lcub;20&rcub;tape', 'house\\u&lcub;0020}tape',
+                     'house&amp&semi;nbsp;tape', 'house&semi;tape',
+                     'house&#&#120;20;tape', 'house\\&#120;20tape',
+                     'house\\&#117;0020tape'])
       assert.ok(mention(s), s);
     for (const s of ['the tape measure', 'a house with a long driveway',
                      'greenhouse effect', 'the warehouse shelf',
@@ -1097,6 +1177,9 @@ describe('house tape BTC/ETH display consumer', () => {
     assert.ok(!mention('house<foo></foo>tape')); // empty non-vocabulary element: its name stays as text
     assert.ok(!mention('<em title="house tape">x</em>')); // vocabulary attribute: dropped with the tag — named bound (cure19)
     assert.ok(!mention('house&am<!--x-->p;nbsp;tape')); // comment-split reference: named residual (cure19)
+    assert.ok(!mention('&Hopf;ouse tape')); // styled letter by name: named residual (cure20)
+    assert.ok(!mention('house &topf;ape')); // styled letter by name, second word (cure20)
+    assert.ok(!mention('hous&escr;tape')); // styled letter by name, last letter (cure20)
     // Plants RED first (marker words starred so this file stays clean).
     const one = [1, 0, 0, 0, 0];
     assert.deepEqual(check(`const x = { ${KEY}: 1 };`),
