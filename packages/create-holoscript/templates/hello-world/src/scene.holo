@@ -1,7 +1,12 @@
 // Hello World — HoloScript Starter Scene
 //
-// This is your first HoloScript scene!
+// This is your first HoloScript scene, and everything in it works:
+//   - drag the red cube and let go while moving to throw it
+//   - click the glowing orb to switch its glow off and on
+//   - click the purple button to drop a new cube from the sky
 // Edit this file and save to see live changes in your browser.
+// `npm run validate` checks the scene; anything this starter can't
+// run is refused with a plain explanation instead of being ignored.
 //
 // Docs: https://github.com/brianonbased-dev/HoloScript
 
@@ -22,7 +27,7 @@ composition "Hello World" {
     position: [5, 10, 5]
   }
 
-  // Ground plane
+  // Ground plane: solid, so things land on it
   object "Ground" {
     @collidable
 
@@ -33,7 +38,7 @@ composition "Hello World" {
     color: "#2d5a27"
   }
 
-  // Interactive red cube — grab it, throw it!
+  // Red cube: falls, bounces (restitution 0.6), and can be grabbed and thrown
   object "MyCube" {
     @grabbable
     @throwable
@@ -47,7 +52,7 @@ composition "Hello World" {
     color: "#ff4444"
   }
 
-  // Glowing cyan orb — click to toggle
+  // Glowing cyan orb: drops to the ground; click it to toggle the glow
   object "GlowOrb" {
     @glowing(intensity: 2.0, color: "#00ffff")
     @clickable
@@ -59,26 +64,17 @@ composition "Hello World" {
     position: [2, 1.5, -3]
     scale: [0.3, 0.3, 0.3]
     color: "#00ffff"
-
-    on_click {
-      toggle_trait "glowing"
-    }
   }
 
-  // Purple cylinder — pointable button
+  // Purple cylinder: a button; click it to spawn another cube
   object "Button" {
     @clickable
-    @pointable
     @hoverable(highlight_color: "#9b59b6")
 
     geometry: "cylinder"
     position: [-2, 0.75, -3]
     scale: [0.4, 0.75, 0.4]
     color: "#8e44ad"
-
-    on_click {
-      spawn "MyCube" at [0, 5, -3]
-    }
   }
 
   // Floating text label
@@ -88,5 +84,17 @@ composition "Hello World" {
     position: [0, 3, -4]
     scale: 0.5
     color: "#ffffff"
+  }
+
+  // What happens when you click. event.target is the object you clicked.
+  logic {
+    on_click(event) {
+      if (event.target == "GlowOrb") {
+        toggle_trait(event.target, "glowing")
+      }
+      if (event.target == "Button") {
+        spawn("MyCube", [0, 5, -3])
+      }
+    }
   }
 }
