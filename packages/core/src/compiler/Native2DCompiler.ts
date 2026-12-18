@@ -85,6 +85,7 @@ export class Native2DCompiler extends CompilerBase {
   private _options: Native2DCompilerOptions = {};
   /** True only after the shared @house_tape validator passed for the current emit call. */
   private _houseTapeActive = false;
+  private _houseTapeAssets: Record<string, 'BTC' | 'ETH'> = {};
   /** Honest mode (composition-level `@honest`): every data-bound element MUST carry
    *  `@provenance_bound` or the compiler refuses to emit it (HONEST-UNSOURCED). This is
    *  the Receipt-Bound Surface constitution — the surface cannot emit an unsourced pixel. */
@@ -163,7 +164,7 @@ export class Native2DCompiler extends CompilerBase {
     const inComposition = compositionHasHouseTape(composition);
     const inObjects = compositionHasHouseTape(undefined, objects);
     if (!inComposition && !inObjects) return;
-    assertHouseTapeComposition(composition, { surface: 'visual', objects });
+    this._houseTapeAssets = assertHouseTapeComposition(composition, { surface: 'visual', objects }).tapeAssets;
     this._houseTapeActive = true;
   }
 
@@ -1450,14 +1451,20 @@ export default ${safeName}Component;${contractExport}
     const a = (s: string) =>
       isReact ? `{${JSON.stringify(s)}}` : `"${this.escapeHouseTapeHtml(s)}"`;
     if (traits.tape_performance) {
-      const b = houseTapePerformanceBlock(traits.tape_performance);
+      const perfAsset = Object.prototype.hasOwnProperty.call(this._houseTapeAssets, String(traits.tape_performance.tape))
+        ? this._houseTapeAssets[String(traits.tape_performance.tape)] : undefined;
+      if (!perfAsset) throw new Error('[HT_ASSET] tape component names no validated @house_tape');
+      const b = houseTapePerformanceBlock(traits.tape_performance, perfAsset);
       return `<div data-holo-tape-performance=${a(b.tape)}${block}>
         <p data-holo-tape-figure=""${text}>${t(b.figure)}</p>
         <p data-holo-legend="17cfr4.41b1i"${text}>${t(b.legend)}</p>
         <p data-holo-legend-context=""${text}>${t(b.context)}</p>
       </div>`;
     }
-    const p = houseTapePriceBlock(traits.tape_price);
+    const priceAsset = Object.prototype.hasOwnProperty.call(this._houseTapeAssets, String(traits.tape_price.tape))
+        ? this._houseTapeAssets[String(traits.tape_price.tape)] : undefined;
+    if (!priceAsset) throw new Error('[HT_ASSET] tape component names no validated @house_tape');
+    const p = houseTapePriceBlock(traits.tape_price, priceAsset);
     return `<div data-holo-tape-price=${a(p.tape)} data-holo-tape-field=${a(p.field)} data-holo-provenance=${a(p.provenance)} data-holo-tape-status="unknown"${block}>
         <span data-holo-tape-value=""${text}>${t(p.value)}</span>
         <span data-holo-tape-label=""${text}>${t(p.label)}</span>

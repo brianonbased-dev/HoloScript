@@ -21,15 +21,15 @@ const load = async (): Promise<any> => import(/* @vite-ignore */ MOD);
 const LEGEND_SHA256 = '78c874ee772f296cb1d93c77198c65ec4ef2dbc0aba6e9650d4ecab3adf73810';
 const READER = 'https://tape.example.net/health';
 const LABEL = 'wrapped-BTC pool price (from your reader, unverified)';
-const OUTPUT_LABEL = `${LABEL}, ungraded`;
+const OUTPUT_LABEL = `${LABEL}, ungraded; not spot, not a contract's settlement`;
 const POOL = 'ethereum:0x1F98431c8aD98523631AE4a59f267346ea31F984';
 
-/** Harbor /health body (reader.py make_handler), BTC only. */
+/** Harbor /health body (reader.py make_handler), v0.3. */
 function health(btc: Record<string, unknown> | null, extra: Record<string, unknown> = {}) {
   return {
     ok: true,
     service: 'own-tape-reader',
-    version: '0.1',
+    version: '0.3',
     assets: btc ? { BTC: btc } : {},
     ...extra,
   };
@@ -75,30 +75,30 @@ describe('stdlib legend constant (Lawyer, 17 CFR 4.41(b)(1)(i))', () => {
 
   it('R-N2 readHouseTape is exported from the traits barrel (compiled output still does not call it)', () => {
     const barrel = readFileSync(resolve(__dirname, '../index.ts'), 'utf8');
-    expect(barrel).toMatch(/export \{ readHouseTape \} from '\.\/HouseTapeTrait'/);
+    expect(barrel).toMatch(/export \{ readHouseTape, houseTapeDisplayBlock \} from '\.\/HouseTapeTrait'/);
     const compiler = readFileSync(resolve(__dirname, '../../compiler/Native2DCompiler.ts'), 'utf8');
     expect(compiler).not.toMatch(/\breadHouseTape\s*\(/);
   });
 });
 
 describe('runtime read: ok path (§8 positive)', () => {
-  it('R-RT1 breaker ok + fresh → status ok, decimal-string prices, measured/derived', async () => {
+  it('R-RT1 breaker ok + fresh → status ok, decimal-string prices, derived', async () => {
     const m = await load();
-    const r = m.readHouseTape(health(OK), { readerUrl: READER, label: LABEL });
+    const r = m.readHouseTape(health(OK), { asset: 'BTC', readerUrl: READER, label: LABEL });
     expect(r.status).toBe('ok');
     expect(r.reason).toBeNull();
-    expect(r.pool_median).toBe('97123.45');
-    expect(typeof r.pool_median).toBe('string');
-    expect(r.twap_15m).toBe('97110.5');
-    expect(r.provenance).toEqual({ pool_median: 'measured', twap_15m: 'derived' });
+    expect(r.reader_value).toBe('97123.45');
+    expect(typeof r.reader_value).toBe('string');
+    expect(r.twap_15m).toBeNull(); // health TWAP held UNKNOWN
+    expect(r.provenance).toEqual({ reader_value: 'derived', twap_15m: 'derived' });
     expect(r.age_s).toBe(2.1);
     expect(r.breaker).toEqual({ state: 'ok', divergence_bp: 3.2 });
-    expect(r.version).toBe('0.1');
+    expect(r.version).toBe('0.3');
   });
 
   it('R-RT2 output is always labelled bridge + ungraded (Q5), even when ok', async () => {
     const m = await load();
-    const r = m.readHouseTape(health(OK), { readerUrl: READER, label: LABEL });
+    const r = m.readHouseTape(health(OK), { asset: 'BTC', readerUrl: READER, label: LABEL });
     expect(r.label).toBe(OUTPUT_LABEL);
     expect(r.source).toBe('bridge');
     expect(r.grade).toBe('ungraded');
@@ -128,10 +128,10 @@ describe('runtime read: UNKNOWN with a reason, value null (§3, §8, Q2)', () =>
   for (const [state, btc, reason] of cases) {
     it(`R-RT3 breaker ${state} → unknown, reason set, prices null even if the payload carries a number`, async () => {
       const m = await load();
-      const r = m.readHouseTape(health(btc), { readerUrl: READER, label: LABEL });
+      const r = m.readHouseTape(health(btc), { asset: 'BTC', readerUrl: READER, label: LABEL });
       expect(r.status).toBe('unknown');
       expect(r.reason).toBe(reason);
-      expect(r.pool_median).toBeNull();
+      expect(r.reader_value).toBeNull();
       expect(r.twap_15m).toBeNull();
       expect(r.label).toBe(OUTPUT_LABEL);
     });
@@ -139,23 +139,23 @@ describe('runtime read: UNKNOWN with a reason, value null (§3, §8, Q2)', () =>
 
   it('R-RT4 sample older than 30 s → unknown "stale: the last sample is older than 30 seconds"', async () => {
     const m = await load();
-    const r = m.readHouseTape(health({ ...OK, age_s: 31 }), { readerUrl: READER, label: LABEL });
+    const r = m.readHouseTape(health({ ...OK, age_s: 31 }), { asset: 'BTC', readerUrl: READER, label: LABEL });
     expect(r.status).toBe('unknown');
     expect(r.reason).toBe('stale: the last sample is older than 30 seconds');
-    expect(r.pool_median).toBeNull();
+    expect(r.reader_value).toBeNull();
   });
 
   it('R-RT5 no BTC asset in the payload → unknown "no pool data"', async () => {
     const m = await load();
-    const r = m.readHouseTape(health(null), { readerUrl: READER, label: LABEL });
+    const r = m.readHouseTape(health(null), { asset: 'BTC', readerUrl: READER, label: LABEL });
     expect(r.status).toBe('unknown');
     expect(r.reason).toBe('no pool data');
   });
 
   it('R-RT6 last price is never reused: ok then tripped gives null, not the old number', async () => {
     const m = await load();
-    const a = m.readHouseTape(health(OK), { readerUrl: READER, label: LABEL });
-    expect(a.pool_median).toBe('97123.45');
+    const a = m.readHouseTape(health(OK), { asset: 'BTC', readerUrl: READER, label: LABEL });
+    expect(a.reader_value).toBe('97123.45');
     const b = m.readHouseTape(
       health({
         ...OK,
@@ -163,9 +163,9 @@ describe('runtime read: UNKNOWN with a reason, value null (§3, §8, Q2)', () =>
         twap_15m: null,
         breaker: { state: 'tripped', divergence_bp: 90 },
       }),
-      { readerUrl: READER, label: LABEL }
+      { asset: 'BTC', readerUrl: READER, label: LABEL }
     );
-    expect(b.pool_median).toBeNull();
+    expect(b.reader_value).toBeNull();
     expect(b.status).toBe('unknown');
   });
 
@@ -173,11 +173,12 @@ describe('runtime read: UNKNOWN with a reason, value null (§3, §8, Q2)', () =>
     const m = await load();
     // breaker says stale but the body still carries a plausible number and a young age
     const r = m.readHouseTape(health({ ...OK, breaker: { state: 'stale', divergence_bp: 2 } }), {
+      asset: 'BTC',
       readerUrl: READER,
       label: LABEL,
     });
     expect(r.status).not.toBe('ok');
-    expect(r.pool_median).toBeNull();
+    expect(r.reader_value).toBeNull();
   });
 });
 
@@ -186,53 +187,59 @@ describe('runtime construction floor (Lawyer #3 analog)', () => {
     'not enough pools to trust this tape (need at least 3 pools, 2 wrappers, and 2 quote legs).';
   it('R-RT8a fewer than 3 pools → unknown with the §6 floor reason', async () => {
     const m = await load();
-    const r = m.readHouseTape(health({ ...OK, pools: 2 }), { readerUrl: READER, label: LABEL });
+    const r = m.readHouseTape(health({ ...OK, pools: 2 }), { asset: 'BTC', readerUrl: READER, label: LABEL });
     expect(r.status).toBe('unknown');
     expect(r.reason).toBe(FLOOR);
-    expect(r.pool_median).toBeNull();
+    expect(r.reader_value).toBeNull();
   });
 
-  const row = (components: Array<{ wrapper: string; quote: string }>) => ({
+  // SYNTHETIC-FIXTURE-LEGACY (declared 2026-12-17): hand-written test
+  // row below; not spot or a contract's settlement, no performance claim.
+  // The declaration covers only the exact inventoried payload occurrence
+  // in this file; a declaration scanner does not certify numeric
+  // provenance, so review still checks construction.
+  const row = (components: Array<Record<string, unknown>>) => ({
     type: 'second',
     t: 1_000_000,
     asset: 'BTC',
     computed_price: 97000.1,
+    computed_src: 'wmean',
     twap_15m: 96990.2,
     twap_age_s: 12.5,
     components,
     breaker: { state: 'ok', divergence_bp: 1 },
-    version: '0.1',
+    version: '0.3',
   });
   it('R-RT8b one wrapper only (second row components) → unknown floor', async () => {
     const m = await load();
     const comps = [
-      { wrapper: 'cbBTC', quote: 'USDC' },
-      { wrapper: 'cbBTC', quote: 'WETH' },
-      { wrapper: 'cbBTC', quote: 'USDT' },
+      { pool: 'ethereum:cbBTC/USDC@0x54e58c98', chain: 'ethereum', wrapper: 'cbBTC', quote: 'USDC', price: 96990.1 },
+      { pool: 'ethereum:cbBTC/WETH@0x15aa0158', chain: 'ethereum', wrapper: 'cbBTC', quote: 'WETH', price: 97005.3 },
+      { pool: 'base:cbBTC/USDC@0xfbb6eed8', chain: 'base', wrapper: 'cbBTC', quote: 'USDC', price: 96995.4 },
     ];
-    const r = m.readHouseTape(row(comps), { readerUrl: READER, label: LABEL, nowS: 1_000_001 });
+    const r = m.readHouseTape(row(comps), { asset: 'BTC', readerUrl: READER, label: LABEL, nowS: 1_000_001 });
     expect(r.reason).toBe(FLOOR);
   });
   it('R-RT8c one quote leg only → unknown floor', async () => {
     const m = await load();
     const comps = [
-      { wrapper: 'cbBTC', quote: 'USDC' },
-      { wrapper: 'WBTC', quote: 'USDC' },
-      { wrapper: 'WBTC', quote: 'USDC' },
+      { pool: 'ethereum:cbBTC/USDC@0x54e58c98', chain: 'ethereum', wrapper: 'cbBTC', quote: 'USDC', price: 96990.1 },
+      { pool: 'ethereum:WBTC/USDC@0x99ac8ca7', chain: 'ethereum', wrapper: 'WBTC', quote: 'USDC', price: 97000.1 },
+      { pool: 'base:cbBTC/USDC@0xfbb6eed8', chain: 'base', wrapper: 'cbBTC', quote: 'USDC', price: 96995.4 },
     ];
-    const r = m.readHouseTape(row(comps), { readerUrl: READER, label: LABEL, nowS: 1_000_001 });
+    const r = m.readHouseTape(row(comps), { asset: 'BTC', readerUrl: READER, label: LABEL, nowS: 1_000_001 });
     expect(r.reason).toBe(FLOOR);
   });
   it('R-RT8d floor met in a second row → ok, twap_age_s carried', async () => {
     const m = await load();
     const comps = [
-      { wrapper: 'cbBTC', quote: 'USDC' },
-      { wrapper: 'WBTC', quote: 'WETH' },
-      { wrapper: 'WBTC', quote: 'USDC' },
+      { pool: 'ethereum:cbBTC/USDC@0x54e58c98', chain: 'ethereum', wrapper: 'cbBTC', quote: 'USDC', price: 96990.1 },
+      { pool: 'ethereum:WBTC/WETH@0x4585fe77', chain: 'ethereum', wrapper: 'WBTC', quote: 'WETH', price: 97010.2 },
+      { pool: 'ethereum:WBTC/USDC@0x99ac8ca7', chain: 'ethereum', wrapper: 'WBTC', quote: 'USDC', price: 97000.1 },
     ];
-    const r = m.readHouseTape(row(comps), { readerUrl: READER, label: LABEL, nowS: 1_000_001 });
+    const r = m.readHouseTape(row(comps), { asset: 'BTC', readerUrl: READER, label: LABEL, nowS: 1_000_001 });
     expect(r.status).toBe('ok');
-    expect(r.pool_median).toBe('97000.1');
+    expect(r.reader_value).toBe('97000.1');
     expect(r.twap_age_s).toBe(12.5);
     expect(r.pools).toBe(3);
   });
@@ -246,28 +253,29 @@ describe('runtime deny-list and endpoint (Lawyer #6, §4, Q1)', () => {
   ]) {
     it(`R-RT9 resolved reader URL ${url} fails closed before any value is read`, async () => {
       const m = await load();
-      const r = m.readHouseTape(health(OK), { readerUrl: url, label: LABEL });
+      const r = m.readHouseTape(health(OK), { asset: 'BTC', readerUrl: url, label: LABEL });
       expect(r.status).toBe('unknown');
-      expect(r.pool_median).toBeNull();
+      expect(r.reader_value).toBeNull();
       expect(r.reason).toBe(
-        'Kalshi and Coinbase cannot be used as a source for this tape. Point it at your reader address.'
+        'Kalshi, Coinbase, Deribit and OKX cannot be used as a source for this tape. Point it at your reader address.'
       );
     });
   }
   it('R-RT10 no resolved reader URL → unknown with the §6 endpoint message (no default)', async () => {
     const m = await load();
-    const r = m.readHouseTape(health(OK), { readerUrl: '', label: LABEL });
+    const r = m.readHouseTape(health(OK), { asset: 'BTC', readerUrl: '', label: LABEL });
     expect(r.status).toBe('unknown');
     expect(r.reason).toBe('This tape needs your reader address. HoloScript does not ship one.');
   });
   it('R-RT11b positive: a loopback reader URL is allowed (R3 sovereign case)', async () => {
     const m = await load();
     const r = m.readHouseTape(health(OK), {
+      asset: 'BTC',
       readerUrl: 'http://127.0.0.1:8080/health',
       label: LABEL,
     });
     expect(r.status).toBe('ok');
-    expect(r.pool_median).toBe('97123.45');
+    expect(r.reader_value).toBe('97123.45');
   });
 
   it('R-RT11 the module ships no default endpoint (no URL literal other than the eCFR cite)', () => {
