@@ -139,6 +139,9 @@ let hovered = null;
 // so the click's result (e.g. glow switched off) shows at once.
 let resting = null;
 let copies = 0;
+// Sight checks (see __holoscript below) can hold the simulation still while they
+// photograph it, and look at an object with one trait switched off.
+let paused = false;
 
 function addInstance(decl, { id = decl.name, position, copy = false } = {}) {
   const props = decl.props;
@@ -208,7 +211,7 @@ function addToWorld(inst, position) {
 /** Glow and hover highlight both use the material's emissive color. */
 function paint(inst) {
   const m = inst.mesh.material;
-  const glow = inst.traits.get('glowing');
+  const glow = inst.peekOff === 'glowing' ? null : inst.traits.get('glowing');
   const hover = inst.traits.get('hoverable');
   if (hover && hovered === inst) {
     m.emissive.set(
@@ -423,7 +426,7 @@ renderer.setAnimationLoop(() => {
     if (drag.history.length > 30) drag.history.shift();
   }
 
-  world.step(dt);
+  if (!paused) world.step(dt);
   for (const inst of [...instances]) {
     if (!inst.hasBody) continue;
     const p = world.positionOf(inst.id);
@@ -450,6 +453,115 @@ window.addEventListener('resize', () => {
   renderer.setSize(window.innerWidth, window.innerHeight);
 });
 
+/** Where the simulation says an object is (its drawn position is a copy of this). */
+function recordPositionOf(inst) {
+  return inst.hasBody ? world.positionOf(inst.id) : inst.mesh.position.toArray();
+}
+
+/**
+ * Points on an object's surface, placed where the simulation's record puts it
+ * (shape, rotation and scale from the scene; position from the record, not from
+ * the drawn mesh). For each point facing the camera and on screen, a ray from
+ * the camera says what is drawn there:
+ *   visible   — this object, at the depth the record predicts
+ *   hidden    — something else is in front of it (`by` names it)
+ *   displaced — this object, but not at the depth the record predicts
+ *   missing   — nothing is drawn where the record says this object's surface is
+ * Only the picture can confirm a visible point; the sight check reads its pixel.
+ */
+function surfaceLook(inst, max) {
+  const props = inst.decl.props;
+  const [rx, ry, rz] = asTriple(props.rotation, [0, 0, 0]);
+  const record = recordPositionOf(inst);
+  const transform = new THREE.Matrix4().compose(
+    new THREE.Vector3(record[0], record[1], record[2]),
+    new THREE.Quaternion().setFromEuler(new THREE.Euler(toRad(rx), toRad(ry), toRad(rz))),
+    new THREE.Vector3(...asTriple(props.scale, [1, 1, 1]))
+  );
+  const geometry = makeGeometry(props.geometry);
+  const pos = geometry.attributes.position;
+  const index = geometry.index;
+  const triangles = (index ? index.count : pos.count) / 3;
+  // Many triangles: a few points on every stride-th one. Few (a plane has two):
+  // a grid of points across each, so a large flat object still gets enough.
+  const stride = Math.max(1, Math.ceil((triangles * 4) / max));
+  const grid = Math.max(2, Math.floor(Math.sqrt(max / triangles)));
+  const across = (a, b, c) => {
+    if (stride > 1 || grid <= 2) {
+      const centre = new THREE.Vector3().add(a).add(b).add(c).divideScalar(3);
+      return [
+        centre,
+        centre.clone().lerp(a, 0.5),
+        centre.clone().lerp(b, 0.5),
+        centre.clone().lerp(c, 0.5),
+      ];
+    }
+    const points = [];
+    for (let i = 0; i < grid; i += 1) {
+      for (let j = 0; i + j < grid; j += 1) {
+        // Centres of the grid's small triangles, both orientations.
+        for (const [u, v] of [
+          [(i + 1 / 3) / grid, (j + 1 / 3) / grid],
+          ...(i + j < grid - 1 ? [[(i + 2 / 3) / grid, (j + 2 / 3) / grid]] : []),
+        ]) {
+          points.push(
+            new THREE.Vector3()
+              .addScaledVector(a, 1 - u - v)
+              .addScaledVector(b, u)
+              .addScaledVector(c, v)
+          );
+        }
+      }
+    }
+    return points;
+  };
+  const vertex = (k) => {
+    const i = index ? index.getX(k) : k;
+    return new THREE.Vector3().fromBufferAttribute(pos, i).applyMatrix4(transform);
+  };
+  const meshes = instances.map((i) => i.mesh);
+  const rect = renderer.domElement.getBoundingClientRect();
+  const ray = new THREE.Raycaster();
+  const samples = [];
+  for (let t = 0; t < triangles; t += stride) {
+    const a = vertex(t * 3);
+    const b = vertex(t * 3 + 1);
+    const c = vertex(t * 3 + 2);
+    const normal = new THREE.Vector3().subVectors(b, a).cross(new THREE.Vector3().subVectors(c, a));
+    if (normal.lengthSq() === 0) continue;
+    normal.normalize();
+    for (const point of across(a, b, c)) {
+      const toCamera = new THREE.Vector3().subVectors(camera.position, point);
+      if (toCamera.dot(normal) <= 0) continue; // faces away
+      const ndc = point.clone().project(camera);
+      if (Math.abs(ndc.x) > 0.98 || Math.abs(ndc.y) > 0.98 || ndc.z > 1) continue; // off screen
+      const distance = toCamera.length();
+      ray.set(camera.position, toCamera.clone().negate().divideScalar(distance));
+      ray.far = distance + 1;
+      const hit = ray.intersectObjects(meshes, false)[0];
+      const eps = Math.max(0.01, distance * 0.004);
+      let state = 'missing';
+      let by;
+      if (hit && hit.object === inst.mesh && Math.abs(hit.distance - distance) <= eps) {
+        state = 'visible';
+      } else if (hit && hit.object === inst.mesh) {
+        state = 'displaced';
+      } else if (hit && hit.distance < distance - eps) {
+        state = 'hidden';
+        by = byMesh.get(hit.object)?.id;
+      }
+      samples.push({
+        x: rect.left + ((ndc.x + 1) / 2) * rect.width,
+        y: rect.top + ((1 - ndc.y) / 2) * rect.height,
+        state,
+        ...(by ? { by } : {}),
+      });
+    }
+  }
+  geometry.dispose();
+  return { record: record.map((n) => Math.round(n * 1000) / 1000), samples };
+}
+
 // ─── Console helper: __holoscript.objects() ───────────────
 window.__holoscript = {
   scene,
@@ -460,6 +572,42 @@ window.__holoscript = {
       position: i.mesh.position.toArray().map((n) => Math.round(n * 1000) / 1000),
       traits: [...i.traits.keys()],
     })),
+  /** For sight checks: the record and surface points of one object (see surfaceLook). */
+  lookAt(id, max = 64) {
+    const inst = instances.find((i) => i.id === id);
+    if (!inst) return null;
+    return {
+      id: inst.id,
+      name: inst.name,
+      traits: [...inst.traits.keys()],
+      ...surfaceLook(inst, max),
+    };
+  },
+  /** For sight checks: hold the simulation still (rendering continues) or let it run. */
+  pause(on) {
+    paused = Boolean(on);
+  },
+  /** For sight checks: draw an object as if one trait were off, without changing its record. */
+  peek(id, trait, off) {
+    const inst = instances.find((i) => i.id === id);
+    if (!inst) return false;
+    inst.peekOff = off ? trait : null;
+    paint(inst);
+    return true;
+  },
+  /** For sight checks: leave an object out of the picture (its record is untouched). */
+  hide(id, on) {
+    const inst = instances.find((i) => i.id === id);
+    if (!inst) return false;
+    if (on && !inst.hiddenFor) {
+      inst.hiddenFor = { was: inst.mesh.visible };
+      inst.mesh.visible = false;
+    } else if (!on && inst.hiddenFor) {
+      inst.mesh.visible = inst.hiddenFor.was;
+      inst.hiddenFor = null;
+    }
+    return true;
+  },
   /** Where an object appears on screen, in CSS pixels (handy for automated checks). */
   screenPosition(id) {
     const inst = instances.find((i) => i.id === id);

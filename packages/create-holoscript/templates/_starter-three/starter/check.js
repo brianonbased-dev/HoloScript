@@ -266,7 +266,8 @@ export function checkScene(source, core) {
       }
     }
 
-    sceneObjects.push({ name: obj.name, props, traits });
+    const line = lineOf(obj);
+    sceneObjects.push({ name: obj.name, props, traits, ...(line ? { line } : {}) });
   }
 
   // ─── 3. HoloScript core's own value checks ─────────────────

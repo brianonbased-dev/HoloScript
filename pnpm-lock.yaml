@@ -1065,9 +1065,21 @@ importers:
         specifier: ^2.4.2
         version: 2.4.2
     devDependencies:
+      '@types/pngjs':
+        specifier: ^6.0.5
+        version: 6.0.5
       '@types/prompts':
         specifier: ^2.4.9
         version: 2.4.9
+      playwright:
+        specifier: ^1.58.2
+        version: 1.62.1
+      pngjs:
+        specifier: ^7.0.0
+        version: 7.0.0
+      three:
+        specifier: ^0.182.0
+        version: 0.182.0
       tsup:
         specifier: ^8.0.1
         version: 8.5.1(jiti@1.21.7)(postcss@8.5.28)(tsx@4.23.13)(typescript@5.9.3)(yaml@2.9.0)

@@ -21,6 +21,7 @@
     "build": "tsup",
     "dev": "tsup --watch",
     "test": "vitest run",
+    "test:sight": "vitest run --mode sight",
     "test:coverage": "vitest run --coverage",
     "prepublishOnly": "node ../../scripts/holo-ci/verify-publish-manager.mjs"
   },
@@ -57,7 +58,11 @@
     "prompts": "^2.4.2"
   },
   "devDependencies": {
+    "@types/pngjs": "^6.0.5",
     "@types/prompts": "^2.4.9",
+    "playwright": "^1.58.2",
+    "pngjs": "^7.0.0",
+    "three": "^0.182.0",
     "tsup": "^8.0.1",
     "typescript": "~5.9.3",
     "vitest": "^4.1.5"
