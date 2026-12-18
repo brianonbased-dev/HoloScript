@@ -286,6 +286,7 @@ describe('starter files', () => {
     'starter/check.js',
     'starter/logic.js',
     'starter/physics.js',
+    'starter/page.js',
   ];
 
   it('gives every Three.js template the shared starter, without a stale copy shadowing it', async () => {

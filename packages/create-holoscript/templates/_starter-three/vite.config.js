@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { checkScene, formatProblems } from './starter/check.js';
 import { loadCore } from './starter/core.js';
+import { injectScene } from './starter/page.js';
 
 /**
  * HoloScript Vite plugin
@@ -54,12 +55,7 @@ function holoscriptPlugin() {
           for (const line of lines) console.error(`  - ${line}`);
         }
 
-        // Escape "<" so scene text can never close the script tag early.
-        const json = JSON.stringify(report).replace(/</g, '\\u003c');
-        return html.replace(
-          '</head>',
-          `<script>window.__HOLOSCRIPT_SCENE__ = ${json};</script>\n</head>`
-        );
+        return injectScene(html, report);
       },
     },
 
