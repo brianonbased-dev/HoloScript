@@ -476,6 +476,85 @@ describe('house tape BTC/ETH display consumer', () => {
     const r = clone(ETH); r.depth = 100; assert.equal(show(r).state, 'fresh');
   });
 
+  // Cure15 (2026-12-17, Joseph ruling A on Claude round 4): the seven
+  // lines round 4 named as carried but unproven by this suite. Each pin
+  // below is written against the one line it names and was proven red
+  // with that line removed or neutered in a scratch copy of the trait,
+  // green with the trait restored byte-identical (cure15 report). Since
+  // cure14 every string leaf is read for a venue name whatever its key,
+  // so the key pattern still gates exactly one thing: the fragment join
+  // across sibling keys of one object. The stem pins therefore split a
+  // label across two sibling keys, neither fragment stopping alone.
+  it('cure15 pin: a label split across a proven-stem key and a sibling key stops', () => {
+    const f = clone(ETH); f.provenance = 'coin'; f.vendor = 'base'; bad(show(f), 'mismatched');
+    const n = clone(ETH); n.components[0].provenance = 'coin'; n.components[0].vendor = 'base';
+    bad(show(n), 'mismatched');
+    const c = clone(ETH); c.provenance = 'coin'; c.vendor = 'house';
+    assert.equal(show(c).state, 'fresh');
+    const d = clone(ETH); d.provenance = 'house'; d.vendor = 'reader';
+    assert.equal(show(d).state, 'fresh');
+  });
+  it('cure15 pin: a label split across a suppl-stem key and a sibling key stops', () => {
+    const f = clone(ETH); f.supplier = 'coin'; f.vendor = 'base'; bad(show(f), 'mismatched');
+    const c = clone(ETH); c.supplier = 'coin'; c.vendor = 'house';
+    assert.equal(show(c).state, 'fresh');
+    const d = clone(ETH); d.supplier = 'your'; d.vendor = 'reader';
+    assert.equal(show(d).state, 'fresh');
+  });
+  it('cure15 pin: a label split across a from-stem key and a sibling key stops', () => {
+    const f = clone(ETH); f.data_from = 'coin'; f.vendor = 'base'; bad(show(f), 'mismatched');
+    const c = clone(ETH); c.data_from = 'coin'; c.vendor = 'house';
+    assert.equal(show(c).state, 'fresh');
+    const d = clone(ETH); d.data_from = 'your'; d.vendor = 'reader';
+    assert.equal(show(d).state, 'fresh');
+  });
+  it('cure15 pin: a label split across an attribution-stem key and a sibling key stops', () => {
+    const f = clone(ETH); f.attribution = 'coin'; f.vendor = 'base'; bad(show(f), 'mismatched');
+    const c = clone(ETH); c.attribution = 'house'; c.vendor = 'reader';
+    assert.equal(show(c).state, 'fresh');
+  });
+  it('cure15 pin: a label split across a channel-stem key and a sibling key stops', () => {
+    const f = clone(ETH); f.channel = 'deri'; f.vendor = 'bit'; bad(show(f), 'mismatched');
+    const c = clone(ETH); c.channel = 'house'; c.vendor = 'reader';
+    assert.equal(show(c).state, 'fresh');
+  });
+  it('cure15 pin: a label split across a platform-stem key and a sibling key stops', () => {
+    const f = clone(ETH); f.platform = 'kal'; f.vendor = 'shi'; bad(show(f), 'mismatched');
+    const c = clone(ETH); c.platform = 'house'; c.vendor = 'reader';
+    assert.equal(show(c).state, 'fresh');
+  });
+  it('cure15 pin: a present depth of Infinity stops (the finite half of the floor)', () => {
+    const p = clone(ETH); p.components[0].depth = Infinity; bad(show(p), 'invalid');
+    const q = clone(ETH); q.depth = Infinity; bad(show(q), 'invalid');
+    const r = clone(ETH); r.depth = 1e308; assert.equal(show(r).state, 'fresh');
+  });
+  it('cure15 pin: a present depth holding a numeric string stops (the number-type half)', () => {
+    const p = clone(ETH); p.depth = '250000'; bad(show(p), 'invalid');
+    const q = clone(ETH); q.components[1].depth = '42'; bad(show(q), 'invalid');
+  });
+  it('cure15 pin: the depth stop carries its own code, reason and recovery line', () => {
+    const p = clone(ETH); p.components[0].depth = 0;
+    const b = show(p);
+    assert.equal(b.state, 'invalid');
+    assert.equal(b.reading.reasonCode, 'depth');
+    assert.equal(b.reading.reason, 'a present depth is not a positive finite number');
+    assert.equal(b.reading.recovery,
+      'Check your reader is running, fresh, and supplying the declared v0.3 shape.');
+    assert.equal(b.reading.reader_value, null);
+  });
+  it('cure15 pin: one field past the per-field collect budget stops the read', () => {
+    // The bounded collect gives one field's value 512 nodes of budget;
+    // a wider single field fails closed in the walk, beside the total
+    // node and size bounds, which this shape stays under.
+    const wide = (n: number) => Object.fromEntries(
+      Array.from({ length: n }, (_, i) => ['k' + i, 'x']));
+    const p = clone(ETH); p.notes = wide(600);
+    const b = show(p);
+    assert.equal(b.state, 'invalid');
+    assert.equal(b.reading.reasonCode, 'payload_bounds');
+    const c = clone(ETH); c.notes = wide(100); assert.equal(show(c).state, 'fresh');
+  });
+
   // Cure11 no-repeat guard (2026-12-17, Lawyer clerk memo), as a contract:
   // walk the repo root once and scan every text file — apps, benchmarks,
   // services, docs, scripts, research and .claude are NOT skipped, because
@@ -505,9 +584,16 @@ describe('house tape BTC/ETH display consumer', () => {
   // and docs get no broad carve-out: the trait is inventoried by exact path
   // and exact counts, the clerk-conditions doc is zero like any other file.
   // Provenance is a normalized word-window on relevant files only —
-  // relevant means mechanically a house-tape name, a house_tape/HouseTape
-  // mention, or a shape key — so an ordinary historical document elsewhere
-  // is not provenance language. Provenance targets also cover data, samples,
+  // relevant means mechanically a house-tape name, a house tape mention
+  // in any spelling, or a shape key — so an ordinary historical document
+  // elsewhere is not provenance language. At cure15 (Joseph ruling A on
+  // Claude round 4) the mention trigger widens from the two exact
+  // spellings to house[\s_-]*tape case-insensitive — space, hyphen,
+  // underscore, run together, any case: the spellings a new home for a
+  // payload would actually use. The widened trigger was re-checked for
+  // false alarms on the tree path list and the lane closure contents
+  // before landing here; the full-checkout check stays the named gate
+  // it already was. Provenance targets also cover data, samples,
   // ticks, figures, readings and observations on house-tape-named or
   // shape-key files (a compiler that merely mentions the tape keeps its
   // ordinary data-binding prose; strong reader/row targets
@@ -748,7 +834,7 @@ describe('house tape BTC/ETH display consumer', () => {
       assert.ok(size <= 16 * 1024 * 1024, `file size bound: ${rel}`);
       const src = readFileSync(resolve(root, rel), 'utf8');
       const c = canon(src);
-      const relevant = !provenanceExempt.has(rel) && (/house[-_]?tape/i.test(rel) || /house_tape|HouseTape/.test(src) ||
+      const relevant = !provenanceExempt.has(rel) && (/house[-_]?tape/i.test(rel) || /house[\s_-]*tape/i.test(src) ||
         KEYS.some(k => c.some((v, i) => v.includes(keyFor(i, k)))));
       const generic = /house[-_]?tape/i.test(rel) ||
         KEYS.some(k => c.some((v, i) => v.includes(keyFor(i, k))));
