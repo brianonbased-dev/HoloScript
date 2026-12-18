@@ -18,6 +18,7 @@ import { describe, it } from 'vitest';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
+import { createHash } from 'node:crypto';
 import * as HT from '../HouseTapeTrait';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -816,10 +817,7 @@ describe('house tape BTC/ETH display consumer', () => {
   // XML element used as the separator; its name stays as
   // text, so a payload key spelled as an element name still
   // counts), and non-HTML markup such as a LaTeX command
-  // between the words; the pair spelled inside a vocabulary
-  // tag's attribute, dropped with the tag (an element
-  // outside the vocabulary keeps its attributes as text, so
-  // the pair there still counts); and a reference split by
+  // between the words; and a reference split by
   // a comment — the comment's replacement (a space in the
   // dropped view, its own text in the kept view) stands
   // between the fragments in every view, so the reference
@@ -827,21 +825,15 @@ describe('house tape BTC/ETH display consumer', () => {
   // in a lowercase-only form position (a styled X spelled
   // into a \x form: the fold is case-faithful, the denoted
   // capital forms no lowercase escape, exactly as the
-  // literal character behaves); and a letter of the pair
-  // spelled as a named reference denoting a styled variant
-  // of that letter whose folded base sits OUTSIDE the
-  // position set — at cure21 the styled-letter residual
-  // narrows to exactly those: the styled a, e and u (and
-  // their capitals) fold under the derivation, because
-  // those bases are position characters, and are caught in
-  // letter position too (&escr; among them, a cure20
-  // residual until now); the styled h, o, s, t and p and
-  // their capitals (&Hopf;, &topf;, &oopf;, &sopf; and
-  // their kin) still fold to the separator, the letter
-  // itself is lost, and the word never completes, where
-  // the numeric form of the same letter decodes to the
-  // character and the second NFKC folds it back in (the
-  // &#65352; case, caught at cure18). The
+  // literal character behaves); a letter of the pair
+  // carrying a diacritic the fold cannot decompose —
+  // the atomic letters, whose mark is part of the code
+  // point rather than a combining mark (the o with
+  // stroke is the specimen), where the combining-mark
+  // and precomposed forms are cured at cure22; and the
+  // escape grammars outside the nine forms (the \x{...}
+  // and \N{...} spellings, named here with the CSS and
+  // quoted-printable forms the limit paragraph names). The
   // fold's cost was
   // measured at round 6 on the full checkout under the cure17
   // folds (0 false positives across 21,544 files); the cure18
@@ -881,6 +873,93 @@ describe('house tape BTC/ETH display consumer', () => {
   // synonym passes, and that bound is stated here rather than widened
   // again (cure14, Claude round 3 note; a word list cannot be completed,
   // and the exact shape inventory above is the strong half).
+  // At cure22 (Claude round 7 verdict: FAULTS (6) at the cure21
+  // head, every one in this guard; the product code held on
+  // every attack, and the round's held results stand — 657/657
+  // repo Vitest, the TypeScript set identical at base and main,
+  // every earlier undo caught, the 75-name list independently
+  // rebuilt identical, the full-checkout walk at 0 false
+  // positives across 21,542 files) all six close. F1, the
+  // serious one, is key-side: a payload key inside a
+  // markup-vocabulary tag's attribute was eaten by the strip
+  // in every view, so the inventory read zero and an
+  // undeclared payload passed — a regression cure18's strip
+  // introduced (cure17's code catches all five attribute
+  // shapes) and cure19 named as a bound. It is a fault, not a
+  // bound: the strip now keeps a vocabulary tag's attribute
+  // VALUES as text, so the pair and the shape keys inside an
+  // attribute are checked like any other text; the tag syntax
+  // itself still strips, and cure18's two constraints stand —
+  // well-formed vocabulary tags only, and a payload key
+  // spelled as an element name still counts (an element
+  // outside the vocabulary keeps its name and attributes as
+  // text, as before). F2 is the derivation's own gap: its
+  // position set read the positions off the escape forms but
+  // omitted the named form's own name positions — the named
+  // form's body reads every ASCII letter and digit
+  // structurally, so a styled letter spelling a letter of a
+  // separator name (house&&nopf;bsp;tape) slipped while its
+  // numeric twin was caught; the third straight round a class
+  // stated complete was missing members. The set is now the
+  // seven punctuation characters plus every ASCII letter and
+  // digit, closed by the grammar rather than by enumeration,
+  // and the styled pair letters (h, o, s, t, p and their
+  // capitals) retire from the list above with it. F3 is a
+  // numeric reference split inside its digits by a vocabulary
+  // tag (house&#3<i></i>2;tape, and the hex, octal and
+  // semicolon-less forms): this pipeline's own decoder
+  // consumed the prefix (&#3 decodes semicolon-less) before
+  // the strip could join, so the joined reading exists in
+  // this reader and the cure19 note's contrary reasoning does
+  // not survive it; the joint loop now strips before it
+  // decodes in every iteration, so a split is joined before
+  // any decode pass can consume a prefix, and a tag a decode
+  // reveals is stripped on the next iteration — the header's
+  // tag-split claim and the behaviour agree again. F4 is the
+  // diacritic: a letter of the pair carrying a combining mark,
+  // or spelled precomposed or as a named reference
+  // (housé tape, house t&aacute;pe), slipped and was unnamed;
+  // the fold now removes combining marks (Unicode category
+  // Mn) after canonical decomposition in every joint
+  // iteration, and the derivation judges a name's denotation
+  // in the same mark-stripped alphabet, so the named forms
+  // fall out of the same rule — the atomic letters, whose
+  // mark is part of the code point, are the named exception
+  // in the list above. F5 is the walk: a real checkout with
+  // Rust build output went red at this guard's own size bound
+  // (target/debug/deps holds files past 16 MiB, and the tree
+  // past the total bound); the walk's named skips gain
+  // target — no tracked folder carries that name (the
+  // round-7 receipt verified git ls-files, and .gitignore
+  // names it), so the skip hides nothing tracked, and content
+  // under a target directory is the one named place the walk
+  // does not read. F6 is the fingerprint: the derived map's
+  // digest was a checked-in claim, not a running proof — 55
+  // of the 67 derived entries could be dropped one at a time,
+  // and one corrupted, with the suite green; the digest now
+  // recomputes inside this test from the checked-in tables
+  // and the ENT-carried members and is asserted against the
+  // pinned constant, so dropping or altering any single
+  // derived entry turns this test red. What the digest proves
+  // is map integrity; completeness stays the derivation's
+  // claim, re-derived independently by Problem Finder at
+  // cure21 and by Claude at round 7. The chain bound is
+  // stated with both numbers the round-7 receipt measured:
+  // sixteen nested percent layers caught, seventeen not, and
+  // seven nested amp; layers caught, eight not — both past
+  // the eight joint iterations. Two naming corrections ride
+  // along: the ENT note below no longer claims its names
+  // denote case-insensitive characters without exception —
+  // the lower-cased lookup also folds &Lt;, &Gt; and &Colon;
+  // to <, > and : where the table denotes the double
+  // signs, an over-catch in the safe direction whose key-side
+  // door the F1 cure closes (the attribute is now checked
+  // however the tag is spelled); and the underscore sentence
+  // names both spellings — &underscore; is not a table name
+  // at all (a house over-read, harmless in direction) while
+  // &UnderBar;, the table's second name for the underscore,
+  // folds to the separator, and a key spelled with it still
+  // counts through the collapsed views.
   it('house-tape fixtures are declared synthetic; the listed provenance vocabulary is refused', () => {
     // Keys and marker words assembled so the guard does not trip itself.
     const KEYS = ['ecirp_detupmoc', 'm51_pawt', 'crs_detupmoc', 's_ega_pawt',
@@ -972,21 +1051,32 @@ describe('house tape BTC/ETH display consumer', () => {
     // (2,231 entries; 2,125 semicolon-terminated, 106
     // legacy semicolon-less) — by one rule: a
     // semicolon-terminated name folds to a character
-    // exactly when the NFKC fold of its denotation is a
-    // single character in the structural-or-position set
-    // (the seven punctuation characters above; the form
-    // letters x, X, u, U as the grammar reads them; the
-    // hex letters a-f, A-F; the decimal digits 0-9). The
-    // rule yields 75 names: 10 direct (the denotation is
-    // the character itself) and 65 styled (a styled or
-    // compatibility variant NFKC-folds to it). ENT already
-    // carried 8 of them (the seven structural members,
-    // amp's capital variant riding the lower-cased lookup);
-    // the 67 new names are checked in below — 2 direct in
-    // FOLD_ALIAS, 65 styled in FOLD_STYLED — and each flank
-    // is pinned, so dropping one flank turns this test red
-    // at that flank's first spelling. Derived-map digest
-    // (sha256): 72d6f7cc603363fc448f3449b90076181db9030bf010a66817f5ec9cf1b924bb
+    // exactly when its denotation, folded the way flat()
+    // folds literal text (NFKC, then canonical
+    // decomposition with combining marks — Unicode
+    // category Mn — removed), is a single character in
+    // the structural-or-position set: the seven
+    // punctuation characters above plus every ASCII
+    // letter and digit. (Cure21 read the position set
+    // off the escape forms only — the form letters x, X,
+    // u and U, the hex letters a–f and A–F, the decimal
+    // digits 0–9 — and omitted the named form's own name
+    // positions, which read every letter and digit; that
+    // omission is fault F2 in the header, and the mark
+    // pass is fault F4's cure, so a name denoting a
+    // letter carrying a mark (&aacute;, &ouml;) is
+    // judged in the alphabet the fold actually reads.)
+    // The rule yields 370 names: 10 direct (the
+    // denotation is the character itself) and 360 styled
+    // (a styled, compatibility or marked variant folds
+    // to it). ENT already carried 8 of them (the seven
+    // structural members, amp's capital variant riding
+    // the lower-cased lookup); the 362 new names are
+    // checked in below — 2 direct in FOLD_ALIAS, 360
+    // styled in FOLD_STYLED — and each flank is pinned,
+    // so dropping one flank turns this test red at that
+    // flank's first spelling. Derived-map digest
+    // (sha256): fd89e4c44bf4bb92d4a2862f87b74e721d374604debab515325760c4ef192667
     // — the SHA-256 of the full derived map's sorted
     // name=char lines; the derivation script in the cure
     // record re-derives the map from the pinned table and
@@ -1005,9 +1095,17 @@ describe('house tape BTC/ETH display consumer', () => {
     // a styled capital X (&Xopf;) completes an &#x form
     // and not a \x form, exactly as the literal character
     // behaves (pinned both ways below). ENT's standing
-    // lower-cased lookup is unchanged: its names denote
-    // case-insensitive characters (the &AMP; variant
-    // denotes the same & as &amp;).
+    // lower-cased lookup is unchanged, and the round-7
+    // receipt corrects its standing description: most of
+    // its names denote case-insensitive characters (the
+    // &AMP; variant denotes the same & as &amp;), but the
+    // lookup also folds &Lt;, &Gt; and &Colon; to <, >
+    // and : where the table denotes the double signs
+    // (U+226A, U+226B, U+2237) — an over-catch in the
+    // safe direction for the mention, and on the key
+    // side the door it opened is closed by cure22's
+    // attribute cure: an attribute is checked however
+    // the tag around it is spelled.
     // ENT reconciliation, mechanically checked by the
     // same script: of ENT's 22 entries the derivation
     // reproduces the 7 structural members; the other 15
@@ -1035,22 +1133,33 @@ describe('house tape BTC/ETH display consumer', () => {
     // names it tables. No ENT entry diverges from the
     // derivation on a character both cover (the script
     // checks the overlap: none conflicts).
+    // The underscore pair, named exactly (round-7
+    // observation): &underscore; is not a name in the
+    // table at all — ENT reads it and a browser does
+    // not, a house over-read, harmless in direction —
+    // while &UnderBar;, the table's second name for the
+    // underscore, is not in ENT and folds to the
+    // separator; a key spelled with it still counts
+    // through the collapsed views, where underscores
+    // drop (probed at round 7).
     // The derivation's boundary, probed against the table
     // for this cure: names whose folded denotation runs
     // longer than one character while containing a set
-    // character (23 of them — the ligatures and the
+    // character (31 of them — the ligatures and the
     // fraction names, &frac12; the standing specimen) are
     // outside the rule and fold to the separator like any
     // untabled name: the fold replaces the whole reference
     // with the separator, the denoted string is never
     // emitted, so no decode form can be completed by one.
-    // The probe found 22 of the 23 carry at least one
-    // character outside the set; the exception is &fflig;,
-    // whose fold is two set characters (ff) — it stays
-    // safe only because the fold never emits denotations,
-    // and a form-completion spelling on it is pinned as
-    // missed below, so a future fold that started emitting
-    // denotations would trip on it.
+    // The probe found 20 of the 31 carry at least one
+    // character outside the set; the other 11 (the
+    // ligatures &fflig; and kin, &IJlig;, &numero;,
+    // &trade; and &TRADE;) fold to strings consisting
+    // solely of set characters — they stay safe only
+    // because the fold never emits denotations, and a
+    // form-completion spelling on &fflig; is pinned as
+    // missed below, so a future fold that started
+    // emitting denotations would trip on it.
     // No name reaches a set character only through case
     // folding beyond NFKC (probed: none — the position
     // letters' case variants are all in the set already).
@@ -1068,8 +1177,27 @@ describe('house tape BTC/ETH display consumer', () => {
     // future table carrying them changes the derived map
     // and its digest, forcing a restatement here.
     const FOLD_ALIAS: Record<string, string> = { lbrace: "{", rbrace: "}" };
-    const FOLD_STYLED: Record<string, string> = { Afr: "A", Aopf: "A", Ascr: "A", Bernoullis: "B", Bfr: "B", Bopf: "B", Bscr: "B", CapitalDifferentialD: "D", Cayleys: "C", Cfr: "C", Copf: "C", Cscr: "C", DD: "D", Dfr: "D", DifferentialD: "d", Dopf: "D", Dscr: "D", Efr: "E", Eopf: "E", Escr: "E", ExponentialE: "e", Ffr: "F", Fopf: "F", Fouriertrf: "F", Fscr: "F", Ufr: "U", Uopf: "U", Uscr: "U", Xfr: "X", Xopf: "X", Xscr: "X", afr: "a", aopf: "a", ascr: "a", bernou: "B", bfr: "b", bopf: "b", bscr: "b", cfr: "c", complexes: "C", copf: "c", cscr: "c", dd: "d", dfr: "d", dopf: "d", dscr: "d", ee: "e", efr: "e", eopf: "e", escr: "e", expectation: "E", exponentiale: "e", ffr: "f", fopf: "f", fscr: "f", ordf: "a", sup1: "1", sup2: "2", sup3: "3", ufr: "u", uopf: "u", uscr: "u", xfr: "x", xopf: "x", xscr: "x" };
+    const FOLD_STYLED: Record<string, string> = { Aacute: "A", Abreve: "A", Acirc: "A", Afr: "A", Agrave: "A", Amacr: "A", Aogon: "A", Aopf: "A", Aring: "A", Ascr: "A", Atilde: "A", Auml: "A", Bernoullis: "B", Bfr: "B", Bopf: "B", Bscr: "B", Cacute: "C", CapitalDifferentialD: "D", Cayleys: "C", Ccaron: "C", Ccedil: "C", Ccirc: "C", Cdot: "C", Cfr: "C", Copf: "C", Cscr: "C", DD: "D", Dcaron: "D", Dfr: "D", DifferentialD: "d", Dopf: "D", Dscr: "D", Eacute: "E", Ecaron: "E", Ecirc: "E", Edot: "E", Efr: "E", Egrave: "E", Emacr: "E", Eogon: "E", Eopf: "E", Escr: "E", Euml: "E", ExponentialE: "e", Ffr: "F", Fopf: "F", Fouriertrf: "F", Fscr: "F", Gbreve: "G", Gcedil: "G", Gcirc: "G", Gdot: "G", Gfr: "G", Gopf: "G", Gscr: "G", Hcirc: "H", Hfr: "H", HilbertSpace: "H", Hopf: "H", Hscr: "H", Iacute: "I", Icirc: "I", Idot: "I", Ifr: "I", Igrave: "I", Im: "I", Imacr: "I", ImaginaryI: "i", Iogon: "I", Iopf: "I", Iscr: "I", Itilde: "I", Iuml: "I", Jcirc: "J", Jfr: "J", Jopf: "J", Jscr: "J", Kcedil: "K", Kfr: "K", Kopf: "K", Kscr: "K", Lacute: "L", Laplacetrf: "L", Lcaron: "L", Lcedil: "L", Lfr: "L", Lopf: "L", Lscr: "L", Mellintrf: "M", Mfr: "M", Mopf: "M", Mscr: "M", Nacute: "N", Ncaron: "N", Ncedil: "N", Nfr: "N", Nopf: "N", Nscr: "N", Ntilde: "N", Oacute: "O", Ocirc: "O", Odblac: "O", Ofr: "O", Ograve: "O", Omacr: "O", Oopf: "O", Oscr: "O", Otilde: "O", Ouml: "O", Pfr: "P", Poincareplane: "H", Popf: "P", Pscr: "P", Qfr: "Q", Qopf: "Q", Qscr: "Q", Racute: "R", Rcaron: "R", Rcedil: "R", Re: "R", Rfr: "R", Ropf: "R", Rscr: "R", Sacute: "S", Scaron: "S", Scedil: "S", Scirc: "S", Sfr: "S", Sopf: "S", Sscr: "S", Tcaron: "T", Tcedil: "T", Tfr: "T", Topf: "T", Tscr: "T", Uacute: "U", Ubreve: "U", Ucirc: "U", Udblac: "U", Ufr: "U", Ugrave: "U", Umacr: "U", Uogon: "U", Uopf: "U", Uring: "U", Uscr: "U", Utilde: "U", Uuml: "U", Vfr: "V", Vopf: "V", Vscr: "V", Wcirc: "W", Wfr: "W", Wopf: "W", Wscr: "W", Xfr: "X", Xopf: "X", Xscr: "X", Yacute: "Y", Ycirc: "Y", Yfr: "Y", Yopf: "Y", Yscr: "Y", Yuml: "Y", Zacute: "Z", Zcaron: "Z", Zdot: "Z", Zfr: "Z", Zopf: "Z", Zscr: "Z", aacute: "a", abreve: "a", acirc: "a", afr: "a", agrave: "a", amacr: "a", angst: "A", aogon: "a", aopf: "a", aring: "a", ascr: "a", atilde: "a", auml: "a", bernou: "B", bfr: "b", bopf: "b", bscr: "b", cacute: "c", ccaron: "c", ccedil: "c", ccirc: "c", cdot: "c", cfr: "c", circledS: "S", complexes: "C", copf: "c", cscr: "c", dcaron: "d", dd: "d", dfr: "d", dopf: "d", dscr: "d", eacute: "e", ecaron: "e", ecirc: "e", edot: "e", ee: "e", efr: "e", egrave: "e", ell: "l", emacr: "e", eogon: "e", eopf: "e", escr: "e", euml: "e", expectation: "E", exponentiale: "e", ffr: "f", fopf: "f", fscr: "f", gacute: "g", gbreve: "g", gcirc: "g", gdot: "g", gfr: "g", gopf: "g", gscr: "g", hamilt: "H", hcirc: "h", hfr: "h", hopf: "h", hscr: "h", iacute: "i", icirc: "i", ifr: "i", igrave: "i", ii: "i", imacr: "i", image: "I", imagline: "I", imagpart: "I", integers: "Z", iogon: "i", iopf: "i", iscr: "i", itilde: "i", iuml: "i", jcirc: "j", jfr: "j", jopf: "j", jscr: "j", kcedil: "k", kfr: "k", kopf: "k", kscr: "k", lacute: "l", lagran: "L", lcaron: "l", lcedil: "l", lfr: "l", lopf: "l", lscr: "l", mfr: "m", mopf: "m", mscr: "m", nacute: "n", naturals: "N", ncaron: "n", ncedil: "n", nfr: "n", nopf: "n", nscr: "n", ntilde: "n", oS: "S", oacute: "o", ocirc: "o", odblac: "o", ofr: "o", ograve: "o", omacr: "o", oopf: "o", order: "o", orderof: "o", ordf: "a", ordm: "o", oscr: "o", otilde: "o", ouml: "o", pfr: "p", phmmat: "M", planckh: "h", popf: "p", primes: "P", pscr: "p", qfr: "q", qopf: "q", qscr: "q", quaternions: "H", racute: "r", rationals: "Q", rcaron: "r", rcedil: "r", real: "R", realine: "R", realpart: "R", reals: "R", rfr: "r", ropf: "r", rscr: "r", sacute: "s", scaron: "s", scedil: "s", scirc: "s", sfr: "s", sopf: "s", sscr: "s", sup1: "1", sup2: "2", sup3: "3", tcaron: "t", tcedil: "t", tfr: "t", topf: "t", tscr: "t", uacute: "u", ubreve: "u", ucirc: "u", udblac: "u", ufr: "u", ugrave: "u", umacr: "u", uogon: "u", uopf: "u", uring: "u", uscr: "u", utilde: "u", uuml: "u", vfr: "v", vopf: "v", vscr: "v", wcirc: "w", wfr: "w", wopf: "w", wscr: "w", xfr: "x", xopf: "x", xscr: "x", yacute: "y", ycirc: "y", yfr: "y", yopf: "y", yscr: "y", yuml: "y", zacute: "z", zcaron: "z", zdot: "z", zeetrf: "Z", zfr: "z", zopf: "z", zscr: "z" };
     const DERIVED: Record<string, string> = { ...FOLD_ALIAS, ...FOLD_STYLED };
+    // Cure22 (F6): the full derived map, for the digest pin.
+    // Eight of its members ride ENT rather than the checked-in
+    // tables (the derivation reports them reproduced, not
+    // re-checked-in); the pin recomputes over all of them, in
+    // the derivation's canonical form (sorted name=char lines,
+    // no trailing newline), so dropping or altering any single
+    // derived entry — checked-in or ENT-carried — turns this
+    // test red. The digest proves map integrity; that the map
+    // is complete is the derivation's claim, re-derived
+    // independently by Problem Finder (cure21) and Claude
+    // (round 7).
+    const DERIVED_ENT: Record<string, string> = {
+      AMP: ENT.amp, amp: ENT.amp, bsol: ENT.bsol, lcub: ENT.lcub,
+      num: ENT.num, percnt: ENT.percnt, rcub: ENT.rcub, semi: ENT.semi,
+    };
+    const FULL_DERIVED: Record<string, string> = { ...DERIVED_ENT, ...DERIVED };
+    const derivedDigest = () => createHash('sha256')
+      .update(Object.keys(FULL_DERIVED).sort().map((n) => `${n}=${FULL_DERIVED[n]}`).join('\n'))
+      .digest('hex');
     // Cure17 (Problem Finder's cure16 fault): a named reference
     // outside ENT folds to the separator itself, not to its own
     // name's letters — the fold covers the entity FORM (a letter,
@@ -1178,11 +1306,45 @@ describe('house tape BTC/ETH display consumer', () => {
       // under the loop — well-formed vocabulary tags only, and
       // no payload key eaten — re-proven below by the trait
       // counts and the rows-file plant in the chain.
+      // Cure22 reorders the joint loop and widens the fold.
+      // F3: strip runs BEFORE decode in every iteration — a
+      // numeric reference split inside its digits by a
+      // vocabulary tag (house&#3<i></i>2;tape) was consumed as
+      // a prefix by decode's semicolon-less forms before the
+      // strip could join it; joined first, the reference
+      // decodes whole, and a tag a decode reveals is stripped
+      // on the next iteration, so the fixpoint still closes
+      // over both. F4: every pass also removes combining marks
+      // after canonical decomposition (unmark), so a letter of
+      // the pair carrying a mark — combining, precomposed, or
+      // spelled as a named reference the derivation now folds
+      // — reads as its base letter; the atomic letters, whose
+      // mark is part of the code point, stay missed and are
+      // named in the header.
       const strip = (u: string) => u.replace(/<!--[\s\S]*?-->|<\/?([a-zA-Z][a-zA-Z0-9-]*)(?:\s[^>]*)?\/?>/g,
-          (m, n) => n === undefined ? ' ' + m.slice(4, -3) + ' '
-            : HTML.has(n.toLowerCase()) ? '' : ' ' + m.slice(1, -1) + ' ');
-      let t = s.normalize('NFKC');
-      for (let i = 0; i < 8; i++) { const d = strip(decode(t)).normalize('NFKC'); if (d === t) break; t = d; }
+          (m, n) => {
+            if (n === undefined) return ' ' + m.slice(4, -3) + ' ';
+            if (!HTML.has(n.toLowerCase())) return ' ' + m.slice(1, -1) + ' ';
+            // Cure22 (F1): a vocabulary tag's attribute VALUES stay
+            // as text — checked, not dropped. Cure18 dropped them
+            // with the tag, and a payload key or the pair spelled
+            // inside an attribute passed unseen (Claude round 7,
+            // the serious fault). The tag syntax itself still
+            // strips; a tag with no valued attribute reads as
+            // before. Well-formedness is unchanged (a > inside a
+            // quoted value still defeats the match, as named).
+            // Attribute values only: an unquoted value ends at
+            // its space, as HTML parses it, so a pair split
+            // across an unquoted value and a following bare
+            // attribute name is not joined — attribute names
+            // are not text in the checked view.
+            const vals = [...m.matchAll(/\s[a-zA-Z][a-zA-Z0-9-]*=(?:"([^"]*)"|'([^']*)'|([^\s>]+))/g)]
+              .map((a) => a[1] ?? a[2] ?? a[3] ?? '');
+            return vals.length ? ' ' + vals.join(' ') + ' ' : '';
+          });
+      const unmark = (u: string) => u.normalize('NFD').replace(/\p{Mn}/gu, '').normalize('NFC');
+      let t = unmark(s.normalize('NFKC'));
+      for (let i = 0; i < 8; i++) { const d = unmark(decode(strip(t)).normalize('NFKC')); if (d === t) break; t = d; }
       return t.replace(/([A-Z]+)([A-Z][a-z])/g, '$1_$2').replace(/([a-z0-9])([A-Z])/g, '$1_$2')
         .toLowerCase()
         .replace(/\b(concat|join|append|format|sprintf|printf|to_owned|to_string|tostring|push_str|writestring)\b/g, '')
@@ -1209,18 +1371,15 @@ describe('house tape BTC/ETH display consumer', () => {
     // split, a possessive, the semicolon-less named forms, a
     // decode chain past the eight joint iterations, markup
     // the tag strip cannot see whole, the pair inside a
-    // vocabulary tag's attribute (dropped with the tag), a
     // reference split by a comment (its replacement stands
     // between the fragments in every view), a styled capital
     // in a lowercase-only form position (the case-faithful
     // fold), the two brace names no standard table carries
-    // (cure21's disposition at the tables), and a letter of
-    // the pair spelled as a named reference denoting a
-    // styled variant of that letter whose folded base sits
-    // outside the position set (the styled h, o, s, t, p —
-    // the name folds to the separator and the letter is
-    // lost; the styled a, e, u fold under the cure21
-    // derivation and are caught).
+    // (cure21's disposition at the tables), a letter of
+    // the pair carrying an atomic diacritic (the o with
+    // stroke — its mark is part of the code point, not a
+    // combining mark), and an escape grammar outside the
+    // nine forms (the \x{...} and \N{...} spellings).
     const mention = (s: string, v = canon(s)) =>
       v[2].includes('housetape') || v[3].includes('housetape');
     const words = (s: string) => s.replace(/'s\b/g, '')
@@ -1381,7 +1540,20 @@ describe('house tape BTC/ETH display consumer', () => {
                      'house%0&aopf;tape', 'house%1&fopf;tape',
                      'house&#&sup3;2;tape', 'house&#&Xopf;20;tape',
                      'ho&uopf;se tape', 'hous&escr;tape',
-                     'house&Tab;t&aopf;pe', 'house&Tab;t&ordf;pe'])
+                     'house&Tab;t&aopf;pe', 'house&Tab;t&ordf;pe',
+                     // Cure22 pins (Claude round 7, faults F1-F4).
+                     '<em title="house tape">x</em>', '<em title="House Tape">x</em>',
+                     "<span title='house tape'>x</span>", '<em data-x="house tape">x</em>',
+                     '<em title="house tape">house</em> tape',
+                     'house&&nopf;bsp;tape', 'house&nb&sopf;p;tape',
+                     'house&&Topf;ab;tape', 'house&a&mopf;p;nbsp;tape',
+                     '&Hopf;ouse tape', 'house &topf;ape',
+                     'house&#3<i></i>2;tape', 'house&#x2<i></i>0;tape',
+                     'house&#0<b></b>32;tape', 'house&#x00<b></b>20;tape',
+                     'house\\04<i></i>0tape', 'house\\0<i></i>40tape',
+                     'hous\u00e9 tape', 'house\u0301 tape', 'ho\u0308use tape',
+                     'house t\u00e1pe', 'hous&eacute; tape', 'h&ouml;use tape',
+                     'house t&aacute;pe'])
       assert.ok(mention(s), s);
     for (const s of ['the tape measure', 'a house with a long driveway',
                      'greenhouse effect', 'the warehouse shelf',
@@ -1391,7 +1563,9 @@ describe('house tape BTC/ETH display consumer', () => {
                      'a <em>greenhouse</em> effect debate',
                      '<em>House</em> rules: no tape on the windows',
                      'house<br>hold supplies and gaffer tape',
-                     'the <em>house</em> is brick; gaffer tape is on the shelf'])
+                     'the <em>house</em> is brick; gaffer tape is on the shelf',
+                     'the <em title="the house rules">greenhouse</em> debate and gaffer tape',
+                     'workshop notes: caf\u00e9 society and r\u00e9sum\u00e9 writing, gaffer tape on the shelf'])
       assert.ok(!mention(s), s);
     assert.ok(!mention('[house](https://example.com) tape')); // link split: named residual
     assert.ok(!mention('[house][1] tape')); // reference-style link: link-split class
@@ -1402,16 +1576,23 @@ describe('house tape BTC/ETH display consumer', () => {
     assert.ok(!mention('house<a title="x>y">tape')); // quoted > in an attribute: not seen whole
     assert.ok(!mention('house\\footnote{1}tape')); // non-HTML markup: a LaTeX command
     assert.ok(!mention('house<foo></foo>tape')); // empty non-vocabulary element: its name stays as text
-    assert.ok(!mention('<em title="house tape">x</em>')); // vocabulary attribute: dropped with the tag — named bound (cure19)
     assert.ok(!mention('house&am<!--x-->p;nbsp;tape')); // comment-split reference: named residual (cure19)
-    assert.ok(!mention('&Hopf;ouse tape')); // styled letter, base outside the position set: named residual (cure20, narrowed cure21)
-    assert.ok(!mention('house &topf;ape')); // styled letter by name, second word (cure20, narrowed cure21)
-    assert.ok(!mention('h&oopf;use tape')); // styled o: base outside the position set (cure21)
-    assert.ok(!mention('hou&sopf;e tape')); // styled s: base outside the position set (cure21)
     assert.ok(!mention('house\\&Xopf;20tape')); // styled capital X in the lowercase-only \x form: case-faithful fold (cure21)
     assert.ok(!mention('house\\u&OpenCurlyBracket;20}tape')); // not a name in the pinned WHATWG table or the W3C XML entity sets: denotes nothing to the modelled pipeline (cure21)
     assert.ok(!mention('house\\u{20&CloseCurlyBracket;tape')); // same disposition as its pair (cure21)
     assert.ok(!mention('house&#x&fflig;1;tape')); // multi-char denotation of set characters only (ff): the fold never emits denotations, so the form never completes (cure21)
+    assert.ok(!mention('h\u00f8use tape')); // atomic diacritic: the mark is part of the code point, not a combining mark — named residual (cure22)
+    assert.ok(!mention('house\\x{20}tape')); // escape grammar outside the nine forms — named residual (cure22)
+    assert.ok(!mention('house\\N{SPACE}tape')); // same class (cure22)
+    assert.ok(!mention('house\\000020tape')); // CSS escape spelling: same class, named in the limit paragraph (cure22)
+    assert.ok(!mention('house=20tape')); // quoted-printable spelling: same class (cure22)
+    // Cure22 (F6): the derived map's digest is pinned by
+    // recomputation — dropping or altering any single derived
+    // entry turns this test red (proven in the cure record by
+    // one-at-a-time drops and a corruption). The pin proves
+    // map integrity, not completeness.
+    assert.equal(Object.keys(FULL_DERIVED).length, 370);
+    assert.equal(derivedDigest(), 'fd89e4c44bf4bb92d4a2862f87b74e721d374604debab515325760c4ef192667');
     // Plants RED first (marker words starred so this file stays clean).
     const one = [1, 0, 0, 0, 0];
     assert.deepEqual(check(`const x = { ${KEY}: 1 };`),
@@ -1419,6 +1600,16 @@ describe('house tape BTC/ETH display consumer', () => {
     assert.deepEqual(check(`// SYNTHETIC-FIXTURE\nconst a={${KEY}:1};const b={${KEY}:2};`, one),
       ['payload-inventory']); // marker does not cover a later payload
     assert.deepEqual(check(`// SYNTHETIC-FIXTURE\nconst x = { ${KEY}: 1 };`, one), []);
+    // Cure22 (F1): a shape key inside a vocabulary tag's
+    // attribute is counted, not dropped — and the &Lt;
+    // spelling of the tag (round-7 observation O4) reaches
+    // the same count, because the attribute is checked
+    // however the tag around it is spelled.
+    assert.deepEqual(check(`<em title="${KEY}">x</em>`),
+      ['payload-inventory', 'undeclared-payload']);
+    assert.deepEqual(check(`&Lt;b title="${KEY}"&Gt;`),
+      ['payload-inventory', 'undeclared-payload']);
+    assert.deepEqual(check(`// SYNTHETIC-FIXTURE\n<em title="${KEY}">x</em>`, one), []);
     for (const p of [`['${KEY.slice(0, 8)}'+'${KEY.slice(8)}']`,
                      `${KEY.slice(0, 8)}\\u005f${KEY.slice(9)}`,
                      '[`' + KEY.slice(0, 9) + "${'" + KEY.slice(9) + "'}`]",
@@ -1504,7 +1695,7 @@ describe('house tape BTC/ETH display consumer', () => {
     // by exact path only, shape keys still zero there.
     const provenanceExempt = new Set(['docs/house-tape-clerk-conditions-2026-12-17.md']);
     const root = resolve(import.meta.dirname, '../../../../..');
-    const SKIP = new Set(['node_modules', 'dist', 'build', 'generated', 'coverage', '.git']);
+    const SKIP = new Set(['node_modules', 'dist', 'build', 'generated', 'coverage', '.git', 'target']);
     const BINARY = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'ico', 'bmp', 'tif', 'tiff',
       'avif', 'glb', 'wasm', 'tgz', 'gz', 'zip', 'jar', 'exe', 'dll', 'so', 'dylib', 'pdf',
       'ogg', 'mp3', 'mp4', 'wav', 'mov', 'webm', 'spz', 'wal', 'bin', 'dat', 'db', 'sqlite',
