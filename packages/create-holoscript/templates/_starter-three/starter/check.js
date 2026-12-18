@@ -215,7 +215,11 @@ export function checkScene(source, core) {
         }
         const why = checkValue(rule, value);
         if (why) {
-          fail(`${label}: @${name}(${param}: ${show(value)}) ${why}`, obj, `${obj.name}|${name}|${param}`);
+          fail(
+            `${label}: @${name}(${param}: ${show(value)}) ${why}`,
+            obj,
+            `${obj.name}|${name}|${param}`
+          );
         }
       }
     }
@@ -224,7 +228,9 @@ export function checkScene(source, core) {
     const misspelt = new Set(
       Object.keys(traits)
         .filter((n) => !STARTER_TRAITS[n])
-        .map((n) => suggest(n, Object.keys(STARTER_TRAITS), '', '').replace(/^ Did you mean |\?$/g, ''))
+        .map((n) =>
+          suggest(n, Object.keys(STARTER_TRAITS), '', '').replace(/^ Did you mean |\?$/g, '')
+        )
     );
     for (const name of Object.keys(traits)) {
       for (const needed of (STARTER_TRAITS[name] && STARTER_TRAITS[name].requires) || []) {
@@ -235,7 +241,11 @@ export function checkScene(source, core) {
         }
         const reason =
           needed === 'collidable' ? ' Without it, it would fall through the floor forever.' : '';
-        fail(`${label}: @${name} needs @${needed} on the same object.${reason}`, obj, `${obj.name}|${name}|requires`);
+        fail(
+          `${label}: @${name} needs @${needed} on the same object.${reason}`,
+          obj,
+          `${obj.name}|${name}|requires`
+        );
       }
     }
     if ('physics' in traits && props.geometry === 'plane') {
@@ -425,7 +435,10 @@ function checkStatement(stmt, ctx, owner) {
       if (!isEventTarget) {
         const name = stringLiteral(target);
         if (name === null) {
-          fail(`logic (${ctx.event}): toggle_trait needs an object name in quotes, or event.target. ${usage}`, where);
+          fail(
+            `logic (${ctx.event}): toggle_trait needs an object name in quotes, or event.target. ${usage}`,
+            where
+          );
         } else if (!ctx.byName.has(name)) {
           fail(
             `logic (${ctx.event}): there is no object named "${name}".` +
@@ -457,7 +470,10 @@ function checkStatement(stmt, ctx, owner) {
           where
         );
       } else if (!(obj.properties || []).some((p) => p.key === 'geometry')) {
-        fail(`logic (${ctx.event}): spawn can only copy shapes, and "${name}" has no geometry.`, where);
+        fail(
+          `logic (${ctx.event}): spawn can only copy shapes, and "${name}" has no geometry.`,
+          where
+        );
       }
       const pos = numberArray(at);
       if (!pos || pos.length !== 3) {
@@ -482,13 +498,13 @@ function targetTest(cond, ctx) {
 function isEventTargetRef(node, ctx) {
   return Boolean(
     ctx.param &&
-      node &&
-      node.type === 'MemberExpression' &&
-      !node.computed &&
-      node.object &&
-      node.object.type === 'Identifier' &&
-      node.object.name === ctx.param &&
-      node.property === 'target'
+    node &&
+    node.type === 'MemberExpression' &&
+    !node.computed &&
+    node.object &&
+    node.object.type === 'Identifier' &&
+    node.object.name === ctx.param &&
+    node.property === 'target'
   );
 }
 
@@ -542,9 +558,12 @@ function checkValue(rule, value) {
     case 'enum':
       return rule.values.includes(value)
         ? null
-        : `must be one of: ${rule.values.join(', ')}.` + suggest(String(value), rule.values, '"', '"');
+        : `must be one of: ${rule.values.join(', ')}.` +
+            suggest(String(value), rule.values, '"', '"');
     case 'vec3':
-      return isVec3(value) ? null : `must be three numbers like [0, 1, -3]${unit ? ` (${rule.unit})` : ''}.`;
+      return isVec3(value)
+        ? null
+        : `must be three numbers like [0, 1, -3]${unit ? ` (${rule.unit})` : ''}.`;
     case 'scale':
       if (typeof value === 'number') return value > 0 ? null : 'must be more than 0.';
       if (isVec3(value)) return value.every((n) => n > 0) ? null : 'must all be more than 0.';
@@ -555,7 +574,11 @@ function checkValue(rule, value) {
 }
 
 function isVec3(v) {
-  return Array.isArray(v) && v.length === 3 && v.every((n) => typeof n === 'number' && Number.isFinite(n));
+  return (
+    Array.isArray(v) &&
+    v.length === 3 &&
+    v.every((n) => typeof n === 'number' && Number.isFinite(n))
+  );
 }
 
 // ─── Helpers ─────────────────────────────────────────────────

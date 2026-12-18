@@ -42,9 +42,7 @@ const TEMPLATES = new URL('../templates/', import.meta.url);
 const STARTER = new URL('_starter-three/', TEMPLATES);
 const { checkScene } = (await import(new URL('starter/check.js', STARTER).href)) as CheckModule;
 const { runHandler } = (await import(new URL('starter/logic.js', STARTER).href)) as LogicModule;
-const { loadCore } = (await import(
-  new URL('scripts/validate-scene.mjs', STARTER).href
-)) as ValidateModule;
+const { loadCore } = (await import(new URL('starter/core.js', STARTER).href)) as ValidateModule;
 const core = await loadCore();
 
 const scene = (name: string): string =>
@@ -283,6 +281,7 @@ describe('starter files', () => {
     'main.js',
     'vite.config.js',
     'scripts/validate-scene.mjs',
+    'starter/core.js',
     'starter/vocabulary.js',
     'starter/check.js',
     'starter/logic.js',
@@ -304,6 +303,25 @@ describe('starter files', () => {
         expect(existsSync(new URL(`${name}/${file}`, TEMPLATES)), `${name}/${file}`).toBe(false);
       }
     }
+  });
+
+  it('keeps every file vite.config.js loads readable by Vite 6 (no #! first line)', () => {
+    // Vite 6 bundles vite.config.js with everything it imports and cannot read
+    // a file that starts with `#!`: `npm run build` failed on a correct scene
+    // when the config imported scripts/validate-scene.mjs. The repo's own Vite
+    // is newer and does not fail, so this guards the cause directly.
+    const seen = new Set<string>();
+    const visit = (file: URL): void => {
+      if (seen.has(file.href)) return;
+      seen.add(file.href);
+      const text = readFileSync(file, 'utf8');
+      expect(text.startsWith('#!'), `${file.pathname} starts with #!`).toBe(false);
+      for (const m of text.matchAll(/^import[^'"]*['"](\.{1,2}\/[^'"]+)['"]/gm)) {
+        visit(new URL(m[1], file));
+      }
+    };
+    visit(new URL('vite.config.js', STARTER));
+    expect(seen.size).toBeGreaterThan(2);
   });
 
   it('has renderer code for every trait the vocabulary promises', async () => {

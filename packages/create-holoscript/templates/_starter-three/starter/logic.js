@@ -38,7 +38,9 @@ function runStatement(stmt, scope, api) {
     const name = stmt.expression.callee.name;
     const args = stmt.expression.arguments.map((a) => evaluate(a, scope));
     if (typeof api[name] !== 'function') {
-      throw new Error(`The starter has no function "${name}" (the checker should have refused it).`);
+      throw new Error(
+        `The starter has no function "${name}" (the checker should have refused it).`
+      );
     }
     api[name](...args);
     return;
@@ -73,5 +75,7 @@ function evaluate(node, scope) {
     default:
       break;
   }
-  throw new Error(`The starter cannot work out a ${node.type} (the checker should have refused it).`);
+  throw new Error(
+    `The starter cannot work out a ${node.type} (the checker should have refused it).`
+  );
 }

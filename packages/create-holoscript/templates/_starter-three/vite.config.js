@@ -2,7 +2,7 @@ import { defineConfig } from 'vite';
 import fs from 'node:fs';
 import path from 'node:path';
 import { checkScene, formatProblems } from './starter/check.js';
-import { loadCore } from './scripts/validate-scene.mjs';
+import { loadCore } from './starter/core.js';
 
 /**
  * HoloScript Vite plugin
@@ -32,7 +32,11 @@ function holoscriptPlugin() {
         const scenePath = path.resolve('src/scene.holo');
         let report;
         if (!fs.existsSync(scenePath)) {
-          report = { ok: false, errors: [{ message: 'src/scene.holo was not found.' }], warnings: [] };
+          report = {
+            ok: false,
+            errors: [{ message: 'src/scene.holo was not found.' }],
+            warnings: [],
+          };
         } else {
           corePromise ??= loadCore();
           report = checkScene(fs.readFileSync(scenePath, 'utf-8'), await corePromise);
@@ -42,7 +46,9 @@ function holoscriptPlugin() {
         if (!report.ok) {
           const lines = formatProblems(report.errors);
           if (isBuild) {
-            throw new Error(`src/scene.holo has ${lines.length} problem(s):\n  - ${lines.join('\n  - ')}`);
+            throw new Error(
+              `src/scene.holo has ${lines.length} problem(s):\n  - ${lines.join('\n  - ')}`
+            );
           }
           console.error('[holoscript] src/scene.holo has problems:');
           for (const line of lines) console.error(`  - ${line}`);
@@ -50,7 +56,10 @@ function holoscriptPlugin() {
 
         // Escape "<" so scene text can never close the script tag early.
         const json = JSON.stringify(report).replace(/</g, '\\u003c');
-        return html.replace('</head>', `<script>window.__HOLOSCRIPT_SCENE__ = ${json};</script>\n</head>`);
+        return html.replace(
+          '</head>',
+          `<script>window.__HOLOSCRIPT_SCENE__ = ${json};</script>\n</head>`
+        );
       },
     },
 

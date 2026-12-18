@@ -46,7 +46,8 @@ export function shapeFor(geometry, scale = 1, rotationDeg = [0, 0, 0]) {
   const local = [unit[0] * s[0], unit[1] * s[1], unit[2] * s[2]];
   const R = rotationMatrix(rotationDeg);
   const half = [0, 1, 2].map(
-    (i) => Math.abs(R[i][0]) * local[0] + Math.abs(R[i][1]) * local[1] + Math.abs(R[i][2]) * local[2]
+    (i) =>
+      Math.abs(R[i][0]) * local[0] + Math.abs(R[i][1]) * local[1] + Math.abs(R[i][2]) * local[2]
   );
   const offset = [0, 0, 0];
   if (geometry === 'plane') {
@@ -125,7 +126,11 @@ export function createWorld({ gravity = 9.81 } = {}) {
     hold(id, position, dt) {
       const b = bodies.get(id);
       if (!b) return;
-      const next = [position[0] + b.offset[0], position[1] + b.offset[1], position[2] + b.offset[2]];
+      const next = [
+        position[0] + b.offset[0],
+        position[1] + b.offset[1],
+        position[2] + b.offset[2],
+      ];
       b.v = dt > 0 ? next.map((n, i) => (n - b.p[i]) / dt) : [0, 0, 0];
       b.p = next;
       b.held = true;
