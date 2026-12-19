@@ -1998,6 +1998,7 @@ async function main(): Promise<void> {
         'pathtrace-cpu',
         'media',
         'physics-sim',
+        'canvas2d-game',
       ];
 
       if (!validTargets.includes(target)) {
@@ -3397,6 +3398,49 @@ ${browserJs}
             );
           }
 
+          process.exit(0);
+        }
+
+        // Native 2D canvas GAME target: route through ExportManager, the same
+        // path the MCP tool compile_to_canvas2d_game uses (Canvas2DGameCompiler).
+        if (target === 'canvas2d-game') {
+          if (!isHolo) {
+            console.error(`\x1b[31mError: canvas2d-game compilation requires .holo files.\x1b[0m`);
+            process.exit(1);
+          }
+
+          const { HoloCompositionParser, getExportManager } = await import('@holoscript/core');
+          const compositionParser = new HoloCompositionParser();
+          const parseResult = compositionParser.parse(content);
+
+          if (!parseResult.success || !parseResult.ast) {
+            console.error(`\x1b[31mError parsing for canvas2d-game:\x1b[0m`);
+            parseResult.errors.forEach((e: CliParseError) => console.error(`  ${e.message}`));
+            process.exit(1);
+          }
+
+          const exportResult = await getExportManager().export('canvas2d-game', parseResult.ast, {
+            useCircuitBreaker: false,
+            throwOnError: true,
+          });
+
+          if (!exportResult.success || typeof exportResult.output !== 'string') {
+            console.error(
+              `\x1b[31mcanvas2d-game compilation failed: ${exportResult.error?.message ?? 'no HTML output'}\x1b[0m`
+            );
+            process.exit(1);
+          }
+
+          if (options.output) {
+            const outputPath = path.resolve(options.output);
+            const finalPath = outputPath.endsWith('.html') ? outputPath : outputPath + '.html';
+            writeCompileOutputFile(finalPath, exportResult.output);
+            process.stderr.write(`\x1b[32m✓ canvas2d-game output written to ${finalPath}\x1b[0m\n`);
+          } else {
+            process.stdout.write(exportResult.output);
+          }
+
+          process.stderr.write(`\x1b[32m✓ canvas2d-game compilation successful!\x1b[0m\n`);
           process.exit(0);
         }
 
