@@ -1,6 +1,6 @@
 /**
  * Connected apps (CVO done criterion): a signed-in Studio human lists their own
- * agent grants and revokes one; the revoked token no longer authenticates.
+ * agent grants and revokes one; the revoked agent's tokens are then refused.
  * Real HTTP server, real OAuth flow (register -> consent -> code -> token).
  */
 import { createHash, randomUUID } from 'crypto';
@@ -10,18 +10,8 @@ import {
   restoreRealHttpServerEnv,
   type RealHttpServer,
 } from './real-http-server-harness';
-import { PUBLIC_ANON_TOOL_NAMES } from '../security/anonymous-fail-closed';
 import { signStudioConsent, STUDIO_GRANTS_AUDIENCE } from '../security/studio-consent';
 import { TEST_STUDIO_CONSENT_SECRET } from './consented-test-token';
-
-/** Tool names on a JSON-RPC tools/list body, sorted. */
-function listedToolNames(body: Record<string, unknown>): string[] {
-  const result = body.result as { tools?: Array<{ name?: string }> } | undefined;
-  return (result?.tools ?? [])
-    .map((tool) => tool.name)
-    .filter((name): name is string => typeof name === 'string')
-    .sort();
-}
 
 const SECRET = TEST_STUDIO_CONSENT_SECRET;
 const REDIRECT = 'https://client.test/callback';
@@ -185,7 +175,7 @@ describe('DELETE /oauth/grants/:id', () => {
     expect(ok.status).not.toBe(401);
   });
 
-  it('revoking drops the access token to the anonymous six-tool list and refuses refresh', async () => {
+  it('revoking kills the access token at /mcp and refuses refresh', async () => {
     const app = await connect('dana', 'Dana Agent');
     const before = await server.request('POST', '/mcp', {
       token: app.access,
@@ -202,10 +192,7 @@ describe('DELETE /oauth/grants/:id', () => {
       token: app.access,
       body: { jsonrpc: '2.0', id: 2, method: 'tools/list' },
     });
-    // A revoked bearer is not a credential. Anonymous tools/list is 200 and
-    // exactly the six public tools, not this client's old catalog.
-    expect(after.status, JSON.stringify(after.body)).toBe(200);
-    expect(listedToolNames(after.body)).toEqual([...PUBLIC_ANON_TOOL_NAMES].sort());
+    expect(after.status).toBe(401);
 
     const refreshed = await server.request('POST', '/oauth/token', {
       body: {
