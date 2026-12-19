@@ -325,3 +325,63 @@ describe('audio config (gate 6)', () => {
     expect(game.audio.musicTempo).toBe(300);
   });
 });
+
+// MIT notice text must match the @holoscript/core MIT notice exactly; output inlines
+// @holoscript/core runtime code.
+const MIT_NOTICE = `<!--
+  HoloScript 2D game runtime notice.
+  The game engine code in this file is part of HoloScript (@holoscript/core,
+  Canvas2DGameCompiler). The title, scenes, art, sounds and gameplay content
+  are the work of this game's creator and are not covered by this notice.
+
+  Copyright (c) 2025-2026 HoloScript Contributors
+  Source and license: https://github.com/brianonbased-dev/HoloScript
+
+  MIT License
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to deal
+  in the Software without restriction, including without limitation the rights
+  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in all
+  copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+  SOFTWARE.
+-->
+`;
+
+describe('compileCanvas2DGame — MIT notice in compiled HTML', () => {
+  const html = compileCanvas2DGame(labLike, { title: 'Lab' });
+
+  it('carries the MIT notice byte for byte inside an HTML comment', () => {
+    expect(html.includes(MIT_NOTICE)).toBe(true);
+    expect(MIT_NOTICE.startsWith('<!--\n')).toBe(true);
+    expect(MIT_NOTICE.endsWith('\n-->\n')).toBe(true);
+  });
+
+  it('places the notice after <!doctype html> and before the first <script', () => {
+    const noticeAt = html.indexOf(MIT_NOTICE);
+    const doctypeAt = html.search(/<!doctype html>/i);
+    const scriptAt = html.indexOf('<script');
+    expect(doctypeAt).toBe(0);
+    expect(noticeAt).toBeGreaterThan(doctypeAt);
+    expect(scriptAt).toBeGreaterThan(-1);
+    expect(noticeAt + MIT_NOTICE.length).toBeLessThanOrEqual(scriptAt);
+  });
+
+  it('keeps the modality-verify and gate-15 tokens', () => {
+    expect(html).toMatch(/SCENE\s*=/);
+    expect(html).toMatch(/image-rendering\s*:\s*pixelated/);
+    expect(html).toMatch(/keydown/);
+    expect(html).not.toMatch(/WebGLRenderer/);
+  });
+});
