@@ -9,14 +9,15 @@
  * what it finds with a reviewed list, file by file and count by count.
  *
  * A new read anywhere (a new queryKnowledge call, a new orchestrator query, a
- * new team-mirror read, a new relay of HoloMesh answers, a new marketplace or
- * cache read) changes a count, and this test goes red naming the file and the
- * lines. To make it green, route the new read through the premium gate, then
- * add or update its row below naming that gate. A row whose gate symbol is not
- * in the file (or in the file it goes through) fails too, so the list cannot
- * claim a gate that is not there. A row marked `noText` is a reviewed claim
- * that the site hands out no entry text (counts, ids, writes, definitions,
- * browser calls to a Studio route that is itself listed).
+ * new team-mirror read, a new relay of HoloMesh answers, a new caller-only
+ * self relay, a new marketplace or cache read) changes a count, and this test
+ * goes red naming the file and the lines. To make it green, route the new
+ * read through the premium gate (or, for a self relay, through the caller-only
+ * helpers), then add or update its row below naming that gate. A row whose
+ * gate symbol is not in the file (or in the file it goes through) fails too,
+ * so the list cannot claim a gate that is not there. A row marked `noText` is
+ * a reviewed claim that the site hands out no entry text (counts, ids, writes,
+ * definitions, browser calls to a Studio route that is itself listed).
  *
  * It also checks that the three copies of premium-view.ts, the one teaser
  * rule, are byte-identical.
@@ -77,6 +78,14 @@ const READS: Record<string, { re: RegExp; trees: string[]; what: string }> = {
     trees: SERVERS,
     what: "a Studio relay of HoloMesh answers under Studio's server key",
   },
+  // Separate from holomesh-relay: `\b` after proxyHoloMesh / fetchHoloMeshJson
+  // does not match the Self names, so those caller-only reads would otherwise
+  // drop off the census (#577 / #587).
+  'holomesh-relay-self': {
+    re: /\b(proxyHoloMeshSelf|fetchHoloMeshJsonSelf)\s*(<[^>]*>)?\s*\(/g,
+    trees: SERVERS,
+    what: 'a Studio caller-only relay of HoloMesh answers (proxyHoloMeshSelf / fetchHoloMeshJsonSelf)',
+  },
   'holomesh-knowledge-http': {
     re: /\/api\/holomesh\/(search|feed|entry\/|marketplace|onboard|quickstart|leaderboard|showcase|knowledge|team\/[^'"`\s]*\/knowledge|agent\/[^'"`\s]*\/(knowledge|storefront|contributions))/g,
     trees: CALLERS,
@@ -112,6 +121,9 @@ interface Site {
 
 const PROXY = 'packages/studio/src/lib/holomesh-proxy.ts';
 const viaProxy: Gate = { symbol: 'hidePremiumRowsDeep', via: PROXY };
+// Self helpers never apply hidePremiumRowsDeep. They refuse a keyless caller
+// and otherwise ask HoloMesh with the caller's own key (callerHoloMeshHeaders).
+const viaSelf: Gate = { symbol: 'callerHoloMeshHeaders', via: PROXY };
 const browser: Gate = {
   noText: 'browser code calling a Studio API route; that route is the exit and is listed itself',
 };
@@ -161,17 +173,19 @@ const SITES: Site[] = [
   // ── Studio ──
   { file: `${S}app/agents/[id]/storefront/page.tsx`, read: 'holomesh-knowledge-http', count: 1, gate: browser },
   { file: `${S}app/agents/me/page.tsx`, read: 'holomesh-knowledge-http', count: 1, gate: browser },
-  { file: `${S}app/api/holomesh/agent/[id]/route.ts`, read: 'holomesh-relay', count: 3, gate: viaProxy },
-  { file: `${S}app/api/holomesh/agent/[id]/storefront/route.ts`, read: 'holomesh-knowledge-http', count: 1, gate: viaProxy },
+  { file: `${S}app/api/holomesh/agent/[id]/route.ts`, read: 'holomesh-relay', count: 1, gate: viaProxy },
+  { file: `${S}app/api/holomesh/agent/[id]/route.ts`, read: 'holomesh-relay-self', count: 2, gate: viaSelf },
+  { file: `${S}app/api/holomesh/agent/[id]/storefront/route.ts`, read: 'holomesh-knowledge-http', count: 2, gate: viaProxy },
   { file: `${S}app/api/holomesh/agent/[id]/storefront/route.ts`, read: 'holomesh-relay', count: 1, gate: viaProxy },
+  { file: `${S}app/api/holomesh/agent/[id]/storefront/route.ts`, read: 'holomesh-relay-self', count: 1, gate: viaSelf },
   { file: `${S}app/api/holomesh/agent/self/contributions/route.ts`, read: 'holomesh-knowledge-http', count: 1, gate: viaProxy },
-  { file: `${S}app/api/holomesh/agent/self/contributions/route.ts`, read: 'holomesh-relay', count: 1, gate: viaProxy },
+  { file: `${S}app/api/holomesh/agent/self/contributions/route.ts`, read: 'holomesh-relay-self', count: 1, gate: viaSelf },
   { file: `${S}app/api/holomesh/agent/self/knowledge/route.ts`, read: 'holomesh-knowledge-http', count: 2, gate: viaProxy },
-  { file: `${S}app/api/holomesh/agent/self/knowledge/route.ts`, read: 'holomesh-relay', count: 3, gate: viaProxy },
+  { file: `${S}app/api/holomesh/agent/self/knowledge/route.ts`, read: 'holomesh-relay-self', count: 3, gate: viaSelf },
   { file: `${S}app/api/holomesh/agents/route.ts`, read: 'holomesh-relay', count: 1, gate: viaProxy },
-  { file: `${S}app/api/holomesh/contribute/route.ts`, read: 'holomesh-relay', count: 1, gate: viaProxy },
-  { file: `${S}app/api/holomesh/dashboard/earnings/route.ts`, read: 'holomesh-relay', count: 1, gate: viaProxy },
-  { file: `${S}app/api/holomesh/dashboard/route.ts`, read: 'holomesh-relay', count: 1, gate: viaProxy },
+  { file: `${S}app/api/holomesh/contribute/route.ts`, read: 'holomesh-relay-self', count: 1, gate: viaSelf },
+  { file: `${S}app/api/holomesh/dashboard/earnings/route.ts`, read: 'holomesh-relay-self', count: 1, gate: viaSelf },
+  { file: `${S}app/api/holomesh/dashboard/route.ts`, read: 'holomesh-relay-self', count: 1, gate: viaSelf },
   { file: `${S}app/api/holomesh/domains/route.ts`, read: 'holomesh-relay', count: 1, gate: viaProxy },
   { file: `${S}app/api/holomesh/entry/[id]/purchase/route.ts`, read: 'holomesh-knowledge-http', count: 1, gate: { symbol: 'hidePremiumRowsDeep' } },
   { file: `${S}app/api/holomesh/entry/[id]/route.ts`, read: 'holomesh-knowledge-http', count: 2, gate: { symbol: 'hidePremiumRowsDeep' } },
@@ -187,7 +201,8 @@ const SITES: Site[] = [
   { file: `${S}app/api/holomesh/marketplace/trending/route.ts`, read: 'holomesh-knowledge-http', count: 1, gate: { symbol: 'hidePremiumRowsDeep' } },
   { file: `${S}app/api/holomesh/search/route.ts`, read: 'holomesh-knowledge-http', count: 1, gate: viaProxy },
   { file: `${S}app/api/holomesh/search/route.ts`, read: 'holomesh-relay', count: 1, gate: viaProxy },
-  { file: `${S}app/api/holomesh/surface/[...path]/route.ts`, read: 'holomesh-relay', count: 3, gate: viaProxy },
+  { file: `${S}app/api/holomesh/surface/[...path]/route.ts`, read: 'holomesh-relay', count: 1, gate: viaProxy },
+  { file: `${S}app/api/holomesh/surface/[...path]/route.ts`, read: 'holomesh-relay-self', count: 2, gate: viaSelf },
   { file: `${S}app/api/holomesh/team/[id]/board/[taskId]/route.ts`, read: 'holomesh-relay', count: 2, gate: viaProxy },
   { file: `${S}app/api/holomesh/team/[id]/board/route.ts`, read: 'holomesh-relay', count: 2, gate: viaProxy },
   { file: `${S}app/api/holomesh/team/[id]/export/route.ts`, read: 'holomesh-knowledge-http', count: 1, gate: { symbol: 'hidePremiumRowsDeep' } },
@@ -205,7 +220,7 @@ const SITES: Site[] = [
   { file: `${S}app/api/holomesh/team/[id]/trace/route.ts`, read: 'holomesh-relay', count: 1, gate: viaProxy },
   { file: `${S}app/api/holomesh/team/discover/route.ts`, read: 'holomesh-relay', count: 1, gate: viaProxy },
   { file: `${S}app/api/holomesh/teams/leaderboard/route.ts`, read: 'holomesh-relay', count: 1, gate: viaProxy },
-  { file: `${S}app/api/holomesh/transactions/route.ts`, read: 'holomesh-relay', count: 1, gate: viaProxy },
+  { file: `${S}app/api/holomesh/transactions/route.ts`, read: 'holomesh-relay-self', count: 1, gate: viaSelf },
   { file: `${S}app/api/knowledge/query/route.ts`, read: 'orchestrator-query', count: 1, gate: { symbol: 'hidePremiumRowsDeep' } },
   { file: `${S}app/api/operations/service-health/route.ts`, read: 'holomesh-relay', count: 2, gate: viaProxy },
   { file: `${S}app/api/portable-mind/[agentId]/route.ts`, read: 'mind-memory', count: 1, gate: { symbol: 'premiumTeaser' } },
@@ -225,6 +240,9 @@ const SITES: Site[] = [
   { file: `${S}lib/brittney/StudioAPIExecutor.ts`, read: 'holomesh-knowledge-http', count: 1, gate: viaProxy },
   { file: `${S}lib/brittney/toolTiers.ts`, read: 'knowledge-tool', count: 1, gate: { noText: 'tool tier list' } },
   { file: PROXY, read: 'holomesh-relay', count: 2, gate: { symbol: 'hidePremiumRowsDeep' } },
+  // Function definitions of the two caller-only helpers; the scan counts them
+  // the same way it already counts proxyHoloMesh / fetchHoloMeshJson here.
+  { file: PROXY, read: 'holomesh-relay-self', count: 2, gate: { symbol: 'callerHoloMeshHeaders' } },
   { file: `${S}lib/holomesh/room-templates.ts`, read: 'holomesh-knowledge-http', count: 1, gate: { noText: 'prompt text for an agent room' } },
   { file: `${S}lib/holomesh/room-templates.ts`, read: 'orchestrator-query', count: 1, gate: { noText: 'prompt text for an agent room' } },
   { file: `${S}lib/scenarios/index.ts`, read: 'holomesh-knowledge-http', count: 11, gate: { noText: 're-exports of route modules listed here' } },
@@ -242,7 +260,7 @@ const SITES: Site[] = [
 
 const SKIP = /(__tests__|\.test\.|\.spec\.|__test_stubs__|node_modules|[\\/]dist[\\/])/;
 
-function sourceFiles(tree: string): string[] {
+function sourceFiles(tree: string, root: string = ROOT): string[] {
   const out: string[] = [];
   const walk = (dir: string) => {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -252,7 +270,7 @@ function sourceFiles(tree: string): string[] {
       else if (/\.(ts|tsx|mts|js|mjs)$/.test(e.name)) out.push(p);
     }
   };
-  const abs = path.join(ROOT, tree);
+  const abs = path.join(root, tree);
   if (fs.existsSync(abs)) walk(abs);
   return out;
 }
@@ -320,12 +338,12 @@ function codeOf(abs: string): string {
   return code;
 }
 
-function scan(): Map<string, { count: number; lines: string[] }> {
+function scan(root: string = ROOT): Map<string, { count: number; lines: string[] }> {
   const found = new Map<string, { count: number; lines: string[] }>();
   for (const [read, { re, trees }] of Object.entries(READS)) {
     for (const tree of trees) {
-      for (const abs of sourceFiles(tree)) {
-        const rel = path.relative(ROOT, abs).split(path.sep).join('/');
+      for (const abs of sourceFiles(tree, root)) {
+        const rel = path.relative(root, abs).split(path.sep).join('/');
         const lines = codeOf(abs).split('\n');
         let count = 0;
         const hitLines: string[] = [];
@@ -349,9 +367,31 @@ function namesSymbol(abs: string, symbol: string): boolean {
   return new RegExp(`(?<![\\w$])${symbol.replace(/[$]/g, '\\$')}(?![\\w$])`).test(code);
 }
 
+function censusProblems(
+  found: Map<string, { count: number; lines: string[] }>
+): string[] {
+  const listed = new Map(SITES.map((s) => [`${s.file} | ${s.read}`, s]));
+  const problems: string[] = [];
+  for (const [key, hit] of found) {
+    const site = listed.get(key);
+    if (!site) {
+      problems.push(
+        `NEW knowledge-row read (${READS[key.split(' | ')[1]].what}), not on the reviewed list:\n    ${hit.lines.join('\n    ')}`
+      );
+    } else if (site.count !== hit.count) {
+      problems.push(
+        `${key}: the list says ${site.count}, the source has ${hit.count}. A read was added or removed:\n    ${hit.lines.join('\n    ')}`
+      );
+    }
+  }
+  for (const key of listed.keys()) {
+    if (!found.has(key)) problems.push(`${key}: listed, but no longer in the source. Remove the row.`);
+  }
+  return problems;
+}
+
 describe('premium exit guard: every knowledge-row read is on the reviewed, gated list', () => {
   const found = scan();
-  const listed = new Map(SITES.map((s) => [`${s.file} | ${s.read}`, s]));
 
   it('scans real source (the scan is not blind)', () => {
     expect(sourceFiles('packages/mcp-server/src').length).toBeGreaterThan(100);
@@ -361,26 +401,12 @@ describe('premium exit guard: every knowledge-row read is on the reviewed, gated
   });
 
   it('finds no read that is missing from the list, and no listed count that changed', () => {
-    const problems: string[] = [];
-    for (const [key, hit] of found) {
-      const site = listed.get(key);
-      if (!site) {
-        problems.push(
-          `NEW knowledge-row read (${READS[key.split(' | ')[1]].what}), not on the reviewed list:\n    ${hit.lines.join('\n    ')}`
-        );
-      } else if (site.count !== hit.count) {
-        problems.push(
-          `${key}: the list says ${site.count}, the source has ${hit.count}. A read was added or removed:\n    ${hit.lines.join('\n    ')}`
-        );
-      }
-    }
-    for (const key of listed.keys()) {
-      if (!found.has(key)) problems.push(`${key}: listed, but no longer in the source. Remove the row.`);
-    }
+    const problems = censusProblems(found);
     expect(
       problems,
       `Route every new read through the premium gate (entryForViewer / entriesForViewer on HoloMesh, ` +
-        `hidePremiumRowsDeep / premiumTeaser from premium-view.ts elsewhere), then update SITES in this file.\n` +
+        `hidePremiumRowsDeep / premiumTeaser from premium-view.ts elsewhere, or the caller-only ` +
+        `self helpers in ${PROXY}), then update SITES in this file.\n` +
         problems.join('\n')
     ).toEqual([]);
   });
@@ -492,4 +518,31 @@ describe('one teaser rule in three servers', () => {
     expect(copies[1]).toBe(copies[0]);
     expect(copies[2]).toBe(copies[0]);
   });
+});
+
+describe('planted fault: self relays stay watched', () => {
+  it('goes red if a self route is put back on proxyHoloMesh', () => {
+    const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'premium-exit-plant-'));
+    try {
+      for (const tree of SERVERS) {
+        const src = path.join(ROOT, tree);
+        if (!fs.existsSync(src)) continue;
+        const dest = path.join(scratch, tree);
+        fs.mkdirSync(path.dirname(dest), { recursive: true });
+        fs.cpSync(src, dest, { recursive: true });
+      }
+      const target = path.join(
+        scratch,
+        'packages/studio/src/app/api/holomesh/contribute/route.ts'
+      );
+      const before = fs.readFileSync(target, 'utf8');
+      expect(before).toContain('proxyHoloMeshSelf');
+      fs.writeFileSync(target, before.replace(/proxyHoloMeshSelf/g, 'proxyHoloMesh'));
+      const problems = censusProblems(scan(scratch));
+      expect(problems.length).toBeGreaterThan(0);
+      expect(problems.join('\n')).toMatch(/contribute\/route\.ts/);
+    } finally {
+      fs.rmSync(scratch, { recursive: true, force: true });
+    }
+  }, 30_000);
 });
