@@ -48,5 +48,5 @@ on_grab { ... }            // When grabbed
 ## Learn More
 
 - [HoloScript Documentation](https://github.com/brianonbased-dev/HoloScript)
-- [Trait Reference](https://github.com/brianonbased-dev/HoloScript/tree/main/packages/traits)
+- [Trait Reference](https://github.com/brianonbased-dev/HoloScript/tree/main/docs/traits)
 - [Examples](https://github.com/brianonbased-dev/HoloScript/tree/main/examples)

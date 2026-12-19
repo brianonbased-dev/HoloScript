@@ -341,7 +341,7 @@ function tokenize(source: string): Token[] {
       continue;
     }
 
-    if ('+-*/%(),.<>'.includes(c)) {
+    if ('+-*/%(),.<>!'.includes(c)) {
       tokens.push({ kind: 'op', value: c });
       i++;
       continue;
@@ -476,6 +476,10 @@ class Parser {
 
     if (tok.kind === 'ident') {
       this.pos++;
+      // boolean literals (never slots; a slot cannot shadow them)
+      if (tok.value === 'true' || tok.value === 'false') {
+        return { kind: 'Literal', value: tok.value === 'true' };
+      }
       // function call: name(
       if (this.peekOp('(')) {
         if (!(ALLOWED_BUILTINS as readonly string[]).includes(tok.value)) {

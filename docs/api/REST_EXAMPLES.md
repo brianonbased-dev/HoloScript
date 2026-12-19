@@ -1,5 +1,7 @@
 # HoloScript REST API — Examples
 
+> **Offline.** `mcp.holoscript.net` and `holoscript.studio/playground` returned HTTP 404 on 2026-12-12. The old Railway project has been halted since Nov 26. The hosted server is offline until Hardware's rebuild, planned after Dec 15. A local `npx` route is not verified to run. The examples below show the intended API and will not work until the rebuild.
+
 Base URL: `https://mcp.holoscript.net`
 
 The HoloScript MCP server exposes REST endpoints for compilation, rendering,
