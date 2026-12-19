@@ -4299,18 +4299,27 @@ const httpServer = http.createServer(async (req, res) => {
       // ping, and the six public tools. A caller who sent nothing still
       // reaches the anonymous allowlist below. A rate-limited valid client
       // is also inactive here; writeHead rewrites that 401 to 429.
+      // authenticateRequest does not look up the HoloMesh key registry, so a
+      // valid HoloMesh key is inactive here. The gate already treats that key
+      // as real (resolveRequestingAgent). Refuse only when the gate's own
+      // test also fails, so that key keeps the fc350593 anonymous 200.
       if (!auth.active && requestPresentedCredential(req)) {
-        res.writeHead(401, {
-          'Content-Type': 'application/json; charset=utf-8',
-          'WWW-Authenticate': 'Bearer realm="holoscript-mcp"',
-        });
-        res.end(
-          JSON.stringify({
-            error: 'unauthorized',
-            message: 'A valid credential is required.',
-          })
-        );
-        return;
+        const rateLimited = clientRateLimitedRequests.has(req);
+        const gate = rateLimited ? null : await resolveGateCredential(req);
+        const holomeshOnly = gate !== null && gate.oauth === null && gate.holomesh;
+        if (!holomeshOnly) {
+          res.writeHead(401, {
+            'Content-Type': 'application/json; charset=utf-8',
+            'WWW-Authenticate': 'Bearer realm="holoscript-mcp"',
+          });
+          res.end(
+            JSON.stringify({
+              error: 'unauthorized',
+              message: 'A valid credential is required.',
+            })
+          );
+          return;
+        }
       }
       if (
         !auth.active &&
