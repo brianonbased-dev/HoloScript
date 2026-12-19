@@ -18,7 +18,8 @@
  *     even though a copy is still in memory;
  *   - with the store filled to the cap, a registration must come back 503, with
  *     no client handed out, the in-memory registry unchanged, an error logged,
- *     and the refusal counted on the public /metrics page;
+ *     and the refusal counted on /metrics for a credential. Anonymous
+ *     GET /metrics stays closed.
  *   - a client 40 days idle that starts an authorize flow has its use recorded
  *     there and then, so a registration at the cap cannot retire it mid sign-in;
  *   - once one stored client is provably idle (31 days, no token), a
@@ -102,7 +103,12 @@ async function waitForHealth(timeoutMs: number): Promise<void> {
 type Reply = { status: number; body: Record<string, unknown>; text: string };
 
 /** One request on one fresh loopback connection. */
-function request(method: 'GET' | 'POST', path: string, body?: unknown): Promise<Reply> {
+function request(
+  method: 'GET' | 'POST',
+  path: string,
+  body?: unknown,
+  token?: string
+): Promise<Reply> {
   return new Promise((resolve, reject) => {
     const payload = body === undefined ? undefined : JSON.stringify(body);
     const req = http.request(
@@ -116,6 +122,7 @@ function request(method: 'GET' | 'POST', path: string, body?: unknown): Promise<
           'content-type': 'application/json',
           connection: 'close',
           ...(payload !== undefined ? { 'content-length': Buffer.byteLength(payload) } : {}),
+          ...(token ? { authorization: `Bearer ${token}` } : {}),
         },
       },
       (res) => {
@@ -263,7 +270,7 @@ describe('POST /oauth/register when the durable client store is full', () => {
     expect(await inMemoryClientCount()).toBe(inMemoryBefore - 1);
   });
 
-  it('a full store answers 503, hands out no client, logs the refusal, and counts it on /metrics', async () => {
+  it('a full store answers 503, hands out no client, logs the refusal, and counts it on credentialed /metrics', async () => {
     const existing = await backend.countClients();
     for (let i = 0; i < maxClients - existing; i++) {
       await seed(backend, `filler_${i}`, { idleDays: 0, registeredDaysAgo: 0 });
@@ -286,7 +293,10 @@ describe('POST /oauth/register when the durable client store is full', () => {
       /OAuth client registration REFUSED \(store_full\)/
     );
 
-    const metrics = await request('GET', '/metrics');
+    const anonMetrics = await request('GET', '/metrics');
+    expect(anonMetrics.status).toBe(401);
+    expect(anonMetrics.body.error).toBe('unauthorized');
+    const metrics = await request('GET', '/metrics', undefined, TEST_KEY);
     expect(metrics.status).toBe(200);
     expect(metrics.text).toMatch(
       /_oauth_client_registration_refused_total\{reason="store_full"\} 1\b/
@@ -351,7 +361,11 @@ describe('POST /oauth/register when the durable client store is full', () => {
     expect(await backend.getClient('filler_0')).toBeDefined();
     expect(await backend.countClients()).toBe(maxClients);
 
-    const metrics = await request('GET', '/metrics');
+    const anonMetrics = await request('GET', '/metrics');
+    expect(anonMetrics.status).toBe(401);
+    expect(anonMetrics.body.error).toBe('unauthorized');
+    const metrics = await request('GET', '/metrics', undefined, TEST_KEY);
+    expect(metrics.status).toBe(200);
     expect(metrics.text).toMatch(/_oauth_clients_retired_total 1\b/);
   });
 

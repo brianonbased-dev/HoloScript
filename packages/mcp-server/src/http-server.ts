@@ -48,6 +48,7 @@ import {
   classifyAnonymousSurface,
   isRealCredential,
   PUBLIC_ANON_TOOL_NAMES,
+  requestPresentedCredential,
   writeScopesForRoute,
 } from './security/anonymous-fail-closed';
 import { tools } from './tools';
@@ -774,6 +775,29 @@ async function enforceAnonymousFailClosed(
   clientIP: string
 ): Promise<boolean> {
   const surface = classifyAnonymousSurface(method, pathname);
+  // A presented credential that fails validation is 401. It must not fall
+  // through to the anonymous allowlist (health, the six tools, POST /mcp).
+  // No credential at all keeps that allowlist. OAuth and webhooks keep their
+  // own proof and are not judged here.
+  if (
+    requestPresentedCredential(req) &&
+    (surface === 'health' || surface === 'public-tool' || surface === 'mcp')
+  ) {
+    const presented = await resolveGateCredential(req);
+    if (presented.oauth === null && !presented.holomesh) {
+      res.writeHead(401, {
+        'Content-Type': 'application/json; charset=utf-8',
+        'WWW-Authenticate': 'Bearer realm="holoscript-mcp"',
+      });
+      res.end(
+        JSON.stringify({
+          error: 'unauthorized',
+          message: 'A valid credential is required.',
+        })
+      );
+      return true;
+    }
+  }
   if (
     surface === 'public-tool' ||
     surface === 'mcp' ||
@@ -4270,6 +4294,32 @@ const httpServer = http.createServer(async (req, res) => {
       // every tool, in production or out of it.
       if (auth.agentId === 'open-dev-mode') {
         auth = { active: false };
+      }
+      // Presented-but-invalid bearer: 401, including tools/list, initialize,
+      // ping, and the six public tools. A caller who sent nothing still
+      // reaches the anonymous allowlist below. A rate-limited valid client
+      // is also inactive here; writeHead rewrites that 401 to 429.
+      // authenticateRequest does not look up the HoloMesh key registry, so a
+      // valid HoloMesh key is inactive here. The gate already treats that key
+      // as real (resolveRequestingAgent). Refuse only when the gate's own
+      // test also fails, so that key keeps the fc350593 anonymous 200.
+      if (!auth.active && requestPresentedCredential(req)) {
+        const rateLimited = clientRateLimitedRequests.has(req);
+        const gate = rateLimited ? null : await resolveGateCredential(req);
+        const holomeshOnly = gate !== null && gate.oauth === null && gate.holomesh;
+        if (!holomeshOnly) {
+          res.writeHead(401, {
+            'Content-Type': 'application/json; charset=utf-8',
+            'WWW-Authenticate': 'Bearer realm="holoscript-mcp"',
+          });
+          res.end(
+            JSON.stringify({
+              error: 'unauthorized',
+              message: 'A valid credential is required.',
+            })
+          );
+          return;
+        }
       }
       if (
         !auth.active &&
