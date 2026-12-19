@@ -301,7 +301,10 @@ describe('handleHolotestTool — execute_eval dispatch (CG-086)', () => {
     expect(typeof jr.overall_score).toBe('number');
     expect(jr.overall_score).toBeGreaterThanOrEqual(0);
     expect(jr.overall_score).toBeLessThanOrEqual(10);
-    expect(['PASS', 'FAIL', 'DEGRADED']).toContain(jr.verdict);
+    // JudgeResult.verdict is documented as PASS | FAIL | DEGRADED | UNGRADED.
+    // UNGRADED means the judge did not run (no provider / unparseable output),
+    // which is the path this case names: "even when no provider is available".
+    expect(['PASS', 'FAIL', 'DEGRADED', 'UNGRADED']).toContain(jr.verdict);
     expect(Array.isArray(jr.scores)).toBe(true);
     expect(typeof jr.summary).toBe('string');
     expect(typeof jr.rubric).toBe('string');
@@ -316,7 +319,10 @@ describe('handleHolotestTool — execute_eval dispatch (CG-086)', () => {
     });
     expect(result!.regression_diff).toBeDefined();
     const rd = result!.regression_diff!;
-    expect(['NO_REGRESSION', 'REGRESSION', 'IMPROVEMENT']).toContain(rd.verdict);
+    // RegressionDiff.verdict is documented as NO_REGRESSION | REGRESSION |
+    // IMPROVEMENT | UNGRADED. With no provider both sides are ungraded, so
+    // UNGRADED is a real verdict here, not a missing enum member in the code.
+    expect(['NO_REGRESSION', 'REGRESSION', 'IMPROVEMENT', 'UNGRADED']).toContain(rd.verdict);
     expect(typeof rd.score_delta).toBe('number');
     expect(rd.reference_trace_id).toBe('trace-abc123');
   });

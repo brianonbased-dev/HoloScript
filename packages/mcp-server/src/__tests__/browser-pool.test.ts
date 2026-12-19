@@ -144,13 +144,24 @@ describe('BrowserPool Chromium resolution', () => {
     await writeFile(executablePath, '');
     process.env.CHROME_BIN = executablePath;
 
-    const pool = new BrowserPool();
-    await pool.createSession({ headless: false });
+    // BrowserPool treats non-Windows hosts without DISPLAY as servers and forces
+    // headless: true. This case is the Windows path, so pin platform to win32;
+    // otherwise Linux CI launches headed:false as headless:true and the mock
+    // never sees the expected { executablePath, headless: false } args.
+    const originalPlatform = process.platform;
+    Object.defineProperty(process, 'platform', { value: 'win32' });
 
-    expect(chromium.launch).toHaveBeenCalledWith(
-      expect.objectContaining({ executablePath, headless: false })
-    );
-    await pool.destroyAll();
+    const pool = new BrowserPool();
+    try {
+      await pool.createSession({ headless: false });
+
+      expect(chromium.launch).toHaveBeenCalledWith(
+        expect.objectContaining({ executablePath, headless: false })
+      );
+    } finally {
+      Object.defineProperty(process, 'platform', { value: originalPlatform });
+      await pool.destroyAll();
+    }
   });
 
   it('turns a missing Playwright browser cache into an actionable deployment error', async () => {

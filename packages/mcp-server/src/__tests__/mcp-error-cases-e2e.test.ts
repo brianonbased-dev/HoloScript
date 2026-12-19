@@ -3,7 +3,8 @@ import { handleTool } from '../handlers';
 import { coreTools } from '../tools';
 import { getCompilerWasmBuildIdentity } from '../parserBuildIdentity';
 
-vi.mock('@holoscript/llm-provider', () => ({
+vi.mock('@holoscript/llm-provider', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@holoscript/llm-provider')>()),
   LOCAL_DEFAULT_MODEL: 'test-local-model',
   createProviderManager: vi.fn(() => ({
     getRegisteredProviders: () => ['mock'],

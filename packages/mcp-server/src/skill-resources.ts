@@ -10,7 +10,9 @@ import fs from 'fs';
 import path from 'path';
 import os from 'os';
 
-const SKILLS_DIR = path.join(os.homedir(), '.claude', 'skills');
+function defaultSkillsDir(): string {
+  return path.join(os.homedir(), '.claude', 'skills');
+}
 
 export interface SkillResource {
   uri: string;
@@ -20,20 +22,22 @@ export interface SkillResource {
 }
 
 /**
- * Discover every SKILL.md under ~/.claude/skills/<name>/SKILL.md.
+ * Discover every SKILL.md under <skillsDir>/<name>/SKILL.md.
+ * Defaults to ~/.claude/skills. Tests pass a fixture directory so discovery
+ * does not depend on the host having Claude skills installed.
  * Returns stable sorted order (alphabetical by skill name).
  */
-export function listSkillResources(): SkillResource[] {
+export function listSkillResources(skillsDir: string = defaultSkillsDir()): SkillResource[] {
   const resources: SkillResource[] = [];
 
-  if (!fs.existsSync(SKILLS_DIR)) {
+  if (!fs.existsSync(skillsDir)) {
     return resources;
   }
 
-  const entries = fs.readdirSync(SKILLS_DIR, { withFileTypes: true });
+  const entries = fs.readdirSync(skillsDir, { withFileTypes: true });
   for (const entry of entries) {
     if (!entry.isDirectory()) continue;
-    const skillPath = path.join(SKILLS_DIR, entry.name, 'SKILL.md');
+    const skillPath = path.join(skillsDir, entry.name, 'SKILL.md');
     if (!fs.existsSync(skillPath)) continue;
 
     // Derive a short description from the first non-empty line
@@ -67,7 +71,10 @@ export function listSkillResources(): SkillResource[] {
  * Read the contents of a skill://<name> URI.
  * Returns null if the URI is unrecognized or the file cannot be read.
  */
-export function readSkillResource(uri: string): { text: string; mimeType: string } | null {
+export function readSkillResource(
+  uri: string,
+  skillsDir: string = defaultSkillsDir()
+): { text: string; mimeType: string } | null {
   const prefix = 'skill://';
   if (!uri.startsWith(prefix)) return null;
 
@@ -76,7 +83,7 @@ export function readSkillResource(uri: string): { text: string; mimeType: string
     return null;
   }
 
-  const skillPath = path.join(SKILLS_DIR, skillName, 'SKILL.md');
+  const skillPath = path.join(skillsDir, skillName, 'SKILL.md');
   if (!fs.existsSync(skillPath)) return null;
 
   try {
