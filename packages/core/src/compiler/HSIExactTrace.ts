@@ -8,6 +8,15 @@
  * only sanctioned evaluator — so an out-of-slot read or unknown builtin throws
  * instead of silently resolving.
  *
+ * Contract gate: contracts stop, not merely flag. A failed precondition
+ * blocks every step; a step whose result violates an invariant is rolled
+ * back whole (state, machine states, inputs, triggers), its effects,
+ * transitions and emitted events suppressed, and recorded as a named
+ * `contract:refused:<predicateId>` refusal. A step that repairs a violated
+ * invariant commits (the check is on the step's result). Throws (unknown
+ * slots, unparseable clauses, non-scalar assignments) remain crashes, never
+ * refusals.
+ *
  * Determinism contract: same IR + same scenario => byte-identical trace
  * (canonical serialization, digests included). Regenerating the IR from the
  * same source and re-running yields the same digest.
@@ -166,6 +175,19 @@ function evaluateTransitions(world: WorldRuntime, ir: HSIIRDocument): HSITraceTr
   return fired;
 }
 
+/** Full world copy for rollback — snapshot() is only the digest view. */
+function cloneWorld(world: WorldRuntime): WorldRuntime {
+  return {
+    state: { ...world.state },
+    machines: new Map(
+      [...world.machines].map(([name, m]) => [
+        name,
+        { name: m.name, current: m.current, inputs: { ...m.inputs }, triggers: new Set(m.triggers) },
+      ])
+    ),
+  };
+}
+
 function checkInvariants(world: WorldRuntime, ir: HSIIRDocument): string[] {
   const violations: string[] = [];
   for (const predicate of ir.predicates) {
@@ -180,7 +202,7 @@ function checkInvariants(world: WorldRuntime, ir: HSIIRDocument): string[] {
  * Fail-closed: steps addressing unknown machines/inputs/events throw.
  */
 export function runExactTrace(ir: HSIIRDocument, scenario: HSIScenarioStep[]): HSITrace {
-  const world: WorldRuntime = { state: {}, machines: new Map() };
+  let world: WorldRuntime = { state: {}, machines: new Map() };
   for (const field of ir.state) world.state[field.key] = field.baseline;
   for (const machine of ir.machines) {
     const inputs: Record<string, HSIScalar> = {};
@@ -204,68 +226,84 @@ export function runExactTrace(ir: HSIIRDocument, scenario: HSIScenarioStep[]): H
   let valid = preconditionResults.every((r) => r.holds);
 
   scenario.forEach((step, ordinal) => {
-    const effects: HSITraceEffectRecord[] = [];
-    const emitted: string[] = [];
+    let effects: HSITraceEffectRecord[] = [];
+    let emitted: string[] = [];
     let transitions: HSITraceTransitionRecord[] = [];
+    let invariantViolations: string[] = [];
+    let refusals: string[] = [];
 
-    switch (step.kind) {
-      case 'set-input': {
-        const machine = world.machines.get(step.machine);
-        const declared = ir.machines
-          .find((candidate) => candidate.name === step.machine)
-          ?.inputs.find((input) => input.name === step.input);
-        if (!machine || !declared) {
-          throw new HSIAdmissionError(
-            'unknown-slot',
-            `scenario step ${ordinal}: unknown machine input ${step.machine}.${step.input}`
-          );
+    const failedPreconditions = preconditionResults.filter((r) => !r.holds);
+    if (failedPreconditions.length > 0) {
+      refusals = failedPreconditions.map((r) => `contract:refused:${r.id}`);
+      emitted = [...refusals];
+    } else {
+      const before = cloneWorld(world);
+      switch (step.kind) {
+        case 'set-input': {
+          const machine = world.machines.get(step.machine);
+          const declared = ir.machines
+            .find((candidate) => candidate.name === step.machine)
+            ?.inputs.find((input) => input.name === step.input);
+          if (!machine || !declared) {
+            throw new HSIAdmissionError(
+              'unknown-slot',
+              `scenario step ${ordinal}: unknown machine input ${step.machine}.${step.input}`
+            );
+          }
+          if (declared.inputType === 'trigger') {
+            throw new HSIAdmissionError(
+              'trigger-step-kind',
+              `scenario step ${ordinal}: trigger ${step.machine}.${step.input} must use fire-trigger`
+            );
+          }
+          if (!inputAcceptsValue(declared.inputType, step.value)) {
+            throw new HSIAdmissionError(
+              'input-type',
+              `scenario step ${ordinal}: ${step.machine}.${step.input} expects ${declared.inputType}`
+            );
+          }
+          machine.inputs[step.input] = step.value;
+          transitions = evaluateTransitions(world, ir);
+          break;
         }
-        if (declared.inputType === 'trigger') {
-          throw new HSIAdmissionError(
-            'trigger-step-kind',
-            `scenario step ${ordinal}: trigger ${step.machine}.${step.input} must use fire-trigger`
-          );
+        case 'fire-trigger': {
+          const machine = world.machines.get(step.machine);
+          const declared = ir.machines
+            .find((m) => m.name === step.machine)
+            ?.inputs.find((i) => i.name === step.input && i.inputType === 'trigger');
+          if (!machine || !declared) {
+            throw new HSIAdmissionError(
+              'unknown-slot',
+              `scenario step ${ordinal}: unknown trigger ${step.machine}.${step.input}`
+            );
+          }
+          machine.triggers.add(step.input);
+          transitions = evaluateTransitions(world, ir);
+          break;
         }
-        if (!inputAcceptsValue(declared.inputType, step.value)) {
-          throw new HSIAdmissionError(
-            'input-type',
-            `scenario step ${ordinal}: ${step.machine}.${step.input} expects ${declared.inputType}`
-          );
+        case 'fire-event': {
+          const handler = ir.eventHandlers.find((h) => h.event === step.event);
+          if (!handler) {
+            throw new HSIAdmissionError(
+              'unknown-slot',
+              `scenario step ${ordinal}: no handler for event "${step.event}"`
+            );
+          }
+          runEffects(handler.effects, world, effects, emitted);
+          break;
         }
-        machine.inputs[step.input] = step.value;
-        transitions = evaluateTransitions(world, ir);
-        break;
       }
-      case 'fire-trigger': {
-        const machine = world.machines.get(step.machine);
-        const declared = ir.machines
-          .find((m) => m.name === step.machine)
-          ?.inputs.find((i) => i.name === step.input && i.inputType === 'trigger');
-        if (!machine || !declared) {
-          throw new HSIAdmissionError(
-            'unknown-slot',
-            `scenario step ${ordinal}: unknown trigger ${step.machine}.${step.input}`
-          );
-        }
-        machine.triggers.add(step.input);
-        transitions = evaluateTransitions(world, ir);
-        break;
-      }
-      case 'fire-event': {
-        const handler = ir.eventHandlers.find((h) => h.event === step.event);
-        if (!handler) {
-          throw new HSIAdmissionError(
-            'unknown-slot',
-            `scenario step ${ordinal}: no handler for event "${step.event}"`
-          );
-        }
-        runEffects(handler.effects, world, effects, emitted);
-        break;
+
+      invariantViolations = checkInvariants(world, ir);
+      if (invariantViolations.length > 0) {
+        world = before;
+        effects = [];
+        transitions = [];
+        refusals = invariantViolations.map((id) => `contract:refused:${id}`);
+        emitted = [...refusals];
       }
     }
-
-    const invariantViolations = checkInvariants(world, ir);
-    if (invariantViolations.length > 0) valid = false;
+    if (refusals.length > 0) valid = false;
 
     steps.push({
       ordinal,
@@ -274,6 +312,7 @@ export function runExactTrace(ir: HSIIRDocument, scenario: HSIScenarioStep[]): H
       effects,
       emitted,
       invariantViolations,
+      refusals,
       stateDigest: snapshot(world).stateDigest,
     });
   });

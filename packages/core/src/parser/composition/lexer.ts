@@ -226,6 +226,7 @@ class HoloLexer {
       '-': 'MINUS',
       '*': 'STAR',
       '/': 'SLASH',
+      '%': 'PERCENT',
       '<': 'LESS',
       '>': 'GREATER',
       '!': 'BANG',
