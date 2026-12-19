@@ -1,0 +1,58 @@
+{
+  "spec": "holoscript-receipt/0.1.0-draft.2",
+  "id": "hsr-example-0023",
+  "scope": "local-only",
+  "subject": {
+    "kind": "git-commit",
+    "name": "packages/core receipt helpers",
+    "digest": "sha256:9b852626f7b8adcb045db7621b6f45e4940425cce1d897479797049a76de2587",
+    "git_sha": "1111111111111111111111111111111111111111"
+  },
+  "issuer": {
+    "agent": "conformance-agent",
+    "role": "Conformance"
+  },
+  "issued_at": "2026-12-01T16:00:00Z",
+  "claim_level": "executed",
+  "proven": [
+    {
+      "claim": "the receipt helper tests pass",
+      "level": "executed",
+      "evidence": {
+        "kind": "test-run",
+        "command": "pnpm --filter @holoscript/core test -- receipt",
+        "exit_code": 0,
+        "log_digest": "sha256:2a9f187e5f1c0c1a8760fd9a1710c0a23ef32782ea3eeccf22fd533f95542700",
+        "duration_seconds": "12.75",
+        "pass_rate": "1.0"
+      }
+    }
+  ],
+  "assumptions": {
+    "environment": [
+      "linux x64 box, Node 20"
+    ],
+    "inputs": [
+      "artifact.bin as supplied"
+    ],
+    "versions": [
+      "verifier 0.1.0-draft.2"
+    ],
+    "trust_roots": [],
+    "taken_on_faith": [
+      "the issuer clock (issued_at)"
+    ]
+  },
+  "not_proven": {
+    "items": [
+      {
+        "what": "that the timing is representative",
+        "status": "unknown"
+      }
+    ]
+  },
+  "integrity": {
+    "canonicalization": "jcs-rfc8785-int",
+    "hash": "sha256:d219b46918596b5d4f81ae3ffe5b5e1443c1ebc3895a41659d86c799a4f58575"
+  }
+}

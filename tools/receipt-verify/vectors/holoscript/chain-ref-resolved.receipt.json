@@ -1,0 +1,61 @@
+{
+  "spec": "holoscript-receipt/0.1.0-draft.2",
+  "id": "hsr-example-0013",
+  "scope": "local-only",
+  "subject": {
+    "kind": "git-commit",
+    "name": "packages/core receipt helpers",
+    "digest": "sha256:9b852626f7b8adcb045db7621b6f45e4940425cce1d897479797049a76de2587",
+    "git_sha": "1111111111111111111111111111111111111111"
+  },
+  "issuer": {
+    "agent": "conformance-agent",
+    "role": "Conformance"
+  },
+  "issued_at": "2026-12-01T16:00:00Z",
+  "claim_level": "executed",
+  "proven": [
+    {
+      "claim": "the tests recorded in the cited receipt passed",
+      "level": "executed",
+      "evidence": {
+        "kind": "receipt",
+        "receipt_hash": "sha256:7afa750272c13fc299de27067e4ba44c3cba3bd1358544ec859d8878f5a900a0"
+      }
+    }
+  ],
+  "assumptions": {
+    "environment": [
+      "linux x64 box, Node 20"
+    ],
+    "inputs": [
+      "artifact.bin as supplied"
+    ],
+    "versions": [
+      "verifier 0.1.0-draft.2"
+    ],
+    "trust_roots": [],
+    "taken_on_faith": [
+      "the issuer clock (issued_at)"
+    ]
+  },
+  "not_proven": {
+    "items": [
+      {
+        "what": "that the artifact behaves correctly",
+        "status": "unproven",
+        "why": "no test or contract was run"
+      }
+    ]
+  },
+  "links": [
+    {
+      "rel": "depends-on",
+      "receipt_hash": "sha256:7afa750272c13fc299de27067e4ba44c3cba3bd1358544ec859d8878f5a900a0"
+    }
+  ],
+  "integrity": {
+    "canonicalization": "jcs-rfc8785-int",
+    "hash": "sha256:0b0aab3be6a0ea4a24a481abea2970850b91f77ff05c919d7d0733eb7cbde41b"
+  }
+}
