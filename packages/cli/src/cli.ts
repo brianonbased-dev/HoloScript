@@ -1989,6 +1989,9 @@ async function main(): Promise<void> {
         'multi-layer',
         'flat-semantic',
         'web-2d',
+        // native-2d is the replacement the web-2d/flat-semantic refusal names; its branch
+        // below was unreachable while it was missing from this list.
+        'native-2d',
         'scm-dag',
         'uaal',
         'physics',
@@ -3407,7 +3410,9 @@ ${browserJs}
             process.exit(1);
           }
 
-          const { HoloCompositionParser, Native2DCompiler } = await import('@holoscript/core');
+          // Native2DCompiler is exported from core's compiler entry, not its root entry.
+          const { HoloCompositionParser } = await import('@holoscript/core');
+          const { Native2DCompiler } = await import('@holoscript/core/compiler/index');
           const compositionParser = new HoloCompositionParser();
           const parseResult = compositionParser.parse(content);
 
