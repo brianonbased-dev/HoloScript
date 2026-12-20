@@ -766,6 +766,50 @@ run_with_timeout 20 node scripts/holo-ci/check-hardcoded-stats.mjs --files-from 
   }
 }
 
+// The render-surface gate checks packages/studio-fresh by default (Studio started over,
+// 2026-12-20). The hook's own staged-file filter must feed that package to the gate too,
+// or a hand-written page there passes at commit time and is only caught by the full-tree run.
+{
+  const hookSource = readFileSync(HOOK, 'utf8');
+  const freshPage = 'packages/studio-fresh/pages/sneaky.tsx';
+  const line = hookSource.split('\n').find((entry) => entry.includes('STAGED_RENDER_TSX=$('));
+  if (!line) throw new Error('missing STAGED_RENDER_TSX assignment');
+  const renderCmd = line.slice(line.indexOf('$(') + 2, line.lastIndexOf(')'));
+
+  const root = mkdtempSync(join(tmpdir(), 'studio-fresh-render-'));
+  try {
+    git(root, ['init']);
+    writeTree(root, {
+      [freshPage]: 'export default function Sneaky() { return <div />; }\n',
+      'scripts/holo-ci/render-surface-native-allowlist.json': `${JSON.stringify({ allow: [] }, null, 2)}\n`,
+    });
+    git(root, ['add', '--', freshPage]);
+    const listed = spawnSync('bash', ['-c', renderCmd], { cwd: root, encoding: 'utf8' });
+    const names = `${listed.stdout || ''}`.split(/\r?\n/).map((e) => e.trim()).filter(Boolean);
+    assertEq(listed.status, 0, 'hook STAGED_RENDER_TSX command exits 0 for studio-fresh');
+    assertTrue(
+      names.includes(freshPage),
+      'hook feeds a staged packages/studio-fresh page to the render-surface list',
+      names.join(',')
+    );
+    const listDir = mkdtempSync(join(tmpdir(), 'studio-fresh-lists-'));
+    try {
+      const renderList = writeList(listDir, 'render.txt', names);
+      const render = runNode(RENDER, ['--files-from', renderList], root);
+      assertEq(render.code, 1, 'render-surface gate blocks the hand-written studio-fresh page');
+      assertTrue(
+        withSlashes(render.out).includes(`SURFACE-GREW  ${freshPage}`),
+        'render-surface gate names the hand-written studio-fresh page',
+        render.out
+      );
+    } finally {
+      rmSync(listDir, { recursive: true, force: true });
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
 // A file directly in packages/mcp-server/src/ must make STAGED_MCP_SRC non-empty,
 // which is the only input the hook gives check-mcp-gate-coverage. The gate then
 // walks that tree itself (no path list). `src/**` used to skip the direct file,

@@ -384,7 +384,7 @@ fi
 echo "  ├─ Render-surface native freeze..."
 # `src/**` skips a file that sits directly in src/ (git requires another slash).
 # The `src/*` pathspecs are what feed that file to this gate.
-STAGED_RENDER_TSX=$(git -c core.quotepath=off diff --cached --name-only -- 'packages/r3f-renderer/src/*.tsx' 'packages/studio/src/*.tsx' 'packages/r3f-renderer/src/**/*.tsx' 'packages/studio/src/**/*.tsx' 2>/dev/null || true)
+STAGED_RENDER_TSX=$(git -c core.quotepath=off diff --cached --name-only -- 'packages/r3f-renderer/src/*.tsx' 'packages/studio/src/*.tsx' 'packages/r3f-renderer/src/**/*.tsx' 'packages/studio/src/**/*.tsx' 'packages/studio-fresh/*.tsx' 2>/dev/null || true)
 if [ -n "$STAGED_RENDER_TSX" ]; then
     RENDER_OUT=$(run_node_with_files_from 30 scripts/holo-ci/check-render-surface-native.mjs "$STAGED_RENDER_TSX" 2>&1)
     RENDER_STATUS=$?
