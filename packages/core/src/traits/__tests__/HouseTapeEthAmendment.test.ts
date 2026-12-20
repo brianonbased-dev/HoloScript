@@ -1059,6 +1059,42 @@ describe('house tape BTC/ETH display consumer', () => {
   // receipt this header cites stands as a relayed receipt
   // from another session of the same family, neither
   // confirmed nor disputed by that seat (N8).
+  // At cure24 (Problem Finder's cure23 value-blind verdict:
+  // FAULTS narrow, the one fault on fault 4's m7 leg) the
+  // fault-4 sentence above is corrected where it names the
+  // unquoted-value branch. That sentence calls the branch
+  // pinned by the spelling it alone catches and names the
+  // bare JSX expression value; the bare JSX spelling is not
+  // the branch's own catch — the raw tag-text reading and
+  // the raw-interior reading carry it, and it stays pinned
+  // there. What the branch alone joins is two unquoted
+  // values of one vocabulary tag: the pair split across
+  // them, and a shape key split across them with the
+  // underscore on either fragment. Those spellings were
+  // caught at cure23 and pinned nowhere, so the mutant
+  // that removes the branch (U23-m7) left the suite green
+  // while the catch was lost — the cure23 record stated
+  // the survival but claimed the ground covered by the
+  // other readings, and that claim does not stand as
+  // written: the readings cover the single-value
+  // spellings, not the two-value join. The join is pinned
+  // now, on both sides and in both fragment placements,
+  // so U23-m7 turns red at those pins. The ground as it
+  // now stands: mode 0's unquoted branch carries the
+  // two-value join (pinned below); the single unquoted
+  // value, the bare JSX expression and the spaced JSX
+  // expression are carried by the raw tag-text reading,
+  // with the raw-interior reading behind the
+  // non-vocabulary forms (each proven load-bearing by its
+  // own mutant: U23-mode1-off, U23-nonvocab-drop). One
+  // naming rides along, on the checker's recommendation:
+  // the pair or a key split across two values of a
+  // NON-vocabulary tag — the shape cure23's first
+  // two-value pin was spelled on before its re-spelling —
+  // is named here and pinned as missed below; a
+  // non-vocabulary element's interior stays raw text, and
+  // the attribute syntax between the fragments breaks the
+  // join on both sides.
   it('house-tape fixtures are declared synthetic; the listed provenance vocabulary is refused', () => {
     // Keys and marker words assembled so the guard does not trip itself.
     const KEYS = ['ecirp_detupmoc', 'm51_pawt', 'crs_detupmoc', 's_ega_pawt',
@@ -1454,7 +1490,14 @@ describe('house tape BTC/ETH display consumer', () => {
             // its space, as HTML parses it, so a pair split
             // across an unquoted value and a following bare
             // attribute name is not joined — attribute names
-            // are not text in the checked view.
+            // are not text in the checked view. Two unquoted
+            // VALUES of one tag do join: mode 0 joins every
+            // value it reads, quoted or not, and that join is
+            // the unquoted branch's own catch — the pair and
+            // the shape keys split across two unquoted values
+            // are pinned at cure24, so the mutant that removes
+            // the branch turns red there. The bare attribute
+            // NAME after a value stays unread, as just stated.
             const vals = [...m.matchAll(/\s[a-zA-Z][a-zA-Z0-9-]*=(?:"([^"]*)"|'([^']*)'|([^\s>]+))/g)]
               .map((a) => a[1] ?? a[2] ?? a[3] ?? '');
             return vals.length ? ' ' + vals.join(' ') + ' ' : '';
@@ -1508,7 +1551,10 @@ describe('house tape BTC/ETH display consumer', () => {
     // combining mark), an escape grammar outside the
     // nine forms (the \x{...} and \N{...} spellings), a
     // lookalike letter from another script, and a
-    // percent-encoded multi-byte UTF-8 spelling (cure23).
+    // percent-encoded multi-byte UTF-8 spelling (cure23),
+    // and a pair or a key split across two values of a
+    // non-vocabulary tag, whose interior stays raw text and
+    // whose attribute syntax breaks the join (cure24).
     const mention = (s: string, v = canon(s)) =>
       v.slice(6).some((x: string) => x.includes('housetape'));
     const words = (s: string) => s.replace(/'s\b/g, '')
@@ -1602,6 +1648,14 @@ describe('house tape BTC/ETH display consumer', () => {
     // no denoting name, and the numeric spelling is the path
     // they take). The styled-letter residuals are asserted
     // still missed below with the other residuals.
+    // Cure24 extends the pin: the two-value joins over
+    // unquoted values (the pair, and the key with the
+    // underscore on either fragment) that mode 0's
+    // unquoted branch alone makes, so removing the branch
+    // (mutant U23-m7) turns this test red at them; and the
+    // two-value split on a non-vocabulary tag joins the
+    // residuals asserted still missed below, named at the
+    // assert.
     // Cure21 extends the pin: the denoting names Problem
     // Finder planted at cure20, in its own contexts — the
     // brace aliases (the opening brace spelled &lbrace;,
@@ -1701,6 +1755,7 @@ describe('house tape BTC/ETH display consumer', () => {
                      '<span title="a<b">house tape</span> const f = (x) => x;',
                      '<em title="<b>house</b> tape">x</em>',
                      '<em title="house" data-x="tape">x</em>',
+                     '<em a=house b=tape>x</em>',
                      '<div data-house-tape="on">x</div>',
                      '<div houseTape={1}>x</div>',
                      '<div title={"house tape"}>x</div>',
@@ -1729,6 +1784,8 @@ describe('house tape BTC/ETH display consumer', () => {
     assert.ok(!mention('house%2525252525252525252525252525252520tape')); // 17 percent layers: past the eight joint iterations
     assert.ok(!mention('house<em tape')); // unclosed tag: not seen whole
     assert.ok(!mention('house<a title="x>y">tape')); // quoted > in an attribute: not seen whole
+    assert.ok(!mention('<row title="house" data-x="tape">x</row>')); // pair split across two values of a NON-vocabulary tag: the interior stays raw text, the attribute syntax between the fragments breaks the join — named residual (cure24)
+    assert.deepEqual(check(`<row a=${KEY.slice(0, 8)} b=${KEY.slice(8)}>x</row>`), []); // key side of the same sub-shape, counted nowhere — same residual (cure24)
     assert.ok(!mention('house\\footnote{1}tape')); // non-HTML markup: a LaTeX command
     assert.ok(!mention('house<foo></foo>tape')); // empty non-vocabulary element: its name stays as text
     assert.ok(!mention('house&am<!--x-->p;nbsp;tape')); // comment-split reference: named residual (cure19)
@@ -1775,9 +1832,10 @@ describe('house tape BTC/ETH display consumer', () => {
     // key counts in every attribute position — erased by a
     // re-entered strip (K5), spelled as an attribute name
     // (K4), inside a spaced JSX expression (K3), inside a
-    // bare JSX expression (the unquoted-value branch,
-    // mutant m7's leg), and inside a comment (the
-    // comment-text keep, mutant m10's leg).
+    // bare JSX expression (the raw tag-text reading's
+    // leg; the unquoted branch's own legs are the
+    // two-value pins at cure24, below), and inside a
+    // comment (the comment-text keep, mutant m10's leg).
     assert.deepEqual(check(`<td title="a<b">{row.${KEY}}</td> const f = (x) => x;`),
       ['payload-inventory', 'undeclared-payload']);
     assert.deepEqual(check(`<td ${KEY}="250000">x</td>`),
@@ -1787,6 +1845,18 @@ describe('house tape BTC/ETH display consumer', () => {
     assert.deepEqual(check(`<td title={row.${KEY}}>x</td>`),
       ['payload-inventory', 'undeclared-payload']);
     assert.deepEqual(check(`<!-- ${KEY} -->`),
+      ['payload-inventory', 'undeclared-payload']);
+    // Cure24 (Problem Finder's cure23 fault, the m7 leg):
+    // a shape key split across two UNQUOTED values of one
+    // tag joins only through mode 0's unquoted branch —
+    // the underscore on the second fragment, and on the
+    // first. Each pin sole-fails under mutant U23-m7 and
+    // passes here; the quoted twin above (fault 4's house
+    // pin) does not flip, because the quoted branch is a
+    // different alternative of the same read.
+    assert.deepEqual(check(`<td a=${KEY.slice(0, 8)} b=${KEY.slice(8)}>x</td>`),
+      ['payload-inventory', 'undeclared-payload']);
+    assert.deepEqual(check(`<td a=${KEY.slice(0, 9)} b=${KEY.slice(9)}>x</td>`),
       ['payload-inventory', 'undeclared-payload']);
     for (const p of [`['${KEY.slice(0, 8)}'+'${KEY.slice(8)}']`,
                      `${KEY.slice(0, 8)}\\u005f${KEY.slice(9)}`,
