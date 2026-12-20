@@ -830,7 +830,18 @@ describe('house tape BTC/ETH display consumer', () => {
   // the atomic letters, whose mark is part of the code
   // point rather than a combining mark (the o with
   // stroke is the specimen), where the combining-mark
-  // and precomposed forms are cured at cure22; and the
+  // and precomposed forms are cured at cure22; a
+  // lookalike letter from another script standing for a
+  // letter of the pair (the Cyrillic, Greek and
+  // small-capital lookalikes — the fold's alphabet is
+  // Latin, and a lookalike's named reference, &ocy; the
+  // specimen, folds to the separator like any name in
+  // neither table); a percent-encoded multi-byte UTF-8
+  // spelling of a letter of the pair (the percent form
+  // decodes byte by byte, so %C3%A9 lands as two
+  // characters outside the alphabet and drops, where
+  // the single-byte Latin-1 spelling %E9 decodes to
+  // the letter itself and is caught); and the
   // escape grammars outside the nine forms (the \x{...}
   // and \N{...} spellings, named here with the CSS and
   // quoted-printable forms the limit paragraph names). The
@@ -907,15 +918,25 @@ describe('house tape BTC/ETH display consumer', () => {
   // capitals) retire from the list above with it. F3 is a
   // numeric reference split inside its digits by a vocabulary
   // tag (house&#3<i></i>2;tape, and the hex, octal and
-  // semicolon-less forms): this pipeline's own decoder
-  // consumed the prefix (&#3 decodes semicolon-less) before
-  // the strip could join, so the joined reading exists in
-  // this reader and the cure19 note's contrary reasoning does
-  // not survive it; the joint loop now strips before it
-  // decodes in every iteration, so a split is joined before
-  // any decode pass can consume a prefix, and a tag a decode
-  // reveals is stripped on the next iteration — the header's
-  // tag-split claim and the behaviour agree again. F4 is the
+  // semicolon-less forms). The joined reading counts because
+  // readers of one real class produce it: strip-then-unescape — a
+  // regex tag strip followed by an entity decode, the common
+  // extractor pattern — reads the split reference whole
+  // (measured at round 8 with Python's re and html.unescape),
+  // while a real HTML parser and unescape-then-strip leave
+  // it split; counting it errs in the safe direction, toward
+  // checking more files. The wording this paragraph carried
+  // at cure22 justified the count by this pipeline's own
+  // decoder, which also consumes the semicolon-less prefix
+  // (&#3) before the strip could join; round 8 named that
+  // reasoning circular — the guard models a reader class,
+  // not itself — and the class statement above replaces it.
+  // The mechanism is unchanged: the joint loop now strips
+  // before it decodes in every iteration, so a split is
+  // joined before any decode pass can consume a prefix, and
+  // a tag a decode reveals is stripped on the next
+  // iteration — the header's tag-split claim and the
+  // behaviour agree again. F4 is the
   // diacritic: a letter of the pair carrying a combining mark,
   // or spelled precomposed or as a named reference
   // (housé tape, house t&aacute;pe), slipped and was unnamed;
@@ -960,6 +981,84 @@ describe('house tape BTC/ETH display consumer', () => {
   // &UnderBar;, the table's second name for the underscore,
   // folds to the separator, and a key spelled with it still
   // counts through the collapsed views.
+  // At cure23 (Claude round 8 verdict: FAULTS (5) at the
+  // cure22 head, every one in this guard; the product code
+  // held again — 657/657 repo Vitest, the derivation
+  // re-derived at 370 names with the digest identical, the
+  // full-checkout walk green with target/ present at 0
+  // false positives) five close. Fault 1 is cure22's own
+  // attribute cure undoing two catches cure21 had. With
+  // values inlined, classed markup between the words —
+  // highlight spans, search marks, classed separators —
+  // puts the class name between them and splits the pair;
+  // and a value holding < followed by a vocabulary name is
+  // emitted as text and read again as a tag on the next
+  // joint pass, erasing everything to the next >, a shape
+  // key in that stretch with it, so the inventory reads
+  // zero and an undeclared payload passes. Problem
+  // Finder's nested-tag variant is this same mechanism,
+  // not the standing quoted-> residual: at cure21 the
+  // outer tag's early end was harmless, and what loses
+  // the pair at cure22 is the emitted fragment opening a
+  // new tag. Fault 2 is F1 incomplete: a key spelled as
+  // an attribute name, or inside a JSX expression value
+  // with a space in it, was still dropped — cure17, with
+  // no tag strip, catches both, and the round-7 packet's
+  // own F1 rule makes it a fault, not a bound to name:
+  // over half the tracked files are .ts/.tsx, where the
+  // whole braced expression is the attribute's value.
+  // The cure for both faults is a wider reading, shaped
+  // by the cure shape the round-8 receipt measured and
+  // adopted here on its numbers (39/39 at the head tree,
+  // the same relevant set on the full checkout, no new
+  // faults, about one and a half times the guard's time):
+  // wherever a vocabulary tag carries attribute text,
+  // canon reads the text three ways — cure22's reading
+  // (values inline), the raw tag text (names, values and
+  // JSX expressions as text), and cure21's reading (the
+  // tag removed) — each in both comment views, each
+  // separator-collapsed, twelve views in all. Where no
+  // vocabulary tag carries attribute text the readings
+  // coincide and the first stands in for the rest, so
+  // the gate is exact and the added cost lands only on
+  // files carrying attributed tags. No single reading is
+  // trusted: each loses a shape one of the others keeps,
+  // and the counts and the mention take the strongest
+  // reading, as they already took the strongest comment
+  // view. Fault 3 is two classes the list above missed,
+  // now named in it and pinned as missed below: lookalike
+  // letters from other scripts, and percent-encoded
+  // UTF-8 accents. Fault 4 is three unpinned parts of
+  // the fold, each now pinned by the spelling it alone
+  // catches: the mark pass inside the joint passes (a
+  // numeric or JSON spelling of an accented letter), the
+  // unquoted-value branch of the attribute read (the bare
+  // JSX expression value, the commonest JSX form), and
+  // the comment-text keep (the pair and the keys inside a
+  // comment). Fault 5 is the walk's reach: nothing
+  // asserted that the walk read anything, and one word
+  // added to the skip set hid every inventoried file
+  // with the suite green; the skip and binary sets are
+  // pinned verbatim, the walk asserts that every
+  // inventoried path but the documented-absent .js
+  // sibling was walked, and floors on files and bytes
+  // walked stand beside the ceilings. The target skip
+  // itself is gated on the condition the round-8 receipt
+  // put (its N5): a target directory is skipped only
+  // when it carries Cargo's CACHEDIR.TAG with the
+  // cache-directory signature — the skip's ground is
+  // build output, the tag is how build output says so,
+  // the check is a filesystem read that holds without
+  // .git, and a folder of sources carrying the name is
+  // read like any other; the decision is the house's to
+  // record on the draft, with the checker's concurrence
+  // still to come. Two notes ride along: the completable
+  // &popf; spelling the cure22 record claimed pinned is
+  // pinned in fact now (round 8, N7), and round 8's seat
+  // records that it did not run round 7 — the round-7
+  // receipt this header cites stands as a relayed receipt
+  // from another session of the same family, neither
+  // confirmed nor disputed by that seat (N8).
   it('house-tape fixtures are declared synthetic; the listed provenance vocabulary is refused', () => {
     // Keys and marker words assembled so the guard does not trip itself.
     const KEYS = ['ecirp_detupmoc', 'm51_pawt', 'crs_detupmoc', 's_ega_pawt',
@@ -1251,7 +1350,8 @@ describe('house tape BTC/ETH display consumer', () => {
       'isindex keygen listing marquee menuitem nobr noembed noframes plaintext rb rtc ' +
       'strike tt xmp nextid spacer svg g path circle rect line polyline polygon ' +
       'ellipse defs symbol use text tspan math mrow mi mo mn msup msub').split(' '));
-    const flat = (s: string) => {
+    let sawAttr = false;
+    const flat = (s: string, mode = 0) => {
       // Cure18 (Claude round 6, fault 1; Joseph ruling A on F1):
       // decode to a bounded fixpoint — decode() repeated until it
       // stops changing, at most eight passes — then strip markup
@@ -1325,6 +1425,23 @@ describe('house tape BTC/ETH display consumer', () => {
           (m, n) => {
             if (n === undefined) return ' ' + m.slice(4, -3) + ' ';
             if (!HTML.has(n.toLowerCase())) return ' ' + m.slice(1, -1) + ' ';
+            // Cure23 (Claude round 8, faults 1 and 2): the strip
+            // reads a vocabulary tag three ways. Mode 0 is
+            // cure22's reading (the attribute values inline,
+            // below). Mode 1 keeps the tag's raw text — its
+            // name, attribute names, values and JSX expressions
+            // — as text, the reading cure17 had when no tag
+            // stripped. Mode 2 removes the tag whole, the
+            // cure21 reading. canon() below runs modes 1 and 2
+            // only when a vocabulary tag carrying attribute
+            // text was met (sawAttr), the one place the three
+            // readings can part; each mode loses a shape one of
+            // the others keeps, and the counts and the mention
+            // take the strongest reading, as they already took
+            // the strongest comment view.
+            if (/\s/.test(m)) sawAttr = true;
+            if (mode === 1) return ' ' + m.slice(1, -1) + ' ';
+            if (mode === 2) return '';
             // Cure22 (F1): a vocabulary tag's attribute VALUES stay
             // as text — checked, not dropped. Cure18 dropped them
             // with the tag, and a payload key or the pair spelled
@@ -1350,13 +1467,23 @@ describe('house tape BTC/ETH display consumer', () => {
         .replace(/\b(concat|join|append|format|sprintf|printf|to_owned|to_string|tostring|push_str|writestring)\b/g, '')
         .replace(/%[-+0-9.]*[sdqf]/g, '').replace(/-/g, '_').replace(/[^a-z0-9_]/g, '');
     };
-    // Two comment views, each also separator-collapsed (see header).
+    // Two comment views in each of the strip's three readings
+    // (cure23), each also separator-collapsed (see header):
+    // six views, twelve with the collapsed copies. Where no
+    // vocabulary tag carries attribute text the readings
+    // coincide, so the mode-0 views stand in the other
+    // readings' places and the view count is twelve either
+    // way.
     const canon = (s: string) => {
-      const v = [flat(s), flat(s.replace(/\/\*[\s\S]*?\*\//g, ' ')
-        .replace(/<!--[\s\S]*?-->/g, ' ').replace(/(^|\s)(\/\/|#|--)[^\n]*/g, '$1'))];
+      const s2 = s.replace(/\/\*[\s\S]*?\*\//g, ' ')
+        .replace(/<!--[\s\S]*?-->/g, ' ').replace(/(^|\s)(\/\/|#|--)[^\n]*/g, '$1');
+      sawAttr = false;
+      const v0 = [flat(s, 0), flat(s2, 0)];
+      const v = sawAttr ? [...v0, flat(s, 1), flat(s2, 1), flat(s, 2), flat(s2, 2)]
+        : [...v0, ...v0, ...v0];
       return [...v, ...v.map(x => x.replace(/_/g, ''))];
     };
-    const keyFor = (i: number, k: string) => i < 2 ? k : k.replace(/_/g, '');
+    const keyFor = (i: number, k: string) => i < 6 ? k : k.replace(/_/g, '');
     // The mention test, named at cure16 (round 5, fault 1 and Q2):
     // a file mentions the tape when an underscore-free canon view
     // contains the two words joined. The walk calls this function,
@@ -1378,10 +1505,12 @@ describe('house tape BTC/ETH display consumer', () => {
     // (cure21's disposition at the tables), a letter of
     // the pair carrying an atomic diacritic (the o with
     // stroke — its mark is part of the code point, not a
-    // combining mark), and an escape grammar outside the
-    // nine forms (the \x{...} and \N{...} spellings).
+    // combining mark), an escape grammar outside the
+    // nine forms (the \x{...} and \N{...} spellings), a
+    // lookalike letter from another script, and a
+    // percent-encoded multi-byte UTF-8 spelling (cure23).
     const mention = (s: string, v = canon(s)) =>
-      v[2].includes('housetape') || v[3].includes('housetape');
+      v.slice(6).some((x: string) => x.includes('housetape'));
     const words = (s: string) => s.replace(/'s\b/g, '')
       .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2').replace(/([a-z0-9])([A-Z])/g, '$1 $2')
       .toLowerCase().match(/[a-z0-9]+/g) ?? [];
@@ -1553,7 +1682,33 @@ describe('house tape BTC/ETH display consumer', () => {
                      'house\\04<i></i>0tape', 'house\\0<i></i>40tape',
                      'hous\u00e9 tape', 'house\u0301 tape', 'ho\u0308use tape',
                      'house t\u00e1pe', 'hous&eacute; tape', 'h&ouml;use tape',
-                     'house t&aacute;pe'])
+                     'house t&aacute;pe',
+                     // Cure23 pins (Claude round 8, faults 1, 2
+                     // and 4, and note N7): classed markup
+                     // between the words, a value re-entering
+                     // the strip, the pair in attribute names
+                     // and JSX expression values, the marks
+                     // that arrive by decode, the pair inside a
+                     // comment, the Latin-1 percent spelling,
+                     // the pair split across two values of one
+                     // tag, and the completable popf spelling.
+                     '<span class="hl">house</span> <span class="hl">tape</span>',
+                     'house<span class="sep"></span>tape',
+                     'house<span class="hl">tape</span>',
+                     '<mark class="hl">house</mark> <mark class="hl">tape</mark>',
+                     'house<wbr class="sep">tape',
+                     '<td class="a">house</td><td class="b">tape</td>',
+                     '<span title="a<b">house tape</span> const f = (x) => x;',
+                     '<em title="<b>house</b> tape">x</em>',
+                     '<em title="house" data-x="tape">x</em>',
+                     '<div data-house-tape="on">x</div>',
+                     '<div houseTape={1}>x</div>',
+                     '<div title={"house tape"}>x</div>',
+                     '<div title={`house tape`}>x</div>',
+                     'hous&#233; tape', 'hous\\u00e9 tape',
+                     '<!-- house tape -->',
+                     'hous%E9 tape',
+                     'house ta&popf;e'])
       assert.ok(mention(s), s);
     for (const s of ['the tape measure', 'a house with a long driveway',
                      'greenhouse effect', 'the warehouse shelf',
@@ -1582,6 +1737,12 @@ describe('house tape BTC/ETH display consumer', () => {
     assert.ok(!mention('house\\u{20&CloseCurlyBracket;tape')); // same disposition as its pair (cure21)
     assert.ok(!mention('house&#x&fflig;1;tape')); // multi-char denotation of set characters only (ff): the fold never emits denotations, so the form never completes (cure21)
     assert.ok(!mention('h\u00f8use tape')); // atomic diacritic: the mark is part of the code point, not a combining mark — named residual (cure22)
+    assert.ok(!mention('h\u043euse tape')); // Cyrillic lookalike: the fold's alphabet is Latin — named residual (cure23)
+    assert.ok(!mention('h\u03bfuse tape')); // Greek lookalike: same class (cure23)
+    assert.ok(!mention('\u0280ouse tape')); // small-capital lookalike: same class (cure23)
+    assert.ok(!mention('h&ocy;use tape')); // a lookalike's named form: folds to the separator like any name in neither table (cure23)
+    assert.ok(!mention('hous%C3%A9%20tape')); // percent-encoded UTF-8: the percent form reads bytes, so %C3%A9 lands as two characters outside the alphabet — named residual (cure23)
+    assert.ok(!mention('h%C3%B6use-tape')); // same class (cure23)
     assert.ok(!mention('house\\x{20}tape')); // escape grammar outside the nine forms — named residual (cure22)
     assert.ok(!mention('house\\N{SPACE}tape')); // same class (cure22)
     assert.ok(!mention('house\\000020tape')); // CSS escape spelling: same class, named in the limit paragraph (cure22)
@@ -1610,6 +1771,23 @@ describe('house tape BTC/ETH display consumer', () => {
     assert.deepEqual(check(`&Lt;b title="${KEY}"&Gt;`),
       ['payload-inventory', 'undeclared-payload']);
     assert.deepEqual(check(`// SYNTHETIC-FIXTURE\n<em title="${KEY}">x</em>`, one), []);
+    // Cure23 (Claude round 8, faults 1b, 2 and 4): the shape
+    // key counts in every attribute position — erased by a
+    // re-entered strip (K5), spelled as an attribute name
+    // (K4), inside a spaced JSX expression (K3), inside a
+    // bare JSX expression (the unquoted-value branch,
+    // mutant m7's leg), and inside a comment (the
+    // comment-text keep, mutant m10's leg).
+    assert.deepEqual(check(`<td title="a<b">{row.${KEY}}</td> const f = (x) => x;`),
+      ['payload-inventory', 'undeclared-payload']);
+    assert.deepEqual(check(`<td ${KEY}="250000">x</td>`),
+      ['payload-inventory', 'undeclared-payload']);
+    assert.deepEqual(check(`<td title={ok ? row.${KEY} : 0}>x</td>`),
+      ['payload-inventory', 'undeclared-payload']);
+    assert.deepEqual(check(`<td title={row.${KEY}}>x</td>`),
+      ['payload-inventory', 'undeclared-payload']);
+    assert.deepEqual(check(`<!-- ${KEY} -->`),
+      ['payload-inventory', 'undeclared-payload']);
     for (const p of [`['${KEY.slice(0, 8)}'+'${KEY.slice(8)}']`,
                      `${KEY.slice(0, 8)}\\u005f${KEY.slice(9)}`,
                      '[`' + KEY.slice(0, 9) + "${'" + KEY.slice(9) + "'}`]",
@@ -1701,12 +1879,41 @@ describe('house tape BTC/ETH display consumer', () => {
       'ogg', 'mp3', 'mp4', 'wav', 'mov', 'webm', 'spz', 'wal', 'bin', 'dat', 'db', 'sqlite',
       'pyc', 'class', 'o', 'a', 'lib', 'ttf', 'otf', 'woff', 'woff2', 'eot', '7z', 'rar',
       'bz2', 'xz', 'zst', 'pickle', 'pkl', 'npy', 'npz', 'onnx', 'pt', 'pth']);
+    // Cure23 (Claude round 8, fault 5): the skip set and
+    // the binary set are pinned verbatim — one word added
+    // to either hollows the walk with every other test
+    // green (mutants m13, m14 at round 8), so the sets are
+    // asserted as they stand, and the walk asserts its own
+    // reach after the loop below.
+    assert.deepEqual([...SKIP].sort(),
+      ['.git', 'build', 'coverage', 'dist', 'generated', 'node_modules', 'target']);
+    assert.deepEqual([...BINARY].sort(),
+      ['7z', 'a', 'avif', 'bin', 'bmp', 'bz2', 'class', 'dat', 'db', 'dll', 'dylib',
+       'eot', 'exe', 'gif', 'glb', 'gz', 'ico', 'jar', 'jpeg', 'jpg', 'lib', 'mov',
+       'mp3', 'mp4', 'npy', 'npz', 'o', 'ogg', 'onnx', 'otf', 'pdf', 'pickle', 'pkl',
+       'png', 'pt', 'pth', 'pyc', 'rar', 'so', 'spz', 'sqlite', 'tgz', 'tif', 'tiff',
+       'ttf', 'wal', 'wasm', 'wav', 'webm', 'webp', 'woff', 'woff2', 'xz', 'zip', 'zst']);
+    // The target skip is gated (the round-8 receipt's N5
+    // condition, decided yes): a target directory counts
+    // as build output only when it carries Cargo's
+    // CACHEDIR.TAG with the cache-directory signature.
+    // A folder of sources that happens to carry the name
+    // is read like any other. The check is a filesystem
+    // read, so it holds on a tree checked out without .git.
+    const isCacheDir = (dir: string) => {
+      try {
+        return readFileSync(resolve(dir, 'CACHEDIR.TAG'), 'utf8')
+          .startsWith('Signature: 8a477f597d28d172789f06886806bc55');
+      } catch { return false; }
+    };
     const files: string[] = [];
     const walk = (dir: string) => {
       for (const e of readdirSync(dir, { withFileTypes: true })) {
-        if (SKIP.has(e.name)) continue;
         const abs = resolve(dir, e.name);
-        if (e.isDirectory()) walk(abs);
+        if (e.isDirectory()) {
+          if (SKIP.has(e.name) && (e.name !== 'target' || isCacheDir(abs))) continue;
+          walk(abs);
+        }
         else if (e.isFile() && !/\.generated\./i.test(e.name)) {
           const dot = e.name.lastIndexOf('.');
           const ext = dot > 0 ? e.name.slice(dot + 1).toLowerCase() : '';
@@ -1716,6 +1923,18 @@ describe('house tape BTC/ETH display consumer', () => {
     };
     walk(root);
     assert.ok(files.length <= 30000, `text file bound: ${files.length}`);
+    // Reach (fault 5): every inventoried path but the
+    // documented-absent .js sibling was walked, and the
+    // walk cleared floors of files and bytes — a hollowed
+    // walk fails here even with no plant in the tree. The
+    // floors sit at roughly half the smallest tree this
+    // guard runs on (the lane closure at cure23: 327 files
+    // and 5,566,631 bytes walked); a full checkout reads
+    // two orders of magnitude more.
+    for (const rel of Object.keys(inventory))
+      assert.ok(rel === 'packages/core/src/traits/HouseTapeTrait.js' || files.includes(rel),
+        `walk reach: inventoried file not walked: ${rel}`);
+    assert.ok(files.length >= 150, `walk file floor: ${files.length}`);
     let total = 0;
     for (const rel of files.sort()) {
       const size = statSync(resolve(root, rel)).size;
@@ -1731,5 +1950,6 @@ describe('house tape BTC/ETH display consumer', () => {
         !declarationExempt.has(rel), c, generic), [], rel);
     }
     assert.ok(total <= 384 * 1024 * 1024, `total size bound: ${total}`);
+    assert.ok(total >= 2.5 * 1024 * 1024, `walk byte floor: ${total}`);
   }, 180_000);
 });
