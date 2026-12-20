@@ -1,0 +1,25 @@
+{
+  "name": "@holoscript/studio-fresh",
+  "version": "0.0.1",
+  "private": true,
+  "description": "HoloScript Studio, started over: one job first (describe it, see it, share it). Screens are written in HoloScript and compiled; nothing here is hand-drawn UI.",
+  "scripts": {
+    "holo": "tsx ../cli/src/cli.ts compile holo/build.holo --target native-2d --format react -o pages/index.tsx",
+    "predev": "pnpm run holo",
+    "dev": "next dev --webpack --port 3200",
+    "build": "pnpm run holo && next build --webpack",
+    "start": "next start --port 3200"
+  },
+  "dependencies": {
+    "@holoscript/llm-provider": "workspace:*",
+    "next": ">=15.5.15",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.4"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.1",
+    "@types/react": "^19.2.7",
+    "tsx": "^4.21.0",
+    "typescript": "~5.9.3"
+  }
+}

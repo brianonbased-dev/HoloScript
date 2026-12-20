@@ -1,0 +1,53 @@
+// Studio, started over: the build screen (Job 1, steps 1-2).
+// One job: type what you want, press Build, see it. Nothing else lives here.
+// The 3D view is not wired yet (see the start-over plan); until it is, a successful
+// build shows the scene text the AI wrote, and a failed build shows no scene at all.
+composition "BuildScreen" {
+  state {
+    prompt: ""
+  }
+
+  object "Root" {
+    @hook { name: "useBuild", import: "../lib/useBuild", returns: "status, message, code, build" }
+    @layout { flex: "column", gap: "16px" }
+    @theme { className: "fresh-root" }
+
+    object "Styles" {
+      @theme { tag: "style" }
+      @text { content: ".fresh-root{max-width:760px;margin:48px auto;padding:0 16px;font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#18181b} .fresh-root h1{margin:0;font-size:40px} .fresh-hint{font-size:18px;color:#52525b} .fresh-input{font-size:18px;padding:12px 14px;border:1px solid #a1a1aa;border-radius:10px} .fresh-button{align-self:flex-start;font-size:18px;padding:12px 28px;border:none;border-radius:10px;background:#2563eb;color:#fff;cursor:pointer} .fresh-status{font-size:18px;min-height:1.4em;margin:0} .fresh-scene-label{font-size:16px;color:#52525b;margin:8px 0 0} .fresh-scene{white-space:pre-wrap;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px;background:#f4f4f5;border-radius:10px;padding:14px;margin:0}" }
+    }
+    object "Title" {
+      @text { variant: "h1", content: "Describe it. See it." }
+    }
+    object "Hint" {
+      @text { variant: "body", content: "Type a scene in plain words, then press Build." }
+      @theme { className: "fresh-hint" }
+    }
+    object "PromptBox" {
+      @input { type: "text", placeholder: "a red ball bouncing on a wooden table" }
+      @model { state: "prompt" }
+      @theme { className: "fresh-input", attributes: "{\"aria-label\":\"Describe your scene\"}" }
+    }
+    object "BuildButton" {
+      @button { content: "Build", type: "button" }
+      @event { on: "click", handler: "build(prompt)" }
+      @theme { className: "fresh-button" }
+    }
+    object "Status" {
+      @text { variant: "body" }
+      @bind { state: "message", fallback: "" }
+      @theme { className: "fresh-status", attributes: "{\"role\":\"status\",\"aria-live\":\"polite\"}" }
+    }
+    object "SceneLabel" {
+      @when { state: "status", eq: "built" }
+      @text { variant: "body", content: "What the AI made (the 3D view comes next):" }
+      @theme { className: "fresh-scene-label" }
+    }
+    object "Scene" {
+      @when { state: "status", eq: "built" }
+      @text { variant: "body" }
+      @bind { state: "code", fallback: "" }
+      @theme { className: "fresh-scene", attributes: "{\"aria-label\":\"Scene the AI made\"}" }
+    }
+  }
+}

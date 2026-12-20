@@ -1,0 +1,5 @@
+.next/
+next-env.d.ts
+# written by `next dev`; not part of the package
+AGENTS.md
+CLAUDE.md

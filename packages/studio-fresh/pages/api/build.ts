@@ -1,0 +1,70 @@
+/**
+ * POST /api/build: turn a plain-words description into a HoloScript scene.
+ *
+ * Plain answers only. Every failure says what happened and that nothing was made,
+ * in words a visitor can read. No developer text, and never a made-up scene.
+ *
+ * Switched off in production until the house decides who may sign in: an open
+ * build endpoint would let anyone spend the house's AI.
+ */
+import type { NextApiRequest, NextApiResponse } from 'next';
+import { resolveSovereignProvider } from '@holoscript/llm-provider';
+
+export const MAX_PROMPT_CHARS = 2000;
+const TIMEOUT_MS = 60_000;
+
+const MSG = {
+  method: 'Use POST to build a scene.',
+  empty: 'Type what you want to see first.',
+  tooLong: `That description is too long. Keep it under ${MAX_PROMPT_CHARS.toLocaleString('en-US')} characters.`,
+  off: 'Building is switched off on this server until sign-in is decided. Nothing was made.',
+  unavailable: "Studio can't build right now: no AI is connected. Nothing was made.",
+  slow: 'The AI took too long to answer. Nothing was made.',
+  noScene: 'The AI answered, but not with a scene. Nothing was made.',
+} as const;
+
+type Reply = { code: string } | { message: string };
+
+function timeout(ms: number): Promise<never> {
+  return new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), ms));
+}
+
+export default async function handler(req: NextApiRequest, res: NextApiResponse<Reply>) {
+  if (req.method !== 'POST') {
+    res.setHeader('Allow', 'POST');
+    return res.status(405).json({ message: MSG.method });
+  }
+  if (process.env.NODE_ENV === 'production') {
+    return res.status(503).json({ message: MSG.off });
+  }
+
+  const raw = (req.body as { prompt?: unknown } | undefined)?.prompt;
+  const prompt = typeof raw === 'string' ? raw.trim() : '';
+  if (!prompt) return res.status(400).json({ message: MSG.empty });
+  if (prompt.length > MAX_PROMPT_CHARS) return res.status(400).json({ message: MSG.tooLong });
+
+  let provider;
+  try {
+    provider = resolveSovereignProvider().provider;
+  } catch {
+    return res.status(503).json({ message: MSG.unavailable });
+  }
+
+  let result: { code?: unknown };
+  try {
+    result = await Promise.race([
+      provider.generateHoloScript({ prompt, targetFormat: 'holo' }),
+      timeout(TIMEOUT_MS),
+    ]);
+  } catch (err) {
+    if (err instanceof Error && err.message === 'timeout') {
+      return res.status(504).json({ message: MSG.slow });
+    }
+    // Connection refused, missing key, unknown host: to a visitor these all mean no AI answered.
+    return res.status(503).json({ message: MSG.unavailable });
+  }
+
+  const code = typeof result?.code === 'string' ? result.code.trim() : '';
+  if (!code) return res.status(502).json({ message: MSG.noScene });
+  return res.status(200).json({ code });
+}
