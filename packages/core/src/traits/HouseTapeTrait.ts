@@ -1,16 +1,17 @@
 /**
- * @house_tape — read-only house BTC tape (stdlib trait, existing `@trait { ... }` form).
+ * @house_tape — read-only BTC/WETH display tape (stdlib trait, existing `@trait { ... }` form).
  *
  * A labelled BRIDGE: the value is a wrapped-BTC pool price, read from a Harbor-compatible
- * reader the user runs (fifteen-minute-ride `services/own-tape-reader`, READER_VERSION 0.1).
+ * reader the user runs (fifteen-minute-ride `services/own-tape-reader`, READER_VERSION 0.3).
  * It is not BTC spot and not a native Bitcoin price. v1 binds ONLY to a reader URL the user
- * supplies (Chief Linguist Q1); HoloScript ships no endpoint of its own. BTC only (Q4).
+ * supplies (Chief Linguist Q1); HoloScript ships no endpoint of its own. Closed BTC/ETH map (2026-12-17 clerk conditions, docs/house-tape-clerk-conditions-2026-12-17.md; not Lawyer's six).
+ * HoloScript fetches nothing; the host reads only the reader address it supplies
+ * and hands the payload in. Without that host read, the dial stays UNKNOWN.
  *
  * Until a reader-identity handshake exists (named gap, Chief Linguist R7), the output label is
  * "wrapped-BTC pool price (from your reader, unverified), ungraded" — not "house-computed".
  * Users never write the label (R2): the compiler builds it after a pool id (chain + 0x-address)
- * is validated. Free text in the label slot is a compile error. Spot is `measured`, TWAP
- * `derived` (Q3). A frozen, stale, empty, or invalid-clock tape reads UNKNOWN with a reason;
+ * is validated. Free text in the label slot is a compile error. Reader value and TWAP are `derived`; computed is wmean or median-fallback, not a pool median. A frozen, stale, empty, or invalid-clock tape reads UNKNOWN with a reason;
  * the last live number is never reused.
  *
  * The trait is read-only: it has no write, publish or feed API. The compiler rejects trading
@@ -50,9 +51,10 @@ export const HOUSE_TAPE_TRAIT = 'house_tape';
 export const HOUSE_TAPE_PRICE_TRAIT = 'tape_price';
 export const HOUSE_TAPE_PERFORMANCE_TRAIT = 'tape_performance';
 /** Fields @tape_price may show. */
-export const HOUSE_TAPE_PRICE_FIELDS: readonly string[] = ['pool_median', 'twap_15m'];
-/** v1 assets (Q4: BTC only; ETH needs its own amendment). */
-export const HOUSE_TAPE_ASSETS: readonly string[] = ['BTC'];
+export const HOUSE_TAPE_PRICE_FIELDS: readonly string[] = ['reader_value', 'twap_15m'];
+export type HouseTapeAsset = 'BTC' | 'ETH';
+export const HOUSE_TAPE_ASSETS: readonly HouseTapeAsset[] = ['BTC', 'ETH'];
+export const HOUSE_TAPE_READER_VERSION = '0.3' as const;
 export const HOUSE_TAPE_SOURCE_CLASS = 'bridge' as const;
 export const HOUSE_TAPE_GRADE = 'ungraded' as const;
 /** Appended to every output label until Harbor's #647 shadow grade lands (Q5). */
@@ -63,7 +65,17 @@ export const HOUSE_TAPE_UNGRADED_SUFFIX = ', ungraded';
  * "house-computed" returns once the reader proves it is Harbor's.
  */
 export const HOUSE_TAPE_LABEL = 'wrapped-BTC pool price (from your reader, unverified)';
-export const HOUSE_TAPE_OUTPUT_LABEL = `${HOUSE_TAPE_LABEL}${HOUSE_TAPE_UNGRADED_SUFFIX}`;
+export const HOUSE_TAPE_LABELS = Object.freeze({
+  BTC: HOUSE_TAPE_LABEL,
+  ETH: 'WETH pool price (from your reader, unverified)',
+} as const);
+export function houseTapeOutputLabel(asset: HouseTapeAsset): string {
+  const label = HOUSE_TAPE_ASSETS.includes(asset)
+    ? HOUSE_TAPE_LABELS[asset]
+    : 'unknown tape asset (from your reader, unverified)';
+  return `${label}${HOUSE_TAPE_UNGRADED_SUFFIX}; not spot, not a contract's settlement`;
+}
+export const HOUSE_TAPE_OUTPUT_LABEL = houseTapeOutputLabel('BTC');
 
 /** Chains a pool id may name (R11). */
 export const HOUSE_TAPE_CHAINS: readonly string[] = [
@@ -77,14 +89,14 @@ export const HOUSE_TAPE_CHAINS: readonly string[] = [
 export const HOUSE_TAPE_POOL_PATTERN =
   /^(?:ethereum|base|arbitrum|optimism|polygon):0x[0-9a-fA-F]{40}$/;
 
-/** Q3: spot is measured (on-chain pool state), TWAP is derived. */
+/** Reader value (wmean/median-fallback) and TWAP are derived. */
 export const HOUSE_TAPE_PROVENANCE = Object.freeze({
-  pool_median: 'measured',
+  reader_value: 'derived',
   twap_15m: 'derived',
 } as const);
 
 /** Tape value slots (every pool_median* / twap*); only the owned components may show them (R8). */
-export const HOUSE_TAPE_VALUE_SLOT_PATTERN = /^(pool_median|twap)([A-Za-z0-9_]*)$/i;
+export const HOUSE_TAPE_VALUE_SLOT_PATTERN = /^(pool_median|reader_value|computed_price|computed|twap)([A-Za-z0-9_]*)$/i;
 
 /** Harbor reader constants (reader.py) the tape mirrors. */
 export const HOUSE_TAPE_BREAKER_BP = 75;
@@ -92,6 +104,13 @@ export const HOUSE_TAPE_STALE_BLOCK_S = 45;
 export const HOUSE_TAPE_FRESH_SAMPLE_S = 30;
 /** Construction floor (§4 Lawyer #3 analog). */
 export const HOUSE_TAPE_FLOOR = Object.freeze({ pools: 3, wrappers: 2, quoteLegs: 2 });
+export const HOUSE_TAPE_FLOORS = Object.freeze({
+  BTC: HOUSE_TAPE_FLOOR,
+  // WETH is the only ETH wrapper form; quote-2 evidenced 2026-12-14..16.
+  ETH: Object.freeze({ pools: 3, wrappers: 1, quoteLegs: 2 }),
+});
+/** TWAP refreshes at most every 60s in reader v0.3; 180s is three intervals. */
+export const HOUSE_TAPE_TWAP_FRESH_S = 180;
 
 /**
  * Read-only stems (R6 and its amendment). Matched case-insensitively per identifier segment
@@ -139,11 +158,11 @@ export const HOUSE_TAPE_BANNED_STEMS: readonly string[] = [
 export const HOUSE_TAPE_ALLOWED_METHODS: readonly string[] = ['get', 'read'];
 
 /**
- * Host deny-list (§4, Lawyer #6): these registrable domains and every suffix/subdomain.
+ * Host deny-list (clerk condition 2): these registrable domains and every suffix/subdomain.
  * Host-based, so a `@wallet` provider named "coinbase" is not banned. PublicNode is NOT
  * on the list (Q7).
  */
-export const HOUSE_TAPE_DENIED_DOMAINS: readonly string[] = ['kalshi.com', 'coinbase.com'];
+export const HOUSE_TAPE_DENIED_DOMAINS: readonly string[] = ['kalshi.com', 'coinbase.com', 'deribit.com', 'okx.com'];
 
 /** Plain-word compile errors (proposal §6, with N4 wording; new messages drafted for R2–R7). */
 export const HOUSE_TAPE_MESSAGES = Object.freeze({
@@ -156,17 +175,18 @@ export const HOUSE_TAPE_MESSAGES = Object.freeze({
     "Don't write a label for this tape. HoloScript builds the label from your pool id (a chain and a 0x address).",
   pool: 'This tape needs a pool id on ethereum, base, arbitrum, optimism or polygon, then a 0x address (for example ethereum:0x followed by 40 hex digits).',
   source:
-    'This tape is a bridge (wrapped-BTC pool data from your reader address), not a native Bitcoin price.',
+    'This tape is a bridge (wrapped-BTC or WETH pool data from your reader address), not spot.',
   denied:
-    'Kalshi and Coinbase cannot be used as a source for this tape. Point it at your reader address.',
+    'Kalshi, Coinbase, Deribit and OKX cannot be used as a source for this tape. Point it at your reader address.',
   readOnly:
     'This tape is read-only. It cannot trade, place an order, bet, swap, or add or pull liquidity.',
-  asset: 'This tape is BTC only in v1. ETH (labelled wrapped-ETH) needs its own amendment.',
+  asset: 'This tape asset must be BTC or ETH (WETH pools).',
+  duplicateTape: 'Each @house_tape needs its own name. Two tapes with one name cannot be told apart.',
   value:
     'Show tape values only with @tape_price or @tape_performance. Binds, charts, @each, @when and expressions on a tape value are not allowed.',
   componentTape:
     'This tape component must name a @house_tape object in this composition (tape: "<name>").',
-  componentField: '@tape_price can show field "pool_median" or "twap_15m".',
+  componentField: '@tape_price can show field "reader_value" or "twap_15m".',
   trigger: (word: string) =>
     `This text uses the word "${word}". Rephrase it, or put the figure inside @tape_performance.`,
   src: "An absolute src on an image, media or iframe makes a network request. This composition's only network source is the tape's reader address.",
@@ -179,7 +199,7 @@ export const HOUSE_TAPE_MESSAGES = Object.freeze({
     'A state name in a tape composition must start with a lowercase letter, use only letters, digits and _ (32 characters at most), and not be a JavaScript reserved word.',
   legend: "HoloScript writes the legend inside @tape_performance. Don't write a legend yourself.",
   performanceFields:
-    '@tape_performance takes no figure, n or period in v1. It shows UNKNOWN with the legend and label until house-computed numbers exist.',
+    '@tape_performance takes no figure, n or period in v1. It shows UNKNOWN with the legend and label with no performance figure.',
   trait: (name: string) =>
     `This tape composition can't use @${name}. In v1 it may use only @house_tape, @tape_price, @tape_performance, @panel, @layout, @tailwind, @text and @link.`,
   handler: (key: string) =>
@@ -333,20 +353,26 @@ export function isDeniedHouseTapeHost(url: unknown): boolean {
 // ── Runtime read ────────────────────────────────────────────────────────────────────────────────
 
 export type HouseTapeStatus = 'ok' | 'unknown';
+export type HouseTapeState = 'fresh' | 'stale' | 'invalid' | 'mismatched' | 'breaker' | 'missing';
+export type HouseTapeField = 'reader_value' | 'twap_15m';
 
 export interface HouseTapeReading {
-  asset: 'BTC';
+  asset: HouseTapeAsset;
+  state: HouseTapeState;
   status: HouseTapeStatus;
   reason: string | null;
-  /** Decimal string; null whenever status is not ok. */
-  pool_median: string | null;
-  /** Decimal string; null whenever status is not ok. */
+  reasonCode: string | null;
+  recovery: string | null;
+  reader_value: string | null;
   twap_15m: string | null;
   twap_age_s: number | null;
   age_s: number | null;
   breaker: { state: string; divergence_bp: number | null };
   pools: number | null;
   version: string | null;
+  computed_src: string | null;
+  shape: 'second' | 'health' | null;
+  gap: string | null;
   label: string;
   source: typeof HOUSE_TAPE_SOURCE_CLASS;
   grade: typeof HOUSE_TAPE_GRADE;
@@ -354,179 +380,316 @@ export interface HouseTapeReading {
 }
 
 export interface HouseTapeReadOptions {
-  /** The reader URL as resolved at run time (from the user's ref or literal). Required. */
   readerUrl: string;
-  /** Ignored: the runtime label is always HOUSE_TAPE_OUTPUT_LABEL (R7). Kept for call-site compat. */
+  asset: HouseTapeAsset;
+  field?: HouseTapeField;
+  readerVersion?: string;
+  poolId?: string;
   label?: string;
-  /** Wall clock in epoch seconds; used to age a Harbor second row (`t`). */
   nowS?: number;
 }
 
 interface Normalized {
-  computed: unknown;
-  twap: unknown;
-  twapAge: number | null;
+  shape: 'second' | 'health';
+  computed: unknown; twap: unknown; twapAge: number | null;
   breaker: { state: string; divergence_bp: number | null } | null;
-  pools: number | null;
-  wrappers: number | null;
-  quoteLegs: number | null;
-  ageS: number | null;
-  /** True when an age or clock value was present but non-finite, negative, or in the future (R4, R14). */
-  clockInvalid: boolean;
-  version: string | null;
+  pools: number | null; wrappers: string[] | null; quoteLegs: string[] | null;
+  components: Array<Record<string, unknown>>;
+  ageS: number | null; clockInvalid: boolean; version: string | null;
+  computedSrc: string | null;
 }
-
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
-
 function ageOrInvalid(v: unknown): { age: number | null; clockInvalid: boolean } {
   if (v === undefined || v === null) return { age: null, clockInvalid: false };
-  if (typeof v !== 'number' || !Number.isFinite(v) || v < 0)
-    return { age: null, clockInvalid: true };
+  if (typeof v !== 'number' || !Number.isFinite(v) || v < 0) return { age: null, clockInvalid: true };
   return { age: v, clockInvalid: false };
 }
-
 function normalizeBreaker(b: unknown): Normalized['breaker'] {
   if (!b || typeof b !== 'object') return null;
   const o = b as Record<string, unknown>;
-  if (typeof o.state !== 'string') return null;
-  return { state: o.state, divergence_bp: num(o.divergence_bp) };
+  return typeof o.state === 'string' ? { state: o.state, divergence_bp: num(o.divergence_bp) } : null;
 }
-
-/** Accepts Harbor's /health body (assets.BTC) or one Harbor second row (type "second"). */
-function normalize(payload: unknown, nowS?: number): Normalized | null {
-  if (!payload || typeof payload !== 'object') return null;
-  const p = payload as Record<string, unknown>;
-  if (p.type === 'second') {
-    if (p.asset !== 'BTC') return null;
-    const comps = Array.isArray(p.components)
-      ? (p.components as Array<Record<string, unknown>>)
-      : [];
-    const t = num(p.t);
-    let clockInvalid = false;
-    let ageS: number | null = null;
-    if (nowS !== undefined) {
-      if (typeof nowS !== 'number' || !Number.isFinite(nowS) || nowS < 0) {
-        clockInvalid = true;
-      } else if (t === null || t < 0) {
-        clockInvalid = true;
-      } else {
-        // R14: a future timestamp (negative age) is a clock error, never "fresh".
-        const age = nowS - t;
-        if (!Number.isFinite(age) || age < 0) clockInvalid = true;
-        else ageS = age;
+/** Bounded, cycle-safe payload check. Deny-lists catch labels, not provenance. */
+function payloadIssue(payload: unknown): 'invalid' | 'venue' | 'depth' | null {
+  // Source-like keys by pattern, not an exact list (Claude round 2, widened
+  // at cure12 on Problem Finder's cure11 plants and at cure13 on its
+  // cure12 observation): a key whose letters carry
+  // a sourc/provid/servic stem (gerunds like sourcing and servicing
+  // included), a suppl or from form (supplier, data_from, derived_from), an
+  // attribution, channel or platform stem, a proven stem, or a
+  // vendor/origin/upstream/venue/exchange/label/feed/endpoint/src stem,
+  // plurals and compounds included, and every nested or array value under
+  // it inherits the check.
+  // Attribution, channel and platform are judged in, with receipts in the
+  // cure12 report: they are ordinary provenance labels, and a false stop
+  // under one still fails only to UNKNOWN with a reason and a fix, never
+  // to a wrong number. The proven stem is judged in at cure13, with
+  // receipts in the cure13 report: the word it names is the most ordinary
+  // label of all for where a payload says its numbers came from, the
+  // pattern is stem-based throughout (sourc covers sourcing, provid
+  // covers providing), and proven is that word's stem; the only ordinary
+  // collision is a key built on the word unproven, which is not a
+  // plausible payload key, and a false stop there fails the same way.
+  // Values read as NFKC + lowercase + letters only, so
+  // space, hyphen, fullwidth and zero-width spellings count like the plain
+  // name; substrings, not word boundaries ("KalshiExchange" is a venue
+  // label). A label split into fragments under one object's source-like
+  // keys also counts like the plain label: the string leaves under those
+  // keys, joined in key order inside the same bounded walk, are read as
+  // one label, so an array of fragments, a fragment object, and fragments
+  // spread across sibling source-like keys of one object all stop; a
+  // label split across separate objects is beyond this check, named in
+  // the cure12 report. The trade-off is a few false stops ("look x" reads
+  // as okx), each failing closed to UNKNOWN with a reason and a fix.
+  // Cure14 (Claude round 3) widens where values are read, not the key
+  // pattern: a barred venue named under ordinary keys — an address or
+  // URL key (url, api_url, rpc, host), a market key (market, ticker,
+  // symbol, pair), a settlement or grading key (settlement, settled_by,
+  // graded_by, oracle, index, benchmark) — read fresh, because only
+  // source-like keys carried the check. Those classes name the same
+  // facts the source-like keys name, in the places an honest host
+  // writes them, and a stem list for them would be one more list the
+  // next ordinary key escapes. So every string leaf is now read for a
+  // venue name, whatever its key, and the leaves of one field's value
+  // are read together, so a label fragmented inside one field's value
+  // stops under an ordinary key as it already did under a source-like
+  // key. The wider join across sibling keys of one object stays scoped
+  // to source-like keys: joining every field of an object would let
+  // innocent neighbours spell a venue by accident (a breaker state of
+  // ok beside an x-initial note). Named bounds, honestly: a label
+  // fragmented across sibling ordinary keys of one object is beyond
+  // this check, as is one split across separate objects; a venue name
+  // carried as a key itself is not read, because keys are not values;
+  // unlabelled venue data stays the spoof bound below. The false-stop
+  // direction is unchanged: UNKNOWN with a reason and a fix, never a
+  // wrong number. A present depth is floored in the same walk (clerk
+  // condition 7): on any object in the payload — top, component,
+  // breaker, or nested — the field named depth must hold a positive
+  // finite number or the read stops. Reader v0.3 carries no depth
+  // field; the floor stands for any payload that carries one, and an
+  // absent depth keeps the behaviour it always had. (Wording restated
+  // at cure16 on the round-5 answer: the comment now matches the
+  // walk's reach, and the breaker and nested placements are pinned.)
+  // Unlabelled venue data stays the named spoof bound (labels, not
+  // provenance). Diacritic, homoglyph and leet respellings of a value are
+  // likewise beyond the four named respellings, named residual since
+  // cure11.
+  const letters = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[^a-z]/g, '');
+  const venueName = /(kalshi|coinbase|deribit|okx)/;
+  const sourceLike = (key: string) =>
+    /(sourc|src|provid|proven|suppl|from|vendor|origin|upstream|venue|exchange|label|feed|servic|endpoint|attribution|channel|platform)/.test(letters(key));
+  // String leaves of a value in key order, bounded like the walk below.
+  const collect = (v: unknown, d: number, budget: { n: number }): string[] => {
+    if (d > 8 || budget.n-- <= 0) return [];
+    if (typeof v === 'string') return [letters(v)];
+    if (Array.isArray(v)) return v.flatMap(x => collect(x, d + 1, budget));
+    if (v && typeof v === 'object')
+      return Object.values(v as Record<string, unknown>).flatMap(x => collect(x, d + 1, budget));
+    return [];
+  };
+  let nodes = 0;
+  const seen = new Set<unknown>();
+  const stack: Array<[unknown, number, boolean]> = [[payload, 0, false]];
+  while (stack.length) {
+    const [v, d, src] = stack.pop()!;
+    if (++nodes > 2000 || d > 8) return 'invalid';
+    if (typeof v === 'string') {
+      if (v.length > 4096) return 'invalid';
+      if (venueName.test(letters(v))) return 'venue';
+    } else if (v && typeof v === 'object') {
+      if (seen.has(v)) return 'invalid';
+      seen.add(v);
+      if (Array.isArray(v)) { if (v.length > 256) return 'invalid'; for (const x of v) stack.push([x, d + 1, src]); }
+      else {
+        const o = v as Record<string, unknown>;
+        if (Object.prototype.hasOwnProperty.call(o, 'depth')) {
+          const dv = o.depth;
+          if (dv !== undefined &&
+              !(typeof dv === 'number' && Number.isFinite(dv) && dv > 0)) return 'depth';
+        }
+        const entries = Object.entries(o);
+        const frag: string[] = [];
+        for (const [k, x] of entries) {
+          const budget = { n: 512 };
+          const leaves = collect(x, d + 1, budget);
+          if (budget.n <= 0) return 'invalid';
+          if (leaves.length && venueName.test(leaves.join(''))) return 'venue';
+          if (sourceLike(k)) frag.push(...leaves);
+        }
+        if (frag.length && venueName.test(frag.join(''))) return 'venue';
+        for (const [k, x] of entries) stack.push([x, d + 1, src || sourceLike(k)]);
       }
     }
-    const twap = ageOrInvalid(p.twap_age_s);
-    if (twap.clockInvalid) clockInvalid = true;
-    return {
-      computed: p.computed_price,
-      twap: p.twap_15m,
-      twapAge: twap.age,
-      breaker: normalizeBreaker(p.breaker),
-      pools: comps.length,
-      wrappers: new Set(comps.map((c) => c?.wrapper).filter((w) => typeof w === 'string')).size,
-      quoteLegs: new Set(comps.map((c) => c?.quote).filter((q) => typeof q === 'string')).size,
-      ageS,
-      clockInvalid,
+  }
+  try { if (JSON.stringify(payload)?.length > 65536) return 'invalid'; } catch { return 'invalid'; }
+  return null;
+}
+function normalize(payload: unknown, asset: HouseTapeAsset, nowS?: number):
+  { n: Normalized } | { error: HouseTapeState; code: string; reason: string } {
+  if (!payload || typeof payload !== 'object') return { error: 'missing', code: 'no_data', reason: HOUSE_TAPE_REASONS.noData };
+  const p = payload as Record<string, unknown>;
+  if (p.type === 'second') {
+    if (p.asset !== asset) return { error: 'mismatched', code: 'asset', reason: `payload asset is not ${asset}` };
+    const comps = Array.isArray(p.components) ? p.components.filter((c): c is Record<string, unknown> => !!c && typeof c === 'object') : [];
+    const t = num(p.t); let clockInvalid = false; let ageS: number | null = null;
+    if (nowS === undefined || !Number.isFinite(nowS) || nowS < 0 || t === null || t < 0 || nowS - t < 0) clockInvalid = true;
+    else ageS = nowS - t;
+    const tw = ageOrInvalid(p.twap_age_s); if (tw.clockInvalid) clockInvalid = true;
+    return { n: { shape: 'second', computed: p.computed_price, twap: p.twap_15m, twapAge: tw.age,
+      breaker: normalizeBreaker(p.breaker), pools: comps.length,
+      wrappers: [...new Set(comps.map(c => c.wrapper).filter((x): x is string => typeof x === 'string'))],
+      quoteLegs: [...new Set(comps.map(c => c.quote).filter((x): x is string => typeof x === 'string'))],
+      components: comps, ageS, clockInvalid,
       version: typeof p.version === 'string' ? p.version : null,
-    };
+      computedSrc: typeof p.computed_src === 'string' ? p.computed_src : null } };
   }
   const assets = p.assets as Record<string, unknown> | undefined;
-  const a = assets && typeof assets === 'object' ? (assets.BTC as Record<string, unknown>) : null;
-  if (!a || typeof a !== 'object') return null;
+  const a = assets && typeof assets === 'object' ? assets[asset] as Record<string, unknown> : null;
+  if (!a || typeof a !== 'object') return { error: 'missing', code: 'no_data', reason: HOUSE_TAPE_REASONS.noData };
   const age = ageOrInvalid(a.age_s);
-  const twap = ageOrInvalid(a.twap_age_s);
-  return {
-    computed: a.computed,
-    twap: a.twap_15m,
-    twapAge: twap.age,
-    breaker: normalizeBreaker(a.breaker),
-    pools: num(a.pools),
-    wrappers: null,
-    quoteLegs: null,
-    ageS: age.age,
-    clockInvalid: age.clockInvalid || twap.clockInvalid,
-    version: typeof p.version === 'string' ? p.version : null,
-  };
+  return { n: { shape: 'health', computed: a.computed, twap: a.twap_15m, twapAge: null,
+    breaker: normalizeBreaker(a.breaker), pools: num(a.pools), wrappers: null, quoteLegs: null,
+    components: [], ageS: age.age, clockInvalid: age.clockInvalid,
+    version: typeof p.version === 'string' ? p.version : null, computedSrc: null } };
 }
-
-function decimalString(v: unknown): string | null {
-  if (typeof v === 'number' && Number.isFinite(v)) return String(v);
-  if (typeof v === 'string' && /^-?\d+(\.\d+)?$/.test(v)) return v;
-  return null;
+/** Reader v0.3 live pool specs: the closed chain/wrapper/quote sets per asset. */
+const HOUSE_TAPE_COMPONENT_SETS = Object.freeze({
+  BTC: { chains: ['ethereum', 'base'], wrappers: ['WBTC', 'cbBTC'], quotes: ['USDC', 'USDT', 'WETH'] },
+  ETH: { chains: ['ethereum', 'base'], wrappers: ['WETH'], quotes: ['USDC', 'USDT'] },
+} as const);
+/**
+ * The floor counts pools, not rows: distinct chain + address identities,
+ * each carrying
+ * pool/chain/wrapper/quote in the closed v0.3 sets, a pool id that matches
+ * its own chain/wrapper/quote, and a positive finite component price.
+ * A spoofed payload can still invent all of this — unauthenticated bound.
+ */
+function componentsWellShaped(comps: Array<Record<string, unknown>>, asset: HouseTapeAsset): boolean {
+  const sets = HOUSE_TAPE_COMPONENT_SETS[asset];
+  const ids = new Set<string>();
+  for (const c of comps) {
+    if (typeof c.pool !== 'string' || typeof c.chain !== 'string' ||
+        typeof c.wrapper !== 'string' || typeof c.quote !== 'string') return false;
+    if (!(sets.chains as readonly string[]).includes(c.chain) ||
+        !(sets.wrappers as readonly string[]).includes(c.wrapper) ||
+        !(sets.quotes as readonly string[]).includes(c.quote)) return false;
+    if (!new RegExp(`^${c.chain}:${c.wrapper}/${c.quote}@0x[0-9a-fA-F]{8}$`).test(c.pool)) return false;
+    if (typeof c.price !== 'number' || !Number.isFinite(c.price) || c.price <= 0) return false;
+    // Identity is chain + address, not the whole label (Claude round 2):
+    // one address relabelled under several wrapper/quote labels, or in
+    // another hex case, is one pool and cannot fill the floor, depth or
+    // diversity; the same address on two chains stays two contracts.
+    // Malformed or missing identity already failed the shape checks above.
+    const id = `${c.chain}:${c.pool.slice(c.pool.indexOf('@') + 1).toLowerCase()}`;
+    if (ids.has(id)) return false;
+    ids.add(id);
+  }
+  return true;
+}
+function positive(v: unknown): string | null {
+  return typeof v === 'number' && Number.isFinite(v) && v > 0 ? String(v) : null;
 }
 
 /**
- * Turn one Harbor-compatible reader payload into a tape reading. Pure: it never remembers an
- * earlier value, so a frozen or stale tape can never show the last live number.
+ * Pure host-supplied payload read. HoloScript ships no endpoint, default, key,
+ * demo data or fetch; the payload is unauthenticated and spoofable. The host
+ * source must be lawful; standalone resale is unsupported. Never reuses a value.
  */
 export function readHouseTape(payload: unknown, options: HouseTapeReadOptions): HouseTapeReading {
-  const n = normalize(payload, options.nowS);
-  const base = {
-    asset: 'BTC' as const,
-    twap_age_s: null as number | null,
-    age_s: n?.ageS ?? null,
-    breaker: n?.breaker ?? { state: 'no_data', divergence_bp: null },
-    pools: n?.pools ?? null,
-    version: n?.version ?? null,
-    label: HOUSE_TAPE_OUTPUT_LABEL,
-    source: HOUSE_TAPE_SOURCE_CLASS,
-    grade: HOUSE_TAPE_GRADE,
-    provenance: HOUSE_TAPE_PROVENANCE,
-  };
-  const unknown = (reason: string): HouseTapeReading => ({
-    ...base,
-    status: 'unknown',
-    reason,
-    pool_median: null,
-    twap_15m: null,
-  });
-
-  if (typeof options.readerUrl !== 'string' || !options.readerUrl.trim()) {
-    return unknown(HOUSE_TAPE_MESSAGES.endpoint);
-  }
+  const asset = options.asset;
+  const field = options.field ?? 'reader_value';
+  const issue = payloadIssue(payload);
+  const got = issue ? null : normalize(payload, asset, options.nowS);
+  const n = got && 'n' in got ? got.n : null;
+  const base = { asset, twap_age_s: null as number | null, age_s: n?.ageS ?? null,
+    breaker: n?.breaker ?? { state: 'no_data', divergence_bp: null }, pools: n?.pools ?? null,
+    version: n?.version ?? null, computed_src: n?.computedSrc ?? null, shape: n?.shape ?? null,
+    gap: n?.shape === 'health' ? 'wrappers/quote/depth unmeasured (health shape)' : n ? 'depth unmeasured' : null,
+    label: houseTapeOutputLabel(asset), source: HOUSE_TAPE_SOURCE_CLASS,
+    grade: HOUSE_TAPE_GRADE, provenance: HOUSE_TAPE_PROVENANCE };
+  const recoveryFor = (s: HouseTapeState) => s === 'mismatched'
+    ? 'Point this tape at the declared asset and reader version, and remove any venue source.'
+    : s === 'missing' ? 'Check your reader is running and supplying this asset.'
+    : 'Check your reader is running, fresh, and supplying the declared v0.3 shape.';
+  const bad = (state: HouseTapeState, code: string, reason: string): HouseTapeReading => ({
+    ...base, state, status: 'unknown', reason, reasonCode: code, recovery: recoveryFor(state),
+    reader_value: null, twap_15m: null });
+  if (!HOUSE_TAPE_ASSETS.includes(asset)) return bad('invalid', 'asset', 'unknown tape asset');
+  if (!HOUSE_TAPE_PRICE_FIELDS.includes(field)) return bad('invalid', 'field', 'unknown tape field');
+  if (typeof options.readerUrl !== 'string' || !options.readerUrl.trim())
+    return bad('invalid', 'endpoint', HOUSE_TAPE_MESSAGES.endpoint);
   const classified = classifyHouseTapeUrl(options.readerUrl);
-  if (!classified.ok) return unknown(messageForIssue(classified.issue));
-  if (n?.clockInvalid) return unknown(HOUSE_TAPE_REASONS.clockInvalid);
-  if (!n || !n.breaker) return unknown(HOUSE_TAPE_REASONS.noData);
-
+  if (!classified.ok) return bad(classified.issue === 'denied' ? 'mismatched' : 'invalid', classified.issue, messageForIssue(classified.issue));
+  if (issue === 'venue') return bad('mismatched', 'venue_payload', HOUSE_TAPE_MESSAGES.denied);
+  if (issue === 'depth') return bad('invalid', 'depth', 'a present depth is not a positive finite number');
+  if (issue) return bad('invalid', 'payload_bounds', 'payload is malformed or too large');
+  if (!got || !('n' in got)) return bad(got?.error ?? 'missing', got?.code ?? 'no_data', got?.reason ?? HOUSE_TAPE_REASONS.noData);
+  if (!n) return bad('missing', 'no_data', HOUSE_TAPE_REASONS.noData);
+  const declared = options.readerVersion ?? HOUSE_TAPE_READER_VERSION;
+  if (declared !== HOUSE_TAPE_READER_VERSION || n.version !== declared)
+    return bad('mismatched', 'version', `reader version ${String(n.version)} is not declared ${declared}`);
+  if (n.clockInvalid) return bad('invalid', 'clock', HOUSE_TAPE_REASONS.clockInvalid);
+  if (!n.breaker) return bad('missing', 'no_data', HOUSE_TAPE_REASONS.noData);
+  if (options.poolId) {
+    const [chain, addr] = options.poolId.split(':');
+    const ok = n.components.some(c => c.chain === chain && typeof c.pool === 'string' &&
+      c.pool.toLowerCase().includes('@' + String(addr).slice(0, 10).toLowerCase()));
+    if (!ok) return bad('mismatched', 'pool', 'declared pool is not in this payload');
+  }
   switch (n.breaker.state) {
     case 'ok':
+      // The state never outranks its number: real v0.3 ok always has both medians.
+      if (n.breaker.divergence_bp === null || n.breaker.divergence_bp < 0 ||
+          n.breaker.divergence_bp > HOUSE_TAPE_BREAKER_BP)
+        return bad('breaker', 'breaker_divergence',
+          'freeze gate: breaker says ok without a divergence at or under 75 bp');
       break;
-    case 'stale':
-      return unknown(HOUSE_TAPE_REASONS.stale);
-    case 'no_data':
-      return unknown(HOUSE_TAPE_REASONS.noData);
-    case 'single_set':
-      return unknown(HOUSE_TAPE_REASONS.singleSet);
-    case 'tripped': {
-      const bp = n.breaker.divergence_bp;
-      return unknown(HOUSE_TAPE_REASONS.tripped(bp === null ? 'unknown' : bp.toFixed(1)));
-    }
-    default:
-      return unknown(HOUSE_TAPE_REASONS.unknownState(n.breaker.state));
+    case 'stale': return bad('stale', 'breaker_stale', HOUSE_TAPE_REASONS.stale);
+    case 'no_data': return bad('missing', 'no_data', HOUSE_TAPE_REASONS.noData);
+    case 'single_set': return bad('breaker', 'single_set', HOUSE_TAPE_REASONS.singleSet);
+    case 'tripped': return bad('breaker', 'tripped', HOUSE_TAPE_REASONS.tripped(
+      n.breaker.divergence_bp === null ? 'unknown' : n.breaker.divergence_bp.toFixed(1)));
+    default: return bad('invalid', 'breaker_state', HOUSE_TAPE_REASONS.unknownState(n.breaker.state.slice(0, 64)));
   }
+  if (n.ageS === null) return bad('stale', 'sample_age', HOUSE_TAPE_REASONS.notFresh);
+  if (n.ageS > HOUSE_TAPE_FRESH_SAMPLE_S) return bad('stale', 'sample_age', HOUSE_TAPE_REASONS.notFresh);
+  const floor = HOUSE_TAPE_FLOORS[asset];
+  const wrappersOk = n.wrappers === null || (asset === 'ETH'
+    ? n.wrappers.length === 1 && n.wrappers[0] === 'WETH'
+    : n.wrappers.length >= 2 && n.wrappers.every(w => w === 'WBTC' || w === 'cbBTC'));
+  if (n.pools === null || !Number.isInteger(n.pools) || n.pools < floor.pools || !wrappersOk ||
+      (n.shape === 'second' && !componentsWellShaped(n.components, asset)) ||
+      (n.quoteLegs !== null && n.quoteLegs.length < floor.quoteLegs))
+    return bad('invalid', 'floor', asset === 'BTC' ? HOUSE_TAPE_REASONS.floor
+      : 'not enough pools to trust this tape (need at least 3 WETH pools and 2 quote legs).');
+  if (n.shape === 'second' && n.computedSrc !== 'wmean' && n.computedSrc !== 'median-fallback')
+    return bad('invalid', 'computed_src', 'reader computed_src is missing or unknown');
+  if (field === 'twap_15m' && n.shape === 'health')
+    return bad('missing', 'twap_health_gap', 'TWAP age and floor fields are unmeasured (health shape)');
+  const value = positive(n.computed); const twap = positive(n.twap);
+  if (field === 'reader_value' && value === null) return bad('invalid', 'value', 'reader value is not a positive finite number');
+  if (field === 'twap_15m') {
+    if (twap === null) return bad('invalid', 'twap', 'TWAP is not a positive finite number');
+    if (n.twapAge === null || n.twapAge + n.ageS > HOUSE_TAPE_TWAP_FRESH_S)
+      return bad('stale', 'twap_age', 'stale: TWAP is older than 180 seconds');
+  }
+  return { ...base, state: 'fresh', status: 'ok', reason: null, reasonCode: null, recovery: null,
+    twap_age_s: n.twapAge, reader_value: field === 'reader_value' ? value : null,
+    twap_15m: field === 'twap_15m' ? twap : null };
+}
 
-  const median = decimalString(n.computed);
-  if (n.ageS === null || n.ageS > HOUSE_TAPE_FRESH_SAMPLE_S || median === null) {
-    return unknown(HOUSE_TAPE_REASONS.notFresh);
-  }
-  if (
-    n.pools === null ||
-    n.pools < HOUSE_TAPE_FLOOR.pools ||
-    (n.wrappers !== null && n.wrappers < HOUSE_TAPE_FLOOR.wrappers) ||
-    (n.quoteLegs !== null && n.quoteLegs < HOUSE_TAPE_FLOOR.quoteLegs)
-  ) {
-    return unknown(HOUSE_TAPE_REASONS.floor);
-  }
-  return {
-    ...base,
-    twap_age_s: n.twapAge,
-    status: 'ok',
-    reason: null,
-    pool_median: median,
-    twap_15m: decimalString(n.twap),
-  };
+const escapeHouseTapeText = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;')
+  .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
+/** One display-only consumer block over a host-supplied payload. Drives only this block; HoloScript fetches nothing, and there are no handlers. */
+export function houseTapeDisplayBlock(payload: unknown, options: HouseTapeReadOptions & { field: HouseTapeField }) {
+  const reading = readHouseTape(payload, options);
+  const value = options.field === 'twap_15m' ? reading.twap_15m : reading.reader_value;
+  const text = reading.state === 'fresh' && value !== null
+    ? `${value} — ${reading.label}; age ${reading.age_s}s${reading.computed_src ? `; ${reading.computed_src}` : ''}; ${reading.gap}`
+    : `UNKNOWN — ${reading.label}; ${reading.reason}. ${reading.recovery}`;
+  return { state: reading.state, status: reading.status, field: options.field, text,
+    html: `<div data-holo-tape-status="${reading.state}">${escapeHouseTapeText(text)}</div>`, reading };
 }
 
 // ── Compile-time check (allow-lists, R8–R14) ────────────────────────────────────────────────────
@@ -543,6 +706,7 @@ export interface HouseTapePlan {
   /** True when the composition declares a @house_tape or a tape component. */
   active: boolean;
   tapes: string[];
+  tapeAssets: Record<string, HouseTapeAsset>;
   diagnostics: HouseTapeDiagnostic[];
   /** Voice/video only: the script each @tape_performance must speak (legend + n/period + label). */
   spokenLegends: Array<{ figure: string; legend: string; text: string }>;
@@ -585,7 +749,7 @@ function childrenOf(obj: Cfg): Cfg[] {
   return Array.isArray(c) ? (c as Cfg[]) : [];
 }
 
-function rootsOf(composition: unknown, objects?: unknown[]): Cfg[] {
+function compositionRoots(composition: unknown): Cfg[] {
   const c = (composition ?? {}) as Cfg;
   const ui = c.ui as Cfg | undefined;
   const out: Cfg[] = [];
@@ -604,8 +768,173 @@ function rootsOf(composition: unknown, objects?: unknown[]): Cfg[] {
   for (const g of (Array.isArray(c.spatialGroups) ? c.spatialGroups : []) as Cfg[]) {
     add(g?.objects);
   }
-  add(objects);
   return out;
+}
+
+function rootsOf(composition: unknown, objects?: unknown[]): Cfg[] {
+  const out = compositionRoots(composition);
+  const seen = new Set<unknown>(out);
+  for (const x of Array.isArray(objects) ? objects : []) {
+    if (x && typeof x === 'object' && !seen.has(x)) {
+      seen.add(x);
+      out.push(x as Cfg);
+    }
+  }
+  return out;
+}
+
+/**
+ * Canonical identity of a plain AST node: every key and value, in sorted-key order, except
+ * `loc` (source position is not meaning) and undefined-valued keys (a JSON copy drops them).
+ * Bounded and iterative, like this file's other walks (cure4, PF cure3 fault): no recursion
+ * to overflow, an explicit depth / work / text budget shared across one de-dupe call, and
+ * identity-memoised interned tokens instead of an expanded string, so a shared-subobject DAG
+ * costs its unique nodes, never its expansions. Interning is exact, not a hash: a token is
+ * the node's own keys and primitive tokens plus its children's token ids, so two nodes share
+ * an id only when every field matches. Returns null for anything that is not plain data
+ * (cycles, Maps, binary, functions) and for anything over budget — such a node is never
+ * treated as a copy of another, so it stays and is validated (fail closed).
+ */
+const HOUSE_TAPE_CANONICAL_DEPTH = 1_000;
+// Entries/elements/objects across both views: the validation cap counts objects only, and
+// a copied view presents the composition twice, so the work budget is ten walk caps.
+const HOUSE_TAPE_CANONICAL_WORK = 2_000_000;
+const HOUSE_TAPE_CANONICAL_TEXT = 8_000_000;
+
+interface CanonicalState {
+  intern: Map<string, number>;
+  memo: Map<object, number>;
+  work: number;
+  text: number;
+}
+
+function canonicalPrimitive(v: unknown, state: CanonicalState): string | null {
+  let token: string;
+  if (v === null) token = 'null';
+  else if (typeof v === 'string') {
+    if (v.length > HOUSE_TAPE_CANONICAL_TEXT - state.text) return null;
+    token = JSON.stringify(v);
+  } else if (typeof v === 'number') token = Object.is(v, -0) ? '-0' : String(v);
+  else if (typeof v === 'boolean' || typeof v === 'undefined') token = String(v);
+  else if (typeof v === 'bigint') token = `${v}n`;
+  else return null; // functions, symbols: not plain data
+  state.text += token.length;
+  return state.text > HOUSE_TAPE_CANONICAL_TEXT ? null : token;
+}
+
+function canonicalAstNode(root: object, state: CanonicalState): number | null {
+  const known = state.memo.get(root);
+  if (known !== undefined) return known;
+  interface Frame {
+    v: object;
+    depth: number;
+    keys: string[] | null; // sorted keys, or null for an array (order kept)
+    size: number;
+    i: number;
+    parts: string[];
+    pending: string; // prefix awaiting the child frame's token id
+  }
+  const onPath = new Set<object>();
+  const stack: Frame[] = [];
+  const enter = (v: object, depth: number): boolean => {
+    let keys: string[] | null = null;
+    let size: number;
+    if (Array.isArray(v)) {
+      size = v.length;
+    } else {
+      const proto = Object.getPrototypeOf(v);
+      if (proto !== Object.prototype && proto !== null) return false;
+      keys = Object.keys(v as Cfg).filter((k) => k !== 'loc' && (v as Cfg)[k] !== undefined);
+      size = keys.length;
+    }
+    state.work += size + 1;
+    if (state.work > HOUSE_TAPE_CANONICAL_WORK) return false;
+    if (keys) keys.sort();
+    onPath.add(v);
+    stack.push({ v, depth, keys, size, i: 0, parts: [], pending: '' });
+    return true;
+  };
+  if (!enter(root, 0)) return null;
+  while (stack.length) {
+    const f = stack[stack.length - 1];
+    if (f.i < f.size) {
+      const k = f.keys ? f.keys[f.i] : null;
+      const child = k === null ? (f.v as unknown[])[f.i] : (f.v as Cfg)[k];
+      f.i++;
+      const prefix = k === null ? '' : `${JSON.stringify(k)}:`;
+      state.text += prefix.length;
+      if (state.text > HOUSE_TAPE_CANONICAL_TEXT) return null;
+      if (!child || typeof child !== 'object') {
+        const token = canonicalPrimitive(child, state);
+        if (token === null) return null;
+        f.parts.push(prefix + token);
+        continue;
+      }
+      const id = state.memo.get(child);
+      if (id !== undefined) {
+        f.parts.push(`${prefix}#${id}`);
+        continue;
+      }
+      // A cycle, or deeper than the budget: never a copy.
+      if (onPath.has(child) || f.depth + 1 > HOUSE_TAPE_CANONICAL_DEPTH) return null;
+      f.pending = prefix;
+      if (!enter(child, f.depth + 1)) return null;
+      continue;
+    }
+    const signature = f.keys ? `{${f.parts.join(',')}}` : `[${f.parts.join(',')}]`;
+    state.text += signature.length;
+    if (state.text > HOUSE_TAPE_CANONICAL_TEXT) return null;
+    let id = state.intern.get(signature);
+    if (id === undefined) {
+      id = state.intern.size;
+      state.intern.set(signature, id);
+    }
+    state.memo.set(f.v, id);
+    onPath.delete(f.v);
+    stack.pop();
+    if (!stack.length) return id;
+    const parent = stack[stack.length - 1];
+    parent.parts.push(`${parent.pending}#${id}`);
+  }
+  return null;
+}
+
+/**
+ * The `objects` argument is a second VIEW of the composition, not a second declaration:
+ * compile() and NextJS pass composition.objects / ui.elements, and identity de-dupe has
+ * always counted that once. A separately-parsed copy of the same node (R20) is the same
+ * view, so an objects root structurally identical to a composition root — every field
+ * but `loc` — is dropped, one copy per composition root. Anything that differs in any
+ * field (asset, reader, pool, traits, extra keys) stays and is validated, so a same-name
+ * tape with a different config is still HT_DUPLICATE; duplicates WITHIN either view are
+ * never de-duped here. An empty view, and a view of the composition's own nodes by
+ * identity, do no canonical work at all.
+ */
+function objectsBeyondComposition(composition: unknown, objects?: unknown[]): unknown[] | undefined {
+  if (!Array.isArray(objects) || objects.length === 0) return objects;
+  const roots = compositionRoots(composition);
+  // Identity first: each composition root answers for one occurrence of itself.
+  const unconsumed = new Set<object>(roots);
+  const rest = objects.filter((x) => {
+    if (!x || typeof x !== 'object' || !unconsumed.has(x)) return true;
+    unconsumed.delete(x);
+    return false;
+  });
+  if (rest.length === 0 || unconsumed.size === 0) return rest;
+  const state: CanonicalState = { intern: new Map(), memo: new Map(), work: 0, text: 0 };
+  const counts = new Map<number, number>();
+  for (const r of unconsumed) {
+    const k = canonicalAstNode(r, state);
+    if (k !== null) counts.set(k, (counts.get(k) ?? 0) + 1);
+  }
+  return rest.filter((x) => {
+    if (!x || typeof x !== 'object') return true;
+    const k = canonicalAstNode(x, state);
+    const n = k === null ? 0 : (counts.get(k) ?? 0);
+    if (k === null || n === 0) return true;
+    counts.set(k, n - 1);
+    return false;
+  });
 }
 
 function walk(roots: Cfg[]): Node[] {
@@ -1095,7 +1424,7 @@ export function houseTapeDescriptor(cfg: Record<string, unknown>): Record<string
     typeof r === 'string' ? r : r && typeof r === 'object' ? { ref: (r as Cfg).ref } : null;
   return {
     asset: cfg.asset,
-    label: HOUSE_TAPE_OUTPUT_LABEL,
+    label: houseTapeOutputLabel(cfg.asset as HouseTapeAsset),
     source: HOUSE_TAPE_SOURCE_CLASS,
     grade: HOUSE_TAPE_GRADE,
     pool: typeof cfg.pool === 'string' ? cfg.pool : null,
@@ -1106,12 +1435,12 @@ export function houseTapeDescriptor(cfg: Record<string, unknown>): Record<string
 
 /**
  * A7 revised (9:50 PM MST): @tape_performance takes no author-typed figure, n or period in v1.
- * It renders UNKNOWN, the legend and the label until house-computed wiring exists (gap, with N2).
+ * It renders UNKNOWN, the legend and the label ; no performance figure is wired.
  */
 export const HOUSE_TAPE_PERFORMANCE_VALUE = 'UNKNOWN';
 
 /** What the compiler renders for one @tape_performance (after validation). */
-export function houseTapePerformanceBlock(cfg: Cfg): {
+export function houseTapePerformanceBlock(cfg: Cfg, asset: HouseTapeAsset = 'BTC'): {
   tape: string;
   figure: string;
   legend: string;
@@ -1121,12 +1450,12 @@ export function houseTapePerformanceBlock(cfg: Cfg): {
     tape: String(cfg.tape ?? ''),
     figure: HOUSE_TAPE_PERFORMANCE_VALUE,
     legend: HYPOTHETICAL_PERFORMANCE_LEGEND_17CFR441,
-    context: HOUSE_TAPE_OUTPUT_LABEL,
+    context: houseTapeOutputLabel(asset),
   };
 }
 
-/** What the compiler renders for one @tape_price (after validation). Value is UNKNOWN until wired. */
-export function houseTapePriceBlock(cfg: Cfg): {
+/** What the compiler renders for one @tape_price (after validation). Static value is UNKNOWN; host consumer supplies payload. */
+export function houseTapePriceBlock(cfg: Cfg, asset: HouseTapeAsset = 'BTC'): {
   tape: string;
   field: string;
   provenance: string;
@@ -1138,7 +1467,7 @@ export function houseTapePriceBlock(cfg: Cfg): {
     tape: String(cfg.tape ?? ''),
     field,
     provenance: (HOUSE_TAPE_PROVENANCE as Record<string, string>)[field] ?? 'unknown',
-    label: HOUSE_TAPE_OUTPUT_LABEL,
+    label: houseTapeOutputLabel(asset),
     value: 'UNKNOWN',
   };
 }
@@ -1647,12 +1976,17 @@ export function checkHouseTapeComposition(
   // Detection walk (uncapped): is there a tape trait anywhere? Non-tape compositions of any
   // size leave here exactly as before.
   if (!houseTapeIn(composition, options.objects)) {
-    return { active: false, tapes: [], diagnostics: [], spokenLegends: [] };
+    return { active: false, tapes: [], tapeAssets: Object.create(null), diagnostics: [], spokenLegends: [] };
   }
+  // One declaration, however many views: drop objects roots that are the composition's
+  // own nodes copied (R20), then validate what remains exactly as before.
+  const objects = objectsBeyondComposition(composition, options.objects);
   // Validation walk (capped at HOUSE_TAPE_WALK_LIMIT).
-  const walked = houseTapeWalk(composition, options.objects);
+  const walked = houseTapeWalk(composition, objects);
   const sites = walked.sites;
-  const plan: HouseTapePlan = { active: true, tapes: [], diagnostics: [], spokenLegends: [] };
+  // Null-prototype map: a tape named "constructor" is a lawful name, and
+  // the prototype must never answer for a tape that was not declared.
+  const plan: HouseTapePlan = { active: true, tapes: [], tapeAssets: Object.create(null), diagnostics: [], spokenLegends: [] };
   // N-r4-1: a tape composition larger than the validation cap cannot be fully checked. Fail closed.
   if (walked.truncated) {
     plan.diagnostics.push({
@@ -1663,7 +1997,7 @@ export function checkHouseTapeComposition(
     return plan;
   }
   // N-r4-4: a malformed shape gets a plain HT_SHAPE, before any later check can trip on it.
-  const shapeIssues = houseTapeShapeIssues(composition, options.objects);
+  const shapeIssues = houseTapeShapeIssues(composition, objects);
   if (shapeIssues.length) {
     for (const where of shapeIssues) {
       plan.diagnostics.push({
@@ -1676,9 +2010,13 @@ export function checkHouseTapeComposition(
     }
     return plan;
   }
-  const nodes = walk(rootsOf(composition, options.objects));
+  const nodes = walk(rootsOf(composition, objects));
   const tapes = nodes.filter((n) => n.traits.has(HOUSE_TAPE_TRAIT));
   plan.tapes = tapes.map((t) => t.name);
+  for (const t of tapes) {
+    const a = t.traits.get(HOUSE_TAPE_TRAIT)!.asset;
+    if ((a === 'BTC' || a === 'ETH') && !Object.prototype.hasOwnProperty.call(plan.tapeAssets, t.name)) plan.tapeAssets[t.name] = a;
+  }
   // Linear de-dupe (R8 addition).
   const seenDiag = new Set<string>();
   const diag = (code: string, n: { name: string }, message: string) => {
@@ -1688,6 +2026,15 @@ export function checkHouseTapeComposition(
     plan.diagnostics.push({ code, object: n.name, message });
   };
   const tapeNames = new Set(tapes.map((t) => t.name));
+  // One name, one tape: a duplicate (mixed or same asset) cross-wires every
+  // component that names it, so it is a diagnostic, never last-wins.
+  {
+    const seen = new Set<string>();
+    for (const t of tapes) {
+      if (seen.has(t.name)) diag('HT_DUPLICATE', t, HOUSE_TAPE_MESSAGES.duplicateTape);
+      seen.add(t.name);
+    }
+  }
   const comp = (composition ?? {}) as Cfg;
   const compNode = { name: String(comp.name ?? '') };
 
@@ -1715,7 +2062,7 @@ export function checkHouseTapeComposition(
   for (const t of tapes) {
     const cfg = t.traits.get(HOUSE_TAPE_TRAIT)!;
     if (!HOUSE_TAPE_NAME_PATTERN.test(t.name)) diag('HT_NAME', t, HOUSE_TAPE_MESSAGES.tapeName);
-    if (typeof cfg.asset !== 'string' || !HOUSE_TAPE_ASSETS.includes(cfg.asset)) {
+    if (typeof cfg.asset !== 'string' || !HOUSE_TAPE_ASSETS.includes(cfg.asset as HouseTapeAsset)) {
       diag('HT_ASSET', t, HOUSE_TAPE_MESSAGES.asset);
     }
     const r = cfg.reader_url;
@@ -1789,6 +2136,8 @@ export function checkHouseTapeComposition(
       const tapeRef = cfg.tape;
       if (typeof tapeRef !== 'string' || !tapeNames.has(tapeRef)) {
         diag('HT_VALUE', n, HOUSE_TAPE_MESSAGES.componentTape);
+      } else if (cfg.asset !== undefined && cfg.asset !== (Object.prototype.hasOwnProperty.call(plan.tapeAssets, tapeRef) ? plan.tapeAssets[tapeRef] : undefined)) {
+        diag('HT_ASSET', n, HOUSE_TAPE_MESSAGES.asset);
       }
       if (price && !HOUSE_TAPE_PRICE_FIELDS.includes(String(price.field))) {
         diag('HT_VALUE', n, HOUSE_TAPE_MESSAGES.componentField);
@@ -1806,12 +2155,16 @@ export function checkHouseTapeComposition(
           if (performance.spoken !== true)
             diag('HT_LEGEND_SPOKEN', n, HOUSE_TAPE_MESSAGES.legendSpoken);
           else {
-            const b = houseTapePerformanceBlock(performance);
-            plan.spokenLegends.push({
-              figure: n.name,
-              legend: b.legend,
-              text: `${b.figure}. ${b.legend} ${b.context}`,
-            });
+            const tapeAsset = Object.prototype.hasOwnProperty.call(plan.tapeAssets, String(performance.tape))
+              ? plan.tapeAssets[String(performance.tape)] : undefined;
+            if (tapeAsset) {
+              const b = houseTapePerformanceBlock(performance, tapeAsset);
+              plan.spokenLegends.push({
+                figure: n.name,
+                legend: b.legend,
+                text: `${b.figure}. ${b.legend} ${b.context}`,
+              });
+            }
           }
         }
       }

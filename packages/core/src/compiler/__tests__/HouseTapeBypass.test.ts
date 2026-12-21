@@ -71,20 +71,26 @@ const OK = {
   pools: 5,
   age_s: 2.1,
 };
+// SYNTHETIC-FIXTURE-LEGACY (declared 2026-12-17): hand-written test
+// row below; not spot or a contract's settlement, no performance claim.
+// The declaration covers only the exact inventoried payload occurrence
+// in this file; a declaration scanner does not certify numeric
+// provenance, so review still checks construction.
 const secondRow = (t: number) => ({
   type: 'second',
   t,
   asset: 'BTC',
   computed_price: 97000.1,
+    computed_src: 'wmean',
   twap_15m: 96990.2,
   twap_age_s: 12.5,
   components: [
-    { wrapper: 'cbBTC', quote: 'USDC' },
-    { wrapper: 'WBTC', quote: 'WETH' },
-    { wrapper: 'WBTC', quote: 'USDC' },
+    { pool: 'ethereum:cbBTC/USDC@0x54e58c98', chain: 'ethereum', wrapper: 'cbBTC', quote: 'USDC', price: 96990.1 },
+    { pool: 'ethereum:WBTC/WETH@0x4585fe77', chain: 'ethereum', wrapper: 'WBTC', quote: 'WETH', price: 97010.2 },
+    { pool: 'ethereum:WBTC/USDC@0x99ac8ca7', chain: 'ethereum', wrapper: 'WBTC', quote: 'USDC', price: 97000.1 },
   ],
   breaker: { state: 'ok', divergence_bp: 1 },
-  version: '0.1',
+  version: '0.3',
 });
 
 // ---------------------------------------------------------------------------------------------
@@ -99,13 +105,13 @@ describe('B1: shared validator on every emit path', () => {
     const ast = parse(banned);
     expect(() =>
       compiler().generateReactComponent(ast.name, ast.objects ?? [], ast, { format: 'react' })
-    ).toThrow(/Kalshi and Coinbase|read-only|reader address/);
+    ).toThrow(/Kalshi, Coinbase, Deribit and OKX|read-only|reader address/);
   });
 
   it('B1b negative: generateHTMLPage on a Coinbase + @swap tape is a compile error', () => {
     const ast = parse(banned);
     expect(() => compiler().generateHTMLPage(ast.name, ast.objects ?? [], ast)).toThrow(
-      /Kalshi and Coinbase|read-only|reader address/
+      /Kalshi, Coinbase, Deribit and OKX|read-only|reader address/
     );
   });
 });
@@ -133,7 +139,7 @@ describe('B2: free-text label / pool slot cannot name Coinbase, Kalshi, or BTC s
 
 // ---------------------------------------------------------------------------------------------
 describe('B3 / Release N3: host normalisation, schemes, every URL, public IPs', () => {
-  const denied = /Kalshi and Coinbase|reader address|absolute http/;
+  const denied = /Kalshi, Coinbase, Deribit and OKX|reader address|absolute http/;
 
   const compileCases: Array<[string, string, string]> = [
     ['trailing-dot kalshi.com.', 'reader_url', 'https://kalshi.com.'],
@@ -179,11 +185,11 @@ describe('B3 / Release N3: host normalisation, schemes, every URL, public IPs', 
   for (const [name, url] of runtimeUrls) {
     it(`B3c negative: runtime ${name} fails closed (no price)`, () => {
       const r = readHouseTape(
-        { ok: true, service: 'own-tape-reader', version: '0.1', assets: { BTC: OK } },
-        { readerUrl: url, label: LABEL }
+        { ok: true, service: 'own-tape-reader', version: '0.3', assets: { BTC: OK } },
+        { asset: 'BTC', readerUrl: url, label: LABEL }
       );
       expect(r.status).toBe('unknown');
-      expect(r.pool_median).toBeNull();
+      expect(r.reader_value).toBeNull();
     });
   }
 });
@@ -193,50 +199,54 @@ describe('B4: non-finite or negative age or clock → UNKNOWN clock invalid', ()
   const health = (btc: Record<string, unknown>) => ({
     ok: true,
     service: 'own-tape-reader',
-    version: '0.1',
+    version: '0.3',
     assets: { BTC: btc },
   });
 
   it('B4a negative: nowS = NaN on a second row is UNKNOWN "clock invalid"', () => {
     const r = readHouseTape(secondRow(1_000_000), {
+      asset: 'BTC',
       readerUrl: 'https://tape.example.net/health',
       label: LABEL,
       nowS: NaN,
     });
     expect(r.status).toBe('unknown');
     expect(r.reason).toBe('clock invalid');
-    expect(r.pool_median).toBeNull();
+    expect(r.reader_value).toBeNull();
   });
 
   it('B4b negative: nowS = Infinity is UNKNOWN "clock invalid"', () => {
     const r = readHouseTape(secondRow(1_000_000), {
+      asset: 'BTC',
       readerUrl: 'https://tape.example.net/health',
       label: LABEL,
       nowS: Infinity,
     });
     expect(r.status).toBe('unknown');
     expect(r.reason).toBe('clock invalid');
-    expect(r.pool_median).toBeNull();
+    expect(r.reader_value).toBeNull();
   });
 
   it('B4c negative: a /health payload with age_s = -1 is UNKNOWN "clock invalid"', () => {
     const r = readHouseTape(health({ ...OK, age_s: -1 }), {
+      asset: 'BTC',
       readerUrl: 'https://tape.example.net/health',
       label: LABEL,
     });
     expect(r.status).toBe('unknown');
     expect(r.reason).toBe('clock invalid');
-    expect(r.pool_median).toBeNull();
+    expect(r.reader_value).toBeNull();
   });
 
   it('B4d negative: a /health payload with age_s = NaN is UNKNOWN "clock invalid"', () => {
     const r = readHouseTape(health({ ...OK, age_s: NaN }), {
+      asset: 'BTC',
       readerUrl: 'https://tape.example.net/health',
       label: LABEL,
     });
     expect(r.status).toBe('unknown');
     expect(r.reason).toBe('clock invalid');
-    expect(r.pool_median).toBeNull();
+    expect(r.reader_value).toBeNull();
   });
 });
 

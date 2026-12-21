@@ -50,7 +50,7 @@ const TAPE = (name = 'btc_tape', extra = '') => `
     @house_tape { asset: "BTC" reader_url: { ref: "user.harbor_reader" } pool: "${POOL}" ${extra} }
   }`;
 const PRICE = (tape = 'btc_tape') => `
-  object "price" { @tape_price { tape: "${tape}" field: "pool_median" } }`;
+  object "price" { @tape_price { tape: "${tape}" field: "reader_value" } }`;
 const PERF = (extra = '') => `
   object "sim" { @tape_performance { tape: "btc_tape" ${extra} } }`;
 const desk = (
