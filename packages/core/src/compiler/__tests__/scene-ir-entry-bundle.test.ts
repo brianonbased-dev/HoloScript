@@ -5,8 +5,9 @@
  * scene on the server. Importing SceneIRCompiler from @holoscript/core/compiler loads every
  * compiler in core; that entry reaches @holoscript/framework's agents and references Python
  * scripts by relative path, so Next refused to bundle the route (3 "Module not found" errors).
- * @holoscript/core/compiler/scene-ir carries the scene compiler alone. These tests bundle it
- * the way a server gets it and pin what it may pull in.
+ * @holoscript/core/compiler/scene-ir carries the scene compiler alone (and the scene parser,
+ * see src/__tests__/package-exports-bundled.test.ts). These tests bundle it the way a server
+ * gets it and pin what it may pull in.
  */
 import { describe, expect, it } from 'vitest';
 import { createRequire } from 'node:module';
@@ -99,11 +100,12 @@ describe('@holoscript/core/compiler/scene-ir on a server', () => {
     expect(wrong.sort()).toEqual([]);
   });
 
-  it('hands out the scene compiler and the scene-to-text helper', async () => {
+  it('hands out the scene parser, the scene compiler and the scene-to-text helper', async () => {
     const entry = (await import('../SceneIREntry')) as Record<string, unknown>;
+    expect(typeof entry.parseHolo).toBe('function');
     expect(typeof entry.SceneIRCompiler).toBe('function');
     expect(typeof entry.toPlainSceneIR).toBe('function');
-    expect(Object.keys(entry).sort()).toEqual(['SceneIRCompiler', 'toPlainSceneIR']);
+    expect(Object.keys(entry).sort()).toEqual(['SceneIRCompiler', 'parseHolo', 'toPlainSceneIR']);
   });
 
   it('is built and declared as compiler/scene-ir', () => {
