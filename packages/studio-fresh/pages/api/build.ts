@@ -4,8 +4,11 @@
  * Plain answers only. Every failure says what happened and that nothing was made,
  * in words a visitor can read. No developer text, and never a made-up scene.
  *
- * Switched off in production until sign-in opens behind its fence (Joseph's ruling
- * 2026-12-20: sign-in opens to everyone only after workspace tools are fenced and proven).
+ * On a server (production) it needs a signed-in visitor: it is switched off until
+ * sign-in is switched on (lib/auth.ts), and then a missing or expired sign-in gets
+ * "Please sign in again." instead of a bare refusal. Only the new Studio's own session
+ * counts (lib/session.ts); old Studio's is not read. Run on your own computer
+ * (development), it needs no sign-in: Joseph's sovereign ruling, 2026-12-21.
  *
  * House AI only (Joseph's ruling 2026-12-20): Brittney runs on the house model server
  * (HoloLlama / HoloServe). Anthropic or any other outside AI is refused before any call,
@@ -13,6 +16,9 @@
  */
 import type { NextApiRequest, NextApiResponse } from 'next';
 import { resolveSovereignProvider } from '@holoscript/llm-provider';
+import { getToken } from 'next-auth/jwt';
+import { minimalClaims, signInState } from '../../lib/auth';
+import { SESSION_COOKIE } from '../../lib/session';
 
 export const MAX_PROMPT_CHARS = 2000;
 export const HOUSE_AI = new Set(['holollama', 'holoserve']);
@@ -22,13 +28,14 @@ const MSG = {
   method: 'Use POST to build a scene.',
   empty: 'Type what you want to see first.',
   tooLong: `That description is too long. Keep it under ${MAX_PROMPT_CHARS.toLocaleString('en-US')} characters.`,
-  off: 'Building is switched off on this server until sign-in is decided. Nothing was made.',
+  off: 'Building is switched off on this server until sign-in opens. Nothing was made.',
+  signIn: 'Please sign in again.',
   unavailable: "Studio can't build right now: no AI is connected. Nothing was made.",
   slow: 'The AI took too long to answer. Nothing was made.',
   noScene: 'The AI answered, but not with a scene. Nothing was made.',
 } as const;
 
-type Reply = { code: string } | { message: string };
+type Reply = { code: string } | { message: string; signIn?: string };
 
 function timeout(ms: number): Promise<never> {
   return new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), ms));
@@ -40,7 +47,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse<
     return res.status(405).json({ message: MSG.method });
   }
   if (process.env.NODE_ENV === 'production') {
-    return res.status(503).json({ message: MSG.off });
+    const signIn = signInState();
+    if (!signIn.on) return res.status(503).json({ message: MSG.off });
+    const token = await getToken({ req, secret: signIn.secret, cookieName: SESSION_COOKIE }).catch(() => null);
+    if (!minimalClaims(token as Record<string, unknown> | null)) {
+      return res.status(401).json({ message: MSG.signIn, signIn: '/signin' });
+    }
   }
 
   const raw = (req.body as { prompt?: unknown } | undefined)?.prompt;

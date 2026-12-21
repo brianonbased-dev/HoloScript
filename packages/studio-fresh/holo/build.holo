@@ -14,7 +14,7 @@ composition "BuildScreen" {
 
     object "Styles" {
       @theme { tag: "style" }
-      @text { content: ".fresh-root{max-width:760px;margin:48px auto;padding:0 16px;font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#18181b} .fresh-root h1{margin:0;font-size:40px} .fresh-hint{font-size:18px;color:#52525b} .fresh-input{font-size:18px;padding:12px 14px;border:1px solid #a1a1aa;border-radius:10px} .fresh-button{align-self:flex-start;font-size:18px;padding:12px 28px;border:none;border-radius:10px;background:#2563eb;color:#fff;cursor:pointer} .fresh-status{font-size:18px;min-height:1.4em;margin:0} .fresh-scene-label{font-size:16px;color:#52525b;margin:8px 0 0} .fresh-scene{white-space:pre-wrap;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px;background:#f4f4f5;border-radius:10px;padding:14px;margin:0}" }
+      @text { content: ".fresh-root{max-width:760px;margin:48px auto;padding:0 16px;font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#18181b} .fresh-root h1{margin:0;font-size:40px} .fresh-hint{font-size:18px;color:#52525b} .fresh-input{font-size:18px;padding:12px 14px;border:1px solid #a1a1aa;border-radius:10px} .fresh-button{align-self:flex-start;font-size:18px;padding:12px 28px;border:none;border-radius:10px;background:#2563eb;color:#fff;cursor:pointer} .fresh-status{font-size:18px;min-height:1.4em;margin:0} .fresh-scene-label{font-size:16px;color:#52525b;margin:8px 0 0} .fresh-link{font-size:18px;color:#2563eb} .fresh-scene{white-space:pre-wrap;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px;background:#f4f4f5;border-radius:10px;padding:14px;margin:0}" }
     }
     object "Title" {
       @text { variant: "h1", content: "Describe it. See it." }
@@ -37,6 +37,11 @@ composition "BuildScreen" {
       @text { variant: "body" }
       @bind { state: "message", fallback: "" }
       @theme { className: "fresh-status", attributes: "{\"role\":\"status\",\"aria-live\":\"polite\"}" }
+    }
+    object "SignInLink" {
+      @when { state: "status", eq: "signin" }
+      @link { href: "/signin", content: "Sign in" }
+      @theme { className: "fresh-link" }
     }
     object "SceneLabel" {
       @when { state: "status", eq: "built" }

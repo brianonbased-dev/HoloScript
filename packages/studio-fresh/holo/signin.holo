@@ -1,0 +1,46 @@
+// Studio, started over: the sign-in screen.
+// Anyone with a GitHub account can sign in (Joseph's ruling 2026-12-20), behind the fence.
+// Built switched off: until the server switches sign-in on, this screen says so and shows
+// no button. The privacy note must stay true to lib/auth.ts (test/signin.test.ts checks it).
+composition "SignInScreen" {
+  object "Root" {
+    @hook { name: "useSignIn", import: "../lib/useSignIn", returns: "status, message, signInWithGitHub" }
+    @layout { flex: "column", gap: "16px" }
+    @theme { className: "fresh-root" }
+
+    object "Styles" {
+      @theme { tag: "style" }
+      @text { content: ".fresh-root{max-width:760px;margin:48px auto;padding:0 16px;font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#18181b} .fresh-root h1{margin:0;font-size:40px} .fresh-hint{font-size:18px;color:#52525b} .fresh-button{align-self:flex-start;font-size:18px;padding:12px 28px;border:none;border-radius:10px;background:#24292f;color:#fff;cursor:pointer} .fresh-status{font-size:18px;min-height:1.4em;margin:0} .fresh-privacy-title{font-size:16px;font-weight:600;margin:16px 0 0} .fresh-privacy{font-size:16px;color:#3f3f46;margin:0} .fresh-link{font-size:16px;color:#2563eb}" }
+    }
+    object "Title" {
+      @text { variant: "h1", content: "Sign in to build" }
+    }
+    object "Hint" {
+      @text { variant: "body", content: "Studio uses your GitHub account to know it's you. Anyone with a GitHub account can sign in." }
+      @theme { className: "fresh-hint" }
+    }
+    object "SignInButton" {
+      @when { state: "status", eq: "ready" }
+      @button { content: "Sign in with GitHub", type: "button" }
+      @event { on: "click", handler: "signInWithGitHub()" }
+      @theme { className: "fresh-button" }
+    }
+    object "Status" {
+      @text { variant: "body" }
+      @bind { state: "message", fallback: "" }
+      @theme { className: "fresh-status", attributes: "{\"role\":\"status\",\"aria-live\":\"polite\"}" }
+    }
+    object "PrivacyTitle" {
+      @text { variant: "body", content: "What Studio keeps" }
+      @theme { className: "fresh-privacy-title" }
+    }
+    object "Privacy" {
+      @text { variant: "body", content: "Your GitHub username and account number, in a cookie on your device, so Studio knows it's you for 7 days. Studio asks GitHub for your public profile only. It never sees your password and never asks for your email. Sign-in keeps no record of you on the server." }
+      @theme { className: "fresh-privacy" }
+    }
+    object "Back" {
+      @link { href: "/", content: "Back to Build" }
+      @theme { className: "fresh-link" }
+    }
+  }
+}

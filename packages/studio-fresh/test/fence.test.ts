@@ -51,10 +51,14 @@ import ts from 'typescript';
 const PKG = path.resolve(__dirname, '..');
 
 /** Every server route the new Studio has. Adding one is a reviewed change to this list. */
-export const ROUTES = ['pages/api/build.ts'];
+export const ROUTES = [
+  'pages/api/build.ts',
+  // GitHub sign-in (next-auth), answering 404 while switched off. Added 2026-12-21.
+  'pages/api/auth/[...nextauth].ts',
+];
 
 /** The only packages the new Studio's code may import. */
-const ALLOWED_PACKAGES = ['react', 'react-dom', 'next', '@holoscript/llm-provider'];
+const ALLOWED_PACKAGES = ['react', 'react-dom', 'next', 'next-auth', '@holoscript/llm-provider'];
 
 const CODE_EXT = /\.(ts|tsx|js|jsx|mjs|cjs|mts|cts)$/;
 /** Tooling files at the package root that Next never serves. No code may import them. */

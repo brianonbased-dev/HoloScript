@@ -12,7 +12,7 @@ export function BuildScreenComponent() {
     <div className="holoscript-2d-root w-full h-full">
       <div style={{"display":"flex","flexDirection":"column","gap":"16px"}} className="fresh-root">
       
-      <style dangerouslySetInnerHTML={{ __html: `.fresh-root{max-width:760px;margin:48px auto;padding:0 16px;font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#18181b} .fresh-root h1{margin:0;font-size:40px} .fresh-hint{font-size:18px;color:#52525b} .fresh-input{font-size:18px;padding:12px 14px;border:1px solid #a1a1aa;border-radius:10px} .fresh-button{align-self:flex-start;font-size:18px;padding:12px 28px;border:none;border-radius:10px;background:#2563eb;color:#fff;cursor:pointer} .fresh-status{font-size:18px;min-height:1.4em;margin:0} .fresh-scene-label{font-size:16px;color:#52525b;margin:8px 0 0} .fresh-scene{white-space:pre-wrap;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px;background:#f4f4f5;border-radius:10px;padding:14px;margin:0}` }} />
+      <style dangerouslySetInnerHTML={{ __html: `.fresh-root{max-width:760px;margin:48px auto;padding:0 16px;font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#18181b} .fresh-root h1{margin:0;font-size:40px} .fresh-hint{font-size:18px;color:#52525b} .fresh-input{font-size:18px;padding:12px 14px;border:1px solid #a1a1aa;border-radius:10px} .fresh-button{align-self:flex-start;font-size:18px;padding:12px 28px;border:none;border-radius:10px;background:#2563eb;color:#fff;cursor:pointer} .fresh-status{font-size:18px;min-height:1.4em;margin:0} .fresh-scene-label{font-size:16px;color:#52525b;margin:8px 0 0} .fresh-link{font-size:18px;color:#2563eb} .fresh-scene{white-space:pre-wrap;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px;background:#f4f4f5;border-radius:10px;padding:14px;margin:0}` }} />
 <h1 className="text-5xl font-bold tracking-tight">
       {`Describe it. See it.`}
       
@@ -30,6 +30,12 @@ export function BuildScreenComponent() {
       {message ?? ""}
       
     </p>
+{(status) === "signin" && (
+      <a className="fresh-link" href="/signin">
+        {`Sign in`}
+        
+      </a>
+    )}
 {(status) === "built" && (
       <p className="fresh-scene-label">
         {`What the AI made (the 3D view comes next):`}

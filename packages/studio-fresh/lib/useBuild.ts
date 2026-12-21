@@ -7,7 +7,7 @@
  */
 import { useCallback, useState } from 'react';
 
-export type BuildStatus = 'idle' | 'building' | 'built' | 'unavailable' | 'error';
+export type BuildStatus = 'idle' | 'building' | 'built' | 'unavailable' | 'signin' | 'error';
 
 export const MSG_EMPTY = 'Type what you want to see first.';
 export const MSG_BUILDING = 'Building your scene…';
@@ -15,6 +15,14 @@ export const MSG_BUILT = 'Your scene is ready.';
 export const MSG_UNAVAILABLE = "Studio can't build right now: no AI is connected. Nothing was made.";
 export const MSG_ERROR = 'Something went wrong while building. Nothing was made.';
 export const MSG_OFFLINE = "Studio can't reach its server right now. Nothing was made.";
+export const MSG_SIGNIN = 'Please sign in again.';
+
+/** What a failed answer means on screen. Never a bare error code. */
+export function failureFor(httpStatus: number, said: string): { status: BuildStatus; message: string } {
+  if (httpStatus === 401) return { status: 'signin', message: MSG_SIGNIN };
+  if (httpStatus === 503) return { status: 'unavailable', message: said || MSG_UNAVAILABLE };
+  return { status: 'error', message: said || MSG_ERROR };
+}
 
 export function useBuild() {
   const [status, setStatus] = useState<BuildStatus>('idle');
@@ -46,13 +54,9 @@ export function useBuild() {
         return;
       }
       const said = typeof body.message === 'string' && body.message ? body.message : '';
-      if (res.status === 503) {
-        setStatus('unavailable');
-        setMessage(said || MSG_UNAVAILABLE);
-        return;
-      }
-      setStatus('error');
-      setMessage(said || MSG_ERROR);
+      const failed = failureFor(res.status, said);
+      setStatus(failed.status);
+      setMessage(failed.message);
     } catch {
       setStatus('error');
       setMessage(MSG_OFFLINE);
