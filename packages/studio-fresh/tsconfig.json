@@ -22,7 +22,8 @@
     "next-env.d.ts",
     "pages/**/*.ts",
     "pages/**/*.tsx",
-    "lib/**/*.ts"
+    "lib/**/*.ts",
+    "lib/**/*.tsx"
   ],
   "exclude": [
     "node_modules",

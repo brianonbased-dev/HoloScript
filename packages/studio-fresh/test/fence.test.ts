@@ -21,7 +21,13 @@
  *      take resolveSovereignProvider and types, nothing else: its main entry also
  *      hands out loadFleetSpec, which reads any file path, and the Anthropic,
  *      OpenAI, Gemini and xAI connections ruling 2 keeps out (my own sweep after
- *      PF's re-check at c5f49031);
+ *      PF's re-check at c5f49031). For the 3D window (2026-12-21) three more entry
+ *      points are allowed, each by the exact names Studio uses: parseHolo,
+ *      SceneIRCompiler and toPlainSceneIR from @holoscript/core/compiler/scene-ir;
+ *      HoloSceneIRRenderer from @holoscript/r3f-renderer/scene; Canvas from
+ *      @react-three/fiber. The core root, core's parser and full compiler entries,
+ *      the renderer's root, three and drei stay refused (the parser entry's parser is
+ *      never set up once bundled: core's package-exports-bundled test);
  *   5. a way to load or run code that the scan cannot read: the code is parsed (with
  *      the TypeScript parser), and it may use process only as process.env, may not
  *      name eval, Function, globalThis, global, window, self, module, exports,
@@ -92,6 +98,10 @@ const ALLOWED_IMPORTS = [
   'next-auth/providers/github',
   'next-auth/react',
   '@holoscript/llm-provider',
+  // The 3D window (2026-12-21): the build route reads the AI's scene, the window draws it.
+  '@holoscript/core/compiler/scene-ir',
+  '@holoscript/r3f-renderer/scene',
+  '@react-three/fiber',
 ];
 /**
  * Entry points whose code may take only the names listed (types are free). The house AI
@@ -102,6 +112,14 @@ const ALLOWED_IMPORTS = [
  */
 const ALLOWED_NAMES: Record<string, string[]> = {
   '@holoscript/llm-provider': ['resolveSovereignProvider'],
+  // The 3D window (2026-12-21). Studio takes the names it needs and no others: fiber hands
+  // out its own renderer roots and event system. The scene parser and compiler come from
+  // core's narrow scene-ir entry; core's full compiler entry (every compiler and exporter,
+  // and @holoscript/framework's agents) stays refused, and so does core's parser entry,
+  // whose parser is never set up once a bundler packs it.
+  '@holoscript/core/compiler/scene-ir': ['parseHolo', 'SceneIRCompiler', 'toPlainSceneIR'],
+  '@holoscript/r3f-renderer/scene': ['HoloSceneIRRenderer'],
+  '@react-three/fiber': ['Canvas'],
 };
 
 /** Imports allowed for types only: next's own value export makes a whole Next server for any folder. */
@@ -582,13 +600,29 @@ describe('fence part 1: each planted opening turns the check red', () => {
     // llm-provider is allowed by its one listed name (its other names are refused: see below).
     const llm = plant({ 'lib/i.ts': "import { resolveSovereignProvider } from '@holoscript/llm-provider';\nexport const x = resolveSovereignProvider;\n" });
     if (llm.some((p) => p.startsWith('lib/i.ts: '))) wrong.push('@holoscript/llm-provider refused');
+    // The 3D window's entries, each by its listed names (other names are refused: see below).
+    for (const [spec, names] of [
+      ['@holoscript/core/compiler/scene-ir', 'parseHolo, SceneIRCompiler, toPlainSceneIR'],
+      ['@holoscript/r3f-renderer/scene', 'HoloSceneIRRenderer'],
+      ['@react-three/fiber', 'Canvas'],
+    ]) {
+      const found = plant({ 'lib/i.ts': `import { ${names} } from '${spec}';\nexport const x = [${names}];\n` });
+      if (found.some((p) => p.startsWith('lib/i.ts: '))) wrong.push(`${spec} refused`);
+    }
     const asTypes = plant({ 'lib/i.ts': "import type { NextApiRequest } from 'next';\nexport type R = NextApiRequest;\n" });
     if (asTypes.length) wrong.push('next for types refused');
     const asValue = plant({ 'lib/i.ts': "import { type NextApiRequest } from 'next';\nimport next from 'next';\nexport type R = NextApiRequest;\nexport const n = next;\n" });
     if (!asValue.includes('lib/i.ts: import "next" is allowed for types only')) wrong.push('next as a value allowed');
     const reexport = plant({ 'lib/i.ts': "export { default } from 'next';\n" });
     if (!reexport.includes('lib/i.ts: import "next" is allowed for types only')) wrong.push('next re-exported as a value allowed');
-    for (const deep of ['react-dom', 'next/dist/compiled/cross-spawn', 'next/dist/compiled/tar', 'next-auth/adapters', '@holoscript/llm-provider/adapters/openai', 'reactx']) {
+    for (const deep of [
+      'react-dom', 'next/dist/compiled/cross-spawn', 'next/dist/compiled/tar', 'next-auth/adapters',
+      '@holoscript/llm-provider/adapters/openai', 'reactx',
+      // The 3D window's packages beyond the listed entries.
+      '@holoscript/core', '@holoscript/core/parser', '@holoscript/core/runtime', '@holoscript/core/compiler',
+      '@holoscript/core/compiler/index', '@holoscript/core/compiler/scene-render-helpers',
+      '@holoscript/r3f-renderer', 'three', '@react-three/drei', '@react-three/fiber/native',
+    ]) {
       const found = plant({ 'lib/i.ts': `import * as m from '${deep}';\nexport const x = m;\n` });
       if (!found.includes(`lib/i.ts: forbidden import "${deep}"`)) wrong.push(`${deep} allowed`);
     }
@@ -707,6 +741,33 @@ describe('fence part 1: each planted opening turns the check red', () => {
       `import type { FleetSpec } from ${L};\nexport type T = FleetSpec;\n`,
       `import { type FleetSpec, resolveSovereignProvider } from ${L};\nexport type T = FleetSpec;\nexport const x = resolveSovereignProvider;\n`,
       `export type { FleetSpec } from ${L};\n`,
+    ];
+    const wrong = allowed.filter((code) => plant({ 'lib/i.ts': code }).some((p) => p.startsWith('lib/i.ts: ')));
+    expect(wrong).toEqual([]);
+  });
+
+  it('a name from the 3D window\'s entries other than the ones Studio uses', () => {
+    const refused: Array<[string, string]> = [
+      ["import { parseHolo } from '@holoscript/core/parser';\nexport const x = parseHolo;\n", 'forbidden import "@holoscript/core/parser"'],
+      ["import { GLTFPipeline } from '@holoscript/core/compiler/scene-ir';\nexport const x = GLTFPipeline;\n", 'takes GLTFPipeline from "@holoscript/core/compiler/scene-ir" (allowed: parseHolo, SceneIRCompiler, toPlainSceneIR)'],
+      ["import * as c from '@holoscript/core/compiler/scene-ir';\nexport const x = c;\n", 'takes every export of "@holoscript/core/compiler/scene-ir" (allowed: parseHolo, SceneIRCompiler, toPlainSceneIR)'],
+      ["export * from '@holoscript/core/compiler/scene-ir';\n", 'passes on every export of "@holoscript/core/compiler/scene-ir" (allowed: parseHolo, SceneIRCompiler, toPlainSceneIR)'],
+      ["export const x = () => import('@holoscript/core/compiler/scene-ir');\n", 'import() takes every export of "@holoscript/core/compiler/scene-ir"'],
+      ["import { SceneIRCompiler } from '@holoscript/core/compiler';\nexport const x = SceneIRCompiler;\n", 'forbidden import "@holoscript/core/compiler"'],
+      ["import { renderSceneIRNode } from '@holoscript/r3f-renderer/scene';\nexport const x = renderSceneIRNode;\n", 'takes renderSceneIRNode from "@holoscript/r3f-renderer/scene" (allowed: HoloSceneIRRenderer)'],
+      ["import { createRoot } from '@react-three/fiber';\nexport const x = createRoot;\n", 'takes createRoot from "@react-three/fiber" (allowed: Canvas)'],
+      ["import fiber from '@react-three/fiber';\nexport const x = fiber;\n", 'takes the default export of "@react-three/fiber" (allowed: Canvas)'],
+    ];
+    const missed: string[] = [];
+    for (const [code, expected] of refused) {
+      if (!plant({ 'lib/i.ts': code }).includes(`lib/i.ts: ${expected}`)) missed.push(code.split('\n')[0]);
+    }
+    expect(missed).toEqual([]);
+    // Control: the listed names, and types, are let through.
+    const allowed = [
+      "import { parseHolo, SceneIRCompiler, toPlainSceneIR } from '@holoscript/core/compiler/scene-ir';\nexport const x = [parseHolo, SceneIRCompiler, toPlainSceneIR];\n",
+      "import { HoloSceneIRRenderer, type HoloSceneIRRendererProps } from '@holoscript/r3f-renderer/scene';\nexport type T = HoloSceneIRRendererProps;\nexport const x = HoloSceneIRRenderer;\n",
+      "import type { R3FNode } from '@holoscript/core/compiler/scene-ir';\nexport type T = R3FNode;\n",
     ];
     const wrong = allowed.filter((code) => plant({ 'lib/i.ts': code }).some((p) => p.startsWith('lib/i.ts: ')));
     expect(wrong).toEqual([]);

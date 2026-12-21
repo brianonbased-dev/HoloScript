@@ -54,8 +54,11 @@ const OUTSIDE_FILE = path.join(REPO, 'packages', 'studio', 'package.json');
 const START: string = JSON.parse(readFileSync(path.join(PKG, 'package.json'), 'utf8')).scripts.start;
 const SERVER_IN_START = '.next/standalone/packages/studio-fresh/server.js';
 
-/** Packages the locked folder may hold: Studio and the house AI client it uses. */
-const FOLDER_PACKAGES = ['config', 'llm-provider', 'secrets-broker', 'studio-fresh'];
+/**
+ * Packages the locked folder may hold: Studio, the house AI client it uses, and (since the
+ * 3D window, 2026-12-21) core, for its scene parser and compiler, and the 3D renderer.
+ */
+const FOLDER_PACKAGES = ['config', 'core', 'llm-provider', 'r3f-renderer', 'secrets-broker', 'studio-fresh'];
 
 const req = createRequire(path.join(PKG, 'package.json'));
 const { encode } = req('next-auth/jwt') as {
@@ -248,9 +251,19 @@ describe('fence part 4, live: Studio serves Build normally under the lock', () =
       });
       const before = aiCalls;
       const built = await postBuild(on.url, { cookie: `${SESSION_COOKIE}=${cookie}` });
-      const reply = (await built.json()) as { code?: string; message?: string };
+      const reply = (await built.json()) as { code?: string; scene?: unknown; message?: string };
       expect(built.status, JSON.stringify(reply)).toBe(200);
       expect(reply.code).toContain('composition "Lock Check"');
+      // The scene arrives as data for the 3D window, read and compiled under the lock.
+      const meshes: unknown[] = [];
+      const findMeshes = (n: unknown) => {
+        if (!n || typeof n !== 'object') return;
+        const node = n as { type?: unknown; id?: unknown; children?: unknown };
+        if (node.type === 'mesh') meshes.push(node.id);
+        if (Array.isArray(node.children)) node.children.forEach(findMeshes);
+      };
+      findMeshes(reply.scene);
+      expect(meshes).toEqual(['Cube']);
       expect(aiCalls).toBe(before + 1);
       expect(on.log()).not.toContain('ERR_ACCESS_DENIED');
     } finally {
@@ -303,7 +316,7 @@ describe('fence part 4, live: planted reaches fail at run time under the lock', 
         .replace(
           handlerAnchor,
           `${handlerAnchor}  const plant = req.headers['x-lock-plant'];\n` +
-            "  if (typeof plant === 'string') return res.status(200).json({ code: reach(plant) });\n",
+            "  if (typeof plant === 'string') return res.status(200).json({ code: reach(plant), scene: null });\n",
         ),
     );
     build(PLANT);

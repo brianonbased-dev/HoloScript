@@ -3570,9 +3570,21 @@ importers:
 
   packages/studio-fresh:
     dependencies:
+      '@holoscript/core':
+        specifier: workspace:*
+        version: link:../core
       '@holoscript/llm-provider':
         specifier: workspace:*
         version: link:../llm-provider
+      '@holoscript/r3f-renderer':
+        specifier: workspace:*
+        version: link:../r3f-renderer
+      '@react-three/drei':
+        specifier: ^10.7.7
+        version: 10.7.8(@react-three/fiber@9.7.0(@types/react@19.2.14)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(three@0.182.0))(@types/react@19.2.14)(@types/three@0.170.0)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(three@0.182.0)
+      '@react-three/fiber':
+        specifier: ^9.5.0
+        version: 9.7.0(@types/react@19.2.14)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(three@0.182.0)
       next:
         specifier: 16.3.8
         version: 16.3.8(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.62.1)(@types/node@24.13.3)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
@@ -3585,6 +3597,9 @@ importers:
       react-dom:
         specifier: ^19.2.4
         version: 19.2.8(react@19.2.8)
+      three:
+        specifier: ^0.182.0
+        version: 0.182.0
     devDependencies:
       '@types/node':
         specifier: ^24.10.1
@@ -3592,6 +3607,9 @@ importers:
       '@types/react':
         specifier: 19.2.14
         version: 19.2.14
+      '@types/three':
+        specifier: ^0.170.0
+        version: 0.170.0
       tsx:
         specifier: ^4.21.0
         version: 4.23.13

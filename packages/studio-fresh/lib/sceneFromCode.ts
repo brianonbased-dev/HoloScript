@@ -1,0 +1,102 @@
+/**
+ * sceneFromCode: read the scene the house AI wrote and turn it into plain scene data the
+ * 3D window can draw. Runs on the server, called by pages/api/build.ts.
+ *
+ * Rule this file keeps: a scene is shown only if Studio could read all of it. Text with
+ * mistakes in it, or a scene with nothing in it to see, gives null, and the page then
+ * shows no scene at all. Never half a scene, never a made-up one.
+ *
+ * Second rule: a scene that names picture, model or sound files, or web addresses, is
+ * refused too. The 3D window would make each visitor's browser fetch them (the
+ * renderer's texture loader takes any address, from any site), and a missing picture
+ * can break the window. Studio's scenes stand on their own: shapes, colours and light.
+ *
+ * The text is only read and compiled. Nothing it names is fetched or opened here.
+ */
+// The parser comes from the scene entry, not @holoscript/core/parser: once bundled, that entry's
+// parser is never set up (core's package-exports-bundled test).
+import { parseHolo, SceneIRCompiler, toPlainSceneIR } from '@holoscript/core/compiler/scene-ir';
+
+/** Longer answers are refused before they are read. */
+export const MAX_SCENE_CHARS = 100_000;
+/** How deep the "is there anything to see" check looks. */
+const MAX_DEPTH = 64;
+
+/** Addresses a browser would fetch from (checked at the start of any text in the scene). */
+const ADDRESS = /^(?:https?:|\/\/|data:|blob:|file:|ftp:|wss?:|javascript:)/i;
+/** Picture, model, sound and font files (checked at the end of any text in the scene). */
+const FILE_ENDING =
+  /\.(?:png|jpe?g|gif|webp|avif|bmp|svg|ico|tiff?|ktx2?|basis|hdr|exr|tga|dds|glb|gltf|obj|fbx|usdz?|ply|stl|splat|spz|drc|mp4|webm|mov|m4v|ogv|mp3|wav|ogg|m4a|aac|flac|ttf|otf|woff2?)(?:[?#].*)?$/i;
+/** Settings the renderer's texture loader reads (r3f-renderer hooks/useHoloTextures.ts). */
+const TEXTURE_KEY = /^(?:textureMaps|textures)$|(?:Map|_map)$/;
+
+function isColour(text: string): boolean {
+  return text.startsWith('#') || /^rgba?\(/i.test(text) || /^hsla?\(/i.test(text);
+}
+
+function isFilled(value: unknown): boolean {
+  if (typeof value === 'string') return value.trim() !== '' && !isColour(value.trim());
+  if (Array.isArray(value)) return value.length > 0;
+  if (value && typeof value === 'object') return JSON.stringify(value) !== '{}';
+  return false;
+}
+
+/**
+ * True when anything in the scene names a file or a web address, or fills a texture
+ * setting. The walk is JSON.stringify's own, so no property is read by a name built at
+ * run time (the fence refuses that). Fails closed: a scene that cannot be walked counts
+ * as naming a file.
+ */
+export function namesAFile(value: unknown): boolean {
+  let found = false;
+  try {
+    JSON.stringify(value, (key: string, item: unknown) => {
+      if (found) return undefined;
+      if (typeof item === 'string') {
+        const text = item.trim();
+        if (ADDRESS.test(text) || FILE_ENDING.test(text)) found = true;
+      }
+      if (TEXTURE_KEY.test(key) && isFilled(item)) found = true;
+      return item;
+    });
+  } catch {
+    return true;
+  }
+  return found;
+}
+
+/** True when the scene holds at least one shape the 3D window draws. */
+export function hasSomethingToSee(node: unknown, depth = 0): boolean {
+  if (!node || typeof node !== 'object' || depth > MAX_DEPTH) return false;
+  const { type, children } = node as { type?: unknown; children?: unknown };
+  if (type === 'mesh') return true;
+  return Array.isArray(children) && children.some((child) => hasSomethingToSee(child, depth + 1));
+}
+
+export type SceneReading = { ok: true; scene: unknown } | { ok: false; why: 'unreadable' | 'files' };
+
+/** Read the AI's text. Says why when there is no scene to show. */
+export function readScene(code: unknown): SceneReading {
+  if (typeof code !== 'string' || !code.trim() || code.length > MAX_SCENE_CHARS) {
+    return { ok: false, why: 'unreadable' };
+  }
+  let scene: unknown;
+  try {
+    const parsed = parseHolo(code);
+    if (!parsed || !parsed.success || !parsed.ast || (parsed.errors && parsed.errors.length > 0)) {
+      return { ok: false, why: 'unreadable' };
+    }
+    scene = toPlainSceneIR(new SceneIRCompiler({}).compileComposition(parsed.ast));
+  } catch {
+    return { ok: false, why: 'unreadable' };
+  }
+  if (namesAFile(scene)) return { ok: false, why: 'files' };
+  if (!hasSomethingToSee(scene)) return { ok: false, why: 'unreadable' };
+  return { ok: true, scene };
+}
+
+/** The scene data to show, or null when there is none. */
+export function sceneFromCode(code: unknown): unknown | null {
+  const reading = readScene(code);
+  return reading.ok ? reading.scene : null;
+}
