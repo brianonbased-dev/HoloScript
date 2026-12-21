@@ -147,7 +147,10 @@ Inline trait syntax with explicit component and import path.
 | `component`       | `string` | React component name to import and render. Defaults to the slot name.                                         |
 | `import`          | `string` | Module path for the `import` statement. Defaults to `@/components/<component>`.                               |
 | `props`           | `object` | Nested props object passed to the component via spread.                                                       |
+| `bind`            | `string` | Live page values to pass, comma-separated (`bind: "scene, status"` gives `scene={scene} status={status}`). Each name is a hook return or state field; anything but a plain identifier is refused at compile time. |
 | _(any other key)_ | _any_    | Flat scalar props forwarded to the component via spread.                                                      |
+
+Static props (`props` and flat keys) are written into the page as fixed values; use `bind` for anything that changes while the page is open. A slot obeys `@when` like any other node: `@when { state: "status", eq: "built" }` on the slot's object shows the component only while the condition holds.
 
 ### Compiler-side slot registry
 

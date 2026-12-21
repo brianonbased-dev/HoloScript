@@ -398,7 +398,7 @@ export default ${safeName}Component;${contractExport}
       // own name/component/import/props) AND an optional nested `props: {...}`. Flat
       // keys let a .holo page pass simple scalars (e.g. sceneName: "...") without the
       // nested-object trait grammar (which only round-trips inside arrays).
-      const RESERVED_SLOT_KEYS = new Set(['name', 'component', 'import', 'props']);
+      const RESERVED_SLOT_KEYS = new Set(['name', 'component', 'import', 'props', 'bind']);
       const slotProps: Record<string, unknown> = {};
       for (const [k, v] of Object.entries(traits.slot)) {
         if (!RESERVED_SLOT_KEYS.has(k)) slotProps[k] = v;
@@ -407,9 +407,20 @@ export default ${safeName}Component;${contractExport}
         Object.assign(slotProps, traits.slot.props as Record<string, unknown>);
       }
       const propsStr = Object.keys(slotProps).length ? ` {...${JSON.stringify(slotProps)}}` : '';
-      return `<div data-holo-slot="${slotName}">
-        <${component}${propsStr} />
+      // `bind: "scene, status"` passes live page values (hook returns, state) to the component
+      // under the same names: scene={scene}. Plain identifiers only, so nothing can be injected.
+      const boundStr = this.buildSlotBindings(traits.slot.bind);
+      let element = `<div data-holo-slot="${slotName}">
+        <${component}${propsStr}${boundStr} />
       </div>`;
+      // @when gates a slot like any other node (the early return used to skip it silently).
+      const slotWhen = this.buildWhenCondition(traits);
+      if (slotWhen) {
+        element = `{${slotWhen} && (
+      ${element.split('\n').join('\n  ')}
+    )}`;
+      }
+      return element;
     }
 
     // @fetch trait: register a fetch call and bind to state
@@ -2604,6 +2615,21 @@ export default ${safeName}Component;${contractExport}
    * an empty-state only when `status eq "empty"`). Returns `null` when the trait is
    * absent or specifies no comparison → caller emits the element unchanged.
    */
+  /** `@slot { bind: "a, b" }` -> ` a={a} b={b}`. Throws on anything but plain identifiers. */
+  private buildSlotBindings(bind: unknown): string {
+    if (bind === undefined || bind === null || bind === '') return '';
+    const names = String(bind)
+      .split(',')
+      .map((n) => n.trim())
+      .filter(Boolean);
+    for (const n of names) {
+      if (!/^[A-Za-z_$][\w$]*$/.test(n)) {
+        throw new Error(`Native2DCompiler @slot bind: invalid name ${JSON.stringify(n)}`);
+      }
+    }
+    return names.map((n) => ` ${n}={${n}}`).join('');
+  }
+
   private buildWhenCondition(traits: Record<string, any>): string | null {
     const when = traits.when;
     if (!when || !when.state) return null;
