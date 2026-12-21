@@ -10,9 +10,12 @@
  *   2. page-level server code (getServerSideProps and friends);
  *   3. a next.config rewrite or redirect, which could forward a visitor to old
  *      Studio's workspace routes without any code here;
- *   4. an import of anything outside a short allowlist: no file system, no
- *      programs, no git or GitHub clients, no other workspace package, and no
- *      relative path that leaves the package (for example into old Studio);
+ *   4. an import of anything outside an exact list of entry points: no file system,
+ *      no programs, no git or GitHub clients, no other workspace package, no
+ *      relative path that leaves the package (for example into old Studio), and no
+ *      file deep inside an allowed package (next ships a program runner and a
+ *      server maker; llm-provider ships its outside-AI connections). next itself
+ *      may be imported for its types only;
  *   5. a way to load or run code that the scan cannot read: the code is parsed (with
  *      the TypeScript parser), and it may use process only as process.env, may not
  *      name eval, Function, globalThis, global, window, self, module, exports,
@@ -23,7 +26,11 @@
  *      time). A file that does not parse cleanly fails too. (Tightened after PF's
  *      review at 00c7d802 found a require built from fragments through
  *      process.mainModule, and again after PF's re-check at 446e499d found the same
- *      properties read by destructuring.)
+ *      properties read by destructuring.) Also refused, from my own sweep after
+ *      that re-check: Object (its helpers read properties by a name built at run
+ *      time and reach the Function constructor), Proxy, arguments, a with
+ *      statement, and the properties require, process, getBuiltinModule,
+ *      prepareStackTrace and captureStackTrace.
  *   6. a symbolic link, which could smuggle outside files in under a safe name.
  *
  * The allowlist trusts @holoscript/llm-provider as the AI client. Its only file
@@ -60,8 +67,22 @@ export const ROUTES = [
   'pages/api/auth/[...nextauth].ts',
 ];
 
-/** The only packages the new Studio's code may import. */
-const ALLOWED_PACKAGES = ['react', 'react-dom', 'next', 'next-auth', '@holoscript/llm-provider'];
+/**
+ * The only imports the new Studio's code may make, each exactly as written. A whole
+ * package is never allowed: files deep inside one can do anything (next ships
+ * dist/compiled/cross-spawn, which runs programs; llm-provider ships
+ * adapters/anthropic, which ruling 2 keeps out).
+ */
+const ALLOWED_IMPORTS = [
+  'react',
+  'next-auth',
+  'next-auth/jwt',
+  'next-auth/providers/github',
+  'next-auth/react',
+  '@holoscript/llm-provider',
+];
+/** Imports allowed for types only: next's own value export makes a whole Next server for any folder. */
+const TYPE_ONLY_IMPORTS = ['next'];
 
 const CODE_EXT = /\.(ts|tsx|js|jsx|mjs|cjs|mts|cts)$/;
 /** Tooling files at the package root that Next never serves. No code may import them. */
@@ -73,11 +94,13 @@ const PAGE_SERVER_CODE = /\b(getServerSideProps|getStaticProps|getStaticPaths|ge
 const FORBIDDEN_NAMES = new Set([
   'eval', 'Function', 'globalThis', 'global', 'window', 'self', 'module', 'exports', 'require',
   'Reflect', 'createRequire', '__non_webpack_require__', '__webpack_require__', '__webpack_modules__',
+  'Object', 'Proxy', 'arguments',
 ]);
 /** Properties that lead from ordinary values to loaders, native bindings or the Function constructor. */
 const FORBIDDEN_PROPERTIES = new Set([
   'constructor', 'prototype', '__proto__', 'mainModule', 'binding', '_linkedBinding', 'dlopen',
   'caller', 'callee', '__defineGetter__', '__defineSetter__', '__lookupGetter__', '__lookupSetter__',
+  'require', 'process', 'getBuiltinModule', 'prepareStackTrace', 'captureStackTrace',
 ]);
 
 function walk(root: string, rel = '', out: string[] = [], links: string[] = []) {
@@ -121,6 +144,22 @@ function isPropertyName(id: ts.Identifier): boolean {
     (ts.isPropertySignature(parent) && parent.name === id) ||
     ts.isJsxAttribute(parent) ||
     (ts.isBindingElement(parent) && parent.propertyName === id)
+  );
+}
+
+/** Is this import or export used for types only (erased before the code runs)? */
+function typeOnly(node: ts.ImportDeclaration | ts.ExportDeclaration): boolean {
+  if (ts.isExportDeclaration(node)) {
+    if (node.isTypeOnly) return true;
+    const clause = node.exportClause;
+    return !!clause && ts.isNamedExports(clause) && clause.elements.length > 0 && clause.elements.every((e) => e.isTypeOnly);
+  }
+  const clause = node.importClause;
+  if (!clause) return false;
+  if (clause.isTypeOnly) return true;
+  const named = clause.namedBindings;
+  return (
+    !clause.name && !!named && ts.isNamedImports(named) && named.elements.length > 0 && named.elements.every((e) => e.isTypeOnly)
   );
 }
 
@@ -176,14 +215,16 @@ function scanCode(root: string, file: string, text: string, problems: string[]) 
     const key = propertyKeyOf(node);
     if (key && !inType(node)) checkKey(key);
     if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier) {
-      if (ts.isStringLiteral(node.moduleSpecifier)) checkSpecifier(root, file, node.moduleSpecifier.text, problems);
+      if (ts.isStringLiteral(node.moduleSpecifier)) checkSpecifier(root, file, node.moduleSpecifier.text, problems, typeOnly(node));
       else report('import with a computed name cannot be checked');
     } else if (ts.isImportEqualsDeclaration(node)) {
       report('import = require() is not allowed');
     } else if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
       const arg = node.arguments[0];
-      if (arg && isLiteralKey(arg) && !ts.isNumericLiteral(arg)) checkSpecifier(root, file, arg.text, problems);
+      if (arg && isLiteralKey(arg) && !ts.isNumericLiteral(arg)) checkSpecifier(root, file, arg.text, problems, false);
       else report('import() with a computed name cannot be checked');
+    } else if (ts.isWithStatement(node)) {
+      report('uses a with statement');
     } else if (ts.isMetaProperty(node)) {
       report(`uses ${node.getText(source)}`);
     } else if (ts.isElementAccessExpression(node)) {
@@ -204,11 +245,7 @@ function scanCode(root: string, file: string, text: string, problems: string[]) 
   visit(source);
 }
 
-function packageAllowed(spec: string): boolean {
-  return ALLOWED_PACKAGES.some((name) => spec === name || spec.startsWith(`${name}/`));
-}
-
-function checkSpecifier(root: string, file: string, spec: string, problems: string[]) {
+function checkSpecifier(root: string, file: string, spec: string, problems: string[], forTypes: boolean) {
   if (spec.startsWith('.')) {
     const target = path.resolve(root, path.dirname(file), spec);
     const inside = path.relative(root, target);
@@ -221,7 +258,9 @@ function checkSpecifier(root: string, file: string, spec: string, problems: stri
     }
     return;
   }
-  if (!packageAllowed(spec)) {
+  if (TYPE_ONLY_IMPORTS.includes(spec)) {
+    if (!forTypes) problems.push(`${file}: import "${spec}" is allowed for types only`);
+  } else if (!ALLOWED_IMPORTS.includes(spec)) {
     problems.push(`${file}: forbidden import "${spec}"`);
   }
 }
@@ -388,6 +427,24 @@ describe('fence part 1: each planted opening turns the check red', () => {
     ['D12 destructuring in catch', "let C: any;\ntry { throw () => 0; } catch ({ constructor: K }) { C = K; }\nexport const c = C;\n"],
     ['D13 destructuring in for-of', "let C: any;\nfor (const { constructor: K } of [() => 0] as any[]) C = K;\nexport const c = C;\n"],
   );
+  // My own sweep after PF's re-check at 446e499d: each of these passed the scan at c85817f1.
+  // In plain Node (2026-12-21), E1-E3 read mainModule or reach the Function constructor,
+  // E5 runs a program, E6 builds a Next server for old Studio's folder, E7 gets call-site
+  // objects; the rest are the same reach by other spellings.
+  HIDDEN_REACH.push(
+    ['E1 Object.getOwnPropertyDescriptor with a name built from fragments', "export const f = (o: any) => Object.getOwnPropertyDescriptor(o, 'main' + 'Module');\n"],
+    ['E2 Object.entries with a name built from fragments', "export const f = (o: any) => Object.entries(o).find(([k]) => k === 'main' + 'Module');\n"],
+    ['E3 the Function constructor from Object helpers, unnamed', "export const fns = Object.values(Object.getOwnPropertyDescriptors(Object.getPrototypeOf(() => 0)));\n"],
+    ['E4 .require on a handed-in value', "export const f = (m: any) => m.require('f' + 's');\n"],
+    ['E5 a program runner inside next', "import spawn from 'next/dist/compiled/cross-spawn';\nexport const run = () => spawn.sync('id');\n"],
+    ["E6 next's server maker pointed at old Studio", "import next from 'next';\nexport const app = next({ dir: '../studio' });\n"],
+    ['E7 a stack-trace hook', "export const f = () => { (Error as any).prepareStackTrace = (_e: any, s: any) => s; return new Error().stack; };\n"],
+    ['E8 a with statement', "export function f(o: any) { with (o) { return mainModule; } }\n"],
+    ['E9 an outside-AI connection inside llm-provider (ruling 2)', "import * as outside from '@holoscript/llm-provider/adapters/anthropic';\nexport const a = outside;\n"],
+    ['E10 the global object from a plain call, then .process', "export const g = (function (this: any) { return this; })();\nexport const p = g && g.process;\n"],
+    ['E11 arguments', "export function f() { return arguments; }\n"],
+    ['E12 Proxy', "export const trap = new Proxy({}, { get: (_t, k) => k });\n"],
+  );
   for (const [label, code] of HIDDEN_REACH) {
     it(`hidden reach: ${label}`, () => {
       const found = plant({ 'lib/hidden.ts': code });
@@ -399,10 +456,12 @@ describe('fence part 1: each planted opening turns the check red', () => {
   const EVERY_FORBIDDEN_NAME = [
     'eval', 'Function', 'globalThis', 'global', 'window', 'self', 'module', 'exports', 'require',
     'Reflect', 'createRequire', '__non_webpack_require__', '__webpack_require__', '__webpack_modules__',
+    'Object', 'Proxy', 'arguments',
   ];
   const EVERY_FORBIDDEN_PROPERTY = [
     'constructor', 'prototype', '__proto__', 'mainModule', 'binding', '_linkedBinding', 'dlopen',
     'caller', 'callee', '__defineGetter__', '__defineSetter__', '__lookupGetter__', '__lookupSetter__',
+    'require', 'process', 'getBuiltinModule', 'prepareStackTrace', 'captureStackTrace',
   ];
   it('each forbidden name and property is refused on its own, in every spelling', () => {
     const missed: string[] = [];
@@ -427,6 +486,26 @@ describe('fence part 1: each planted opening turns the check red', () => {
       }
     }
     expect(missed).toEqual([]);
+  });
+
+  it('allows exactly the listed imports, next for types only, and nothing deep inside a package', () => {
+    const wrong: string[] = [];
+    // Written out here, apart from the scan's own lists, so a change there turns this red.
+    for (const spec of ['react', 'next-auth', 'next-auth/jwt', 'next-auth/providers/github', 'next-auth/react', '@holoscript/llm-provider']) {
+      const found = plant({ 'lib/i.ts': `import * as m from '${spec}';\nexport const x = m;\n` });
+      if (found.some((p) => p.startsWith('lib/i.ts: '))) wrong.push(`${spec} refused`);
+    }
+    const asTypes = plant({ 'lib/i.ts': "import type { NextApiRequest } from 'next';\nexport type R = NextApiRequest;\n" });
+    if (asTypes.length) wrong.push('next for types refused');
+    const asValue = plant({ 'lib/i.ts': "import { type NextApiRequest } from 'next';\nimport next from 'next';\nexport type R = NextApiRequest;\nexport const n = next;\n" });
+    if (!asValue.includes('lib/i.ts: import "next" is allowed for types only')) wrong.push('next as a value allowed');
+    const reexport = plant({ 'lib/i.ts': "export { default } from 'next';\n" });
+    if (!reexport.includes('lib/i.ts: import "next" is allowed for types only')) wrong.push('next re-exported as a value allowed');
+    for (const deep of ['react-dom', 'next/dist/compiled/cross-spawn', 'next/dist/compiled/tar', 'next-auth/adapters', '@holoscript/llm-provider/adapters/openai', 'reactx']) {
+      const found = plant({ 'lib/i.ts': `import * as m from '${deep}';\nexport const x = m;\n` });
+      if (!found.includes(`lib/i.ts: forbidden import "${deep}"`)) wrong.push(`${deep} allowed`);
+    }
+    expect(wrong).toEqual([]);
   });
 
   it('a rewrite that forwards visitors to old Studio', () => {
