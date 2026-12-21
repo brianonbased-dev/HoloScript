@@ -15,6 +15,7 @@ Job 1 test.
 | `test/fence.test.ts` | The fence, part 1 (`pnpm test`): the package's only server routes are `pages/api/build.ts` and the sign-in route, and no code here may reach files, run programs, use git or GitHub clients, or import old Studio. Imports come from an exact list of entry points (nothing deep inside a package; next for its types only). It reads each file as code (TypeScript parser): process only as process.env, no eval, Function, globalThis, module, require, Object, Proxy, arguments or with, no constructor, mainModule, require or process as a property in any spelling (after a dot, in brackets, by destructuring or as an object key), and every property name spelled out in the source. It plants each kind of opening in a copy, including 13 hidden-require forms, 13 destructuring forms and 12 more from a later sweep, and checks it is caught. Adding a route means changing its list on purpose. |
 | `test/old-studio-gate.test.ts` | The fence, part 2: reads every old Studio route file and sends an outside GitHub account through old Studio's own gate on each route that is not public by old Studio's declared rule. Every try must be refused as "not on the invite list"; no workspace route may be public. Two controls make sure the check can fail. Old Studio's code is only read, never changed. |
 | `lib/session.ts` | The fence, part 3: the settings any future sign-in must use. Its own cookie name (`studio-fresh.session`) and its own secret (`STUDIO_FRESH_AUTH_SECRET`); refuses to start if the secret is missing, short, or the same as old Studio's. |
+| `test/lock.test.ts`, `test/lock.live.test.ts`, `next.config.mjs` | The fence, part 4: the server lock (Joseph's ruling, 2026-12-21). `pnpm build` makes Studio one self-contained folder (`.next/standalone`), and `pnpm start` runs it with Node's permission model on: it may read that folder and nothing else, and may not write files, run programs, start worker threads or load native add-ons, whatever the code says. `pnpm test` checks the start command, build command and build settings are exactly the proven ones. `pnpm test:lock` (a few minutes, two builds) proves it live: Studio serves its pages, sign-in and Build under the lock; a copy with a planted read of old Studio's files, a planted program run and a planted write reaches all three without the lock and is refused all three with it; and the locked folder holds nothing from old Studio and no link pointing out of it. Not covered: network access, settings from the environment, and `pnpm dev` (a creator's own computer, unlocked by design). |
 | `test/session-separation.test.ts` | Proves old Studio refuses a session signed with the new Studio's settings, even for the founder, under any cookie name. A control shows the same session signed with old Studio's secret gets in. |
 | `pages/api/build.ts` | The server side: asks the house AI chooser (`@holoscript/llm-provider`) for a scene. House AI only (HoloLlama / HoloServe): Anthropic or any other outside AI is refused before any call (Joseph's ruling, 2026-12-20). Plain-words answers only. In production it is switched off while sign-in is off, and once sign-in is on it asks for the new Studio's own session (old Studio's cookies and secret are refused). On your own computer (development) it needs no sign-in, so running Studio yourself stays free. |
 | `holo/signin.holo` | The sign-in screen, written in HoloScript, generated to `pages/signin.tsx`. One "Sign in with GitHub" button, shown only when sign-in is on, and a plain note of what Studio keeps. |
@@ -32,6 +33,16 @@ There are no hand-written screen files. The render-surface gate
 corepack pnpm --workspace-concurrency=1 --filter "@holoscript/cli..." run build   # once, for the compiler
 corepack pnpm --filter @holoscript/studio-fresh dev                              # http://localhost:3200
 ```
+
+On a server, build and start it locked (Node 22 or later; set `PORT`, default 3000):
+
+```bash
+corepack pnpm --filter @holoscript/studio-fresh build
+PORT=3200 corepack pnpm --filter @holoscript/studio-fresh start
+```
+
+Anything the server must read at run time has to sit inside `.next/standalone`. A setting that
+points at a file elsewhere (for example `HOLOSERVE_PARITY_REGISTRY`) is refused by the lock.
 
 With no AI configured, pressing Build says: "Studio can't build right now: no AI is connected.
 Nothing was made." That is the intended answer, not a fault.
