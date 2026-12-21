@@ -13,14 +13,23 @@
  * unused, so the call never runs and the class is never made. @holoscript/core/parser
  * itself has this fault on main; this file does not change that entry (see below).
  *
- * The fix this file holds: @holoscript/core/compiler/scene-ir hands out parseHolo too,
- * re-exported from the parser's own module, so the entry's built file carries the init call
- * itself; a bundler keeps it because the entry's names are used. (Listing the entry under
- * "sideEffects" was tried and is not needed: Next's webpack build answered the same with and
- * without it, 2026-12-21.) The check bundles a small consumer with esbuild as a server
- * bundler would (the "sideEffects" list obeyed), runs it, and expects a parsed cube.
- * Re-exporting parseHolo through the parser index instead puts the init call back in the
- * shared chunk, and this check goes red with the original error.
+ * The fix this file holds has two parts.
+ * 1. @holoscript/core/compiler/scene-ir hands out parseHolo too, re-exported from the
+ *    parser's own module, so the entry's built file carries the init call itself. esbuild
+ *    keeps it because the entry's names are used. Re-exporting parseHolo through the parser
+ *    index instead puts the init call back in the shared chunk, and the esbuild check goes red
+ *    with the original error.
+ * 2. The entry's built file is listed under "sideEffects". webpack (Next's bundler) goes
+ *    further than esbuild: when a file is marked side-effect free and only hands names on, it
+ *    takes the names straight from the chunk and never runs the file, so the init call in it
+ *    is skipped and the same error comes back. Correction, 2026-12-21: an earlier note here
+ *    said the listing was not needed, because a Next build answered the same with and without
+ *    it. That build reused Next's cache. A clean Next build without the listing answers
+ *    "nothing Studio could show", and so does the webpack check below.
+ *
+ * The checks bundle a small consumer as a server bundler would (the "sideEffects" list
+ * obeyed), once with esbuild and once with webpack in production mode, run it, and expect a
+ * parsed cube.
  *
  * Needs a built core (pnpm --filter @holoscript/core build). It FAILS, not skips, without
  * one, like package-exports-require.test.ts.
@@ -40,6 +49,17 @@ const pkg = JSON.parse(readFileSync(path.join(coreRoot, 'package.json'), 'utf8')
 const req = createRequire(import.meta.url);
 // esbuild is tsup's own dependency (tsup is this package's build tool); no new dependency.
 const esbuild = createRequire(req.resolve('tsup'))('esbuild') as typeof import('esbuild');
+// webpack reaches this package through the workspace's hoisting (.npmrc shamefully-hoist; Next
+// and others bring it). Not declared here, so the webpack check fails with this message, not
+// skips, if a different install layout leaves it out.
+function loadWebpack(): (config: object, done: (err: Error | null, stats?: WebpackStats) => void) => void {
+  try {
+    return req(req.resolve('webpack'));
+  } catch {
+    throw new Error('webpack is not reachable from @holoscript/core; the webpack check cannot run');
+  }
+}
+type WebpackStats = { hasErrors(): boolean; toString(preset: string): string };
 
 /** The file a bundler reaches for @holoscript/core/compiler/scene-ir, from the exports map. */
 const SCENE_IR_FILE = path.join(coreRoot, (pkg.exports['./compiler/*']?.import ?? '').replace('*', 'scene-ir'));
@@ -63,6 +83,43 @@ try {
 console.log(JSON.stringify(out));
 `;
 
+function runBundled(dir: string, file: string): Record<string, unknown> {
+  return JSON.parse(execFileSync(process.execPath, [path.join(dir, file)], { encoding: 'utf8', timeout: 60_000 }).trim());
+}
+
+/** Bundle the consumer for Node with webpack in production mode (as Next does), then run it. */
+async function webpackAndRun(): Promise<Record<string, unknown>> {
+  const webpack = loadWebpack();
+  const dir = mkdtempSync(path.join(tmpdir(), 'core-webpacked-'));
+  try {
+    writeFileSync(path.join(dir, 'consumer.mjs'), CONSUMER);
+    await new Promise<void>((resolve, reject) => {
+      webpack(
+        {
+          mode: 'production', // turns on webpack's "sideEffects" handling
+          target: 'node',
+          context: dir,
+          entry: path.join(dir, 'consumer.mjs'),
+          output: { path: dir, filename: 'bundle.cjs' },
+          devtool: false,
+          optimization: { minimize: false },
+          externals: { typescript: 'commonjs typescript' },
+          performance: { hints: false },
+          infrastructureLogging: { level: 'error' },
+        },
+        (err, stats) => {
+          if (err) reject(err);
+          else if (!stats || stats.hasErrors()) reject(new Error(stats?.toString('errors-only') ?? 'no stats'));
+          else resolve();
+        }
+      );
+    });
+    return runBundled(dir, 'bundle.cjs');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 /** Bundle the consumer for Node, then run it in its own process. */
 async function bundleAndRun(obeySideEffects: boolean): Promise<Record<string, unknown>> {
   const result = await esbuild.build({
@@ -80,7 +137,7 @@ async function bundleAndRun(obeySideEffects: boolean): Promise<Record<string, un
   try {
     const file = path.join(dir, 'consumer.mjs');
     writeFileSync(file, result.outputFiles[0].text);
-    return JSON.parse(execFileSync(process.execPath, [file], { encoding: 'utf8', timeout: 60_000 }).trim());
+    return runBundled(dir, 'consumer.mjs');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -97,6 +154,10 @@ describe('@holoscript/core/compiler/scene-ir after a bundler packs it', () => {
 
   it('control: the same consumer works when the bundler ignores the list', async () => {
     expect(await bundleAndRun(false)).toEqual({ parsed: true, errors: 0, meshes: 1 });
+  }, 120_000);
+
+  it('parses and compiles a cube after webpack packs it in production mode, as Next does', async () => {
+    expect(await webpackAndRun()).toEqual({ parsed: true, errors: 0, meshes: 1 });
   }, 120_000);
 
 });

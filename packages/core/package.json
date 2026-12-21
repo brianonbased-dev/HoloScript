@@ -9,7 +9,8 @@
   "sideEffects": [
     "./src/traits/visual/index.ts",
     "./dist/traits/index.js",
-    "./dist/index.js"
+    "./dist/index.js",
+    "./dist/compiler/scene-ir.js"
   ],
   "files": [
     "bin",
