@@ -7,6 +7,7 @@
 import type { R3FNode } from '@holoscript/core';
 import { MATERIAL_PRESETS } from '@holoscript/core';
 import { ProceduralGeometryComponent } from '../components/ProceduralMesh';
+import { traitMapOf } from './traitMap';
 
 // =============================================================================
 // Geometry Factory
@@ -25,8 +26,8 @@ export function resolveDisplacementPlaneSegments(
   props: Record<string, any>,
   detail: LODDetail
 ): [number, number] | null {
-  const traits = node?.traits;
-  const cfg = traits?.has('displacement')
+  const traits = traitMapOf(node);
+  const cfg = traits.has('displacement')
     ? ((traits.get('displacement') || {}) as Record<string, unknown>)
     : {};
 
@@ -39,7 +40,7 @@ export function resolveDisplacementPlaneSegments(
   const auto =
     cfg.auto_segments === true || props.auto_segments === true || props.autoSegments === true;
 
-  const hasTrait = traits?.has('displacement') === true;
+  const hasTrait = traits.has('displacement');
 
   if (seg == null && !hasTrait && !auto) {
     return null;
@@ -226,8 +227,8 @@ export function getMaterialProps(
   }
 
   // @displacement trait — mesh displacement scale/bias (depth map wired by hologram pipeline)
-  const traits = node.traits;
-  if (traits?.has('displacement')) {
+  const traits = traitMapOf(node);
+  if (traits.has('displacement')) {
     const cfg = (traits.get('displacement') || {}) as Record<string, unknown>;
     const scale =
       (typeof cfg.scale === 'number' ? cfg.scale : undefined) ??
