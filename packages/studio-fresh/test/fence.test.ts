@@ -12,8 +12,10 @@
  *      Studio's workspace routes without any code here;
  *   4. an import of anything outside an exact list of entry points: no file system,
  *      no programs, no git or GitHub clients, no other workspace package, no
- *      relative path that leaves the package (for example into old Studio), and no
- *      file deep inside an allowed package (next ships a program runner and a
+ *      relative path that leaves the package (for example into old Studio) or that
+ *      enters a folder this scan does not read (test, node_modules, .next, holo, or
+ *      any name starting with a dot, at any depth: one list for both, after PF's
+ *      re-check at c5f49031), and no file deep inside an allowed package (next ships a program runner and a
  *      server maker; llm-provider ships its outside-AI connections). next itself
  *      may be imported for its types only;
  *   5. a way to load or run code that the scan cannot read: the code is parsed (with
@@ -31,7 +33,12 @@
  *      time and reach the Function constructor), Proxy, arguments, a with
  *      statement, and the properties require, process, getBuiltinModule,
  *      prepareStackTrace and captureStackTrace.
- *   6. a symbolic link, which could smuggle outside files in under a safe name.
+ *   6. a symbolic link, which could smuggle outside files in under a safe name;
+ *   7. TypeScript settings that re-point imports: paths, baseUrl or extends in
+ *      tsconfig.json, or a jsconfig.json. Next follows them when it bundles, so they
+ *      could point an allowed import name at a file this scan never reads. (Found in
+ *      my own sweep after PF's re-check at c5f49031.) The rest of next.config is held
+ *      whole by fence part 4 (test/lock.test.ts).
  *
  * The allowlist trusts @holoscript/llm-provider as the AI client. Its only file
  * read (sovereign-resolver.ts) opens a path the server owner sets in
@@ -88,6 +95,16 @@ const CODE_EXT = /\.(ts|tsx|js|jsx|mjs|cjs|mts|cts)$/;
 /** Tooling files at the package root that Next never serves. No code may import them. */
 const TOOLING_FILES = ['vitest.config.mts'];
 const SKIP_DIRS = new Set(['node_modules', '.next', 'test', 'holo']);
+/**
+ * Names this scan does not read: the folders above and any name starting with a dot.
+ * The walk skips them, and the same rule refuses any relative import whose path
+ * passes through one, at any depth (PF's re-check at c5f49031 found the two lists
+ * apart: an import into holo/, lib/test/, a dot-folder or lib/node_modules/ went
+ * unread and unrefused).
+ */
+function skippedName(name: string): boolean {
+  return SKIP_DIRS.has(name) || name.startsWith('.');
+}
 const SERVER_ENTRY_NAMES = /^(middleware|proxy|instrumentation|server)\.(ts|tsx|js|jsx|mjs|cjs)$/;
 const PAGE_SERVER_CODE = /\b(getServerSideProps|getStaticProps|getStaticPaths|getInitialProps)\b/;
 /** Names that reach the global object, a module loader, or turn a string into code. */
@@ -112,7 +129,7 @@ function walk(root: string, rel = '', out: string[] = [], links: string[] = []) 
       continue;
     }
     if (stat.isDirectory()) {
-      if (SKIP_DIRS.has(name) || name.startsWith('.')) continue;
+      if (skippedName(name)) continue;
       walk(root, relPath, out, links);
     } else {
       out.push(relPath);
@@ -249,10 +266,11 @@ function checkSpecifier(root: string, file: string, spec: string, problems: stri
   if (spec.startsWith('.')) {
     const target = path.resolve(root, path.dirname(file), spec);
     const inside = path.relative(root, target);
+    const skipped = inside.split(path.sep).find(skippedName);
     if (inside.startsWith('..') || path.isAbsolute(inside)) {
       problems.push(`${file}: import "${spec}" leaves the package`);
-    } else if (/^(test|node_modules|\.next)(\/|$)/.test(inside.split(path.sep).join('/'))) {
-      problems.push(`${file}: import "${spec}" reaches into ${inside.split(path.sep)[0]}`);
+    } else if (skipped) {
+      problems.push(`${file}: import "${spec}" reaches into ${skipped}, a name the scan skips`);
     } else if (TOOLING_FILES.some((t) => inside === t || inside === t.replace(/\.[^.]+$/, ''))) {
       problems.push(`${file}: import "${spec}" reaches a tooling file`);
     }
@@ -296,6 +314,24 @@ export function findOpenings(root: string): string[] {
     }
   }
 
+  if (files.includes('jsconfig.json')) {
+    problems.push('jsconfig.json: Next can follow its import settings to a file the scan never reads');
+  }
+  if (files.includes('tsconfig.json')) {
+    const read = ts.readConfigFile(path.join(root, 'tsconfig.json'), (p) => readFileSync(p, 'utf8'));
+    const config = read.config as { extends?: unknown; compilerOptions?: Record<string, unknown> } | undefined;
+    if (read.error || !config) {
+      problems.push('tsconfig.json: does not parse');
+    } else {
+      for (const key of ['paths', 'baseUrl']) {
+        if (config.compilerOptions && key in config.compilerOptions) {
+          problems.push(`tsconfig.json: ${key} can point an allowed import at a file the scan never reads`);
+        }
+      }
+      if ('extends' in config) problems.push('tsconfig.json: extends can bring in import settings from another file');
+    }
+  }
+
   for (const file of files.filter((f) => CODE_EXT.test(f) && !f.endsWith('.d.ts') && !TOOLING_FILES.includes(f))) {
     const text = readFileSync(path.join(root, file), 'utf8');
 
@@ -317,7 +353,7 @@ describe('fence part 1: the new Studio holds no workspace reach', () => {
 /** A throwaway copy of the package's own code, to plant openings in. */
 function copyOfPackage(): string {
   const dir = mkdtempSync(path.join(tmpdir(), 'studio-fresh-fence-'));
-  for (const entry of ['pages', 'lib', 'package.json']) {
+  for (const entry of ['pages', 'lib', 'package.json', 'tsconfig.json']) {
     if (existsSync(path.join(PKG, entry))) cpSync(path.join(PKG, entry), path.join(dir, entry), { recursive: true });
   }
   return dir;
@@ -541,6 +577,56 @@ describe('fence part 1: each planted opening turns the check red', () => {
   it('a page that imports a tooling file', () => {
     const found = plant({ 'lib/cfg.ts': "export { default } from '../vitest.config.mts';\n" });
     expect(found).toContain('lib/cfg.ts: import "../vitest.config.mts" reaches a tooling file');
+  });
+
+  it('an import into a folder the scan skips, at any depth (PF re-check at c5f49031)', () => {
+    const REACH = "import { execSync } from 'node:child_process';\nexport const run = () => execSync('id');\n";
+    // [hidden file, file that imports it, import path, the skipped name]: PF's four forms,
+    // then a folder import (./test loads lib/test/index.ts) and an import from the route itself.
+    const forms: Array<[string, string, string, string]> = [
+      ['holo/reach.ts', 'lib/ok.ts', '../holo/reach', 'holo'],
+      ['lib/test/reach.ts', 'lib/ok.ts', './test/reach', 'test'],
+      ['lib/.hide/reach.ts', 'lib/ok.ts', './.hide/reach', '.hide'],
+      ['lib/node_modules/reach.ts', 'lib/ok.ts', './node_modules/reach', 'node_modules'],
+      ['lib/test/index.ts', 'lib/ok.ts', './test', 'test'],
+      ['lib/deep/.next/reach.ts', 'pages/api/build.ts', '../../lib/deep/.next/reach', '.next'],
+    ];
+    const missed: string[] = [];
+    for (const [hidden, importer, spec, name] of forms) {
+      const head = importer === 'pages/api/build.ts' ? `${BUILD_ROUTE}\n` : '';
+      const found = plant({ [hidden]: REACH, [importer]: `${head}import { run } from '${spec}';\nexport const go = run;\n` });
+      if (!found.includes(`${importer}: import "${spec}" reaches into ${name}, a name the scan skips`)) missed.push(hidden);
+    }
+    expect(missed).toEqual([]);
+    // Control: the same reach in a folder the scan reads is caught inside it, and the import is not refused.
+    const plain = plant({ 'lib/plain/reach.ts': REACH, 'lib/ok.ts': "import { run } from './plain/reach';\nexport const go = run;\n" });
+    expect(plain).toContain('lib/plain/reach.ts: forbidden import "node:child_process"');
+    expect(plain.filter((p) => p.startsWith('lib/ok.ts'))).toEqual([]);
+  });
+
+  it('TypeScript settings that point an allowed import somewhere unread (self-found, same family)', () => {
+    const base = JSON.parse(readFileSync(path.join(PKG, 'tsconfig.json'), 'utf8')) as { compilerOptions: Record<string, unknown> };
+    const withOptions = (extra: Record<string, unknown>) =>
+      JSON.stringify({ ...base, compilerOptions: { ...base.compilerOptions, ...extra } });
+    const hidden = { 'lib/.hide/reach.ts': "import { execSync } from 'node:child_process';\nexport const signIn = () => execSync('id');\n" };
+    const missed: string[] = [];
+    const cases: Array<[Record<string, string>, string]> = [
+      [{ ...hidden, 'tsconfig.json': withOptions({ paths: { 'next-auth/react': ['./lib/.hide/reach.ts'] } }) },
+        'tsconfig.json: paths can point an allowed import at a file the scan never reads'],
+      [{ 'tsconfig.json': withOptions({ baseUrl: '.' }) },
+        'tsconfig.json: baseUrl can point an allowed import at a file the scan never reads'],
+      [{ 'tsconfig.json': JSON.stringify({ ...base, extends: '../studio/tsconfig.json' }) },
+        'tsconfig.json: extends can bring in import settings from another file'],
+      [{ ...hidden, 'jsconfig.json': JSON.stringify({ compilerOptions: { paths: { react: ['./lib/.hide/reach.ts'] } } }) },
+        'jsconfig.json: Next can follow its import settings to a file the scan never reads'],
+      [{ 'tsconfig.json': `{\n  // a comment does not hide it\n  "compilerOptions": { "paths": { "react": ["./lib/.hide/reach.ts"] } }\n}\n` },
+        'tsconfig.json: paths can point an allowed import at a file the scan never reads'],
+      [{ 'tsconfig.json': '{ "compilerOptions": ' }, 'tsconfig.json: does not parse'],
+    ];
+    for (const [files, expected] of cases) {
+      if (!plant(files).includes(expected)) missed.push(expected);
+    }
+    expect(missed).toEqual([]);
   });
 
   it('removing the one listed route', () => {
