@@ -8,7 +8,8 @@
     "predev": "pnpm run holo",
     "dev": "next dev --webpack --port 3200",
     "build": "pnpm run holo && next build --webpack",
-    "start": "next start --port 3200"
+    "start": "next start --port 3200",
+    "test": "vitest run"
   },
   "dependencies": {
     "@holoscript/llm-provider": "workspace:*",
@@ -20,6 +21,7 @@
     "@types/node": "^24.10.1",
     "@types/react": "^19.2.7",
     "tsx": "^4.21.0",
-    "typescript": "~5.9.3"
+    "typescript": "~5.9.3",
+    "vitest": "^4.1.5"
   }
 }
