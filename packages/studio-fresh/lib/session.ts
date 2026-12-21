@@ -18,9 +18,6 @@ export const SESSION_COOKIE = 'studio-fresh.session';
 /** Where the new Studio's own signing secret comes from. */
 export const SECRET_ENV = 'STUDIO_FRESH_AUTH_SECRET';
 
-/** The secrets old Studio signs its sessions with (packages/studio/src/proxy.ts). */
-const OLD_STUDIO_SECRET_ENVS = ['NEXTAUTH_SECRET', 'AUTH_SECRET'] as const;
-
 export const MIN_SECRET_LENGTH = 32;
 
 type Env = Record<string, string | undefined>;
@@ -32,12 +29,18 @@ type Env = Record<string, string | undefined>;
  * keeping the two values apart there is a deploy rule.)
  */
 export function sessionSecret(env: Env = process.env): string {
-  const secret = env[SECRET_ENV]?.trim() ?? '';
+  // Setting names are spelled out: the fence scan refuses property names built at run time.
+  const secret = env.STUDIO_FRESH_AUTH_SECRET?.trim() ?? '';
   if (secret.length < MIN_SECRET_LENGTH) {
     throw new Error(`Sign-in is off: ${SECRET_ENV} must be set, at least ${MIN_SECRET_LENGTH} characters.`);
   }
-  for (const name of OLD_STUDIO_SECRET_ENVS) {
-    if (env[name]?.trim() === secret) {
+  // The secrets old Studio signs its sessions with (packages/studio/src/proxy.ts).
+  const oldStudioSecrets: Array<[string, string | undefined]> = [
+    ['NEXTAUTH_SECRET', env.NEXTAUTH_SECRET],
+    ['AUTH_SECRET', env.AUTH_SECRET],
+  ];
+  for (const [name, value] of oldStudioSecrets) {
+    if (value?.trim() === secret) {
       throw new Error(`Sign-in is off: ${SECRET_ENV} must not be the same as old Studio's ${name}.`);
     }
   }

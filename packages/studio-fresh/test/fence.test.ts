@@ -13,8 +13,14 @@
  *   4. an import of anything outside a short allowlist: no file system, no
  *      programs, no git or GitHub clients, no other workspace package, and no
  *      relative path that leaves the package (for example into old Studio);
- *   5. an import it cannot read (a computed import() or require()), eval,
- *      new Function, createRequire or process.binding;
+ *   5. a way to load or run code that the scan cannot read: the code is parsed (with
+ *      the TypeScript parser), and it may use process only as process.env, may not
+ *      name eval, Function, globalThis, global, window, self, module, exports,
+ *      require, Reflect, createRequire or the bundler's require, may not touch
+ *      constructor, prototype, __proto__, mainModule, binding, dlopen and similar,
+ *      and must spell out every property it reads (no names built at run time).
+ *      A file that does not parse cleanly fails too. (Tightened after PF's review
+ *      at 00c7d802 found a require built from fragments through process.mainModule.)
  *   6. a symbolic link, which could smuggle outside files in under a safe name.
  *
  * The allowlist trusts @holoscript/llm-provider as the AI client. Its only file
@@ -40,6 +46,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import ts from 'typescript';
 
 const PKG = path.resolve(__dirname, '..');
 
@@ -55,16 +62,16 @@ const TOOLING_FILES = ['vitest.config.mts'];
 const SKIP_DIRS = new Set(['node_modules', '.next', 'test', 'holo']);
 const SERVER_ENTRY_NAMES = /^(middleware|proxy|instrumentation|server)\.(ts|tsx|js|jsx|mjs|cjs)$/;
 const PAGE_SERVER_CODE = /\b(getServerSideProps|getStaticProps|getStaticPaths|getInitialProps)\b/;
-const FORBIDDEN_CALLS: Array<[RegExp, string]> = [
-  [/\beval\s*\(/, 'eval'],
-  [/\bnew\s+Function\s*\(/, 'new Function'],
-  [/\bcreateRequire\b/, 'createRequire'],
-  [/\bprocess\.binding\b/, 'process.binding'],
-  [/__non_webpack_require__/, '__non_webpack_require__'],
-];
-
-const STATIC_IMPORT = /\b(?:import|export)\s+(?:[^'"`;]*?\s+from\s+)?['"]([^'"]+)['"]/g;
-const CALL_IMPORT = /\b(import|require)\s*\(\s*([^)]*?)\s*\)/g;
+/** Names that reach the global object, a module loader, or turn a string into code. */
+const FORBIDDEN_NAMES = new Set([
+  'eval', 'Function', 'globalThis', 'global', 'window', 'self', 'module', 'exports', 'require',
+  'Reflect', 'createRequire', '__non_webpack_require__', '__webpack_require__', '__webpack_modules__',
+]);
+/** Properties that lead from ordinary values to loaders, native bindings or the Function constructor. */
+const FORBIDDEN_PROPERTIES = new Set([
+  'constructor', 'prototype', '__proto__', 'mainModule', 'binding', '_linkedBinding', 'dlopen',
+  'caller', 'callee', '__defineGetter__', '__defineSetter__', '__lookupGetter__', '__lookupSetter__',
+]);
 
 function walk(root: string, rel = '', out: string[] = [], links: string[] = []) {
   for (const name of readdirSync(path.join(root, rel))) {
@@ -82,6 +89,75 @@ function walk(root: string, rel = '', out: string[] = [], links: string[] = []) 
     }
   }
   return { files: out, links };
+}
+
+function isLiteralKey(node: ts.Node): node is ts.StringLiteral | ts.NumericLiteral | ts.NoSubstitutionTemplateLiteral {
+  return ts.isStringLiteral(node) || ts.isNumericLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node);
+}
+
+/** Inside a type, a name has no run-time meaning. */
+function inType(node: ts.Node): boolean {
+  for (let n: ts.Node | undefined = node.parent; n; n = n.parent) {
+    if (ts.isTypeNode(n) || ts.isInterfaceDeclaration(n) || ts.isTypeAliasDeclaration(n)) return true;
+  }
+  return false;
+}
+
+/** Is this identifier a property or attribute name rather than a reference to a variable? */
+function isPropertyName(id: ts.Identifier): boolean {
+  const parent = id.parent;
+  return (
+    (ts.isPropertyAccessExpression(parent) && parent.name === id) ||
+    (ts.isPropertyAssignment(parent) && parent.name === id) ||
+    (ts.isMethodDeclaration(parent) && parent.name === id) ||
+    (ts.isPropertyDeclaration(parent) && parent.name === id) ||
+    (ts.isPropertySignature(parent) && parent.name === id) ||
+    ts.isJsxAttribute(parent) ||
+    (ts.isBindingElement(parent) && parent.propertyName === id)
+  );
+}
+
+function scanCode(root: string, file: string, text: string, problems: string[]) {
+  const kind = /\.(tsx|jsx)$/.test(file) ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
+  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, kind);
+  const parseErrors = (source as unknown as { parseDiagnostics?: unknown[] }).parseDiagnostics ?? [];
+  if (parseErrors.length) problems.push(`${file}: could not be read as code`);
+  const found = new Set<string>();
+  const report = (msg: string) => {
+    if (!found.has(msg)) {
+      found.add(msg);
+      problems.push(`${file}: ${msg}`);
+    }
+  };
+
+  const visit = (node: ts.Node) => {
+    if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier) {
+      if (ts.isStringLiteral(node.moduleSpecifier)) checkSpecifier(root, file, node.moduleSpecifier.text, problems);
+      else report('import with a computed name cannot be checked');
+    } else if (ts.isImportEqualsDeclaration(node)) {
+      report('import = require() is not allowed');
+    } else if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+      const arg = node.arguments[0];
+      if (arg && isLiteralKey(arg) && !ts.isNumericLiteral(arg)) checkSpecifier(root, file, arg.text, problems);
+      else report('import() with a computed name cannot be checked');
+    } else if (ts.isMetaProperty(node)) {
+      report(`uses ${node.getText(source)}`);
+    } else if (ts.isElementAccessExpression(node)) {
+      if (!isLiteralKey(node.argumentExpression)) report('reads a property whose name is built at run time');
+      else if (FORBIDDEN_PROPERTIES.has(node.argumentExpression.text)) report(`reaches .${node.argumentExpression.text}`);
+    } else if (ts.isPropertyAccessExpression(node) && FORBIDDEN_PROPERTIES.has(node.name.text)) {
+      report(`reaches .${node.name.text}`);
+    } else if (ts.isIdentifier(node) && !isPropertyName(node) && !inType(node)) {
+      if (FORBIDDEN_NAMES.has(node.text)) report(`uses ${node.text}`);
+      if (node.text === 'process') {
+        const parent = node.parent;
+        const envOnly = ts.isPropertyAccessExpression(parent) && parent.expression === node && parent.name.text === 'env';
+        if (!envOnly) report('uses process beyond process.env');
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
 }
 
 function packageAllowed(spec: string): boolean {
@@ -143,21 +219,7 @@ export function findOpenings(root: string): string[] {
     if (/^pages\//.test(file) && !/^pages\/api\//.test(file) && PAGE_SERVER_CODE.test(text)) {
       problems.push(`${file}: page runs code on the server`);
     }
-    for (const [pattern, label] of FORBIDDEN_CALLS) {
-      if (pattern.test(text)) problems.push(`${file}: uses ${label}`);
-    }
-    for (const match of text.matchAll(STATIC_IMPORT)) {
-      checkSpecifier(root, file, match[1], problems);
-    }
-    for (const match of text.matchAll(CALL_IMPORT)) {
-      const arg = match[2];
-      const literal = /^(['"])([^'"]+)\1$/.exec(arg) ?? /^`([^`$]+)`$/.exec(arg);
-      if (!literal) {
-        problems.push(`${file}: ${match[1]}() with a computed name cannot be checked`);
-        continue;
-      }
-      checkSpecifier(root, file, literal[literal.length - 1], problems);
-    }
+    scanCode(root, file, text, problems);
   }
 
   return problems;
@@ -244,6 +306,55 @@ describe('fence part 1: each planted opening turns the check red', () => {
   it('eval', () => {
     const found = plant({ 'lib/x.ts': "export const x = (s: string) => eval(s);\n" });
     expect(found).toContain('lib/x.ts: uses eval');
+  });
+
+  // PF review at 00c7d802 (FAULTS NARROW 1): a require built from string fragments through
+  // process.mainModule passed the text scan. H2-H7 are the same reach by other routes, found
+  // while curing it. Each one loads the file system in plain Node (checked 2026-12-21).
+  const HIDDEN_REACH: Array<[string, string]> = [
+    ["H1 (PF's plant) process.mainModule with a require built from fragments", "const r = (process as any).mainModule['req' + 'uire'];\nexport const fs = r('f' + 's');\n"],
+    ['H2 a process key built from fragments', "export const fs = (process as any)['main' + 'Module']['req' + 'uire']('f' + 's');\n"],
+    ['H3 indirect eval', "export const p = (0, eval)('pro' + 'cess');\n"],
+    ['H4 Function called without new', "export const p = Function('return pro' + 'cess')();\n"],
+    ['H5 the constructor chain, with its key in a variable', "const k = 'constr' + 'uctor';\nexport const p = ({} as any)[k][k]('return pro' + 'cess')();\n"],
+    ['H6 a globalThis key built from fragments', "export const p = (globalThis as any)['pro' + 'cess'];\n"],
+    ['H7 module.require', "export const fs = (module as any)['req' + 'uire']('f' + 's');\n"],
+    ['H8 the constructor chain, spelled out', "export const p = ({} as any).constructor.constructor('return pro' + 'cess')();\n"],
+    ['H9 process copied into another name', "const p = process;\nexport const m = (p as any).env;\n"],
+    ['H10 a file that does not parse as code', "export const x = ;\n"],
+    ['H11 import.meta', "export const where = import.meta.url;\n"],
+    ['H12 import = require()', "import fs = require('fs');\nexport const read = fs.readFileSync;\n"],
+    ['H13 the constructor chain, in brackets', "export const p = ({} as any)['constructor']['constructor']('return pro' + 'cess')();\n"],
+  ];
+  for (const [label, code] of HIDDEN_REACH) {
+    it(`hidden reach: ${label}`, () => {
+      const found = plant({ 'lib/hidden.ts': code });
+      expect(found.filter((p) => p.startsWith('lib/hidden.ts: '))).not.toEqual([]);
+    });
+  }
+
+  // Written out here, apart from the scan's own sets, so dropping an entry there turns this red.
+  const EVERY_FORBIDDEN_NAME = [
+    'eval', 'Function', 'globalThis', 'global', 'window', 'self', 'module', 'exports', 'require',
+    'Reflect', 'createRequire', '__non_webpack_require__', '__webpack_require__', '__webpack_modules__',
+  ];
+  const EVERY_FORBIDDEN_PROPERTY = [
+    'constructor', 'prototype', '__proto__', 'mainModule', 'binding', '_linkedBinding', 'dlopen',
+    'caller', 'callee', '__defineGetter__', '__defineSetter__', '__lookupGetter__', '__lookupSetter__',
+  ];
+  it('each forbidden name and property is refused on its own, in every spelling', () => {
+    const missed: string[] = [];
+    for (const name of EVERY_FORBIDDEN_NAME) {
+      const found = plant({ 'lib/n.ts': `export const x = (${name} as any);\n` });
+      if (!found.includes(`lib/n.ts: uses ${name}`)) missed.push(`name ${name}`);
+    }
+    for (const prop of EVERY_FORBIDDEN_PROPERTY) {
+      const dot = plant({ 'lib/p.ts': `export const x = ({} as any).${prop};\n` });
+      if (!dot.includes(`lib/p.ts: reaches .${prop}`)) missed.push(`.${prop}`);
+      const bracket = plant({ 'lib/p.ts': `export const x = ({} as any)['${prop}'];\n` });
+      if (!bracket.includes(`lib/p.ts: reaches .${prop}`)) missed.push(`['${prop}']`);
+    }
+    expect(missed).toEqual([]);
   });
 
   it('a rewrite that forwards visitors to old Studio', () => {
