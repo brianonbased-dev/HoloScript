@@ -1,5 +1,12 @@
 /**
- * POST /api/build: turn a plain-words description into a HoloScript scene.
+ * POST /api/build: turn a plain-words description into a HoloScript scene, or change the
+ * scene the visitor already has (Job 1 step 3, "change it by talking").
+ *
+ * To change a scene, the visitor's page sends it back as `current` with the words. It
+ * must read cleanly here first (the same reading as an AI answer), or nothing is sent to
+ * the AI. The house AI gets the scene and the words and answers with the whole changed
+ * scene. Every failure of a change says "Your scene was not changed.", and an answer that
+ * draws the same scene as before is a failure too: the visitor is told nothing changed.
  *
  * The answer carries the scene twice: as the text the AI wrote (code) and as scene data
  * the 3D window draws (scene, from lib/sceneFromCode.ts). A scene Studio cannot read in
@@ -27,6 +34,8 @@ import { SESSION_COOKIE } from '../../lib/session';
 import { readScene } from '../../lib/sceneFromCode';
 
 export const MAX_PROMPT_CHARS = 2000;
+/** A scene sent back to be changed. The house AI's answers stop near 8,000 characters. */
+export const MAX_CURRENT_CHARS = 20_000;
 export const HOUSE_AI = new Set(['holollama', 'holoserve']);
 const TIMEOUT_MS = 60_000;
 
@@ -43,6 +52,33 @@ const MSG = {
   files: "The AI's scene uses picture or model files, which Studio does not fetch. Nothing was made.",
 } as const;
 
+/** The same answers for a change: the visitor still has the scene they had. */
+const CHANGE_MSG = {
+  ...MSG,
+  empty: 'Type what to change first. Your scene was not changed.',
+  tooLong: `That is too long. Keep it under ${MAX_PROMPT_CHARS.toLocaleString('en-US')} characters. Your scene was not changed.`,
+  off: 'Changing is switched off on this server until sign-in opens. Your scene was not changed.',
+  unavailable: "Studio can't change your scene right now: no AI is connected. Your scene was not changed.",
+  slow: 'The AI took too long to answer. Your scene was not changed.',
+  noScene: 'The AI answered, but not with a scene. Your scene was not changed.',
+  unreadable: 'The AI answered, but its scene had nothing Studio could show. Your scene was not changed.',
+  files: "The AI's scene uses picture or model files, which Studio does not fetch. Your scene was not changed.",
+  badCurrent: "Studio couldn't read the scene you want to change. Your scene was not changed.",
+  same: 'The AI answered with the same scene. Nothing changed.',
+} as const;
+
+/** What the house AI is asked for a change: the whole scene back, with only the asked-for change. */
+export function changeRequest(current: string, words: string): string {
+  return [
+    'Here is a HoloScript scene:',
+    '```holo',
+    current,
+    '```',
+    'Change it as asked below. Keep everything else the same. Answer with the whole changed scene.',
+    `Change: ${words}`,
+  ].join('\n');
+}
+
 type Reply = { code: string; scene: unknown } | { message: string; signIn?: string };
 
 function timeout(ms: number): Promise<never> {
@@ -54,50 +90,69 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse<
     res.setHeader('Allow', 'POST');
     return res.status(405).json({ message: MSG.method });
   }
+  const body = req.body as { prompt?: unknown; current?: unknown } | undefined;
+  const changing = body?.current !== undefined;
+  const say = changing ? CHANGE_MSG : MSG;
   if (process.env.NODE_ENV === 'production') {
     const signIn = signInState();
-    if (!signIn.on) return res.status(503).json({ message: MSG.off });
+    if (!signIn.on) return res.status(503).json({ message: say.off });
     const token = await getToken({ req, secret: signIn.secret, cookieName: SESSION_COOKIE }).catch(() => null);
     if (!minimalClaims(token as Record<string, unknown> | null)) {
       return res.status(401).json({ message: MSG.signIn, signIn: '/signin' });
     }
   }
 
-  const raw = (req.body as { prompt?: unknown } | undefined)?.prompt;
+  const raw = body?.prompt;
   const prompt = typeof raw === 'string' ? raw.trim() : '';
-  if (!prompt) return res.status(400).json({ message: MSG.empty });
-  if (prompt.length > MAX_PROMPT_CHARS) return res.status(400).json({ message: MSG.tooLong });
+  if (!prompt) return res.status(400).json({ message: say.empty });
+  if (prompt.length > MAX_PROMPT_CHARS) return res.status(400).json({ message: say.tooLong });
+
+  // A scene to change must read cleanly here before anything goes to the AI.
+  let current = '';
+  let currentScene: unknown = null;
+  if (changing) {
+    current = typeof body?.current === 'string' ? body.current.trim() : '';
+    const reading = current.length <= MAX_CURRENT_CHARS ? readScene(current) : null;
+    if (!reading || !reading.ok) return res.status(400).json({ message: CHANGE_MSG.badCurrent });
+    currentScene = reading.scene;
+  }
 
   let resolved;
   try {
     resolved = resolveSovereignProvider();
   } catch {
-    return res.status(503).json({ message: MSG.unavailable });
+    return res.status(503).json({ message: say.unavailable });
   }
   if (!HOUSE_AI.has(resolved.providerName) || resolved.frontierFallback || resolved.hostedBridge) {
     // A visitor sees the same plain answer; the server log says why.
     console.warn(`[studio-fresh] refused non-house AI provider "${resolved.providerName}"`);
-    return res.status(503).json({ message: MSG.unavailable });
+    return res.status(503).json({ message: say.unavailable });
   }
   const provider = resolved.provider;
 
   let result: { code?: unknown };
   try {
     result = await Promise.race([
-      provider.generateHoloScript({ prompt, targetFormat: 'holo' }),
+      provider.generateHoloScript({
+        prompt: changing ? changeRequest(current, prompt) : prompt,
+        targetFormat: 'holo',
+      }),
       timeout(TIMEOUT_MS),
     ]);
   } catch (err) {
     if (err instanceof Error && err.message === 'timeout') {
-      return res.status(504).json({ message: MSG.slow });
+      return res.status(504).json({ message: say.slow });
     }
     // Connection refused, missing key, unknown host: to a visitor these all mean no AI answered.
-    return res.status(503).json({ message: MSG.unavailable });
+    return res.status(503).json({ message: say.unavailable });
   }
 
   const code = typeof result?.code === 'string' ? result.code.trim() : '';
-  if (!code) return res.status(502).json({ message: MSG.noScene });
+  if (!code) return res.status(502).json({ message: say.noScene });
   const reading = readScene(code);
-  if (!reading.ok) return res.status(502).json({ message: reading.why === 'files' ? MSG.files : MSG.unreadable });
+  if (!reading.ok) return res.status(502).json({ message: reading.why === 'files' ? say.files : say.unreadable });
+  if (changing && JSON.stringify(reading.scene) === JSON.stringify(currentScene)) {
+    return res.status(502).json({ message: CHANGE_MSG.same });
+  }
   return res.status(200).json({ code, scene: reading.scene });
 }

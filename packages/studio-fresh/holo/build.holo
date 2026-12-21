@@ -1,15 +1,18 @@
-// Studio, started over: the build screen (Job 1, steps 1-2).
-// One job: type what you want, press Build, see it. Nothing else lives here.
+// Studio, started over: the build screen (Job 1, steps 1-3).
+// One job: type what you want, press Build, see it, then change it by saying what to
+// change. Nothing else lives here.
 // A successful build shows the scene in the 3D window (holo/window.holo, compiled to
 // lib/SceneWindow.tsx), with the scene text the AI wrote under it. A failed build
-// shows no scene at all.
+// shows no scene at all. A failed change keeps the scene the visitor had and says so
+// (lib/useBuild.ts).
 composition "BuildScreen" {
   state {
     prompt: ""
+    changeText: ""
   }
 
   object "Root" {
-    @hook { name: "useBuild", import: "../lib/useBuild", returns: "status, message, code, scene, build" }
+    @hook { name: "useBuild", import: "../lib/useBuild", returns: "status, message, code, scene, view, signin, build, change" }
     @layout { flex: "column", gap: "16px" }
     @theme { className: "fresh-root" }
 
@@ -40,26 +43,43 @@ composition "BuildScreen" {
       @theme { className: "fresh-status", attributes: "{\"role\":\"status\",\"aria-live\":\"polite\"}" }
     }
     object "SignInLink" {
-      @when { state: "status", eq: "signin" }
+      @when { state: "signin", eq: "yes" }
       @link { href: "/signin", content: "Sign in" }
       @theme { className: "fresh-link" }
     }
+    object "ChangeHint" {
+      @when { state: "view", eq: "scene" }
+      @text { variant: "body", content: "Say what to change, then press Change." }
+      @theme { className: "fresh-hint" }
+    }
+    object "ChangeBox" {
+      @when { state: "view", eq: "scene" }
+      @input { type: "text", placeholder: "make the ball blue" }
+      @model { state: "changeText" }
+      @theme { className: "fresh-input", attributes: "{\"aria-label\":\"Say what to change\"}" }
+    }
+    object "ChangeButton" {
+      @when { state: "view", eq: "scene" }
+      @button { content: "Change", type: "button" }
+      @event { on: "click", handler: "change(changeText)" }
+      @theme { className: "fresh-button" }
+    }
     object "SceneLabel" {
-      @when { state: "status", eq: "built" }
+      @when { state: "view", eq: "scene" }
       @text { variant: "body", content: "Your scene in 3D:" }
       @theme { className: "fresh-scene-label" }
     }
     object "SceneWindow" {
-      @when { state: "status", eq: "built" }
+      @when { state: "view", eq: "scene" }
       @slot { name: "SceneWindow", import: "../lib/SceneWindow", bind: "scene" }
     }
     object "CodeLabel" {
-      @when { state: "status", eq: "built" }
+      @when { state: "view", eq: "scene" }
       @text { variant: "body", content: "The scene, written in HoloScript:" }
       @theme { className: "fresh-scene-label" }
     }
     object "Scene" {
-      @when { state: "status", eq: "built" }
+      @when { state: "view", eq: "scene" }
       @text { variant: "body" }
       @bind { state: "code", fallback: "" }
       @theme { className: "fresh-scene", attributes: "{\"aria-label\":\"Scene the AI made\"}" }
