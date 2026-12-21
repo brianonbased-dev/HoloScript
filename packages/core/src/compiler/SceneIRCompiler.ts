@@ -2004,6 +2004,49 @@ export const QUALITY_TIER_SCALES: Record<
   },
 };
 
+/** Traits whose settings `color` and `intensity` describe the object's glow (docs/traits/visual.md). */
+const GLOW_TRAITS = new Set(['glowing', 'emissive']);
+
+/**
+ * Merge a trait preset look (TraitCompositor) under the scene's own material settings.
+ *
+ * Joseph's ruling A (2026-12-21): the scene's own colours win; a trait's glow fills in only when
+ * the scene gave none. The scene's own glow is, in order: its material or plain emissive
+ * setting, the colour and intensity given to @glowing or @emissive, then the object's own colour
+ * (@glowing's documented default). A preset colour never covers the object's own colour: the
+ * renderer applies materialProps after `color`, so it would paint over it.
+ */
+function fillTraitPresetLook(
+  props: Record<string, unknown>,
+  composed: Record<string, unknown>,
+  traits: Array<Record<string, unknown>>
+): Record<string, unknown> {
+  const own: Record<string, unknown> = { ...((props.materialProps as Record<string, unknown>) ?? {}) };
+  const glowTraits = traits.filter((t) => GLOW_TRAITS.has(t.name as string));
+  for (const trait of glowTraits) {
+    const config = (trait.config ?? {}) as Record<string, unknown>;
+    if (own.emissive === undefined && typeof config.color === 'string') own.emissive = config.color;
+    if (own.emissiveIntensity === undefined && typeof config.intensity === 'number') {
+      own.emissiveIntensity = config.intensity;
+    }
+  }
+  if (
+    glowTraits.length > 0 &&
+    own.emissive === undefined &&
+    composed.emissive !== undefined &&
+    typeof props.color === 'string'
+  ) {
+    own.emissive = props.color;
+  }
+  const filled: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(composed)) {
+    if (key === 'color' && props.color != null) continue;
+    filled[key] = value;
+  }
+  // The scene's own settings are spread last, so they win over the preset.
+  return { ...filled, ...own };
+}
+
 export class SceneIRCompiler {
   // ─── Options & Quality Tier ────────────────────────────────────────────
 
@@ -3866,18 +3909,19 @@ export class SceneIRCompiler {
 
     // ── Batch composition: apply multi-trait visual rules ────────────
     // Uses TraitCompositor for layer-ordered merge with suppression,
-    // requirement, additive, and multi-trait merge rules.
+    // requirement, additive, and multi-trait merge rules. The preset look fills in only
+    // what the scene left out (scene-ir-trait-presets.test.ts).
     if (obj.traits && Array.isArray(obj.traits)) {
-      const traitNames = (obj.traits as Array<Record<string, unknown>>).map(
-        (t: Record<string, unknown>) => t.name as string
-      );
+      const traits = obj.traits as Array<Record<string, unknown>>;
+      const traitNames = traits.map((t: Record<string, unknown>) => t.name as string);
       const compositor = new TraitCompositor();
       const composedMaterial = compositor.compose(traitNames);
       if (Object.keys(composedMaterial).length > 0) {
-        props.materialProps = {
-          ...(props.materialProps as Record<string, unknown>),
-          ...composedMaterial,
-        };
+        props.materialProps = fillTraitPresetLook(
+          props,
+          composedMaterial as Record<string, unknown>,
+          traits
+        );
       }
     }
 
