@@ -14,6 +14,8 @@ Job 1 test.
 | `lib/useBuild.ts` | The screen's one piece of logic: send the words, show the answer, and on any failure show **no** scene. |
 | `test/fence.test.ts` | The fence, part 1 (`pnpm test`): the package's only server route is `pages/api/build.ts`, and no code here may reach files, run programs, use git or GitHub clients, or import old Studio. It plants each kind of opening in a copy and checks it is caught. Adding a route means changing its list on purpose. |
 | `test/old-studio-gate.test.ts` | The fence, part 2: reads every old Studio route file and sends an outside GitHub account through old Studio's own gate on each route that is not public by old Studio's declared rule. Every try must be refused as "not on the invite list"; no workspace route may be public. Two controls make sure the check can fail. Old Studio's code is only read, never changed. |
+| `lib/session.ts` | The fence, part 3: the settings any future sign-in must use. Its own cookie name (`studio-fresh.session`) and its own secret (`STUDIO_FRESH_AUTH_SECRET`); refuses to start if the secret is missing, short, or the same as old Studio's. Sign-in itself is not built yet. |
+| `test/session-separation.test.ts` | Proves old Studio refuses a session signed with the new Studio's settings, even for the founder, under any cookie name. A control shows the same session signed with old Studio's secret gets in. |
 | `pages/api/build.ts` | The server side: asks the house AI chooser (`@holoscript/llm-provider`) for a scene. House AI only (HoloLlama / HoloServe): Anthropic or any other outside AI is refused before any call (Joseph's ruling, 2026-12-20). Plain-words answers only. Switched off in production until sign-in opens behind its fence. |
 
 There are no hand-written screen files. The render-surface gate
@@ -35,5 +37,5 @@ Nothing was made." That is the intended answer, not a fault.
   HoloScript text (`packages/studio/src/embed/SceneViewer.tsx`) pulls in old Studio's VR editor,
   so reusing it needs a decision (see the start-over plan).
 - Share (Job 1 steps 3 and 4), sign-in, and any front page beyond this screen.
-- The rest of the fence before sign-in opens (Joseph's ruling, 2026-12-20): the new Studio's
-  sign-in must use its own secret and cookie so old Studio refuses its sessions.
+- GitHub sign-in itself. The fence's three parts are in place (tests above). Opening sign-in
+  to everyone is a new public act and waits for Joseph's yes at that moment.
