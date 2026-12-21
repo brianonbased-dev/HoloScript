@@ -15,7 +15,8 @@
     "src/traits/SensorSamplingTrait.ts",
     "src/traits/TransactionTrait.ts",
     "src/matter/StagedMatter.ts",
-    "src/compiler/SceneRenderHelpers.ts"
+    "src/compiler/SceneRenderHelpers.ts",
+    "src/compiler/SceneIREntry.ts"
   ],
   "exclude": ["src/**/__tests__/**", "src/**/*.test.ts", "src/**/*.bench.ts"],
   "compilerOptions": {
