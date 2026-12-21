@@ -100,6 +100,30 @@ function gemResonanceConfig(config: Record<string, unknown> | undefined): Record
   };
 }
 
+/**
+ * Material keys authors write, mapped to the R3FMaterialProps names the renderer reads.
+ * Quickstart scenes and the install page write `baseColor`/`metallic`; spread raw, those
+ * reached the material under names three.js ignores and the scene drew in the default colour.
+ */
+const MATERIAL_KEY_ALIASES: ReadonlyArray<readonly [alias: string, canonical: string]> = [
+  ['baseColor', 'color'],
+  ['base_color', 'color'],
+  ['metallic', 'metalness'],
+  ['emissive_intensity', 'emissiveIntensity'],
+];
+
+/** A copy of an authored material object under renderer names; the renderer name wins if both are written. */
+function canonicalMaterialKeys(material: Record<string, unknown>): Record<string, unknown> {
+  let out: Record<string, unknown> | undefined;
+  for (const [alias, canonical] of MATERIAL_KEY_ALIASES) {
+    if (!Object.prototype.hasOwnProperty.call(material, alias)) continue;
+    out ??= { ...material };
+    if (out[canonical] === undefined) out[canonical] = material[alias];
+    delete out[alias];
+  }
+  return out ?? material;
+}
+
 export interface R3FNode {
   type: string;
   id?: string;
@@ -3460,11 +3484,11 @@ export class SceneIRCompiler {
               const { preset: _, ...rest } = valObj;
               props.materialProps = {
                 ...MATERIAL_PRESETS[valObj.preset],
-                ...rest,
+                ...canonicalMaterialKeys(rest),
                 ...currentMaterialProps,
               };
             } else {
-              props.materialProps = { ...currentMaterialProps, ...valObj };
+              props.materialProps = { ...currentMaterialProps, ...canonicalMaterialKeys(valObj) };
             }
           }
         } else if (key === 'roughness' || key === 'metalness' || key === 'metallic') {
@@ -3576,13 +3600,13 @@ export class SceneIRCompiler {
             const { preset: _, ...rest } = trait.config;
             props.materialProps = {
               ...MATERIAL_PRESETS[presetName],
-              ...rest,
+              ...canonicalMaterialKeys(rest),
               ...(props.materialProps as Record<string, unknown>),
             };
           } else {
             props.materialProps = {
               ...(props.materialProps as Record<string, unknown>),
-              ...trait.config,
+              ...canonicalMaterialKeys((trait.config ?? {}) as Record<string, unknown>),
             };
           }
         } else if (name === 'networked') {
