@@ -4,13 +4,18 @@
  * Plain answers only. Every failure says what happened and that nothing was made,
  * in words a visitor can read. No developer text, and never a made-up scene.
  *
- * Switched off in production until the house decides who may sign in: an open
- * build endpoint would let anyone spend the house's AI.
+ * Switched off in production until sign-in opens behind its fence (Joseph's ruling
+ * 2026-12-20: sign-in opens to everyone only after workspace tools are fenced and proven).
+ *
+ * House AI only (Joseph's ruling 2026-12-20): Brittney runs on the house model server
+ * (HoloLlama / HoloServe). Anthropic or any other outside AI is refused before any call,
+ * even if the server's settings point at one, so no scene can spend on an outside AI.
  */
 import type { NextApiRequest, NextApiResponse } from 'next';
 import { resolveSovereignProvider } from '@holoscript/llm-provider';
 
 export const MAX_PROMPT_CHARS = 2000;
+export const HOUSE_AI = new Set(['holollama', 'holoserve']);
 const TIMEOUT_MS = 60_000;
 
 const MSG = {
@@ -43,12 +48,18 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse<
   if (!prompt) return res.status(400).json({ message: MSG.empty });
   if (prompt.length > MAX_PROMPT_CHARS) return res.status(400).json({ message: MSG.tooLong });
 
-  let provider;
+  let resolved;
   try {
-    provider = resolveSovereignProvider().provider;
+    resolved = resolveSovereignProvider();
   } catch {
     return res.status(503).json({ message: MSG.unavailable });
   }
+  if (!HOUSE_AI.has(resolved.providerName) || resolved.frontierFallback || resolved.hostedBridge) {
+    // A visitor sees the same plain answer; the server log says why.
+    console.warn(`[studio-fresh] refused non-house AI provider "${resolved.providerName}"`);
+    return res.status(503).json({ message: MSG.unavailable });
+  }
+  const provider = resolved.provider;
 
   let result: { code?: unknown };
   try {

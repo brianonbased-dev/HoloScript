@@ -12,7 +12,7 @@ Job 1 test.
 | `holo/build.holo` | The build screen, written in HoloScript. The only place the screen is authored. |
 | `pages/index.tsx` | **Generated** from `holo/build.holo` by the Native2D compiler. Do not edit; run `pnpm run holo`. |
 | `lib/useBuild.ts` | The screen's one piece of logic: send the words, show the answer, and on any failure show **no** scene. |
-| `pages/api/build.ts` | The server side: asks the house AI chooser (`@holoscript/llm-provider`) for a scene. Plain-words answers only. Switched off in production until sign-in is decided. |
+| `pages/api/build.ts` | The server side: asks the house AI chooser (`@holoscript/llm-provider`) for a scene. House AI only (HoloLlama / HoloServe): Anthropic or any other outside AI is refused before any call (Joseph's ruling, 2026-12-20). Plain-words answers only. Switched off in production until sign-in opens behind its fence. |
 
 There are no hand-written screen files. The render-surface gate
 (`scripts/holo-ci/check-render-surface-native.mjs`) checks this whole package by default.
