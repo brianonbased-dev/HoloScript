@@ -830,21 +830,46 @@ describe('house tape BTC/ETH display consumer', () => {
   // the atomic letters, whose mark is part of the code
   // point rather than a combining mark (the o with
   // stroke is the specimen), where the combining-mark
-  // and precomposed forms are cured at cure22; a
+  // and precomposed forms are cured at cure22 — the
+  // class covers a letter of a shape key as it does a
+  // letter of the pair (the price key with the o with
+  // stroke is pinned below); a
   // lookalike letter from another script standing for a
-  // letter of the pair (the Cyrillic, Greek and
-  // small-capital lookalikes — the fold's alphabet is
-  // Latin, and a lookalike's named reference, &ocy; the
-  // specimen, folds to the separator like any name in
-  // neither table); a percent-encoded multi-byte UTF-8
-  // spelling of a letter of the pair (the percent form
-  // decodes byte by byte, so %C3%A9 lands as two
-  // characters outside the alphabet and drops, where
-  // the single-byte Latin-1 spelling %E9 decodes to
-  // the letter itself and is caught); and the
+  // letter of the pair or of a shape key (the Cyrillic,
+  // Greek and small-capital lookalikes — the fold's
+  // alphabet is Latin, and a lookalike's named
+  // reference, &ocy; the specimen, folds to the
+  // separator like any name in neither table; the
+  // key-side twins — a Cyrillic o in the price key, a
+  // Cyrillic a in the twap key — are missed the same
+  // way and are pinned below); a percent-encoded multi-byte UTF-8
+  // spelling whose lead byte folds to a letter other
+  // than the one it stands for, or standing where a
+  // separator belongs (the percent form decodes byte
+  // by byte: a two-byte sequence's lead byte lands as
+  // a marked Latin-1 letter and the mark pass folds it
+  // plain — %C3 to a, %C8 to e — and the trailing byte
+  // drops, so a UTF-8 spelling of an accented letter
+  // is caught when the fold yields the very letter the
+  // sequence encodes, as the a-class and e-class
+  // spellings pinned below are, for a letter of the
+  // pair or of a key alike; what stays missed is
+  // %C3%A9, whose fold yields a where the accented
+  // e's own letter belongs, and a multi-byte
+  // separator — %C2%A0, %E2%80%89, %E3%80%80 —
+  // whose lead byte folds to the letter a and inserts
+  // it between the halves; the single-byte Latin-1
+  // spelling %E9 decodes to the letter itself and is
+  // caught); and the
   // escape grammars outside the nine forms (the \x{...}
-  // and \N{...} spellings, named here with the CSS and
-  // quoted-printable forms the limit paragraph names). The
+  // and \N{...} spellings, named here with the
+  // quoted-printable form the limit paragraph names;
+  // CSS escapes stand on the other side of a line the
+  // probes draw: a two- or three-digit form standing
+  // for the pair's separator reads as an octal escape
+  // and drops, so the spelling is caught, and only
+  // the four-digit and longer forms are missed —
+  // pinned both ways below). The
   // fold's cost was
   // measured at round 6 on the full checkout under the cure17
   // folds (0 false positives across 21,544 files); the cure18
@@ -1012,16 +1037,16 @@ describe('house tape BTC/ETH display consumer', () => {
   // adopted here on its numbers (39/39 at the head tree,
   // the same relevant set on the full checkout, no new
   // faults, about one and a half times the guard's time):
-  // wherever a vocabulary tag carries attribute text,
+  // wherever a vocabulary tag is met,
   // canon reads the text three ways — cure22's reading
   // (values inline), the raw tag text (names, values and
   // JSX expressions as text), and cure21's reading (the
   // tag removed) — each in both comment views, each
   // separator-collapsed, twelve views in all. Where no
-  // vocabulary tag carries attribute text the readings
+  // vocabulary tag is met the readings
   // coincide and the first stands in for the rest, so
   // the gate is exact and the added cost lands only on
-  // files carrying attributed tags. No single reading is
+  // files carrying a vocabulary tag. No single reading is
   // trusted: each loses a shape one of the others keeps,
   // and the counts and the mention take the strongest
   // reading, as they already took the strongest comment
@@ -1049,10 +1074,20 @@ describe('house tape BTC/ETH display consumer', () => {
   // cache-directory signature — the skip's ground is
   // build output, the tag is how build output says so,
   // the check is a filesystem read that holds without
-  // .git, and a folder of sources carrying the name is
-  // read like any other; the decision is the house's to
-  // record on the draft, with the checker's concurrence
-  // still to come. Two notes ride along: the completable
+  // .git, and a folder of sources carrying the name but
+  // no valid tag is read like any other. The one
+  // residual — a folder of sources carrying a valid tag
+  // is skipped unread — is narrower than it first
+  // reads: the repo's .gitignore (line 87, target/,
+  // verified at the cure24 head) already ignores every
+  // folder named target at any depth, so the files and
+  // the tag must both be force-added past the ignore
+  // before a checkout can carry the case at all; a
+  // symlinked tag is followed and is the same residual.
+  // The decision is the house's, recorded on the draft;
+  // the checker's concurrence came at the cure23 check
+  // and the round-9 guest's at its review, the
+  // .gitignore sharpening with it. Two notes ride along: the completable
   // &popf; spelling the cure22 record claimed pinned is
   // pinned in fact now (round 8, N7), and round 8's seat
   // records that it did not run round 7 — the round-7
@@ -1081,12 +1116,19 @@ describe('house tape BTC/ETH display consumer', () => {
   // now, on both sides and in both fragment placements,
   // so U23-m7 turns red at those pins. The ground as it
   // now stands: mode 0's unquoted branch carries the
-  // two-value join (pinned below); the single unquoted
-  // value, the bare JSX expression and the spaced JSX
-  // expression are carried by the raw tag-text reading,
-  // with the raw-interior reading behind the
-  // non-vocabulary forms (each proven load-bearing by its
-  // own mutant: U23-mode1-off, U23-nonvocab-drop). One
+  // two-value join alone (pinned below) — and, on the
+  // round-9 probes, the mixed quoted-and-unquoted and
+  // three-value splits with it. The single unquoted
+  // value and the bare JSX expression are carried
+  // twice over, by that branch and by the raw tag-text
+  // reading together: neither single mutant loses
+  // them, the pair of mutants together does (pinned
+  // below; the combined mutant is in the chain as
+  // U25-m7+mode1-off). The spaced JSX expression is
+  // carried by the raw tag-text reading alone
+  // (U23-mode1-off loses it), and the raw-interior
+  // reading stands behind the non-vocabulary forms
+  // (U23-nonvocab-drop loses those). One
   // naming rides along, on the checker's recommendation:
   // the pair or a key split across two values of a
   // NON-vocabulary tag — the shape cure23's first
@@ -1095,6 +1137,64 @@ describe('house tape BTC/ETH display consumer', () => {
   // non-vocabulary element's interior stays raw text, and
   // the attribute syntax between the fragments breaks the
   // join on both sides.
+  // At cure25 (Claude round 9, the guest window — the
+  // round-7 seat recalled as the deciding test for the
+  // standing-seat pick: FAULTS (4), every one in this
+  // guard; the product code held on its box, 657/657,
+  // the full-checkout walk green at 0 false positives
+  // with real build output present, and the corpus
+  // check against cure21 found no coverage lost outside
+  // the first fault). Fault 1: a letter of the pair or
+  // of a shape key spelled as a vocabulary tag name
+  // passed alone — the gate asked for attribute text,
+  // but the raw tag-text reading emits a bare tag's name
+  // where the other readings emit nothing, so the
+  // readings part at a bare tag too. All twelve forms
+  // are caught at cure17 and were missed here; the
+  // sentence above that called the gate exact was false
+  // and is corrected where it stands. The gate now
+  // opens on any vocabulary tag, the twelve forms are
+  // pinned below, and a narrowing mutant
+  // (U25-gate-narrow) restores the old condition in the
+  // chain. Fault 2: the raw-interior reading's catch
+  // was pinned nowhere — the guest's mutant
+  // R9-nv-attrdrop, a non-vocabulary tag keeping its
+  // name and dropping its attributes, survived every
+  // pin; a non-vocabulary attribute key and a JSX
+  // component prop are pinned below, on the key side
+  // and the pair side, and the mutant joins the chain
+  // under its round-9 name. Fault 3: two sentences the
+  // probes contradict, both corrected where they stand
+  // — the ground sentence in the cure24 paragraph above
+  // (the single unquoted value and the bare JSX
+  // expression are carried twice, not by the raw
+  // tag-text reading alone; the single unquoted value
+  // is pinned below at last) and the strip's own
+  // comment (a value followed by a bare attribute name
+  // is joined in the raw tag-text reading, not unread).
+  // The packet that commissioned the round labeled the
+  // modes the other way round in its ask 2(c) (its
+  // O1): the code's labeling — mode 0 values inline,
+  // mode 1 the raw tag text, mode 2 removal — is the
+  // correct one, and the correction is carried in the
+  // cure record and on the draft. Fault 4: two entries
+  // in the list above were drawn wrong, both in the
+  // safe direction — the percent-encoded UTF-8 entry
+  // (its mechanism is restated above: the lead byte
+  // folds to a letter; nine listed spellings are
+  // caught and are pinned as caught below, and the
+  // multi-byte separator twins are named and pinned as
+  // missed) and the CSS entry (the two- and three-digit
+  // forms read as octal escapes and are caught; only
+  // the four-digit and longer forms are missed, pinned
+  // both ways). With them, the entries that named a
+  // letter of the pair now name the key-side twins
+  // with the class (the round's O7), and the
+  // CACHEDIR.TAG residual is narrowed where it stands
+  // above. The derivation was reproduced independently
+  // by the round at 370 names with the digest
+  // identical, the mark pass included, as the rule
+  // above already states.
   it('house-tape fixtures are declared synthetic; the listed provenance vocabulary is refused', () => {
     // Keys and marker words assembled so the guard does not trip itself.
     const KEYS = ['ecirp_detupmoc', 'm51_pawt', 'crs_detupmoc', 's_ega_pawt',
@@ -1469,13 +1569,18 @@ describe('house tape BTC/ETH display consumer', () => {
             // — as text, the reading cure17 had when no tag
             // stripped. Mode 2 removes the tag whole, the
             // cure21 reading. canon() below runs modes 1 and 2
-            // only when a vocabulary tag carrying attribute
-            // text was met (sawAttr), the one place the three
-            // readings can part; each mode loses a shape one of
-            // the others keeps, and the counts and the mention
+            // only when a vocabulary tag was met (sawAttr):
+            // the readings part wherever a tag is met, because
+            // mode 1 emits the tag's name and modes 0 and 2 do
+            // not — a letter of the pair or of a key spelled
+            // as a tag name is the shape that proves it
+            // (cure25, round 9 fault 1; until cure25 the gate
+            // asked for attribute text and missed that shape
+            // entire). Each mode loses a shape one of the
+            // others keeps, and the counts and the mention
             // take the strongest reading, as they already took
             // the strongest comment view.
-            if (/\s/.test(m)) sawAttr = true;
+            sawAttr = true;
             if (mode === 1) return ' ' + m.slice(1, -1) + ' ';
             if (mode === 2) return '';
             // Cure22 (F1): a vocabulary tag's attribute VALUES stay
@@ -1486,18 +1591,21 @@ describe('house tape BTC/ETH display consumer', () => {
             // strips; a tag with no valued attribute reads as
             // before. Well-formedness is unchanged (a > inside a
             // quoted value still defeats the match, as named).
-            // Attribute values only: an unquoted value ends at
-            // its space, as HTML parses it, so a pair split
-            // across an unquoted value and a following bare
-            // attribute name is not joined — attribute names
-            // are not text in the checked view. Two unquoted
-            // VALUES of one tag do join: mode 0 joins every
-            // value it reads, quoted or not, and that join is
-            // the unquoted branch's own catch — the pair and
-            // the shape keys split across two unquoted values
-            // are pinned at cure24, so the mutant that removes
-            // the branch turns red there. The bare attribute
-            // NAME after a value stays unread, as just stated.
+            // Attribute values only, in this reading: an
+            // unquoted value ends at its space, as HTML parses
+            // it, and mode 0 does not read attribute names, so
+            // a pair split across a value and a following bare
+            // attribute name is not joined here. It is joined
+            // in the raw tag-text reading (mode 1), which reads
+            // the tag whole, names included, and the catch is
+            // pinned below on both the pair and key sides;
+            // U23-mode1-off loses them. Two unquoted VALUES of
+            // one tag do join here: mode 0 joins every value
+            // it reads, quoted or not, and that join is the
+            // unquoted branch's own catch — the pair and the
+            // shape keys split across two unquoted values are
+            // pinned at cure24, so the mutant that removes the
+            // branch turns red there.
             const vals = [...m.matchAll(/\s[a-zA-Z][a-zA-Z0-9-]*=(?:"([^"]*)"|'([^']*)'|([^\s>]+))/g)]
               .map((a) => a[1] ?? a[2] ?? a[3] ?? '');
             return vals.length ? ' ' + vals.join(' ') + ' ' : '';
@@ -1513,7 +1621,7 @@ describe('house tape BTC/ETH display consumer', () => {
     // Two comment views in each of the strip's three readings
     // (cure23), each also separator-collapsed (see header):
     // six views, twelve with the collapsed copies. Where no
-    // vocabulary tag carries attribute text the readings
+    // vocabulary tag is met the readings
     // coincide, so the mode-0 views stand in the other
     // readings' places and the view count is twelve either
     // way.
@@ -1756,6 +1864,28 @@ describe('house tape BTC/ETH display consumer', () => {
                      '<em title="<b>house</b> tape">x</em>',
                      '<em title="house" data-x="tape">x</em>',
                      '<em a=house b=tape>x</em>',
+                     // Cure25 pins (Claude round 9, faults 1-4
+                     // and the O7 twins): a letter of the pair
+                     // spelled as a vocabulary tag name, the
+                     // value-plus-bare-name joins, the mixed
+                     // and three-value splits the round-9
+                     // probes found on the unquoted branch,
+                     // a non-vocabulary attribute carrying
+                     // the pair, the percent-encoded letters
+                     // the fold yields, and the short CSS
+                     // escapes the octal reading drops.
+                     'hou<s>e tape', 'ho<u>se tape',
+                     'house t<a>pe', 'house ta<p>e',
+                     'ho<use/> tape', 'ho</use> tape',
+                     '<em title=house tape>x</em>',
+                     '<em title="house" tape>x</em>',
+                     '<em a=house b="tape">x</em>',
+                     '<em a=house b=ta c=pe>x</em>',
+                     '<Badge label="house tape" />',
+                     'house t%C3%A0pe', 'house t%C3%A5pe',
+                     'hous%C8%85 tape', 'house tap%C8%A9',
+                     'house\\20 tape', 'house\\20tape',
+                     'house\\020 tape',
                      '<div data-house-tape="on">x</div>',
                      '<div houseTape={1}>x</div>',
                      '<div title={"house tape"}>x</div>',
@@ -1798,11 +1928,15 @@ describe('house tape BTC/ETH display consumer', () => {
     assert.ok(!mention('h\u03bfuse tape')); // Greek lookalike: same class (cure23)
     assert.ok(!mention('\u0280ouse tape')); // small-capital lookalike: same class (cure23)
     assert.ok(!mention('h&ocy;use tape')); // a lookalike's named form: folds to the separator like any name in neither table (cure23)
-    assert.ok(!mention('hous%C3%A9%20tape')); // percent-encoded UTF-8: the percent form reads bytes, so %C3%A9 lands as two characters outside the alphabet — named residual (cure23)
+    assert.ok(!mention('hous%C3%A9%20tape')); // percent-encoded UTF-8 whose lead byte folds to a different letter: %C3 folds to a where the accented e's letter belongs — named residual (cure23, restated cure25)
     assert.ok(!mention('h%C3%B6use-tape')); // same class (cure23)
+    assert.ok(!mention('house%C2%A0tape')); // a multi-byte UTF-8 separator: the lead byte folds to the letter a and inserts it between the halves — named residual (cure25)
+    assert.ok(!mention('house%E2%80%89tape')); // same class: the thin-space spelling (cure25)
+    assert.ok(!mention('house%E3%80%80tape')); // same class: the ideographic-space spelling (cure25)
     assert.ok(!mention('house\\x{20}tape')); // escape grammar outside the nine forms — named residual (cure22)
     assert.ok(!mention('house\\N{SPACE}tape')); // same class (cure22)
-    assert.ok(!mention('house\\000020tape')); // CSS escape spelling: same class, named in the limit paragraph (cure22)
+    assert.ok(!mention('house\\000020tape')); // CSS escape, six digits: past the octal reading's three digits — named residual (cure22, restated cure25: the two- and three-digit forms read as octal escapes, drop, and are caught, pinned in the caught list above)
+    assert.ok(!mention('house\\0020tape')); // CSS escape, four digits: same bound (cure25)
     assert.ok(!mention('house=20tape')); // quoted-printable spelling: same class (cure22)
     // Cure22 (F6): the derived map's digest is pinned by
     // recomputation — dropping or altering any single derived
@@ -1858,6 +1992,52 @@ describe('house tape BTC/ETH display consumer', () => {
       ['payload-inventory', 'undeclared-payload']);
     assert.deepEqual(check(`<td a=${KEY.slice(0, 9)} b=${KEY.slice(9)}>x</td>`),
       ['payload-inventory', 'undeclared-payload']);
+    // Cure25 (Claude round 9, faults 1-3 and the O7
+    // twins): a letter of a shape key spelled as a
+    // vocabulary tag name (the price key's two, and one
+    // each from the age and divergence keys — those two
+    // keys raise the inventory fault only, as every
+    // non-first key does); the single unquoted value,
+    // pinned at last; the key split across a value and
+    // a following bare attribute name; a key in a
+    // non-vocabulary attribute and in a JSX component
+    // prop (the raw-interior reading's legs, mutant
+    // R9-nv-attrdrop's pins); and the percent-encoded
+    // letters the fold yields, on the price key and on
+    // the twap key.
+    assert.deepEqual(check(`com<p>${KEY.slice(4)}`),
+      ['payload-inventory', 'undeclared-payload']);
+    assert.deepEqual(check(`${KEY.slice(0, 11)}<i>${KEY.slice(12)}`),
+      ['payload-inventory', 'undeclared-payload']);
+    assert.deepEqual(check(`<div>${KEYS[4].slice(3)}`),
+      ['payload-inventory']);
+    assert.deepEqual(check(`${KEYS[4].slice(0, 11)}</b>${KEYS[4].slice(12)}`),
+      ['payload-inventory']);
+    assert.deepEqual(check(`${KEYS[3].slice(0, 6)}<g>${KEYS[3].slice(7)}`),
+      ['payload-inventory']);
+    assert.deepEqual(check(`${KEYS[3].slice(0, 9)}<s/>`),
+      ['payload-inventory']);
+    assert.deepEqual(check(`<td title=${KEY}>x</td>`),
+      ['payload-inventory', 'undeclared-payload']);
+    assert.deepEqual(check(`<td a=${KEY.slice(0, 8)} ${KEY.slice(8)}>x</td>`),
+      ['payload-inventory', 'undeclared-payload']);
+    assert.deepEqual(check(`<row title="${KEY}">x</row>`),
+      ['payload-inventory', 'undeclared-payload']);
+    assert.deepEqual(check(`<Cell value={row.${KEY}} />`),
+      ['payload-inventory', 'undeclared-payload']);
+    assert.deepEqual(check(`${KEY.slice(0, 6)}%C8%85${KEY.slice(7)}`),
+      ['payload-inventory', 'undeclared-payload']);
+    assert.deepEqual(check(`${KEYS[1].slice(0, 2)}%C3%A0${KEYS[1].slice(3)}`),
+      ['payload-inventory']);
+    // The same classes on their missed side (round 9,
+    // fault 4 and O7): the multi-byte separator inside
+    // a key, and the lookalike and atomic twins inside
+    // a key — counted nowhere, as the pair forms are
+    // missed above.
+    assert.deepEqual(check(`${KEY.slice(0, 8)}%C2%A0${KEY.slice(8)}`), []);
+    assert.deepEqual(check(`${KEY.slice(0, 1)}\u00f8${KEY.slice(2)}`), []);
+    assert.deepEqual(check(`${KEY.slice(0, 1)}\u043e${KEY.slice(2)}`), []);
+    assert.deepEqual(check(`${KEYS[1].slice(0, 2)}\u0430${KEYS[1].slice(3)}`), []);
     for (const p of [`['${KEY.slice(0, 8)}'+'${KEY.slice(8)}']`,
                      `${KEY.slice(0, 8)}\\u005f${KEY.slice(9)}`,
                      '[`' + KEY.slice(0, 9) + "${'" + KEY.slice(9) + "'}`]",
@@ -1968,7 +2148,12 @@ describe('house tape BTC/ETH display consumer', () => {
     // as build output only when it carries Cargo's
     // CACHEDIR.TAG with the cache-directory signature.
     // A folder of sources that happens to carry the name
-    // is read like any other. The check is a filesystem
+    // is read like any other; one carrying a valid tag is
+    // skipped — the named residual, narrowed at round 9:
+    // the repo .gitignore already ignores the name at any
+    // depth (line 87, target/), so the files and the tag
+    // must both be force-added for the case to reach a
+    // checkout. The check is a filesystem
     // read, so it holds on a tree checked out without .git.
     const isCacheDir = (dir: string) => {
       try {
