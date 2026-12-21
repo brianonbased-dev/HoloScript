@@ -17,10 +17,13 @@
  *      the TypeScript parser), and it may use process only as process.env, may not
  *      name eval, Function, globalThis, global, window, self, module, exports,
  *      require, Reflect, createRequire or the bundler's require, may not touch
- *      constructor, prototype, __proto__, mainModule, binding, dlopen and similar,
- *      and must spell out every property it reads (no names built at run time).
- *      A file that does not parse cleanly fails too. (Tightened after PF's review
- *      at 00c7d802 found a require built from fragments through process.mainModule.)
+ *      constructor, prototype, __proto__, mainModule, binding, dlopen and similar
+ *      in any spelling (after a dot, in brackets, by destructuring, or as an object
+ *      key), and must spell out every property name it uses (no names built at run
+ *      time). A file that does not parse cleanly fails too. (Tightened after PF's
+ *      review at 00c7d802 found a require built from fragments through
+ *      process.mainModule, and again after PF's re-check at 446e499d found the same
+ *      properties read by destructuring.)
  *   6. a symbolic link, which could smuggle outside files in under a safe name.
  *
  * The allowlist trusts @holoscript/llm-provider as the AI client. Its only file
@@ -121,6 +124,32 @@ function isPropertyName(id: ts.Identifier): boolean {
   );
 }
 
+/**
+ * The property name a node spells, wherever a name can stand for a property:
+ * destructuring (which reads it), object literal keys (which read it inside a
+ * destructuring assignment) and class or enum members. PF's re-check at 446e499d:
+ * the scan looked only after dots and inside brackets.
+ */
+function propertyKeyOf(node: ts.Node): ts.PropertyName | undefined {
+  if (ts.isBindingElement(node)) {
+    if (!ts.isObjectBindingPattern(node.parent) || node.dotDotDotToken) return undefined;
+    if (node.propertyName) return node.propertyName;
+    return ts.isIdentifier(node.name) ? node.name : undefined;
+  }
+  if (
+    ts.isPropertyAssignment(node) ||
+    ts.isShorthandPropertyAssignment(node) ||
+    ts.isMethodDeclaration(node) ||
+    ts.isGetAccessorDeclaration(node) ||
+    ts.isSetAccessorDeclaration(node) ||
+    ts.isPropertyDeclaration(node) ||
+    ts.isEnumMember(node)
+  ) {
+    return node.name;
+  }
+  return undefined;
+}
+
 function scanCode(root: string, file: string, text: string, problems: string[]) {
   const kind = /\.(tsx|jsx)$/.test(file) ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, kind);
@@ -134,7 +163,18 @@ function scanCode(root: string, file: string, text: string, problems: string[]) 
     }
   };
 
+  const checkKey = (key: ts.PropertyName) => {
+    if (ts.isComputedPropertyName(key)) {
+      if (!isLiteralKey(key.expression)) report('uses a property name built at run time');
+      else if (FORBIDDEN_PROPERTIES.has(key.expression.text)) report(`reaches .${key.expression.text}`);
+    } else if (FORBIDDEN_PROPERTIES.has(key.text)) {
+      report(`reaches .${key.text}`);
+    }
+  };
+
   const visit = (node: ts.Node) => {
+    const key = propertyKeyOf(node);
+    if (key && !inType(node)) checkKey(key);
     if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier) {
       if (ts.isStringLiteral(node.moduleSpecifier)) checkSpecifier(root, file, node.moduleSpecifier.text, problems);
       else report('import with a computed name cannot be checked');
@@ -330,6 +370,24 @@ describe('fence part 1: each planted opening turns the check red', () => {
     ['H12 import = require()', "import fs = require('fs');\nexport const read = fs.readFileSync;\n"],
     ['H13 the constructor chain, in brackets', "export const p = ({} as any)['constructor']['constructor']('return pro' + 'cess')();\n"],
   ];
+  // PF's re-check at 446e499d: the same properties, read by destructuring, passed the cured scan.
+  // D1-D3 are PF's plants (each reaches the Function constructor or the file system in plain
+  // Node, checked 2026-12-21); D4-D13 are the other places a property name can be written.
+  HIDDEN_REACH.push(
+    ["D1 (PF's plant) destructure constructor off a function", "const { constructor: C } = (function () {} as any);\nexport const p = C('return pro' + 'cess')();\n"],
+    ["D2 (PF's plant) destructure mainModule off a handed-in value", "export const f = (proc: any) => { const { mainModule: mm } = proc; return mm; };\n"],
+    ["D3 (PF's plant) a destructured parameter, with no forbidden name in the code", "export const f = ({ ['main' + 'Module']: mm }: any) => mm;\n"],
+    ['D4 a destructured parameter, with a quoted key', "export const f = ({ 'mainModule': mm }: any) => mm;\n"],
+    ['D5 shorthand destructuring', "const { constructor } = (() => 0) as any;\nexport const c = constructor;\n"],
+    ['D6 a quoted key', "const { 'constructor': C } = (() => 0) as any;\nexport const c = C;\n"],
+    ['D7 a key in brackets', "const { ['constructor']: C } = (() => 0) as any;\nexport const c = C;\n"],
+    ['D8 a key built from fragments', "const { ['constr' + 'uctor']: C } = (() => 0) as any;\nexport const c = C;\n"],
+    ['D9 a destructuring assignment', "let C: any;\n({ constructor: C } = (() => 0) as any);\nexport const c = C;\n"],
+    ['D10 a shorthand destructuring assignment', "let constructor: any;\n({ constructor } = (() => 0) as any);\nexport const c = constructor;\n"],
+    ['D11 nested destructuring', "const { a: { constructor: F } } = { a: {} } as any;\nexport const f = F;\n"],
+    ['D12 destructuring in catch', "let C: any;\ntry { throw () => 0; } catch ({ constructor: K }) { C = K; }\nexport const c = C;\n"],
+    ['D13 destructuring in for-of', "let C: any;\nfor (const { constructor: K } of [() => 0] as any[]) C = K;\nexport const c = C;\n"],
+  );
   for (const [label, code] of HIDDEN_REACH) {
     it(`hidden reach: ${label}`, () => {
       const found = plant({ 'lib/hidden.ts': code });
@@ -352,11 +410,21 @@ describe('fence part 1: each planted opening turns the check red', () => {
       const found = plant({ 'lib/n.ts': `export const x = (${name} as any);\n` });
       if (!found.includes(`lib/n.ts: uses ${name}`)) missed.push(`name ${name}`);
     }
+    // Every spelling of a property read: after a dot, in brackets, and five destructuring forms.
+    const spellings: Array<[string, (prop: string) => string]> = [
+      ['.X', (prop) => `export const x = ({} as any).${prop};\n`],
+      ["['X']", (prop) => `export const x = ({} as any)['${prop}'];\n`],
+      ['{ X: v }', (prop) => `const { ${prop}: v } = ({} as any);\nexport const x = v;\n`],
+      ["{ 'X': v }", (prop) => `const { '${prop}': v } = ({} as any);\nexport const x = v;\n`],
+      ["{ ['X']: v }", (prop) => `const { ['${prop}']: v } = ({} as any);\nexport const x = v;\n`],
+      ['{ X }', (prop) => `const { ${prop} } = ({} as any);\nexport const x = ${prop};\n`],
+      ['({ X: v } = o)', (prop) => `let v: any;\n({ ${prop}: v } = ({} as any));\nexport const x = v;\n`],
+    ];
     for (const prop of EVERY_FORBIDDEN_PROPERTY) {
-      const dot = plant({ 'lib/p.ts': `export const x = ({} as any).${prop};\n` });
-      if (!dot.includes(`lib/p.ts: reaches .${prop}`)) missed.push(`.${prop}`);
-      const bracket = plant({ 'lib/p.ts': `export const x = ({} as any)['${prop}'];\n` });
-      if (!bracket.includes(`lib/p.ts: reaches .${prop}`)) missed.push(`['${prop}']`);
+      for (const [form, code] of spellings) {
+        const found = plant({ 'lib/p.ts': code(prop) });
+        if (!found.includes(`lib/p.ts: reaches .${prop}`)) missed.push(form.replace('X', prop));
+      }
     }
     expect(missed).toEqual([]);
   });
