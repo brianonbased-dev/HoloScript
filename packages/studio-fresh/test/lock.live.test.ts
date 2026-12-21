@@ -71,8 +71,13 @@ function posixRel(from: string, to: string): string {
   return path.relative(from, to).split(path.sep).join('/');
 }
 
-/** Build a package folder the way package.json's build does (its screens are already compiled). */
+/**
+ * Build a package folder the way package.json's build does (its screens are already compiled).
+ * From clean: a build that reuses Next's cache once hid a broken scene parser (2026-12-21; the
+ * reused build answered with a cube, a clean one answered "nothing Studio could show").
+ */
 function build(dir: string): void {
+  rmSync(path.join(dir, '.next'), { recursive: true, force: true });
   execFileSync(process.execPath, [NEXT_BIN, 'build', '--webpack'], {
     cwd: dir,
     env: { ...process.env, NODE_ENV: 'production', NEXT_TELEMETRY_DISABLED: '1' },
