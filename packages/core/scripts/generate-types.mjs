@@ -6306,6 +6306,19 @@ export interface SceneIRTsxEmitterOptions {
 
 export function emitSceneIRTsx(root: R3FNode, options?: SceneIRTsxEmitterOptions): string;
 
+export interface SceneWindowTsxOptions {
+  componentName?: string;
+  sourcePath?: string;
+  /** Colour behind the scene: the window composition's environment \`background\`. */
+  background?: string;
+}
+
+/** A live 3D window: camera and lights from the window composition, the scene as a \`scene\` prop. */
+export function emitSceneWindowTsx(windowRoot: R3FNode, options?: SceneWindowTsxOptions): string;
+
+/** The scene as plain data that survives JSON (trait maps become plain objects). */
+export function toPlainSceneIR(root: R3FNode): unknown;
+
 export type PerceptualColorPassSource = 'palette' | 'gradient' | 'color_map';
 export interface PerceptualGradientStop { t: number; color: string; }
 export interface PerceptualColorPassOptions {

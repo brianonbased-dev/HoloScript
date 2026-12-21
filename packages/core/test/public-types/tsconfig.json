@@ -11,6 +11,7 @@
   "files": [
     "ComputeBudgetEvidence.consumer.ts",
     "HoloContainmentPerceiver.consumer.ts",
-    "HSPlusStructuredFields.consumer.ts"
+    "HSPlusStructuredFields.consumer.ts",
+    "SceneWindow.consumer.ts"
   ]
 }
