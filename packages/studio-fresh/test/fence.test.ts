@@ -17,11 +17,16 @@
  *      any name starting with a dot, at any depth: one list for both, after PF's
  *      re-check at c5f49031), and no file deep inside an allowed package (next ships a program runner and a
  *      server maker; llm-provider ships its outside-AI connections). next itself
- *      may be imported for its types only;
+ *      may be imported for its types only. From @holoscript/llm-provider, code may
+ *      take resolveSovereignProvider and types, nothing else: its main entry also
+ *      hands out loadFleetSpec, which reads any file path, and the Anthropic,
+ *      OpenAI, Gemini and xAI connections ruling 2 keeps out (my own sweep after
+ *      PF's re-check at c5f49031);
  *   5. a way to load or run code that the scan cannot read: the code is parsed (with
  *      the TypeScript parser), and it may use process only as process.env, may not
  *      name eval, Function, globalThis, global, window, self, module, exports,
- *      require, Reflect, createRequire or the bundler's require, may not touch
+ *      require, Reflect, createRequire or any of the bundler's own names (all
+ *      names starting __webpack_ or __non_webpack_), may not touch
  *      constructor, prototype, __proto__, mainModule, binding, dlopen and similar
  *      in any spelling (after a dot, in brackets, by destructuring, or as an object
  *      key), and must spell out every property name it uses (no names built at run
@@ -88,6 +93,17 @@ const ALLOWED_IMPORTS = [
   'next-auth/react',
   '@holoscript/llm-provider',
 ];
+/**
+ * Entry points whose code may take only the names listed (types are free). The house AI
+ * client's main entry also hands out loadFleetSpec, which reads any file path it is given,
+ * and the outside-AI connections ruling 2 keeps out (createAnthropicProvider,
+ * AnthropicAdapter, OpenAI, Gemini, xAI), so Studio may take resolveSovereignProvider
+ * from it and nothing else: no default, no namespace, no "export *", no import().
+ */
+const ALLOWED_NAMES: Record<string, string[]> = {
+  '@holoscript/llm-provider': ['resolveSovereignProvider'],
+};
+
 /** Imports allowed for types only: next's own value export makes a whole Next server for any folder. */
 const TYPE_ONLY_IMPORTS = ['next'];
 
@@ -206,6 +222,30 @@ function propertyKeyOf(node: ts.Node): ts.PropertyName | undefined {
   return undefined;
 }
 
+/** Refuses any name taken from an ALLOWED_NAMES entry that is not on its list, by the name it is exported under. */
+function checkNames(node: ts.ImportDeclaration | ts.ExportDeclaration, spec: string, report: (msg: string) => void) {
+  const allowed = ALLOWED_NAMES[spec];
+  if (!allowed || typeOnly(node)) return;
+  const list = allowed.join(', ');
+  const take = (e: ts.ImportSpecifier | ts.ExportSpecifier) => {
+    if (e.isTypeOnly) return;
+    const name = (e.propertyName ?? e.name).text;
+    if (!allowed.includes(name)) report(`takes ${name} from "${spec}" (allowed: ${list})`);
+  };
+  if (ts.isImportDeclaration(node)) {
+    const clause = node.importClause;
+    if (!clause || clause.isTypeOnly) return;
+    if (clause.name) report(`takes the default export of "${spec}" (allowed: ${list})`);
+    const named = clause.namedBindings;
+    if (named && ts.isNamespaceImport(named)) report(`takes every export of "${spec}" (allowed: ${list})`);
+    else if (named) named.elements.forEach(take);
+  } else {
+    const clause = node.exportClause;
+    if (!clause || ts.isNamespaceExport(clause)) report(`passes on every export of "${spec}" (allowed: ${list})`);
+    else clause.elements.forEach(take);
+  }
+}
+
 function scanCode(root: string, file: string, text: string, problems: string[]) {
   const kind = /\.(tsx|jsx)$/.test(file) ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, kind);
@@ -232,14 +272,22 @@ function scanCode(root: string, file: string, text: string, problems: string[]) 
     const key = propertyKeyOf(node);
     if (key && !inType(node)) checkKey(key);
     if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier) {
-      if (ts.isStringLiteral(node.moduleSpecifier)) checkSpecifier(root, file, node.moduleSpecifier.text, problems, typeOnly(node));
-      else report('import with a computed name cannot be checked');
+      if (ts.isStringLiteral(node.moduleSpecifier)) {
+        checkSpecifier(root, file, node.moduleSpecifier.text, problems, typeOnly(node));
+        checkNames(node, node.moduleSpecifier.text, report);
+      } else {
+        report('import with a computed name cannot be checked');
+      }
     } else if (ts.isImportEqualsDeclaration(node)) {
       report('import = require() is not allowed');
     } else if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
       const arg = node.arguments[0];
-      if (arg && isLiteralKey(arg) && !ts.isNumericLiteral(arg)) checkSpecifier(root, file, arg.text, problems, false);
-      else report('import() with a computed name cannot be checked');
+      if (arg && isLiteralKey(arg) && !ts.isNumericLiteral(arg)) {
+        checkSpecifier(root, file, arg.text, problems, false);
+        if (ALLOWED_NAMES[arg.text]) report(`import() takes every export of "${arg.text}"`);
+      } else {
+        report('import() with a computed name cannot be checked');
+      }
     } else if (ts.isWithStatement(node)) {
       report('uses a with statement');
     } else if (ts.isMetaProperty(node)) {
@@ -250,7 +298,7 @@ function scanCode(root: string, file: string, text: string, problems: string[]) 
     } else if (ts.isPropertyAccessExpression(node) && FORBIDDEN_PROPERTIES.has(node.name.text)) {
       report(`reaches .${node.name.text}`);
     } else if (ts.isIdentifier(node) && !isPropertyName(node) && !inType(node)) {
-      if (FORBIDDEN_NAMES.has(node.text)) report(`uses ${node.text}`);
+      if (FORBIDDEN_NAMES.has(node.text) || /^__(non_)?webpack_/.test(node.text)) report(`uses ${node.text}`);
       if (node.text === 'process') {
         const parent = node.parent;
         const envOnly = ts.isPropertyAccessExpression(parent) && parent.expression === node && parent.name.text === 'env';
@@ -527,10 +575,13 @@ describe('fence part 1: each planted opening turns the check red', () => {
   it('allows exactly the listed imports, next for types only, and nothing deep inside a package', () => {
     const wrong: string[] = [];
     // Written out here, apart from the scan's own lists, so a change there turns this red.
-    for (const spec of ['react', 'next-auth', 'next-auth/jwt', 'next-auth/providers/github', 'next-auth/react', '@holoscript/llm-provider']) {
+    for (const spec of ['react', 'next-auth', 'next-auth/jwt', 'next-auth/providers/github', 'next-auth/react']) {
       const found = plant({ 'lib/i.ts': `import * as m from '${spec}';\nexport const x = m;\n` });
       if (found.some((p) => p.startsWith('lib/i.ts: '))) wrong.push(`${spec} refused`);
     }
+    // llm-provider is allowed by its one listed name (its other names are refused: see below).
+    const llm = plant({ 'lib/i.ts': "import { resolveSovereignProvider } from '@holoscript/llm-provider';\nexport const x = resolveSovereignProvider;\n" });
+    if (llm.some((p) => p.startsWith('lib/i.ts: '))) wrong.push('@holoscript/llm-provider refused');
     const asTypes = plant({ 'lib/i.ts': "import type { NextApiRequest } from 'next';\nexport type R = NextApiRequest;\n" });
     if (asTypes.length) wrong.push('next for types refused');
     const asValue = plant({ 'lib/i.ts': "import { type NextApiRequest } from 'next';\nimport next from 'next';\nexport type R = NextApiRequest;\nexport const n = next;\n" });
@@ -627,6 +678,38 @@ describe('fence part 1: each planted opening turns the check red', () => {
       if (!plant(files).includes(expected)) missed.push(expected);
     }
     expect(missed).toEqual([]);
+  });
+
+  it('a name from the house AI client other than resolveSovereignProvider (self-found)', () => {
+    const L = "'@holoscript/llm-provider'";
+    const refused: Array<[string, string]> = [
+      [`import { loadFleetSpec } from ${L};\nexport const x = loadFleetSpec;\n`, `takes loadFleetSpec from "@holoscript/llm-provider" (allowed: resolveSovereignProvider)`],
+      [`import { createAnthropicProvider } from ${L};\nexport const x = createAnthropicProvider;\n`, `takes createAnthropicProvider from "@holoscript/llm-provider" (allowed: resolveSovereignProvider)`],
+      [`import { loadFleetSpec as resolveSovereignProvider } from ${L};\nexport const x = resolveSovereignProvider;\n`, `takes loadFleetSpec from "@holoscript/llm-provider" (allowed: resolveSovereignProvider)`],
+      [`import { resolveSovereignProvider, "loadFleetSpec" as l } from ${L};\nexport const x = [resolveSovereignProvider, l];\n`, `takes loadFleetSpec from "@holoscript/llm-provider" (allowed: resolveSovereignProvider)`],
+      [`import * as llm from ${L};\nexport const x = llm;\n`, `takes every export of "@holoscript/llm-provider" (allowed: resolveSovereignProvider)`],
+      [`import llm from ${L};\nexport const x = llm;\n`, `takes the default export of "@holoscript/llm-provider" (allowed: resolveSovereignProvider)`],
+      [`export * from ${L};\n`, `passes on every export of "@holoscript/llm-provider" (allowed: resolveSovereignProvider)`],
+      [`export * as all from ${L};\n`, `passes on every export of "@holoscript/llm-provider" (allowed: resolveSovereignProvider)`],
+      [`export { AnthropicAdapter } from ${L};\n`, `takes AnthropicAdapter from "@holoscript/llm-provider" (allowed: resolveSovereignProvider)`],
+      [`export const x = () => import(${L});\n`, `import() takes every export of "@holoscript/llm-provider"`],
+      ['export const x = __webpack_chunk_load__;\n', 'uses __webpack_chunk_load__'],
+      ['export const x = __webpack_public_path__;\n', 'uses __webpack_public_path__'],
+    ];
+    const missed: string[] = [];
+    for (const [code, expected] of refused) {
+      if (!plant({ 'lib/i.ts': code }).includes(`lib/i.ts: ${expected}`)) missed.push(code.split('\n')[0]);
+    }
+    expect(missed).toEqual([]);
+    // Control: the listed name, and types, are let through.
+    const allowed = [
+      `import { resolveSovereignProvider } from ${L};\nexport const x = resolveSovereignProvider;\n`,
+      `import type { FleetSpec } from ${L};\nexport type T = FleetSpec;\n`,
+      `import { type FleetSpec, resolveSovereignProvider } from ${L};\nexport type T = FleetSpec;\nexport const x = resolveSovereignProvider;\n`,
+      `export type { FleetSpec } from ${L};\n`,
+    ];
+    const wrong = allowed.filter((code) => plant({ 'lib/i.ts': code }).some((p) => p.startsWith('lib/i.ts: ')));
+    expect(wrong).toEqual([]);
   });
 
   it('removing the one listed route', () => {
