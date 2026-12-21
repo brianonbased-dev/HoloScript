@@ -5,7 +5,7 @@
  */
 
 import type { R3FNode } from '@holoscript/core';
-import { MATERIAL_PRESETS } from '@holoscript/core';
+import { MATERIAL_PRESETS } from '@holoscript/core/compiler/scene-render-helpers';
 import { ProceduralGeometryComponent } from '../components/ProceduralMesh';
 import { traitMapOf } from './traitMap';
 

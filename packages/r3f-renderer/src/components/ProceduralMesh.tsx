@@ -12,13 +12,8 @@
 import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import {
-  generateSplineGeometry,
-  generateHullGeometry,
-  generateMembraneGeometry,
-  type GeometryData,
-  type BlobDef,
-} from '@holoscript/core';
+import type { GeometryData, BlobDef } from '@holoscript/core/compiler/scene-render-helpers';
+import { proceduralGeometryData } from '../utils/proceduralGeometryData';
 
 // =============================================================================
 // ProceduralGeometry — generates BufferGeometry from procedural data
@@ -38,14 +33,9 @@ interface ProceduralMeshProps {
 
 function toBufferGeometry(data: GeometryData): THREE.BufferGeometry {
   const geo = new THREE.BufferGeometry();
-  // Ensure geometry data fields are typed correctly as per @holoscript/core definitions.
-  const pos = data.vertices || (data as any).positions || new Float32Array(0);
-  const norm = data.normals || new Float32Array(0);
-  const uv = data.uvs || new Float32Array(0);
-
-  geo.setAttribute('position', new THREE.BufferAttribute(pos as Float32Array, 3));
-  geo.setAttribute('normal', new THREE.BufferAttribute(norm as Float32Array, 3));
-  geo.setAttribute('uv', new THREE.BufferAttribute(uv as Float32Array, 2));
+  geo.setAttribute('position', new THREE.BufferAttribute(data.positions, 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(data.normals, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(data.uvs, 2));
   geo.setIndex(new THREE.BufferAttribute(data.indices, 1));
   geo.computeBoundingSphere();
   return geo;
@@ -53,32 +43,8 @@ function toBufferGeometry(data: GeometryData): THREE.BufferGeometry {
 
 export function ProceduralGeometryComponent({ type, ...props }: ProceduralMeshProps) {
   const geometry = useMemo(() => {
-    let data: GeometryData;
-    switch (type) {
-      case 'hull':
-        data = generateHullGeometry(
-          props.blobs || [],
-          props.resolution || 24,
-          props.threshold || 1.0
-        );
-        break;
-      case 'spline':
-        data = generateSplineGeometry(
-          (props.points as unknown as [number, number, number][]) || [],
-          (props.radii?.[0] as unknown as number) || 0.1,
-          32,
-          12
-        );
-        break;
-      case 'membrane':
-        data = generateMembraneGeometry(
-          (props.anchors as unknown as [number, number, number][][]) || [],
-          props.subdivisions || 8
-        );
-        break;
-      default:
-        return new THREE.BoxGeometry(1, 1, 1);
-    }
+    const data = proceduralGeometryData(type, props);
+    if (!data) return new THREE.BoxGeometry(1, 1, 1);
     return toBufferGeometry(data);
   }, [
     type,

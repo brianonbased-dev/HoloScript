@@ -13,6 +13,10 @@
     "./hooks/useWebcamGaze": {
       "types": "./dist/hooks/useWebcamGaze.d.ts",
       "import": "./dist/hooks/useWebcamGaze.js"
+    },
+    "./scene": {
+      "types": "./dist/scene.d.ts",
+      "import": "./dist/scene.js"
     }
   },
   "files": [

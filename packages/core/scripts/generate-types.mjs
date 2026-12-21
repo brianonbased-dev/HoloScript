@@ -7804,6 +7804,7 @@ const publicSubpathDeclarationAliases = [
   { name: 'traits/sensor-sampling.d.ts', target: './SensorSamplingTrait.js' },
   { name: 'traits/transaction.d.ts', target: './TransactionTrait.js' },
   { name: 'matter/index.d.ts', target: './StagedMatter.js' },
+  { name: 'compiler/scene-render-helpers.d.ts', target: './SceneRenderHelpers.js' },
 ];
 
 for (const { name, target } of publicSubpathDeclarationAliases) {

@@ -5,6 +5,10 @@ export default defineConfig({
   resolve: {
     alias: [
       { find: /^@holoscript\/core$/, replacement: resolve(__dirname, '../core/src/index.ts') },
+      {
+        find: /^@holoscript\/core\/compiler\/scene-render-helpers$/,
+        replacement: resolve(__dirname, '../core/src/compiler/SceneRenderHelpers.ts'),
+      },
     ],
   },
   test: {

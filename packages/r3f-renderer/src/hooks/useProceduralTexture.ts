@@ -9,7 +9,7 @@
 
 import { useMemo } from 'react';
 import * as THREE from 'three';
-import { generateScaleTexture, generateScaleNormalMap } from '@holoscript/core';
+import { generateScaleTexture, generateScaleNormalMap } from '@holoscript/core/compiler/scene-render-helpers';
 
 // Cache generated textures to avoid regeneration
 const textureCache = new Map<string, THREE.DataTexture>();

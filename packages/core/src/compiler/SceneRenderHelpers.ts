@@ -1,0 +1,18 @@
+/**
+ * @holoscript/core/compiler/scene-render-helpers — the small, browser-safe helpers the Scene IR
+ * renderer (@holoscript/r3f-renderer) needs at run time.
+ *
+ * Importing these from @holoscript/core's front door drags in Node-only modules (playwright,
+ * puppeteer, onnxruntime-node and Node builtins), so a web page cannot bundle the renderer.
+ * Everything here must stay browser-safe; r3f-renderer's browserBundle test pins the list.
+ */
+export {
+  generateSplineGeometry,
+  generateHullGeometry,
+  generateMembraneGeometry,
+  type GeometryData,
+  type BlobDef,
+} from './ProceduralGeometry';
+export { generateScaleTexture, generateScaleNormalMap } from './ScaleTexture';
+export { MATERIAL_PRESETS } from '../traits/MaterialTrait';
+export { SHADER_PRESETS, createShaderTrait } from '../traits/ShaderTrait';
