@@ -24,3 +24,11 @@ export {
   type SceneMotionKind,
   type SceneMotionPose,
 } from './SceneMotion';
+export {
+  anyReaction,
+  applySceneReaction,
+  reactingKey,
+  sceneWithChanges,
+  type SceneChanges,
+  type SceneMoment,
+} from './SceneReactions';

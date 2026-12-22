@@ -1047,6 +1047,38 @@ export class HoloCompositionParser {
   }
 
   /**
+   * At the opening bracket of `on_click() { ... }`: keep what is inside if it reads as statements,
+   * then go back to the bracket. The caller still skips the block exactly as it always did, so
+   * where reading goes on, and what counts as an error, cannot change. A body that does not read
+   * (many are whole programs) is kept empty.
+   */
+  private keepHandler(event: string, into: HoloEventHandler[]): void {
+    if (!this.check('LBRACE') || !(event.startsWith('on_') || /^on[A-Z]/.test(event))) return;
+    const { pos, options } = this;
+    const [errors, warnings, context] = [this.errors.length, this.warnings.length, this.parseContext.length];
+    this.skipBlock();
+    const end = this.pos;
+    let body: HoloStatement[] = [];
+    try {
+      this.pos = pos;
+      this.options = { ...options, tolerant: false }; // the first mistake throws
+      this.advance();
+      const read = this.parseStatementBlock();
+      this.expect('RBRACE');
+      if (this.pos === end) body = read;
+    } catch {
+      // Not statements this reader knows.
+    } finally {
+      this.pos = pos;
+      this.options = options;
+      this.errors.length = errors;
+      this.warnings.length = warnings;
+      this.parseContext.length = context;
+    }
+    into.push({ type: 'EventHandler', event, parameters: [], body });
+  }
+
+  /**
    * Skip a block { ... } including nested blocks
    */
   private skipBlock(): void {
@@ -2129,6 +2161,7 @@ export class HoloCompositionParser {
       traits: [],
       directives: [], // Initialize directives
     };
+    const keptHandlers: HoloEventHandler[] = [];
 
     while (!this.check('RBRACE') && !this.isAtEnd()) {
       this.skipBlockMemberSeparators();
@@ -2226,6 +2259,7 @@ export class HoloCompositionParser {
         // method_name() { ... } — event handler / lifecycle method in template body
         const methodName = this.parsePropertyKey();
         this.skipParens(); // skip parameter list
+        this.keepHandler(methodName, keptHandlers);
         if (this.check('LBRACE')) {
           this.skipBlock(); // skip body — too diverse (arrow fns, GDScript, etc.)
           template.directives!.push({
@@ -2257,6 +2291,7 @@ export class HoloCompositionParser {
       } else if (this.isPropertyName() && this.peek(1).type === 'LBRACE') {
         // audio { } or unknown_block { } — bare block with no name
         const blockType = this.parsePropertyKey();
+        this.keepHandler(blockType, keptHandlers);
         if (this.check('LBRACE')) {
           this.skipBlock(); // skip HoloScript property block (not code statements)
           template.directives!.push({
@@ -2269,6 +2304,7 @@ export class HoloCompositionParser {
       } else {
         const key = this.parsePropertyKey();
         this.expect('COLON');
+        this.keepHandler(key, keptHandlers);
         const value = this.parseValue();
         template.properties.push({ type: 'TemplateProperty', key, value });
       }
@@ -2276,6 +2312,7 @@ export class HoloCompositionParser {
     }
 
     this.expect('RBRACE');
+    if (keptHandlers.length > 0) template.keptHandlers = keptHandlers;
     template.loc = { start: startLoc, end: this.currentLocation() };
     return template;
   }
@@ -2343,6 +2380,7 @@ export class HoloCompositionParser {
     const subOrbs: HoloSubOrb[] = [];
     const directives: Array<Record<string, unknown>> = [];
     let state: HoloState | undefined;
+    const keptHandlers: HoloEventHandler[] = [];
 
     while (!this.check('RBRACE') && !this.check('EOF')) {
       this.skipBlockMemberSeparators();
@@ -2484,6 +2522,7 @@ export class HoloCompositionParser {
             const isCodeBlock =
               key.startsWith('on_') || /^on[A-Z]/.test(key) || key === 'lifecycle';
             if (isCodeBlock) {
+              this.keepHandler(key, keptHandlers);
               // Use skipBlock() for event handlers — bodies may contain non-HoloScript syntax
               this.skipBlock();
               properties.push({ type: 'ObjectProperty', key, value: [] });
@@ -2497,6 +2536,7 @@ export class HoloCompositionParser {
           // Event handler style: on_event(params) { ... }
           // Use skipParens + skipBlock() for robustness — bodies may contain non-HoloScript syntax
           this.skipParens();
+          this.keepHandler(key, keptHandlers);
           if (this.check('LBRACE')) this.skipBlock();
           properties.push({
             type: 'ObjectProperty',
@@ -2533,6 +2573,7 @@ export class HoloCompositionParser {
           // dropping every sibling object that followed (board task_1780212452397_ma1z).
           const isCodeBlock = key.startsWith('on_') || /^on[A-Z]/.test(key) || key === 'lifecycle';
           if (isCodeBlock) {
+            this.keepHandler(key, keptHandlers);
             this.skipBlock();
             properties.push({ type: 'ObjectProperty', key, value: [] });
           } else {
@@ -2579,6 +2620,7 @@ export class HoloCompositionParser {
       directives, // Added directives
       children: children.length > 0 ? children : undefined,
       subOrbs: subOrbs.length > 0 ? subOrbs : undefined,
+      ...(keptHandlers.length > 0 ? { keptHandlers } : {}),
       // Byte-precise range — provenance semiring anchor (Absorb A3).
       loc: { start: startLoc, end: endLoc },
     };

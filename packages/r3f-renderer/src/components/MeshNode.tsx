@@ -10,6 +10,7 @@ import type { R3FNode } from '@holoscript/core';
 import { MeshReflectorMaterial } from '@react-three/drei';
 import { FireEmbers, useKeyframeAnimation } from './ProceduralMesh';
 import { getGeometry, getMaterialProps, isScaledBody, isFireMesh } from '../utils/materialUtils';
+import { ReactionsContext } from './SceneReactions';
 import { SurroundingsContext } from './SceneSurroundings';
 import { useSceneMotion } from '../hooks/useSceneMotion';
 import { useHoloTextures, hasTextures } from '../hooks/useHoloTextures';
@@ -76,6 +77,7 @@ export function MeshNode({
   draftColor = '#88aaff',
 }: MeshNodeProps) {
   const meshRef = useRef<any>(null);
+  const pointer = useContext(ReactionsContext);
 
   const { props } = node;
   const hsType = props.hsType || 'box';
@@ -150,8 +152,11 @@ export function MeshNode({
   ) : null;
 
   // Default material with procedural textures (no external texture loading)
+  // Going from solid to see-through needs a new material: three.js fixes that when it is made.
+  const see = matProps.transparent ? 'through' : 'solid';
   const defaultMaterial = (
     <meshPhysicalMaterial
+      key={see}
       {...matProps}
       {...proceduralMaps}
       emissive={isBreakMode ? '#ff4444' : matProps.emissive}
@@ -175,18 +180,30 @@ export function MeshNode({
             onRemove?.(node.id);
           } else {
             onSelect?.(node.id || null);
+            pointer?.click(props.sceneKey as string);
           }
         }}
+        onPointerDown={
+          pointer && !isBreakMode
+            ? (e: any) => {
+                e.stopPropagation();
+                pointer.down(props.sceneKey as string, e.pointerType);
+              }
+            : undefined
+        }
         onPointerOver={(e: any) => {
           if (isBreakMode) {
             e.stopPropagation();
             document.body.style.cursor = 'crosshair';
+          } else if (pointer) {
+            e.stopPropagation(); // what is behind it is not pointed at
+            pointer.over(props.sceneKey as string);
           }
         }}
         onPointerOut={() => {
           if (isBreakMode) {
             document.body.style.cursor = 'default';
-          }
+          } else pointer?.out(props.sceneKey as string);
         }}
       >
         {getGeometry(hsType, size, props, geometryDetail, node)}

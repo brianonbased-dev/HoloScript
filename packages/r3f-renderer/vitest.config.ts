@@ -9,6 +9,10 @@ export default defineConfig({
         find: /^@holoscript\/core\/compiler\/scene-render-helpers$/,
         replacement: resolve(__dirname, '../core/src/compiler/SceneRenderHelpers.ts'),
       },
+      {
+        find: /^@holoscript\/core\/compiler\/scene-ir$/,
+        replacement: resolve(__dirname, '../core/src/compiler/SceneIREntry.ts'),
+      },
     ],
   },
   test: {

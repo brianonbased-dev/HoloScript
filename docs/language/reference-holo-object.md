@@ -52,6 +52,26 @@ composition Scene {
 }
 ```
 
+## Clicking and Pointing
+
+The scene window follows three moments: `on_click`, `on_hover_enter` and `on_hover_exit`. Each line
+inside sets one look of `this`, or of another object by its name, to a plain value or to one of two.
+
+```holo
+object "Ball" {
+  geometry: "sphere"
+  color: "#cc3333"
+  on_click() { this.color = this.color == "#cc3333" ? "#2255cc" : "#cc3333" }
+  on_hover_enter() { this.scale = 1.3 }
+  on_hover_exit() { this.scale = 1 }
+}
+```
+
+The looks are `color`, `scale`, `position`, `rotation`, `opacity`, `emissive`, `emissiveIntensity`,
+`animate`, `animSpeed` and `visible`. Nothing here runs code: a reaction with any other kind of line
+is left out whole, and new Studio says so. See the [proposal](../proposals/when-this-then-that.md)
+for the rules.
+
 ## Template with Event Handlers
 
 ```holoscript

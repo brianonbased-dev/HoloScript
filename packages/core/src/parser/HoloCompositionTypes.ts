@@ -766,6 +766,8 @@ export interface HoloTemplate extends HoloNode {
   directives?: unknown[]; // For lifecycle hooks, etc.
   /** @platform() conditional compilation constraint */
   platformConstraint?: PlatformConstraint;
+  /** As on HoloObjectDecl. */
+  keptHandlers?: HoloEventHandler[];
 }
 
 export interface HoloMigration extends HoloNode {
@@ -809,6 +811,12 @@ export interface HoloObjectDecl extends HoloNode {
   state?: HoloState;
   traits: HoloObjectTrait[];
   directives?: unknown[]; // for compatibility with newer runtime
+  /**
+   * `on_click() { ... }` and the like, with what is inside, for those the reader could read. Beside
+   * the old entry in `properties` or `directives`, which stays empty. An unreadable one is here
+   * with an empty body. Absent when there are none.
+   */
+  keptHandlers?: HoloEventHandler[];
   children?: HoloObjectDecl[];
   subOrbs?: HoloSubOrb[];
   /** @platform() conditional compilation constraint */

@@ -1,6 +1,7 @@
 import { HSPlusAST, ASTNode, HSPlusDirective, VRTraitName } from '../types';
 import type { HoloComposition, CompositionChild } from '../types/index';
-import type { HoloDomainBlock, HoloEffect, HoloValue } from '../parser/HoloCompositionTypes';
+import type { HoloDomainBlock, HoloEffect, HoloEventHandler, HoloValue } from '../parser/HoloCompositionTypes';
+import { handlersWithTemplate, readSceneReactions, settleSceneReactions, type SceneMoment, type SceneReaction } from './SceneReactions';
 import { TraitCompositor } from '../traits/visual/TraitCompositor';
 import { ProvenanceSemiring, type ProvenanceContext } from './traits/ProvenanceSemiring';
 import {
@@ -78,6 +79,8 @@ const sceneIRNodePool = new ASTNodePool<R3FNode>(
     node.traits = undefined;
     node.directives = undefined;
     node.assetMaturity = undefined;
+    delete node.whenThen;
+    delete node.whenThenLeftOut;
   },
   0 // Was 20000 — demand-allocate instead of pre-allocating
 );
@@ -140,6 +143,10 @@ export interface R3FNode {
    * Defaults to 'mesh' for backward compatibility.
    */
   assetMaturity?: AssetMaturity;
+  /** What it does when clicked or pointed at (SceneReactions.ts). Absent when nothing. */
+  whenThen?: SceneReaction[];
+  /** Moments the scene asks it to react to in a way a window cannot follow. Absent when none. */
+  whenThenLeftOut?: SceneMoment[];
 }
 
 /**
@@ -3138,6 +3145,7 @@ export class SceneIRCompiler {
 
     this.injectHolomapPointCloud(root);
     this.injectDefaultLighting(root);
+    settleSceneReactions(root);
     return root;
   }
 
@@ -3980,6 +3988,13 @@ export class SceneIRCompiler {
     }
 
     const r3fNode = this.createNode(type, props, obj.name as string | undefined);
+
+    const fromTemplate = templateMap?.get(obj.template as string) as { keptHandlers?: HoloEventHandler[] } | undefined;
+    const { whenThen, leftOut } = readSceneReactions(
+      handlersWithTemplate(obj.keptHandlers as HoloEventHandler[] | undefined, fromTemplate?.keptHandlers)
+    );
+    if (whenThen.length) r3fNode.whenThen = whenThen;
+    if (leftOut.length) r3fNode.whenThenLeftOut = [...new Set(leftOut)];
 
     // Set asset maturity from @draft trait or explicit maturity property
     if (props.draftMode) {

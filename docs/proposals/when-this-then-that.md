@@ -1,6 +1,7 @@
 # Proposal: when this, then that
 
-Status: waiting for Joseph. No code is written. The language spec's
+Status: approved by Joseph on 2026-12-22 and built on the draft branch; the review by someone who is
+not Claude is still to come. The language spec's
 [no-break policy](../spec/holoscript-spec-v0.1.md#no-break-policy) asks for this page first.
 
 ## What changes
@@ -95,6 +96,19 @@ Written and frozen before the code:
 4. **Faults planted** in each part must turn a test red.
 
 The reader is shared code, so a reviewer who is not Claude must clear it.
+
+## What came out differently
+
+- Hiding a whole group (`visible: false` on a `spatial_group`) does not show, because the compiler
+  drops that word on groups and keeping it would change existing files. Studio names it. A reaction
+  can hide a group.
+- Reactions work in an `object`, a `template` and an `orb`. On a light, a group or the short form of
+  a shape (`sphere "Ball" { }`) they are named, not followed.
+- A phone has nothing to point with, so holding a finger on a thing counts as pointing at it.
+- One reaction holds at most 50 changes and one line at most 12 choices. A longer one is named.
+- Test 1 as run: for all 1,973 files, the reader's answer, the scene data and the Unity, Godot and
+  WebGPU exports were the same before and after, apart from the new place. 489,060 random garbled
+  reactions also gave the same answer from the old and the new reader.
 
 ## What remains after this plan
 

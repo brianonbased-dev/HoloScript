@@ -12,6 +12,7 @@
 
 import type { HSPlusDirective, VRTraitName } from '../types';
 import type { AssetMaturity } from '../traits/DraftTrait';
+import type { SceneMoment, SceneReaction } from './SceneReactions';
 
 export type { AssetMaturity } from '../traits/DraftTrait';
 
@@ -37,6 +38,10 @@ export interface SceneIRNode {
    * Defaults to 'mesh' for backward compatibility.
    */
   assetMaturity?: AssetMaturity;
+  /** What it does when clicked or pointed at (SceneReactions.ts). Absent when nothing. */
+  whenThen?: SceneReaction[];
+  /** Moments the scene asks it to react to in a way a window cannot follow. Absent when none. */
+  whenThenLeftOut?: SceneMoment[];
 }
 
 /**

@@ -6,6 +6,8 @@
  *   planes   a plane with no angle lies flat as a floor, unless its own numbers make it a wall
  *   cones    round, unless the scene says how many sides
  *   shadows  things that ask to cast one do, and then everything catches them
+ *   hidden   `visible: false` takes a thing and its parts out, so nothing unseen can be clicked
+ *   keys     each thing carries its place in the tree, for SceneReactions
  *
  * Only HoloSceneIRRenderer does this. MeshNode on its own (old Studio's viewers) is unchanged.
  */
@@ -71,7 +73,7 @@ function meshProps(node: R3FNode, shadows: boolean): Props {
   return props;
 }
 
-export function sceneForWindow(node: R3FNode, shadows = anyShadow(node)): R3FNode {
+export function sceneForWindow(node: R3FNode, shadows = anyShadow(node), key = ''): R3FNode {
   let props = node.props ?? {};
   if (node.type === 'mesh') props = meshProps(node, shadows);
   else if (node.type === 'group' || node.type === 'Text') {
@@ -81,7 +83,11 @@ export function sceneForWindow(node: R3FNode, shadows = anyShadow(node)): R3FNod
     // Without this, a lit side is speckled with its own shadow.
     props = { 'shadow-normalBias': 0.03, ...props };
   }
-  return { ...node, props, children: node.children?.map((child) => sceneForWindow(child, shadows)) };
+  if (node.type === 'mesh' || node.type === 'Text') props = { ...props, sceneKey: key };
+  const children = node.children
+    ?.map((child, i) => sceneForWindow(child, shadows, key ? `${key}.${i}` : `${i}`))
+    .filter((child) => child.props.visible !== false);
+  return { ...node, props, children };
 }
 
 /** The first node of a type anywhere in the scene. */

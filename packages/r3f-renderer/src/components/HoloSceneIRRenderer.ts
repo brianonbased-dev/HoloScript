@@ -2,6 +2,7 @@ import { createElement, useMemo, type ReactElement } from 'react';
 import type { R3FNode } from '@holoscript/core';
 import { readSceneMotion } from '@holoscript/core/compiler/scene-render-helpers';
 import { MeshNode } from './MeshNode';
+import { ReactionsContext, useSceneReactions } from './SceneReactions';
 import { SceneMotionGroup } from './SceneMotionGroup';
 import { SceneSurroundings } from './SceneSurroundings';
 import { TextSign } from './TextSign';
@@ -56,8 +57,10 @@ export function sceneIRRenderableKind(type: string): SceneIRRenderableKind {
 }
 
 export function HoloSceneIRRenderer(props: HoloSceneIRRendererProps): ReactElement {
-  const node = useMemo(() => sceneForWindow(props.node), [props.node]);
-  return createElement(SceneSurroundings, { node: props.node }, renderSceneIRNode(node, props));
+  const { scene, pointer } = useSceneReactions(props.node);
+  const node = useMemo(() => sceneForWindow(scene), [scene]);
+  const drawn = createElement(ReactionsContext.Provider, { value: pointer }, renderSceneIRNode(node, props));
+  return createElement(SceneSurroundings, { node: props.node }, drawn);
 }
 
 export function renderSceneIRNode(
@@ -86,7 +89,7 @@ export function renderSceneIRNode(
 
   if (node.type === 'Text') {
     const key = node.id ?? stableKey(node, keyIndex);
-    const sign = createElement(TextSign, { key, props: node.props });
+    const sign = createElement(TextSign, { key, props: node.props, reacts: !!node.whenThen });
     return readSceneMotion(node.props)
       ? createElement(SceneMotionGroup, { key, motion: node.props }, sign)
       : sign;

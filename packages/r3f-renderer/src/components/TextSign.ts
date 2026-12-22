@@ -2,8 +2,9 @@
  * Writing in a scene, drawn with the visitor's own fonts onto a clear sheet. drei's Text fetches
  * a font from another site; this fetches nothing.
  */
-import { createElement, useLayoutEffect, useMemo, type ReactElement } from 'react';
+import { createElement, useContext, useLayoutEffect, useMemo, type ReactElement } from 'react';
 import { CanvasTexture, DoubleSide, SRGBColorSpace } from 'three';
+import { ReactionsContext } from './SceneReactions';
 
 /** Longer writing is cut, with a mark to show it. */
 export const MAX_SIGN_CHARS = 300;
@@ -39,7 +40,8 @@ function drawSign(lines: string[], color: string): { texture: CanvasTexture; asp
   return { texture, aspect: wide / high };
 }
 
-export function TextSign({ props }: { props: Record<string, unknown> }): ReactElement | null {
+export function TextSign({ props, reacts = false }: { props: Record<string, unknown>; reacts?: boolean }): ReactElement | null {
+  const pointer = useContext(ReactionsContext);
   const lines = signLines(props.text);
   const said = lines.join('\n');
   const color = typeof props.color === 'string' ? props.color : '#18181b';
@@ -48,9 +50,18 @@ export function TextSign({ props }: { props: Record<string, unknown> }): ReactEl
   if (!sign) return null;
   const letter = Number(props.fontSize ?? props.size) > 0 ? Number(props.fontSize ?? props.size) : 0.5;
   const high = lines.length * letter * LINE;
+  // Writing with nothing to do lets the pointer through, so a label on a button does not block it.
+  const key = props.sceneKey as string;
+  const on = (tell: (key: string, pointerType: string) => void) => (e: { stopPropagation(): void; pointerType: string }) => {
+    e.stopPropagation();
+    tell(key, e.pointerType);
+  };
+  const listens = reacts && pointer
+    ? { onClick: on(pointer.click), onPointerDown: on(pointer.down), onPointerOver: on(pointer.over), onPointerOut: () => pointer.out(key) }
+    : {};
   return createElement(
     'mesh',
-    { position: props.position as never, rotation: props.rotation as never, scale: props.scale as never },
+    { ...listens, position: props.position as never, rotation: props.rotation as never, scale: props.scale as never },
     createElement('planeGeometry', { args: [high * sign.aspect, high] }),
     createElement('meshBasicMaterial', {
       map: sign.texture,
