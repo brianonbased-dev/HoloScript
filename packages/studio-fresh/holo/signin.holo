@@ -4,7 +4,7 @@
 // no button. The privacy note must stay true to lib/auth.ts (test/signin.test.ts checks it).
 composition "SignInScreen" {
   object "Root" {
-    @hook { name: "useSignIn", import: "../lib/useSignIn", returns: "status, message, sharing, deletingNote, signInWithGitHub" }
+    @hook { name: "useSignIn", import: "../lib/useSignIn", returns: "status, message, sharing, deletingNote, drive, signInWithGitHub" }
     @layout { flex: "column", gap: "16px" }
     @theme { className: "fresh-root" }
 
@@ -47,6 +47,11 @@ composition "SignInScreen" {
       @when { state: "sharing", eq: "yes" }
       @text { variant: "body" }
       @bind { state: "deletingNote", fallback: "" }
+      @theme { className: "fresh-privacy" }
+    }
+    object "DriveNote" {
+      @when { state: "drive", eq: "yes" }
+      @text { variant: "body", content: "Google Drive. You can share a scene from your own Google Drive instead. Studio then keeps no copy and no record of it. Google asks you first, and lets Studio see and change only the files Studio itself makes there. That permission stays in the open page, lasts about an hour, and is never sent to Studio's server. When someone opens the link, Studio's server fetches the file from Google for them, so Google does not see who they are. Deleting the link deletes the file from your Drive for good. You can also remove Studio's access in your Google account at any time." }
       @theme { className: "fresh-privacy" }
     }
     object "Back" {

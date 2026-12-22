@@ -1,0 +1,26 @@
+// Studio, started over: where Google sends a creator back after asking about their Drive.
+// It hands the answer to the Studio page that asked and closes (lib/useDriveConnected.ts).
+// The compiler turns this into pages/drive.tsx.
+composition "DriveConnectedScreen" {
+  object "Root" {
+    @hook { name: "useDriveConnected", import: "../lib/useDriveConnected", returns: "message" }
+    @layout { flex: "column", gap: "16px" }
+    @theme { className: "fresh-root" }
+
+    object "Styles" {
+      @theme { tag: "style" }
+      @text { content: ".fresh-root{max-width:760px;margin:32px auto;padding:0 16px;font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#18181b} .fresh-root h1{margin:0;font-size:32px} .fresh-status{font-size:18px;min-height:1.4em;margin:0}" }
+    }
+    object "NoIndex" {
+      @slot { name: "NoIndex", import: "../lib/NoIndex" }
+    }
+    object "Title" {
+      @text { variant: "h1", content: "Google Drive" }
+    }
+    object "Status" {
+      @text { variant: "body" }
+      @bind { state: "message", fallback: "" }
+      @theme { className: "fresh-status", attributes: "{\"role\":\"status\",\"aria-live\":\"polite\"}" }
+    }
+  }
+}

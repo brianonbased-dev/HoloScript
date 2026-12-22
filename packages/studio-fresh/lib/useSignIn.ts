@@ -24,6 +24,7 @@ export function useSignIn() {
   const [status, setStatus] = useState<SignInStatus>('checking');
   const [message, setMessage] = useState(MSG_CHECKING);
   const [deletingNote, setDeletingNote] = useState('');
+  const [drive, setDrive] = useState('');
 
   useEffect(() => {
     let live = true;
@@ -49,6 +50,12 @@ export function useSignIn() {
         if (live) setDeletingNote(withDays(DELETING_NOTE, body.backupDays));
       })
       .catch(() => undefined);
+    fetch('/api/drive', { cache: 'no-store' })
+      .then((res) => res.json())
+      .then((body: { on?: unknown }) => {
+        if (live) setDrive(body.on === true ? 'yes' : '');
+      })
+      .catch(() => undefined);
     return () => {
       live = false;
     };
@@ -64,5 +71,5 @@ export function useSignIn() {
     });
   }, [status]);
 
-  return { status, message, sharing: deletingNote ? 'yes' : '', deletingNote, signInWithGitHub };
+  return { status, message, sharing: deletingNote ? 'yes' : '', deletingNote, drive, signInWithGitHub };
 }

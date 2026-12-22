@@ -10,6 +10,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { DELETE_ASK, withDays } from './shareNote';
+import { useDrive } from './useDrive';
 
 export const MSG_SHARING = 'Making your link…';
 export const MSG_SHARED = "Copy the link now: Studio can't show it again. It opens the scene as it is now, so if you change the scene, share it again.";
@@ -160,4 +161,9 @@ export function useShare() {
     deleteLink,
     copyLink,
   };
+}
+
+/** Both ways to share, for the build screen: a link Studio keeps, or the creator's own Google Drive. */
+export function useSharing() {
+  return { ...useShare(), ...useDrive() };
 }

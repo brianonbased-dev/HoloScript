@@ -87,6 +87,9 @@ export const ROUTES = [
   // public read of one shared scene. They reach the share database and nothing else.
   'pages/api/share.ts',
   'pages/api/shared/[id].ts',
+  // Sharing from the creator's own Google Drive (Joseph's ruling C, 2026-12-22), switched off:
+  // reads one file anyone with the link may read, from Google's Drive address and no other.
+  'pages/api/drive.ts',
 ];
 
 /**
@@ -603,7 +606,8 @@ describe('fence part 1: each planted opening turns the check red', () => {
       }
     }
     expect(missed).toEqual([]);
-  });
+    // It reads the whole package once per entry and spelling, so it slows as Studio grows.
+  }, 30_000);
 
   it('allows exactly the listed imports, next for types only, and nothing deep inside a package', () => {
     const wrong: string[] = [];
