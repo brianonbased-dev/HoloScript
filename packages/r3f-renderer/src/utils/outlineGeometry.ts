@@ -28,7 +28,7 @@ const OUTLINES = {
 
 export type OutlineWord = keyof typeof OUTLINES | 'crystal';
 
-class HoloOutlineGeometry extends ExtrudeGeometry {
+export class HoloOutlineGeometry extends ExtrudeGeometry {
   constructor(word: keyof typeof OUTLINES, size: number) {
     const shape = new Shape();
     OUTLINES[word].forEach(([x, y], i) => (i ? shape.lineTo(x, y) : shape.moveTo(x, y)));
@@ -39,7 +39,7 @@ class HoloOutlineGeometry extends ExtrudeGeometry {
   }
 }
 
-class HoloCrystalGeometry extends OctahedronGeometry {
+export class HoloCrystalGeometry extends OctahedronGeometry {
   constructor(size: number) {
     super(size * 0.5);
     this.scale(0.7, 1.1, 0.7);

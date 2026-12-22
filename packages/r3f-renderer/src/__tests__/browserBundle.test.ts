@@ -27,6 +27,7 @@ const CORE_ALLOWED = new Set([
   'compiler/ProceduralGeometry.ts',
   'compiler/SceneMotion.ts',
   'compiler/SceneReactions.ts',
+  'compiler/ScenePlaces.ts',
   'compiler/ScaleTexture.ts',
   'math/vec3.ts',
   'traits/MaterialTrait.ts',

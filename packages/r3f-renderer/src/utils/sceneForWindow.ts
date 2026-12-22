@@ -12,6 +12,7 @@
  * Only HoloSceneIRRenderer does this. MeshNode on its own (old Studio's viewers) is unchanged.
  */
 import type { R3FNode } from '@holoscript/core';
+import { planeLiesFlat } from '@holoscript/core/compiler/scene-render-helpers';
 
 type Props = Record<string, unknown>;
 /** The ground SceneIRCompiler adds under some skies is already turned, in radians. */
@@ -43,13 +44,6 @@ export function anyShadow(node: R3FNode): boolean {
   return (node.type === 'mesh' && castsShadow(node) === true) || (node.children ?? []).some(anyShadow);
 }
 
-/** A plane [4, 2, 1] is a sign or a wall, 4 wide and 2 high. [20, 1, 20] is a floor. */
-function standsUp(props: Props): boolean {
-  if (typeof props.height === 'number') return true;
-  const scale = numbers(props.scale);
-  return scale?.length === 3 && scale[2] < scale[0] && scale[2] <= scale[1];
-}
-
 function meshProps(node: R3FNode, shadows: boolean): Props {
   const props: Props = { ...node.props };
   const isGround = node.id === COMPILER_GROUND;
@@ -58,7 +52,7 @@ function meshProps(node: R3FNode, shadows: boolean): Props {
   if (props.hsType === 'plane') {
     const size = isGround ? numbers(props.args) : null;
     if (size) [props.width, props.height] = size;
-    else if (!turn && !standsUp(props)) {
+    else if (planeLiesFlat(node.props)) {
       props.rotation = FLAT;
       // The plane is drawn upright and laid down, so its depth is the third number, not the second.
       const scale = numbers(props.scale);

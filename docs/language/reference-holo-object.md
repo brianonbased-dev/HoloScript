@@ -72,6 +72,30 @@ The looks are `color`, `scale`, `position`, `rotation`, `opacity`, `emissive`, `
 is left out whole, and new Studio says so. See the [proposal](../proposals/when-this-then-that.md)
 for the rules.
 
+
+## On top of, and next to
+
+Name another object and HoloScript works out the place from the real sizes of the two:
+
+```holo
+object "Table" { geometry: "box"  position: [2, 0.5, 0]  scale: [2, 1, 1] }
+object "Lamp"  { geometry: "sphere"  on_top_of: "Table" }
+object "Chair" { geometry: "box"  next_to: "Table" }
+object "Dog"   { geometry: "capsule"  next_to: ["Table", "left"] }
+```
+
+- `on_top_of` stands it on the middle of the other's top. With a `position` as well, its left/right and
+  forward/back numbers are kept, and they must be over the other thing.
+- `next_to` stands it on the same ground, 0.1 away, on the `right` unless you say `left`, `front` or
+  `behind`. A `position` beside it is not used.
+- Both together: on the one, beside the other.
+- When it cannot be done (no such name, the name used twice, a circle, a thing with no known size), it
+  stays where its numbers put it.
+- It is worked out once. If the table moves later, the lamp does not follow.
+
+The Scene IR compiler does this, so the scene window and compiled web pages have it. Exports to other
+engines do not yet.
+
 ## Template with Event Handlers
 
 ```holoscript

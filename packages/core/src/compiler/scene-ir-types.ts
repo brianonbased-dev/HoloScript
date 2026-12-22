@@ -12,6 +12,7 @@
 
 import type { HSPlusDirective, VRTraitName } from '../types';
 import type { AssetMaturity } from '../traits/DraftTrait';
+import type { ScenePlaceWord } from './ScenePlaces';
 import type { SceneMoment, SceneReaction } from './SceneReactions';
 
 export type { AssetMaturity } from '../traits/DraftTrait';
@@ -42,6 +43,8 @@ export interface SceneIRNode {
   whenThen?: SceneReaction[];
   /** Moments the scene asks it to react to in a way a window cannot follow. Absent when none. */
   whenThenLeftOut?: SceneMoment[];
+  /** Words for where it stands that were not followed (ScenePlaces.ts). Absent when none. */
+  placeLeftOut?: ScenePlaceWord[];
 }
 
 /**

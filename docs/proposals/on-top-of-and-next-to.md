@@ -1,6 +1,7 @@
 # Proposal: on top of, and next to
 
-Status: waiting for Joseph. Nothing here is built. The language spec's
+Status: approved by Joseph 2026-12-22 (both words) and built. Not yet cleared by a reviewer who is not
+Claude. See "What came out differently" below. The language spec's
 [no-break policy](../spec/holoscript-spec-v0.1.md#no-break-policy) asks for this page first.
 
 ## What changes
@@ -65,10 +66,24 @@ Written and frozen before the code:
 
 The reader is shared code, so a reviewer who is not Claude must clear it.
 
+## What came out differently
+
+- **Off the edge is refused.** `on_top_of` with a `position` that is not over the other thing would
+  leave it hanging in the air, so it is not done, and Studio names it. The same goes for "on the table,
+  next to the plate" when the plate reaches the edge.
+- **Parts go along.** Things written inside an object move with it, unless they have a place of their own.
+- **A whole group** can be stood on or beside. A light, a group or writing cannot itself be placed this
+  way; Studio names the words there.
+- **Limits, because a scene can come from a stranger:** written top first, a stack is followed 200 deep
+  (bottom first, any height); and one scene gets 200,000 measurements. Past either, the thing stays and
+  is named.
+- **It is worked out in the compiler**, so whatever draws its tree gets the place. Only new Studio's
+  window was looked at; old Studio and compiled pages were not.
+
 ## What remains after this plan
 
 - "Inside", "under", "around", "in a row", "against the wall", and "a little to the left".
 - Things that follow what they stand on when it moves.
 - Things falling off, or knowing that a table is full.
-- Exports to other engines, `.hsplus` files and old Studio.
+- Exports to other engines and `.hsplus` files. Old Studio, which was not tried.
 - Whether the real house AI uses the words well. It has not been tried.

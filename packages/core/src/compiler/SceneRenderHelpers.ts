@@ -32,3 +32,4 @@ export {
   type SceneChanges,
   type SceneMoment,
 } from './SceneReactions';
+export { planeLiesFlat } from './ScenePlaces';

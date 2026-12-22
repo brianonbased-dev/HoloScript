@@ -2,6 +2,7 @@ import { HSPlusAST, ASTNode, HSPlusDirective, VRTraitName } from '../types';
 import type { HoloComposition, CompositionChild } from '../types/index';
 import type { HoloDomainBlock, HoloEffect, HoloEventHandler, HoloValue } from '../parser/HoloCompositionTypes';
 import { handlersWithTemplate, readSceneReactions, settleSceneReactions, type SceneMoment, type SceneReaction } from './SceneReactions';
+import { settleScenePlaces, type ScenePlaceWord } from './ScenePlaces';
 import { TraitCompositor } from '../traits/visual/TraitCompositor';
 import { ProvenanceSemiring, type ProvenanceContext } from './traits/ProvenanceSemiring';
 import {
@@ -81,6 +82,7 @@ const sceneIRNodePool = new ASTNodePool<R3FNode>(
     node.assetMaturity = undefined;
     delete node.whenThen;
     delete node.whenThenLeftOut;
+    delete node.placeLeftOut;
   },
   0 // Was 20000 — demand-allocate instead of pre-allocating
 );
@@ -147,6 +149,8 @@ export interface R3FNode {
   whenThen?: SceneReaction[];
   /** Moments the scene asks it to react to in a way a window cannot follow. Absent when none. */
   whenThenLeftOut?: SceneMoment[];
+  /** Words for where it stands that were not followed (ScenePlaces.ts). Absent when none. */
+  placeLeftOut?: ScenePlaceWord[];
 }
 
 /**
@@ -3146,6 +3150,7 @@ export class SceneIRCompiler {
     this.injectHolomapPointCloud(root);
     this.injectDefaultLighting(root);
     settleSceneReactions(root);
+    settleScenePlaces(root);
     return root;
   }
 
