@@ -131,7 +131,11 @@ export { GitChangeDetector } from './GitChangeDetector';
 export type { GitChangeResult, FileContentHash } from './GitChangeDetector';
 
 // Graph RAG
-export { EmbeddingIndex } from './EmbeddingIndex';
+export {
+  EmbeddingIndex,
+  embeddingCacheMismatch,
+  providerEncoderFingerprint,
+} from './EmbeddingIndex';
 export type {
   EmbeddingIndexOptions,
   EmbeddingRefreshReceipt,

@@ -24,6 +24,11 @@ export class HoloEmbedProvider implements EmbeddingProvider {
     })
   ) {}
 
+  /** Saved indexes record this; a different value means a different embedding space. */
+  get encoderFingerprint(): string {
+    return this.encoder.configFingerprint;
+  }
+
   async getEmbeddings(texts: string[]): Promise<number[][]> {
     return texts.map((text) => Array.from(this.encoder.encodeText(text)));
   }

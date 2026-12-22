@@ -43,7 +43,12 @@
  * @module
  */
 
-export { HoloEmbedEncoder } from './HoloEmbedEncoder.js';
+export {
+  HoloEmbedEncoder,
+  HOLOEMBED_TEXT_MARKERS,
+  describeHoloEmbedEncoderConfig,
+} from './HoloEmbedEncoder.js';
+export type { HoloEmbedEncoderConfigDescription } from './HoloEmbedEncoder.js';
 export { SnnAccelerator, encodeLifPopulationCpu } from './SnnAccelerator.js';
 export {
   camelSplit,
