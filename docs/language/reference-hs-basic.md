@@ -229,8 +229,8 @@ object "SpinningCube" {
 - `oscillate` - Back and forth
 
 `bounce`, `spin` and `sway` move the same way in every HoloScript surface that draws a scene on
-the web: compiled pages and the new Studio (`@holoscript/r3f-renderer`), the browser runtime (`.holo`
-scenes), the preview component and the VS Code preview. Old Studio's editor plays them on plain shapes; its embed
+the web: compiled pages and the new Studio (`@holoscript/r3f-renderer`), the browser runtime, the
+preview component and the VS Code preview. Old Studio's editor plays them on plain shapes; its embed
 and VR viewers do not yet. The other words are played only by the two previews, and not
 all of them by both. Exports to other engines (Unity, Unreal, Godot and so on) do not carry
 `animate` yet. An object marked `@motion_reduced` holds still.

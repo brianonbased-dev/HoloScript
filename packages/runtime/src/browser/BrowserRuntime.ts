@@ -627,51 +627,42 @@ export function subscribeCompositionHandlers(
   };
 }
 
+/** What the .hsplus parser gives for an orb, object or template. */
+interface HsPlusNode {
+  type: string;
+  name: string;
+  properties?: Record<string, unknown>;
+  traits?: Map<string, unknown>;
+}
+
+/**
+ * A .hsplus scene, handed to the .holo path in the shape that path reads, so both formats
+ * get the same templates, traits and motions.
+ */
 function extractFromHsPlusAST(ast: unknown): LoadedComposition {
-  const objects: ParsedObject[] = [];
-  const astAny = ast as {
-    body?: Array<{
-      type: string;
-      name: string;
-      props?: Record<string, unknown>;
-      traits?: unknown[];
-    }>;
+  const objects: unknown[] = [];
+  const templates: unknown[] = [];
+
+  const reshape = (node: HsPlusNode) => {
+    const { __templateRef: template, ...written } = node.properties ?? {};
+    // An orb is a ball unless it, or its template, names a geometry.
+    if (node.type === 'orb') written.type ??= 'sphere';
+    return {
+      name: node.name,
+      template,
+      properties: Object.entries(written).map(([key, value]) => ({ key, value })),
+      traits: [...(node.traits ?? [])].map(([name, config]) => ({
+        name,
+        config: config && typeof config === 'object' ? config : {},
+      })),
+    };
   };
-
-  for (const d of astAny.body || []) {
-    if (d.type === 'orb' || d.type === 'object') {
-      // Convert traits to ParsedTrait format
-      const traits: ParsedTrait[] = (d.traits || []).map((t: unknown) => {
-        if (typeof t === 'string') return { name: t, config: {} };
-        const traitObj = t as { name?: string; config?: Record<string, unknown> };
-        return { name: traitObj.name || String(t), config: traitObj.config || {} };
-      });
-
-      objects.push({
-        id: d.name,
-        type: d.type === 'orb' ? 'sphere' : 'box',
-        position: extractPosition(d.props?.position),
-        scale: extractScale(d.props?.scale),
-        color: d.props?.color as string | undefined,
-        traits,
-        metadata: d.props || {},
-      });
-    }
+  for (const node of (ast as { body?: HsPlusNode[] }).body ?? []) {
+    if (node.type === 'orb' || node.type === 'object') objects.push(reshape(node));
+    else if (node.type === 'template') templates.push(reshape(node));
   }
 
-  return {
-    state: {},
-    environment: {},
-    objects,
-    logic: {
-      actions: new Map(),
-      eventHandlers: new Map(),
-      frameHandlers: [],
-      keyboardHandlers: new Map(),
-    },
-    imports: [],
-    templates: new Map(),
-  };
+  return extractFromHoloAST({ objects, templates } as unknown as HoloComposition);
 }
 
 function extractPosition(pos: unknown): { x: number; y: number; z: number } {
