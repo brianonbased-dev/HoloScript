@@ -136,6 +136,84 @@ describe('rule 2: a word is named unless the list says the window draws it', () 
   });
 });
 
+describe('clicking and pointing (step 3): it reacts, or the page says it does not', () => {
+  const blue = 'this.color = "#2255cc"';
+  const heads = ['on_click()', 'on_click', 'on_click:', 'onClick()', 'onClick', 'onClick:', 'on_hover_enter()', 'onHoverEnter:', 'on_hover_exit', 'onHoverExit()'];
+  const places: Array<[string, (inside: string) => string]> = [
+    ['a thing', (inside) => ball(inside)],
+    ['a thing in a group', (inside) => `spatial_group "g" {\n${ball(inside)}\n}`],
+    ['a template', (inside) => `template "T" {\n  geometry: "cube"\n  ${inside}\n}\nobject "Ball" using "T" { scale: 2 }`],
+    ['a sign', (inside) => `object "Ball" {\n  geometry: "text"\n  text: "GO"\n  ${inside}\n}`],
+    ['an orb', (inside) => `orb "Ball" {\n  color: "#cc3333"\n  ${inside}\n}`],
+    ['a short-form shape', (inside) => `sphere "Ball" {\n  color: "#cc3333"\n  ${inside}\n}`],
+    ['a short-form sign', (inside) => `text "Ball" {\n  text: "GO"\n  ${inside}\n}`],
+    ['a light', (inside) => `${ball()}\nlight "L" {\n  type: "point"\n  ${inside}\n}`],
+    ['a group', (inside) => `spatial_group "g" {\n${ball()}\n  ${inside}\n}`],
+    ['the scene itself', (inside) => `${ball()}\n${inside}`],
+    ['a part of a thing', (inside) => ball(`object "Ear" {\n  geometry: "cube"\n  ${inside}\n}`)],
+  ];
+  const reacts = (scene: unknown) => JSON.stringify(scene).includes('"whenThen":');
+  it.each(places)('in %s, every spelling either reacts or is named, never neither or both', (where, put) => {
+    let worked = 0;
+    for (const head of heads) {
+      const reading = readScene(scene(put(`${head} { ${blue} }`)));
+      if (!reading.ok) continue; // Studio could not read it, says so, and shows nothing.
+      expect(reacts(reading.scene), head).toBe(!/reacting/.test(reading.missing.join()));
+      if (reacts(reading.scene)) worked++;
+    }
+    const works = ['a thing', 'a thing in a group', 'a template', 'a sign', 'an orb', 'a part of a thing'].includes(where);
+    expect(worked).toBe(works ? heads.length : 0);
+  });
+  it.each([
+    ['a function', 'on_click() { play_sound("ding") }', 'reacting to a click the way "Ball" asks'],
+    ['a web address', 'on_click() { window.open("https://example.com") }', 'reacting to a click the way "Ball" asks'],
+    ['an endless loop', 'on_click() { while (true) { this.color = "#00f" } }', 'reacting to a click the way "Ball" asks'],
+    ['a pointing one', 'on_hover_enter() { boom() }', 'reacting when pointed at the way "Ball" asks'],
+    ['words with nothing to do', '@clickable', 'reacting to a click'],
+    ['pointing with nothing to do', '@hoverable', 'reacting when pointed at'],
+    ['another spelling', 'on_tap() { this.scale = 2 }', 'reacting to a click'],
+    ['a name for a reaction', 'on_click: "turn_blue"', 'reacting to a click'],
+    ['a reaction with a name', 'on_click "x" { this.scale = 2 }', 'reacting to a click'],
+    ['picking up', 'on_grab() { this.scale = 2 }', 'picking things up'],
+  ])('%s is named and never runs', (_what, inside, named) => {
+    const reading = readScene(scene(ball(inside)));
+    expect(reading.ok).toBe(true);
+    if (!reading.ok) return;
+    expect(reading.missing).toEqual([named]);
+    expect(reacts(reading.scene)).toBe(false);
+    expect(JSON.stringify(reading.scene)).not.toContain('example.com');
+  });
+  it('@clickable next to a click that works is not named', () => {
+    const reading = readScene(scene(ball(`@clickable\n  @hoverable\n  on_click() { ${blue} }\n  on_hover_enter() { this.scale = 2 }`)));
+    expect(reading.ok && reading.missing).toEqual([]);
+  });
+  it('the AI\'s name for a thing goes on the page as plain short words', () => {
+    const reading = readScene(scene(ball('on_click() { boom() }').replace('"Ball"', `"<b>${'x'.repeat(200)}"`)));
+    expect(reading.ok && reading.missing[0]).toMatch(/^reacting to a click the way "b x+" asks$/);
+    expect(reading.ok && reading.missing[0].length).toBeLessThan(110);
+  });
+  it('hiding a thing shows', () => {
+    // On a group the compiler drops the word, so there it is named instead.
+    const group = readScene(scene(`spatial_group "g" {\n  visible: false\n  ${ball()}\n}`));
+    expect(group.ok && group.missing).toEqual(['hiding a whole group']);
+    for (const body of [ball('visible: false'), 'object "Ball" {\n  geometry: "text"\n  text: "GO"\n  visible: false\n}']) {
+      const reading = readScene(scene(`${body}\nobject "Box" { geometry: "cube" }`));
+      expect(reading.ok && reading.missing).toEqual([]);
+      expect(JSON.stringify(sceneForWindow((reading as { scene: never }).scene))).not.toContain('"Ball"');
+    }
+  });
+  it('every click line in the guide is one that works', () => {
+    const lines = studioGuide().split('\n').filter((l) => l.startsWith('  on_'));
+    expect(lines.length).toBeGreaterThanOrEqual(5);
+    for (const line of lines) {
+      const reading = readScene(scene(`${ball(line)}\nobject "Lamp" { geometry: "cone" }`));
+      expect(reading.ok && reading.missing, line).toEqual([]);
+      expect(reading.ok && reacts(reading.scene), line).toBe(true);
+    }
+    expect(studioGuide()).not.toMatch(/Do not use[^\n]*click/);
+  });
+});
+
 describe('rule 3: the list is what the renderer draws', () => {
   const drawn = (word: string) => (getGeometry(word, 1) as { type: string }).type;
   it('every shape on it has its own drawing, and every shape with one is on it', () => {

@@ -13,6 +13,11 @@ record of what anyone asked.
 
 ## Step 3: when this, then that (needs a written proposal and Joseph's yes first)
 
+Clicking and pointing are built for changes to how things look and move
+(docs/proposals/when-this-then-that.md, approved 2026-12-22). Rows 1 and 2 are what is left of them:
+sounds, score, functions, sums and `if` inside a reaction, other spellings (`on_tap`, `on_press`),
+and reactions on a light, a group or the short form of a shape (`sphere "Ball" { }`).
+
 | # | Cannot show yet | Where the work is |
 | --- | --- | --- |
 | 1 | reacting to a click | step 3 |
@@ -44,7 +49,7 @@ record of what anyone asked.
 | 17 | things that appear only sometimes | step 4 |
 | 18 | scattering many things | step 4 |
 | 19 | ground made of hills | step 4 |
-| 20 | hiding things | step 4 |
+| 20 | hiding a whole group | step 4 |
 | 21 | this kind of movement | step 4 |
 
 ## Looks

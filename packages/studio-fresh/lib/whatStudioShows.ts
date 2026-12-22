@@ -57,6 +57,18 @@ const PLACE = ['position', 'rotation', 'scale'];
 const MOTION = ['animate', 'animSpeed', 'animAmplitude'];
 const SIZE = ['size', 'radius', 'height', 'width', 'radiusTop', 'radiusBottom', 'radialSegments'];
 const PROCEDURAL = ['blobs', 'resolution', 'threshold', 'points', 'radii', 'anchors', 'subdivisions', 'bulge'];
+/**
+ * What a thing can do when clicked or pointed at (core's SceneReactions.ts), when it is written
+ * with its own { }. What is inside is judged where the scene is read, not here: sceneFromCode.ts
+ * names the ones the window cannot follow.
+ */
+const REACTIONS = new Map([
+  ['on_click', 'click'], ['onClick', 'click'],
+  ['on_hover_enter', 'hover'], ['onHoverEnter', 'hover'], ['on_hover_exit', 'hover'], ['onHoverExit', 'hover'],
+]);
+/** Traits that ask for a reaction without saying what it is. */
+const ASKS_TO_REACT = new Map([['clickable', 'click'], ['pointable', 'click'], ['hoverable', 'hover']]);
+
 /** On a thing. A light needs no word: the window's own lamp throws the shadows. */
 export const SHADOW = [
   'cast_shadows', 'castShadows', 'cast_shadow', 'castShadow',
@@ -71,8 +83,8 @@ type Place = 'root' | 'object' | 'text' | 'group' | 'light' | 'material' | 'envi
 /** The settings each kind of block may hold. */
 const SETTINGS: ReadonlyMap<Place, ReadonlySet<string>> = new Map<Place, ReadonlySet<string>>([
   ['root', new Set<string>()],
-  ['object', new Set(['geometry', 'mesh', 'material', ...PLACE, ...SURFACE, ...MOTION, ...SIZE, ...PROCEDURAL, ...SHADOW])],
-  ['text', new Set(['geometry', 'text', 'font_size', 'fontSize', 'size', 'color', ...PLACE, ...MOTION])],
+  ['object', new Set(['geometry', 'mesh', 'material', ...PLACE, ...SURFACE, ...MOTION, ...SIZE, ...PROCEDURAL, ...SHADOW, 'visible'])],
+  ['text', new Set(['geometry', 'text', 'font_size', 'fontSize', 'size', 'color', ...PLACE, ...MOTION, 'visible'])],
   ['group', new Set([...PLACE, ...MOTION])],
   ['light', new Set(LIGHT)],
   ['material', new Set(['preset', ...SURFACE])],
@@ -99,6 +111,7 @@ export const NOT_YET = new Map<string, string>(
       ['changing from one state to another', 'state states state_machine statemachine'],
       ['changes over time', 'timeline transition transitions keyframes'],
       ['moving along a path', 'animation path follow orbit patrol movement_path waypoints'],
+      ['hiding a whole group', 'visible'],
       ['this kind of movement', 'animated'],
       ['rain, smoke, sparks and other particles', 'particle particles particle_system particle_emitter sparkles emitter gpu_particle'],
       ['rain', 'rain'],
@@ -117,7 +130,6 @@ export const NOT_YET = new Map<string, string>(
       ['sound', 'audio sound spatial_audio ambient_audio music'],
       ['a flat or moving camera', 'camera'],
       ['pictures and models from files', 'model src source texture image video'],
-      ['hiding things', 'visible'],
       ['repeating things by rule', 'for foreach for_each'],
       ['things that appear only sometimes', 'if else'],
       ['characters that think for themselves', 'npc llm_agent pathfinding dialogue dialog'],
@@ -180,6 +192,8 @@ export function notShown(code: string): string[] {
   const templates = new Set(
     tokens.flatMap((t, i) => (t.text === 'template' && tokens.at(i + 1)?.kind === 'text' ? [tokens.at(i + 1)!.text] : []))
   );
+  const reactsTo = new Set<string>();
+  const asksToReact = new Map<string, string>();
   let at = 0;
   const take = () => tokens.at(at++)!;
 
@@ -255,8 +269,11 @@ export function notShown(code: string): string[] {
     return false;
   };
 
-  /** Reads what is inside one block, up to and including its closing bracket. */
-  const inside = (place: Place) => {
+  /**
+   * Reads what is inside one block, up to and including its closing bracket. `reacts` where the
+   * reader keeps what a click does: in an object or a template, not in the short form of a shape.
+   */
+  const inside = (place: Place, reacts = false) => {
     while (at < tokens.length) {
       if (isMark('}')) {
         at++;
@@ -270,10 +287,23 @@ export function notShown(code: string): string[] {
           at -= config.length - 1;
           if (config.length) inside('material');
           at = end;
-        } else if (!TRAITS.has(token.text) && !TRUE_ALREADY.has(token.text)) missing(token.text, 'the ability');
+        } else if (ASKS_TO_REACT.has(token.text)) asksToReact.set(token.text, ASKS_TO_REACT.get(token.text)!);
+        else if (!TRAITS.has(token.text) && !TRUE_ALREADY.has(token.text)) missing(token.text, 'the ability');
         continue;
       }
       if (token.kind !== 'word' && token.kind !== 'text') continue;
+      const moment = reacts ? REACTIONS.get(token.text) : undefined;
+      if (moment) {
+        const start = at;
+        if (isMark(':')) at++;
+        else if (isMark('(')) bracket();
+        if (isMark('{')) {
+          bracket();
+          reactsTo.add(moment);
+          continue;
+        }
+        at = start;
+      }
       if (isMark(':')) {
         at++;
         const nested = (token.text === 'material' && 'material') || (token.text === 'fog' && place === 'environment' && 'fog');
@@ -305,13 +335,13 @@ export function notShown(code: string): string[] {
       if (kind === 'composition' || kind === 'scene') inside('root');
       else if (kind === 'text' || (kind === 'object' && isWriting())) {
         // The window draws writing that stands on its own, not writing kept inside another thing.
-        if (place === 'root' || place === 'group') inside('text');
+        if (place === 'root' || place === 'group') inside('text', kind === 'object');
         else {
           missing('text', 'the word');
           at--;
           bracket();
         }
-      } else if (kind === 'object' || kind === 'template') inside('object');
+      } else if (kind === 'object' || kind === 'template') inside('object', true);
       else if (kind === 'spatial_group' || kind === 'group') inside('group');
       else if (kind === 'environment') inside('environment');
       else if (kind === 'camera' && place === 'root' && (!header[0] || header[0].text === 'perspective')) inside('camera');
@@ -319,7 +349,7 @@ export function notShown(code: string): string[] {
       else if (place === 'root' && (kind === 'light' || LIGHTS.some((name) => kind === `${name}_light`))) inside('light');
       else if (SHAPES.includes(kind)) {
         checkSetting('object', 'geometry', [{ kind: 'word', text: kind, line: false }]);
-        inside('object');
+        inside('object', kind === 'orb');
       } else {
         missing(kind, 'the word');
         at--;
@@ -328,7 +358,14 @@ export function notShown(code: string): string[] {
     }
   };
   inside('root');
+  for (const [word, moment] of asksToReact) if (!reactsTo.has(moment)) missing(word, 'the ability');
   return [...found];
+}
+
+/** What is said of a reaction the window cannot follow. `name` is the AI's name for the thing. */
+export function notFollowed(moment: string, name: string): string {
+  const said = NOT_YET.get(moment === 'click' ? 'on_click' : 'on_hover');
+  return `${said} the way ${tidy(name) ? `"${tidy(name)}"` : 'it'} asks`;
 }
 
 /** The most things named in one message; the rest are counted, never dropped. */
@@ -354,8 +391,17 @@ export function studioGuide(): string {
     `- material: ${MATERIALS.join(', ')}`,
     `- animate: ${MOTIONS.join(', ')}, with animSpeed`,
     `- lights: ${LIGHTS.join(', ')}`,
+    '- visible: false to hide a thing until something shows it',
+    '- what a thing does when clicked or pointed at, inside that object:',
+    '  on_click() { this.color = "#2255cc" }',
+    '  on_click() { this.color = this.color == "#cc3333" ? "#2255cc" : "#cc3333" }',
+    '  on_click() { Lamp.emissive = "#ffee88" }',
+    '  on_click() { this.animate = this.animate == "spin" ? "none" : "spin" }',
+    '  on_hover_enter() { this.scale = 1.3 }',
+    '  on_hover_exit() { this.scale = 1 }',
+    '  In these, each line sets one of color, scale, position, rotation, opacity, emissive, emissiveIntensity, animate, animSpeed or visible, on this or on another object by its name (one word, such as Lamp), to a plain value or to one of two with ? and :. No functions, sums, if or state: one such line and none of it happens.',
     '- template, spatial_group and comments',
-    'Do not use files, physics, clicks, timelines, states or any other trait or block: nothing would show.',
+    'Do not use files, physics, timelines, states or any other trait or block: nothing would show.',
     "If the request asks for something this list cannot do, leave it out and write one line inside the composition for it: // can't show: <what it was, in the visitor's words>",
   ].join('\n');
 }

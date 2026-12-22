@@ -18,7 +18,7 @@
 // The parser comes from the scene entry, not @holoscript/core/parser: once bundled, that entry's
 // parser is never set up (core's package-exports-bundled test).
 import { parseHolo, SceneIRCompiler, toPlainSceneIR } from '@holoscript/core/compiler/scene-ir';
-import { notShown } from './whatStudioShows';
+import { notFollowed, notShown } from './whatStudioShows';
 
 /** Longer answers are refused before they are read. */
 export const MAX_SCENE_CHARS = 100_000;
@@ -77,6 +77,14 @@ export function hasSomethingToSee(node: unknown, depth = 0): boolean {
   return Array.isArray(children) && children.some((child) => hasSomethingToSee(child, depth + 1));
 }
 
+/** The reactions a scene asks for that the window cannot follow, in plain words. */
+export function leftOut(node: unknown, depth = 0): string[] {
+  if (!node || typeof node !== 'object' || depth > MAX_DEPTH) return [];
+  const { id, children, whenThenLeftOut } = node as { id?: unknown; children?: unknown; whenThenLeftOut?: unknown };
+  const own = Array.isArray(whenThenLeftOut) ? whenThenLeftOut.map((moment) => notFollowed(String(moment), typeof id === 'string' ? id : '')) : [];
+  return [...own, ...(Array.isArray(children) ? children.flatMap((child) => leftOut(child, depth + 1)) : [])];
+}
+
 /**
  * `missing` is what the scene asks for that the window will not show (lib/whatStudioShows.ts).
  * It comes with a scene, and with one Studio read fine but that has nothing to see in it.
@@ -101,7 +109,7 @@ export function readScene(code: unknown): SceneReading {
     return { ok: false, why: 'unreadable' };
   }
   if (namesAFile(scene)) return { ok: false, why: 'files' };
-  const missing = notShown(code);
+  const missing = [...new Set([...notShown(code), ...leftOut(scene)])];
   if (!hasSomethingToSee(scene)) return { ok: false, why: 'unreadable', missing };
   return { ok: true, scene, missing };
 }
