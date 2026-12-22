@@ -42,6 +42,10 @@ Job 1 test.
 There are no hand-written screen files. The render-surface gate
 (`scripts/holo-ci/check-render-surface-native.mjs`) checks this whole package by default.
 
+The first visit opens in a ready-made starter workspace (`lib/starterWorkspace.ts`), with no sign-in and
+no AI. It says it is a starter, and it is not saved yet. The plan, and what works against it, is in
+[first-visit-workspace.md](../../docs/proposals/first-visit-workspace.md).
+
 ## Run it
 
 ```bash

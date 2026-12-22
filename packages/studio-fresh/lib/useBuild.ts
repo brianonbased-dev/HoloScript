@@ -19,15 +19,22 @@
  * Only the newest request may change the screen: an older answer that arrives late (a
  * change sent before a new Build) is dropped.
  *
+ * Everyone arrives in a ready-made starter workspace (Joseph's ruling, 2026-12-22): it is there
+ * before any request or sign-in, says it is a starter, and can be changed like any scene. It is
+ * never used to cover for a failed build; then the page shows no scene and a button to open it.
+ *
  * What the screen shows is reported apart from the status, because the screen's show/hide
  * rule matches one value: `view` is "scene" while there is a scene to show, and `signin`
- * is "yes" when the sign-in link should show.
+ * is "yes" when the sign-in link should show, and `home` when the way back to the starter should.
  */
 import { useCallback, useRef, useState } from 'react';
+import { STARTER_CODE, STARTER_SCENE } from './starterWorkspace';
 import { notShownNote } from './whatStudioShows';
 
 export type BuildStatus = 'idle' | 'building' | 'built' | 'unavailable' | 'signin' | 'error';
 
+export const MSG_STARTER =
+  "This is your starter workspace. Say what to change in it, or describe something new. It isn't saved when you leave.";
 export const MSG_EMPTY = 'Type what you want to see first.';
 export const MSG_BUILDING = 'Building your scene…';
 export const MSG_BUILT = 'Your scene is ready.';
@@ -97,11 +104,16 @@ export function viewOf(code: string, scene: unknown): string {
   return code && isSceneData(scene) ? 'scene' : '';
 }
 
+/** "yes" when there is no scene on screen and none being made: the starter is offered then. */
+export function homeOf(status: BuildStatus, view: string): string {
+  return view || status === 'building' ? '' : 'yes';
+}
+
 export function useBuild() {
   const [status, setStatus] = useState<BuildStatus>('idle');
-  const [message, setMessage] = useState('');
-  const [code, setCode] = useState('');
-  const [scene, setScene] = useState<unknown>(null);
+  const [message, setMessage] = useState(MSG_STARTER);
+  const [code, setCode] = useState(STARTER_CODE);
+  const [scene, setScene] = useState<unknown>(STARTER_SCENE);
   // Counts requests; an answer is shown only if no newer request has started since.
   const latest = useRef(0);
 
@@ -111,6 +123,11 @@ export function useBuild() {
     setStatus(outcome.status);
     setMessage(outcome.message);
   }, []);
+
+  const openStarter = useCallback(() => {
+    latest.current++; // an answer still on its way must not replace it
+    show({ status: 'idle', message: MSG_STARTER, code: STARTER_CODE, scene: STARTER_SCENE });
+  }, [show]);
 
   const build = useCallback(async (prompt: string) => {
     const ticket = ++latest.current;
@@ -173,5 +190,6 @@ export function useBuild() {
 
   const view = viewOf(code, scene);
   const signin = status === 'signin' ? 'yes' : '';
-  return { status, message, code, scene, view, signin, build, change };
+  const home = homeOf(status, view);
+  return { status, message, code, scene, view, signin, home, build, change, openStarter };
 }

@@ -1,6 +1,8 @@
 // Studio, started over: the build screen (Job 1, steps 1-4).
 // One job: type what you want, press Build, see it, then change it by saying what to
 // change. Nothing else lives here.
+// Everyone arrives in a ready-made starter workspace (lib/starterWorkspace.ts), before any
+// sign-in. After a failed build a button opens it again.
 // A successful build shows the scene in the 3D window (holo/window.holo, compiled to
 // lib/SceneWindow.tsx), with the scene text the AI wrote under it. A failed build
 // shows no scene at all. A failed change keeps the scene the visitor had and says so
@@ -15,7 +17,7 @@ composition "BuildScreen" {
   }
 
   object "Root" {
-    @hook { name: "useBuild", import: "../lib/useBuild", returns: "status, message, code, scene, view, signin, build, change" }
+    @hook { name: "useBuild", import: "../lib/useBuild", returns: "status, message, code, scene, view, signin, home, build, change, openStarter" }
     @layout { flex: "column", gap: "16px" }
     @theme { className: "fresh-root" }
 
@@ -26,6 +28,15 @@ composition "BuildScreen" {
     object "Title" {
       @hook { name: "useSharing", import: "../lib/useShare", returns: "driveOn, driveReady, driveAsking, driveListed, driveLinks, driveMessage, askDrive, dontDrive, showDrive, shareToDrive, copyDrive, deleteFromDrive, sharing, keeps, shareReady, asking, made, newLink, listed, links, shareMessage, askToShare, dontShare, shareScene, deleteLink, copyLink" }
       @text { variant: "h1", content: "Describe it. See it." }
+    }
+    object "SceneLabel" {
+      @when { state: "view", eq: "scene" }
+      @text { variant: "body", content: "Your scene in 3D:" }
+      @theme { className: "fresh-scene-label" }
+    }
+    object "SceneWindow" {
+      @when { state: "view", eq: "scene" }
+      @slot { name: "SceneWindow", import: "../lib/SceneWindow", bind: "scene" }
     }
     object "Hint" {
       @text { variant: "body", content: "Type a scene in plain words, then press Build." }
@@ -51,6 +62,12 @@ composition "BuildScreen" {
       @link { href: "/signin", content: "Sign in" }
       @theme { className: "fresh-link" }
     }
+    object "StarterButton" {
+      @when { state: "home", eq: "yes" }
+      @button { content: "Open the starter workspace", type: "button" }
+      @event { on: "click", handler: "openStarter()" }
+      @theme { className: "fresh-small" }
+    }
     object "ChangeHint" {
       @when { state: "view", eq: "scene" }
       @text { variant: "body", content: "Say what to change, then press Change." }
@@ -67,15 +84,6 @@ composition "BuildScreen" {
       @button { content: "Change", type: "button" }
       @event { on: "click", handler: "change(changeText)" }
       @theme { className: "fresh-button" }
-    }
-    object "SceneLabel" {
-      @when { state: "view", eq: "scene" }
-      @text { variant: "body", content: "Your scene in 3D:" }
-      @theme { className: "fresh-scene-label" }
-    }
-    object "SceneWindow" {
-      @when { state: "view", eq: "scene" }
-      @slot { name: "SceneWindow", import: "../lib/SceneWindow", bind: "scene" }
     }
     object "ShareBox" {
       @when { state: "view", eq: "scene" }
@@ -244,7 +252,7 @@ composition "BuildScreen" {
       @when { state: "view", eq: "scene" }
       @text { variant: "body" }
       @bind { state: "code", fallback: "" }
-      @theme { className: "fresh-scene", attributes: "{\"aria-label\":\"Scene the AI made\"}" }
+      @theme { className: "fresh-scene", attributes: "{\"aria-label\":\"The scene in HoloScript\"}" }
     }
   }
 }
