@@ -1,0 +1,33 @@
+// Studio, started over: the share page (Job 1, step 4: open a shared link).
+// Anyone with the link sees the scene, on a phone or a computer, without signing in.
+// Look only: there is no box to type in and nothing to change here.
+// A link with no scene behind it says so in plain words and shows no window
+// (lib/useShared.ts). The compiler turns this file into pages/s/[id].tsx.
+composition "ShareScreen" {
+  object "Root" {
+    @hook { name: "useShared", import: "../../lib/useShared", returns: "message, scene, view" }
+    @layout { flex: "column", gap: "16px" }
+    @theme { className: "fresh-root" }
+
+    object "Styles" {
+      @theme { tag: "style" }
+      @text { content: ".fresh-root{max-width:760px;margin:32px auto;padding:0 16px;font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#18181b} .fresh-root h1{margin:0;font-size:32px} .fresh-status{font-size:18px;min-height:1.4em;margin:0} [data-holo-slot=SceneWindow]{height:60vh;min-height:320px;border-radius:10px;overflow:hidden;background:#f4f4f5} .fresh-link{font-size:18px;color:#2563eb}" }
+    }
+    object "Title" {
+      @text { variant: "h1", content: "A shared scene" }
+    }
+    object "Status" {
+      @text { variant: "body" }
+      @bind { state: "message", fallback: "" }
+      @theme { className: "fresh-status", attributes: "{\"role\":\"status\",\"aria-live\":\"polite\"}" }
+    }
+    object "SceneWindow" {
+      @when { state: "view", eq: "scene" }
+      @slot { name: "SceneWindow", import: "../../lib/SceneWindow", bind: "scene" }
+    }
+    object "Home" {
+      @link { href: "/", content: "Go to Studio" }
+      @theme { className: "fresh-link" }
+    }
+  }
+}

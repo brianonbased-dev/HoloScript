@@ -23,6 +23,9 @@ Job 1 test.
 | `lib/useSignIn.ts` | The sign-in screen's logic: asks the server whether sign-in is on, and starts the GitHub sign-in when the button is pressed. |
 | `pages/api/auth/[...nextauth].ts` | The sign-in route. Answers "Sign-in is switched off on this server." (404) on every sign-in path while sign-in is off. |
 | `test/signin.test.ts` | Six rules for sign-in: off unless switched on; public profile only; keep only username and account number; new Studio's own cookies; Build refuses old Studio's cookies and secret in production; the privacy note on the screen matches what the code keeps. |
+| `holo/share.holo` | The share page, written in HoloScript, generated to `pages/s/[id].tsx`. Shows one scene, look-only, with no sign-in. |
+| `lib/useShared.ts` | The share page's logic: asks `/api/shared/<id>` for the scene and shows it. Says "Scene not found" only when that is true, and something else when the server is broken or unreachable. No server route answers there yet, so today every link says not found. |
+| `test/share.test.ts` | What the share page says for each kind of answer, that a crafted link sends nothing, and that the page has nothing to edit. |
 
 There are no hand-written screen files. The render-surface gate
 (`scripts/holo-ci/check-render-surface-native.mjs`) checks this whole package by default.
@@ -52,7 +55,11 @@ Nothing was made." That is the intended answer, not a fault.
 - The 3D view. A successful build shows the scene text for now. The only viewer that takes
   HoloScript text (`packages/studio/src/embed/SceneViewer.tsx`) pulls in old Studio's VR editor,
   so reusing it needs a decision (see the start-over plan).
-- Share (Job 1 steps 3 and 4) and any front page beyond these two screens.
+- Making and deleting a share link. The page a link opens is built; the Share button, the place
+  shared scenes are kept and delete wait for Joseph's storage choice. Whatever answers
+  `/api/shared/<id>` must read the scene with `readScene` first, and is a new server route
+  (a reviewed change to the fence).
+- Any front page beyond these screens.
 - Opening sign-in. The sign-in screen is built and switched off. Turning it on for everyone
   is a new public act: it waits for Joseph's yes at that moment, the house's own GitHub
   sign-in app, and a law-clerk read of the "What Studio keeps" note.
