@@ -83,6 +83,10 @@ export const ROUTES = [
   'pages/api/build.ts',
   // GitHub sign-in (next-auth), answering 404 while switched off. Added 2026-12-21.
   'pages/api/auth/[...nextauth].ts',
+  // Sharing (Joseph's ruling A, 2026-12-22), switched off: a creator's own links, and the
+  // public read of one shared scene. They reach the share database and nothing else.
+  'pages/api/share.ts',
+  'pages/api/shared/[id].ts',
 ];
 
 /**
@@ -102,6 +106,8 @@ const ALLOWED_IMPORTS = [
   '@holoscript/core/compiler/scene-ir',
   '@holoscript/r3f-renderer/scene',
   '@react-three/fiber',
+  // The share store's database client (2026-12-22), used by lib/shareStore.ts only.
+  'pg',
 ];
 /**
  * Entry points whose code may take only the names listed (types are free). The house AI
@@ -120,7 +126,12 @@ const ALLOWED_NAMES: Record<string, string[]> = {
   '@holoscript/core/compiler/scene-ir': ['parseHolo', 'SceneIRCompiler', 'toPlainSceneIR'],
   '@holoscript/r3f-renderer/scene': ['HoloSceneIRRenderer'],
   '@react-three/fiber': ['Canvas'],
+  // Only the connection pool: the address it opens is the server owner's setting, never a visitor's.
+  pg: ['Pool'],
 };
+
+/** Entry points only one file may use. Every database call in Studio sits in lib/shareStore.ts. */
+const ONLY_IN: Record<string, string> = { pg: 'lib/shareStore.ts' };
 
 /** Imports allowed for types only: next's own value export makes a whole Next server for any folder. */
 const TYPE_ONLY_IMPORTS = ['next'];
@@ -346,6 +357,8 @@ function checkSpecifier(root: string, file: string, spec: string, problems: stri
     if (!forTypes) problems.push(`${file}: import "${spec}" is allowed for types only`);
   } else if (!ALLOWED_IMPORTS.includes(spec)) {
     problems.push(`${file}: forbidden import "${spec}"`);
+  } else if (ONLY_IN[spec] && ONLY_IN[spec] !== file && !forTypes) {
+    problems.push(`${file}: import "${spec}" is allowed in ${ONLY_IN[spec]} only`);
   }
 }
 
@@ -771,6 +784,16 @@ describe('fence part 1: each planted opening turns the check red', () => {
     ];
     const wrong = allowed.filter((code) => plant({ 'lib/i.ts': code }).some((p) => p.startsWith('lib/i.ts: ')));
     expect(wrong).toEqual([]);
+  });
+
+  it('the database client anywhere but the share store, or any name from it but Pool', () => {
+    const elsewhere = plant({ 'lib/i.ts': "import { Pool } from 'pg';\nexport const x = Pool;\n" });
+    expect(elsewhere).toContain('lib/i.ts: import "pg" is allowed in lib/shareStore.ts only');
+    const store = readFileSync(path.join(PKG, 'lib/shareStore.ts'), 'utf8');
+    const client = plant({ 'lib/shareStore.ts': store.replace("import { Pool } from 'pg';", "import { Pool, Client } from 'pg';\nexport const c = Client;") });
+    expect(client).toContain('lib/shareStore.ts: takes Client from "pg" (allowed: Pool)');
+    const native = plant({ 'lib/shareStore.ts': store.replace("import { Pool } from 'pg';", "import { Pool } from 'pg/lib/native';") });
+    expect(native).toContain('lib/shareStore.ts: forbidden import "pg/lib/native"');
   });
 
   it('removing the one listed route', () => {

@@ -13,10 +13,8 @@
  *   - A link's id is checked before it is sent, so a crafted link cannot steer the page to
  *     another address on this server.
  *
- * Nothing answers at SHARED_ADDRESS yet: where shared scenes are kept is Joseph's open
- * choice. Until it is built, every link says "not found", which is true. Whatever answers
- * there must read the scene with readScene (lib/sceneFromCode.ts) before sending it, so a
- * shared scene cannot make a visitor's browser fetch files from other sites.
+ * pages/api/shared/[id].ts answers at SHARED_ADDRESS. While no share database is set up, every
+ * link says "not found", which is true.
  */
 import { useEffect, useState } from 'react';
 

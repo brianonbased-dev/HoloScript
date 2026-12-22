@@ -9,8 +9,9 @@
     "dev": "next dev --webpack --port 3200",
     "build": "pnpm run holo && next build --webpack && node -e \"require('fs').cpSync('.next/static','.next/standalone/packages/studio-fresh/.next/static',{recursive:true})\"",
     "start": "node --permission --allow-fs-read=.next/standalone .next/standalone/packages/studio-fresh/server.js",
-    "test": "vitest run --exclude test/lock.live.test.ts",
-    "test:lock": "vitest run test/lock.live.test.ts"
+    "test": "vitest run --exclude test/lock.live.test.ts --exclude test/share-store.live.test.ts",
+    "test:lock": "vitest run test/lock.live.test.ts",
+    "test:share": "vitest run test/share-store.live.test.ts"
   },
   "dependencies": {
     "@holoscript/core": "workspace:*",
@@ -20,12 +21,14 @@
     "@react-three/fiber": "^9.5.0",
     "next": ">=15.5.15",
     "next-auth": "4.24.15",
+    "pg": "^8.13.1",
     "react": "^19.2.0",
     "react-dom": "^19.2.4",
     "three": "^0.182.0"
   },
   "devDependencies": {
     "@types/node": "^24.10.1",
+    "@types/pg": "^8.11.6",
     "@types/react": "^19.2.7",
     "@types/three": "^0.170.0",
     "tsx": "^4.21.0",

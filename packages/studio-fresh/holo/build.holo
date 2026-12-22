@@ -1,10 +1,12 @@
-// Studio, started over: the build screen (Job 1, steps 1-3).
+// Studio, started over: the build screen (Job 1, steps 1-4).
 // One job: type what you want, press Build, see it, then change it by saying what to
 // change. Nothing else lives here.
 // A successful build shows the scene in the 3D window (holo/window.holo, compiled to
 // lib/SceneWindow.tsx), with the scene text the AI wrote under it. A failed build
 // shows no scene at all. A failed change keeps the scene the visitor had and says so
 // (lib/useBuild.ts).
+// Share, and the list of links with Delete, show only while the server has sharing switched
+// on and the visitor is signed in (lib/useShare.ts).
 composition "BuildScreen" {
   state {
     prompt: ""
@@ -18,9 +20,10 @@ composition "BuildScreen" {
 
     object "Styles" {
       @theme { tag: "style" }
-      @text { content: ".fresh-root{max-width:760px;margin:48px auto;padding:0 16px;font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#18181b} .fresh-root h1{margin:0;font-size:40px} .fresh-hint{font-size:18px;color:#52525b} .fresh-input{font-size:18px;padding:12px 14px;border:1px solid #a1a1aa;border-radius:10px} .fresh-button{align-self:flex-start;font-size:18px;padding:12px 28px;border:none;border-radius:10px;background:#2563eb;color:#fff;cursor:pointer} .fresh-status{font-size:18px;min-height:1.4em;margin:0} .fresh-scene-label{font-size:16px;color:#52525b;margin:8px 0 0} [data-holo-slot=SceneWindow]{height:420px;border-radius:10px;overflow:hidden;background:#f4f4f5} .fresh-link{font-size:18px;color:#2563eb} .fresh-scene{white-space:pre-wrap;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px;background:#f4f4f5;border-radius:10px;padding:14px;margin:0}" }
+      @text { content: ".fresh-root{max-width:760px;margin:48px auto;padding:0 16px;font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#18181b} .fresh-root h1{margin:0;font-size:40px} .fresh-hint{font-size:18px;color:#52525b} .fresh-input{font-size:18px;padding:12px 14px;border:1px solid #a1a1aa;border-radius:10px} .fresh-button{align-self:flex-start;font-size:18px;padding:12px 28px;border:none;border-radius:10px;background:#2563eb;color:#fff;cursor:pointer} .fresh-status{font-size:18px;min-height:1.4em;margin:0} .fresh-scene-label{font-size:16px;color:#52525b;margin:8px 0 0} [data-holo-slot=SceneWindow]{height:420px;border-radius:10px;overflow:hidden;background:#f4f4f5} .fresh-link{font-size:18px;color:#2563eb} .fresh-share{display:flex;flex-direction:column;gap:12px} .fresh-note{font-size:16px;color:#3f3f46;margin:0} .fresh-links-title{font-size:20px;font-weight:600;margin:8px 0 0} .fresh-row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;border-top:1px solid #d4d4d8;padding:12px 0} .fresh-address{flex:1 1 100%;font-size:16px;margin:0;overflow-wrap:anywhere} .fresh-made{flex:1 1 auto;font-size:14px;color:#52525b;margin:0} .fresh-small{font-size:16px;padding:10px 18px;border:1px solid #a1a1aa;border-radius:10px;background:#fff;color:#18181b;cursor:pointer} .fresh-scene{white-space:pre-wrap;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px;background:#f4f4f5;border-radius:10px;padding:14px;margin:0}" }
     }
     object "Title" {
+      @hook { name: "useShare", import: "../lib/useShare", returns: "sharing, listed, links, shareMessage, shareScene, deleteLink, copyLink" }
       @text { variant: "h1", content: "Describe it. See it." }
     }
     object "Hint" {
@@ -72,6 +75,59 @@ composition "BuildScreen" {
     object "SceneWindow" {
       @when { state: "view", eq: "scene" }
       @slot { name: "SceneWindow", import: "../lib/SceneWindow", bind: "scene" }
+    }
+    object "ShareBox" {
+      @when { state: "view", eq: "scene" }
+      @theme { className: "fresh-share" }
+      object "ShareButton" {
+        @when { state: "sharing", eq: "yes" }
+        @button { content: "Share", type: "button" }
+        @event { on: "click", handler: "shareScene(code)" }
+        @theme { className: "fresh-button" }
+      }
+      object "ShareNote" {
+        @when { state: "sharing", eq: "yes" }
+        @text { variant: "body", content: "Anyone with the link can see this scene, without signing in. Studio keeps the scene and your GitHub account number until you delete the link." }
+        @theme { className: "fresh-note" }
+      }
+    }
+    object "ShareStatus" {
+      @when { state: "sharing", eq: "yes" }
+      @text { variant: "body" }
+      @bind { state: "shareMessage", fallback: "" }
+      @theme { className: "fresh-status", attributes: "{\"role\":\"status\",\"aria-live\":\"polite\",\"data-share-status\":\"\"}" }
+    }
+    object "LinksTitle" {
+      @when { state: "listed", eq: "yes" }
+      @text { variant: "body", content: "Your shared links" }
+      @theme { className: "fresh-links-title" }
+    }
+    object "Links" {
+      @when { state: "listed", eq: "yes" }
+      object "LinkRow" {
+        @each { state: "links", as: "item" }
+        @theme { className: "fresh-row" }
+        object "Address" {
+          @text { variant: "body" }
+          @bind { state: "item", path: "address", fallback: "" }
+          @theme { className: "fresh-address" }
+        }
+        object "Made" {
+          @text { variant: "body" }
+          @bind { state: "item", path: "made", fallback: "" }
+          @theme { className: "fresh-made" }
+        }
+        object "Copy" {
+          @button { content: "Copy link", type: "button" }
+          @event { on: "click", handler: "copyLink(item.address)" }
+          @theme { className: "fresh-small" }
+        }
+        object "Delete" {
+          @button { content: "Delete", type: "button" }
+          @event { on: "click", handler: "deleteLink(item.id)" }
+          @theme { className: "fresh-small" }
+        }
+      }
     }
     object "CodeLabel" {
       @when { state: "view", eq: "scene" }

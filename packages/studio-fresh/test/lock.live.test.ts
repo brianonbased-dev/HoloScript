@@ -234,6 +234,10 @@ describe('fence part 4, live: Studio serves Build normally under the lock', () =
       const page = (await fetch(`${off.url}/`).then((r) => r.text())).match(/\/_next\/static\/[^"]+\.js/);
       expect(page).not.toBeNull();
       expect((await fetch(`${off.url}${page![0]}`)).status).toBe(200);
+      // The share routes load their database client under the lock; with none set, nothing is shared.
+      expect((await fetch(`${off.url}/s/abc`)).status).toBe(200);
+      expect((await fetch(`${off.url}/api/shared/abc`)).status).toBe(404);
+      expect(await (await fetch(`${off.url}/api/share`)).json()).toEqual({ on: false, links: [] });
       const b = await postBuild(off.url);
       expect(b.status).toBe(503);
       expect(((await b.json()) as { message: string }).message).toContain('switched off');

@@ -3591,6 +3591,9 @@ importers:
       next-auth:
         specifier: 4.24.15
         version: 4.24.15(next@16.3.8(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.62.1)(@types/node@24.13.3)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+      pg:
+        specifier: ^8.13.1
+        version: 8.23.0
       react:
         specifier: ^19.2.0
         version: 19.2.8
@@ -3604,6 +3607,9 @@ importers:
       '@types/node':
         specifier: ^24.10.1
         version: 24.13.3
+      '@types/pg':
+        specifier: ^8.11.6
+        version: 8.23.1
       '@types/react':
         specifier: 19.2.14
         version: 19.2.14

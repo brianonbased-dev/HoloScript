@@ -36,7 +36,7 @@ export function SignInScreenComponent() {
       
     </p>
 <p className="fresh-privacy">
-      {`Your GitHub username and account number, in a cookie on your device, so Studio knows it's you for 7 days. Studio asks GitHub for your public profile only. It never sees your password and never asks for your email. Sign-in keeps no record of you on the server.`}
+      {`Your GitHub username and account number, in a cookie on your device, so Studio knows it's you for 7 days. Studio asks GitHub for your public profile only. It never sees your password and never asks for your email. Sign-in keeps no record of you on the server. If you share a scene, Studio keeps that scene and your GitHub account number on the server until you delete the link.`}
       
     </p>
 <a className="fresh-link" href="/">
