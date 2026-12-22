@@ -89,12 +89,11 @@ object "Dog"   { geometry: "capsule"  next_to: ["Table", "left"] }
 - `next_to` stands it on the same ground, 0.1 away, on the `right` unless you say `left`, `front` or
   `behind`. A `position` beside it is not used.
 - Both together: on the one, beside the other.
-- When it cannot be done (no such name, the name used twice, a circle, a thing with no known size), it
-  stays where its numbers put it.
+- When it cannot be done (no such name, the name used twice, a circle, off the edge, a thing with no
+  known size), it stays where its numbers put it.
 - It is worked out once. If the table moves later, the lamp does not follow.
 
-The Scene IR compiler does this, so the scene window and compiled web pages have it. Exports to other
-engines do not yet.
+The Scene IR compiler does this, for `.holo` files. Exports to other engines do not have it yet.
 
 ## Template with Event Handlers
 
