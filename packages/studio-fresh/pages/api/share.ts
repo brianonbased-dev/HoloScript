@@ -3,7 +3,8 @@
  * (lib/shareStore.ts, lib/auth.ts); only its owner can list or delete a link.
  *
  *   GET     is sharing on for this visitor, which links do they have (id and date only), and
- *                     how many days backups keep a deleted link
+ *                     how many days backups keep a deleted link. `home` says no account number
+ *                     is kept, because nobody signs in on their own computer
  *   POST    { code }  make a link to this scene. Its secret code is in this answer and never again
  *   DELETE  { id }    delete one of their links
  *
@@ -13,8 +14,8 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
 import { readScene } from '../../lib/sceneFromCode';
 import { MAX_LINKS, addShare, deleteShare, listShares, shareState } from '../../lib/shareStore';
-import { idFromPath } from '../../lib/useShared';
-import { visitorOf } from '../../lib/visitor';
+import { linkId } from '../../lib/useShared';
+import { LOCAL_OWNER, visitorOf } from '../../lib/visitor';
 
 const MSG = {
   off: 'Sharing is switched off on this server. Nothing was shared.',
@@ -43,7 +44,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const { backupDays } = store;
     if (visitor.owner === null) return res.status(200).json({ on: false, links: [], backupDays });
     try {
-      return res.status(200).json({ on: true, backupDays, links: await listShares(store.url, visitor.owner) });
+      return res.status(200).json({
+        on: true,
+        backupDays,
+        ...(visitor.owner === LOCAL_OWNER ? { home: true } : {}),
+        links: await listShares(store.url, visitor.owner),
+      });
     } catch {
       return res.status(503).json({ message: MSG.storeList });
     }
@@ -66,7 +72,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     }
   }
 
-  const id = typeof body?.id === 'string' ? idFromPath(`/s/${body.id}`) : '';
+  const id = linkId(body?.id);
   try {
     const gone = id ? await deleteShare(store.url, visitor.owner, id) : false;
     return gone ? res.status(200).json({ deleted: true }) : res.status(404).json({ message: MSG.notYours });

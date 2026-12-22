@@ -35,7 +35,7 @@ export function rowsOf(links: unknown): LinkRow[] {
   return rows;
 }
 
-type Answer = { ok: boolean; said: string; body: { on?: unknown; links?: unknown; id?: unknown; secret?: unknown; backupDays?: unknown } };
+type Answer = { ok: boolean; said: string; body: { on?: unknown; home?: unknown; links?: unknown; id?: unknown; secret?: unknown; backupDays?: unknown } };
 
 /** One call to /api/share. Throws only when the server cannot be reached. */
 export async function askShare(method: 'GET' | 'POST' | 'DELETE', sent?: { code: string } | { id: string }): Promise<Answer> {
@@ -50,6 +50,7 @@ export async function askShare(method: 'GET' | 'POST' | 'DELETE', sent?: { code:
 
 export function useShare() {
   const [on, setOn] = useState(false);
+  const [home, setHome] = useState(false);
   const [asking, setAsking] = useState(false);
   const [made, setMade] = useState({ id: '', address: '' });
   const [deleteAsk, setDeleteAsk] = useState('');
@@ -65,6 +66,7 @@ export function useShare() {
     setDeleteAsk(ask);
     // Without the number of backup days Studio could not say what Delete does, so nothing shows.
     setOn(answer.body.on === true && ask !== '');
+    setHome(answer.body.home === true);
     setLinks(rowsOf(answer.body.links));
   }, []);
 
@@ -97,7 +99,7 @@ export function useShare() {
         const answer = await askShare('POST', { code });
         const { id, secret } = answer.body;
         if (answer.ok && typeof id === 'string' && typeof secret === 'string') {
-          setMade({ id, address: `${location.origin}/s/${secret}` });
+          setMade({ id, address: `${location.origin}/s#${secret}` });
           setShareMessage(MSG_SHARED);
           await refresh();
         } else {
@@ -148,6 +150,8 @@ export function useShare() {
 
   return {
     sharing: on ? 'yes' : '',
+    // Which note is true: at home nobody signs in, so no account number is kept.
+    keeps: on ? (home ? 'scene' : 'account') : '',
     shareReady: on && !asking ? 'yes' : '',
     asking: on && asking ? 'yes' : '',
     made: on && made.address ? 'yes' : '',

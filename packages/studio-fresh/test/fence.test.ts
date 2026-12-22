@@ -86,7 +86,7 @@ export const ROUTES = [
   // Sharing (Joseph's ruling A, 2026-12-22), switched off: a creator's own links, and the
   // public read of one shared scene. They reach the share database and nothing else.
   'pages/api/share.ts',
-  'pages/api/shared/[id].ts',
+  'pages/api/shared.ts',
   // Sharing from the creator's own Google Drive (Joseph's ruling C, 2026-12-22), switched off:
   // reads one file anyone with the link may read, from Google's Drive address and no other.
   'pages/api/drive.ts',

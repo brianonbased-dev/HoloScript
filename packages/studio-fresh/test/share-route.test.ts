@@ -24,7 +24,7 @@ import { SESSION_COOKIE } from '../lib/session';
 import { DELETE_ASK, DELETING_NOTE, withDays } from '../lib/shareNote';
 import { rowsOf } from '../lib/useShare';
 import shareRoute from '../pages/api/share';
-import sharedRoute from '../pages/api/shared/[id]';
+import sharedRoute from '../pages/api/shared';
 
 const PKG = path.resolve(__dirname, '..');
 const { encode } = createRequire(path.join(PKG, 'package.json'))('next-auth/jwt') as {
@@ -60,7 +60,7 @@ async function call(route: (rq: any, rs: any) => unknown, rq: Record<string, unk
   return out;
 }
 const share = (method: string, body?: unknown, more: Record<string, unknown> = {}) => call(shareRoute, { method, body, ...more });
-const visit = (id: unknown, more: Record<string, unknown> = {}) => call(sharedRoute, { method: 'GET', query: { id }, ...more });
+const visit = (id: unknown, more: Record<string, unknown> = {}) => call(sharedRoute, { method: 'POST', body: { code: id }, ...more });
 
 async function signedIn(githubId: string, secret = SECRET, name = SESSION_COOKIE) {
   const token = await encode({ token: { sub: githubId, githubId, githubLogin: `user${githubId}` }, secret });
@@ -163,6 +163,7 @@ describe('sharing rule 2: only the signed-in creator, only their own links', () 
     env(SHARE_ON);
     expect((await share('POST', { code: BALL })).status).toBe(201);
     expect(store.addShare.mock.calls[0][1]).toBe('local');
+    expect((await share('GET')).body).toMatchObject({ on: true, home: true });
   });
 
   it("says so when the link is not theirs, or can't be a link", async () => {
@@ -235,6 +236,9 @@ describe('sharing rules 4 and 5: opening a link', () => {
   it('refuses other methods', async () => {
     env(SHARE_ON);
     expect((await visit('aa11', { method: 'DELETE' })).status).toBe(405);
+    // A code in the address opens nothing, and is not read.
+    expect((await visit(undefined, { method: 'GET', query: { id: 'aa11', code: 'aa11' } })).status).toBe(405);
+    expect((await visit(undefined, { query: { id: 'aa11', code: 'aa11' }, headers: { 'x-code': 'aa11' } })).status).toBe(404);
     expect((await share('PUT', { code: BALL })).status).toBe(405);
     expect(noStoreCalls()).toBe(true);
   });
@@ -251,6 +255,15 @@ describe('the build screen', () => {
   it('says who can see a shared scene and what is kept', () => {
     expect(PAGE).toContain('Anyone with the link can see this scene, without signing in. Studio keeps a copy of the scene, scrambled so only the link opens it, and your GitHub account number until you delete the link.');
     expect(readFileSync(path.join(PKG, 'pages/signin.tsx'), 'utf8')).toContain('Studio keeps a copy of that scene, scrambled so only the link opens it, and your GitHub account number on the server until you delete the link.');
+  });
+
+  it('says nothing about an account number at home, where none is kept, and says it everywhere else', () => {
+    const home = 'Studio keeps a copy of the scene, scrambled so only the link opens it, until you delete the link.';
+    expect(PAGE).toMatch(new RegExp(`\\(keeps\\) === "scene" && \\([^&]*${home}`));
+    expect(PAGE).toMatch(/\(keeps\) === "account" && \([^&]*and your GitHub account number until/);
+    const hook = readFileSync(path.join(PKG, 'lib/useShare.ts'), 'utf8');
+    expect(hook).toContain("keeps: on ? (home ? 'scene' : 'account') : ''");
+    expect(hook).toContain('setHome(answer.body.home === true)');
   });
 
   it('asks before sharing, word for word, and shares only from that question', () => {

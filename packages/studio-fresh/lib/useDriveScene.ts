@@ -3,9 +3,8 @@
  * Look only. It asks this server for the scene, never Google, so opening a link tells Google
  * nothing about the visitor. The rules for what it says are the share page's (lib/useShared.ts).
  */
-import { useEffect, useState } from 'react';
 import { fileFromHash } from './drive';
-import { MSG_NOT_FOUND, MSG_OFFLINE, MSG_OPENING, sharedOutcomeOf } from './useShared';
+import { MSG_NOT_FOUND, MSG_OFFLINE, sharedOutcomeOf, useLinkScene } from './useShared';
 import type { SharedOutcome } from './useShared';
 
 export async function openFromDrive(hash: string): Promise<SharedOutcome> {
@@ -27,23 +26,5 @@ export async function openFromDrive(hash: string): Promise<SharedOutcome> {
 }
 
 export function useDriveScene() {
-  const [shown, setShown] = useState<SharedOutcome>({ message: MSG_OPENING, scene: null });
-  useEffect(() => {
-    let latest = 0;
-    const show = () => {
-      const ticket = ++latest;
-      setShown({ message: MSG_OPENING, scene: null });
-      openFromDrive(location.hash).then((outcome) => {
-        if (ticket === latest) setShown(outcome);
-      });
-    };
-    show();
-    // A second link opened in the same tab changes only the part after "#".
-    addEventListener('hashchange', show);
-    return () => {
-      latest = -1;
-      removeEventListener('hashchange', show);
-    };
-  }, []);
-  return { message: shown.message, scene: shown.scene, view: shown.scene ? 'scene' : '' };
+  return useLinkScene(openFromDrive);
 }

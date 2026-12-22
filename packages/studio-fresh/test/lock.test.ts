@@ -41,13 +41,16 @@ export const LOCKED_BUILD =
 /**
  * The build settings, whole. Any other setting could widen what lands in the folder the
  * server may read (for example a tracing setting that copies old Studio's files in).
- * The two headers (2026-12-22) only tell search engines not to list shared scenes.
+ * The headers (2026-12-22) only tell search engines not to list shared scenes.
  */
 export const LOCKED_CONFIG = { output: 'standalone' };
 const NOINDEX = [{ key: 'X-Robots-Tag', value: 'noindex' }];
 export const LOCKED_HEADERS = [
   { source: '/s/:path*', headers: NOINDEX },
   { source: '/api/shared/:path*', headers: NOINDEX },
+  { source: '/d', headers: NOINDEX },
+  { source: '/drive', headers: NOINDEX },
+  { source: '/api/drive', headers: NOINDEX },
 ];
 
 const pkg = JSON.parse(readFileSync(path.join(PKG, 'package.json'), 'utf8')) as {

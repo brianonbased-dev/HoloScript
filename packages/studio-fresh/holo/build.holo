@@ -24,7 +24,7 @@ composition "BuildScreen" {
       @text { content: ".fresh-root{max-width:760px;margin:48px auto;padding:0 16px;font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#18181b} .fresh-root h1{margin:0;font-size:40px} .fresh-hint{font-size:18px;color:#52525b} .fresh-input{font-size:18px;padding:12px 14px;border:1px solid #a1a1aa;border-radius:10px} .fresh-button{align-self:flex-start;font-size:18px;padding:12px 28px;border:none;border-radius:10px;background:#2563eb;color:#fff;cursor:pointer} .fresh-status{font-size:18px;min-height:1.4em;margin:0} .fresh-scene-label{font-size:16px;color:#52525b;margin:8px 0 0} [data-holo-slot=SceneWindow]{height:420px;border-radius:10px;overflow:hidden;background:#f4f4f5} .fresh-link{font-size:18px;color:#2563eb} .fresh-share{display:flex;flex-direction:column;gap:12px} .fresh-note{font-size:16px;color:#3f3f46;margin:0} .fresh-ask{display:flex;flex-wrap:wrap;gap:12px;align-items:center;border:1px solid #a1a1aa;border-radius:10px;padding:16px} .fresh-ask .fresh-button{align-self:auto} .fresh-ask-text{flex:1 1 100%;font-size:18px;margin:0} .fresh-links-title{font-size:20px;font-weight:600;margin:8px 0 0} .fresh-row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;border-top:1px solid #d4d4d8;padding:12px 0} .fresh-address{flex:1 1 100%;font-size:16px;margin:0;overflow-wrap:anywhere} .fresh-made{flex:1 1 auto;font-size:14px;color:#52525b;margin:0} .fresh-small{font-size:16px;padding:10px 18px;border:1px solid #a1a1aa;border-radius:10px;background:#fff;color:#18181b;cursor:pointer} .fresh-scene{white-space:pre-wrap;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px;background:#f4f4f5;border-radius:10px;padding:14px;margin:0}" }
     }
     object "Title" {
-      @hook { name: "useSharing", import: "../lib/useShare", returns: "driveOn, driveReady, driveAsking, driveListed, driveLinks, driveMessage, askDrive, dontDrive, showDrive, shareToDrive, copyDrive, deleteFromDrive, sharing, shareReady, asking, made, newLink, listed, links, shareMessage, askToShare, dontShare, shareScene, deleteLink, copyLink" }
+      @hook { name: "useSharing", import: "../lib/useShare", returns: "driveOn, driveReady, driveAsking, driveListed, driveLinks, driveMessage, askDrive, dontDrive, showDrive, shareToDrive, copyDrive, deleteFromDrive, sharing, keeps, shareReady, asking, made, newLink, listed, links, shareMessage, askToShare, dontShare, shareScene, deleteLink, copyLink" }
       @text { variant: "h1", content: "Describe it. See it." }
     }
     object "Hint" {
@@ -104,8 +104,13 @@ composition "BuildScreen" {
           @theme { className: "fresh-button" }
         }
       }
+      object "ShareNoteHome" {
+        @when { state: "keeps", eq: "scene" }
+        @text { variant: "body", content: "Anyone with the link can see this scene, without signing in. Studio keeps a copy of the scene, scrambled so only the link opens it, until you delete the link." }
+        @theme { className: "fresh-note" }
+      }
       object "ShareNote" {
-        @when { state: "sharing", eq: "yes" }
+        @when { state: "keeps", eq: "account" }
         @text { variant: "body", content: "Anyone with the link can see this scene, without signing in. Studio keeps a copy of the scene, scrambled so only the link opens it, and your GitHub account number until you delete the link." }
         @theme { className: "fresh-note" }
       }

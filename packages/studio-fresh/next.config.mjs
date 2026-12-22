@@ -13,5 +13,8 @@ export default {
   headers: async () => [
     { source: '/s/:path*', headers: noindex },
     { source: '/api/shared/:path*', headers: noindex },
+    { source: '/d', headers: noindex },
+    { source: '/drive', headers: noindex },
+    { source: '/api/drive', headers: noindex },
   ],
 };
