@@ -94,7 +94,7 @@ export function BuildScreenComponent() {
       )}
   {(sharing) === "yes" && (
         <p className="fresh-note">
-          {`Anyone with the link can see this scene, without signing in. Studio keeps the scene and your GitHub account number until you delete the link.`}
+          {`Anyone with the link can see this scene, without signing in. Studio keeps a copy of the scene, scrambled so only the link opens it, and your GitHub account number until you delete the link.`}
           
         </p>
       )}

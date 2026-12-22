@@ -35,7 +35,7 @@ composition "SignInScreen" {
       @theme { className: "fresh-privacy-title" }
     }
     object "Privacy" {
-      @text { variant: "body", content: "Your GitHub username and account number, in a cookie on your device, so Studio knows it's you for 7 days. Studio asks GitHub for your public profile only. It never sees your password and never asks for your email. Sign-in keeps no record of you on the server. If you share a scene, Studio keeps that scene and your GitHub account number on the server until you delete the link." }
+      @text { variant: "body", content: "Your GitHub username and account number, in a cookie on your device, so Studio knows it's you for 7 days. Studio asks GitHub for your public profile only. It never sees your password and never asks for your email. Sign-in keeps no record of you on the server. If you share a scene, Studio keeps a copy of that scene, scrambled so only the link opens it, and your GitHub account number on the server until you delete the link." }
       @theme { className: "fresh-privacy" }
     }
     object "ShareLinksNote" {

@@ -106,7 +106,7 @@ composition "BuildScreen" {
       }
       object "ShareNote" {
         @when { state: "sharing", eq: "yes" }
-        @text { variant: "body", content: "Anyone with the link can see this scene, without signing in. Studio keeps the scene and your GitHub account number until you delete the link." }
+        @text { variant: "body", content: "Anyone with the link can see this scene, without signing in. Studio keeps a copy of the scene, scrambled so only the link opens it, and your GitHub account number until you delete the link." }
         @theme { className: "fresh-note" }
       }
     }

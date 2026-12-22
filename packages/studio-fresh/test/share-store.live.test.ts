@@ -53,23 +53,68 @@ describe('the share store', () => {
     expect(await readShare(URL_, made.secret)).toBe('a');
   });
 
+  it("nothing read out of the database shows the scene's text, or whether two are the same", async () => {
+    const code = 'composition "Secret Garden" { object "Rose" { color: "#ff0000" } }';
+    const made = [(await addShare(URL_, '1', code))!, (await addShare(URL_, '1', code))!];
+    const { rows } = await db.query('SELECT * FROM studio_fresh_scenes');
+    const { rows: links } = await db.query('SELECT * FROM studio_fresh_links');
+    const kept = rows.map((row) => row.locked as Buffer);
+    for (const bytes of kept) {
+      for (const as of ['latin1', 'hex', 'base64'] as const) {
+        expect(bytes.toString(as)).not.toContain(Buffer.from('Secret Garden').toString(as).replace(/=+$/, '').slice(0, 12));
+      }
+    }
+    expect(kept[0].equals(kept[1])).toBe(false);
+    expect(kept[0].subarray(0, 12).equals(kept[1].subarray(0, 12))).toBe(false);
+    // Someone who knows how Studio works, but has only the rows, tries every value in them as the code.
+    const digest = async (text: string) => crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+    const tries = [...rows, ...links].flatMap((row) => Object.values(row).filter((v) => typeof v === 'string') as string[]);
+    const open = async (raw: ArrayBuffer | Uint8Array<ArrayBuffer>, bytes: Buffer) => {
+      const key = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt']);
+      const b = Uint8Array.from(bytes);
+      return new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(0, 12) }, key, b.slice(12)));
+    };
+    for (const bytes of kept) {
+      for (const value of tries) {
+        const keys = [await digest(`studio-fresh scene key:${value}`), await digest(value)];
+        if (/^[0-9a-f]{64}$/.test(value)) keys.push(Uint8Array.from(Buffer.from(value, 'hex')).buffer);
+        for (const key of keys) await expect(open(key, bytes)).rejects.toThrow();
+      }
+    }
+    // The control: the same steps with the link's own code do open its scene, and only its own.
+    const right = await digest(`studio-fresh scene key:${made[0].secret}`);
+    const opened = await Promise.all(kept.map((bytes) => open(right, bytes).catch(() => 'refused')));
+    expect(opened.sort()).toEqual([code, 'refused'].sort());
+  });
+
+  it('a kept scene that was changed or swapped fails; it is never shown and never called missing', async () => {
+    const a = (await addShare(URL_, '1', 'a'))!;
+    const b = (await addShare(URL_, '1', 'b'))!;
+    await db.query('UPDATE studio_fresh_links SET scene_id = (SELECT scene_id FROM studio_fresh_links WHERE id = $1) WHERE id = $2', [b.id, a.id]);
+    await expect(readShare(URL_, a.secret)).rejects.toThrow();
+    expect(await readShare(URL_, b.secret)).toBe('b');
+    await db.query("UPDATE studio_fresh_scenes SET locked = set_byte(locked, 12, get_byte(locked, 12) # 1)");
+    await expect(readShare(URL_, b.secret)).rejects.toThrow();
+  });
+
   it("a link record points to its scene and does not hold the scene's text", async () => {
     await addShare(URL_, '1', 'the scene text');
     const [link] = (await db.query('SELECT * FROM studio_fresh_links')).rows;
     const [scene] = (await db.query('SELECT * FROM studio_fresh_scenes')).rows;
     expect(Object.keys(link).sort()).toEqual(['created_at', 'id', 'owner', 'scene_id']);
-    expect(Object.keys(scene).sort()).toEqual(['code', 'id', 'owner']);
+    expect(Object.keys(scene).sort()).toEqual(['id', 'locked', 'owner']);
     expect(link.scene_id).toBe(scene.id);
     expect(JSON.stringify(link)).not.toContain('the scene text');
   });
 
-  it('the same scene shared twice is kept once, and goes with its last link', async () => {
+  it('the same scene shared twice makes two links, each with its own copy', async () => {
     const [a, b] = [(await addShare(URL_, '1', 'a'))!, (await addShare(URL_, '1', 'a'))!];
     const theirs = (await addShare(URL_, '2', 'a'))!;
     expect(new Set([a.secret, b.secret, theirs.secret]).size).toBe(3);
-    expect([await count('links'), await count('scenes')]).toEqual([3, 2]);
+    expect([await count('links'), await count('scenes')]).toEqual([3, 3]);
     await deleteShare(URL_, '1', a.id);
     expect([await readShare(URL_, a.secret), await readShare(URL_, b.secret)]).toEqual([null, 'a']);
+    expect(await count('scenes')).toBe(2);
     await deleteShare(URL_, '1', b.id);
     expect(await count('scenes')).toBe(1);
     expect(await readShare(URL_, theirs.secret)).toBe('a');
@@ -103,7 +148,7 @@ describe('the share store', () => {
   });
 
   it('stops at the limit, even with many presses at once, and frees a place on delete', async () => {
-    await db.query("INSERT INTO studio_fresh_scenes (id, owner, code) VALUES ('s', '1', 's')");
+    await db.query("INSERT INTO studio_fresh_scenes (id, owner, locked) VALUES ('s', '1', 's')");
     await db.query("INSERT INTO studio_fresh_links (id, owner, scene_id) SELECT 'n' || g, '1', 's' FROM generate_series(1, $1::int) g", [MAX_LINKS - 1]);
     const tries = await Promise.all(Array.from({ length: 6 }, (_, i) => addShare(URL_, '1', `new${i}`)));
     expect(tries.filter(Boolean)).toHaveLength(1);

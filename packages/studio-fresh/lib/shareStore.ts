@@ -13,9 +13,11 @@
  *   - The secret code is 128 random bits and is handed out once, when the link is made. A copy
  *     of the database holds no working link, and Studio itself cannot show one again.
  *   - The scene's text sits in its own table, because Studio saves scenes nowhere else: without
- *     this copy a link would have nothing to point to. It is a copy of the scene as shared, not
- *     hashed or encrypted, so a leaked backup would show the scene's text.
- *   - Delete removes the link record, and the scene once no link points to it.
+ *     this copy a link would have nothing to point to. It is locked (AES-256-GCM) with a key
+ *     made from the link's secret code, which is not kept, so a copy of the database shows no
+ *     scene, and the house cannot read one without its link (Joseph's ruling A, 2026-12-22).
+ *     What still shows is how long the locked text is, and whose it is.
+ *   - Delete removes the link record, and the scene with it.
  */
 import { Pool } from 'pg';
 import type { PoolClient } from 'pg';
@@ -82,7 +84,7 @@ async function database(url: string): Promise<Pool> {
       `CREATE TABLE IF NOT EXISTS studio_fresh_scenes (
          id text PRIMARY KEY,
          owner text NOT NULL,
-         code text NOT NULL
+         locked bytea NOT NULL
        );
        CREATE INDEX IF NOT EXISTS studio_fresh_scenes_owner ON studio_fresh_scenes (owner);
        CREATE TABLE IF NOT EXISTS studio_fresh_links (
@@ -112,6 +114,29 @@ async function hashOf(secret: string): Promise<string> {
   return hex(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(secret))));
 }
 
+/** The key to one link's scene. The label keeps it apart from hashOf, whose answer is kept. */
+async function keyOf(secret: string): Promise<CryptoKey> {
+  const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`studio-fresh scene key:${secret}`));
+  return crypto.subtle.importKey('raw', bytes, 'AES-GCM', false, ['encrypt', 'decrypt']);
+}
+
+/** 12 random bytes, then the locked text. */
+async function lock(secret: string, code: string): Promise<Uint8Array> {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const text = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await keyOf(secret), new TextEncoder().encode(code)));
+  const locked = new Uint8Array(iv.length + text.length);
+  locked.set(iv);
+  locked.set(text, iv.length);
+  return locked;
+}
+
+/** Throws when the text was changed or belongs to another link. */
+async function unlock(secret: string, locked: Uint8Array): Promise<string> {
+  const bytes = Uint8Array.from(locked);
+  const text = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes.slice(0, 12) }, await keyOf(secret), bytes.slice(12));
+  return new TextDecoder().decode(text);
+}
+
 /** Do some work as one step, one at a time per person, so presses at once cannot cross. */
 async function forOwner<T>(url: string, owner: string, work: (client: PoolClient) => Promise<T>): Promise<T> {
   const db = await database(url);
@@ -136,14 +161,11 @@ export type NewLink = { id: string; secret: string };
 /** Make a link to a scene. Null when this person has too many. */
 export async function addShare(url: string, owner: string, code: string): Promise<NewLink | null> {
   const secret = newCode();
-  const id = await hashOf(secret);
+  const [id, locked, sceneId] = [await hashOf(secret), await lock(secret, code), newCode()];
   return forOwner(url, owner, async (client) => {
     const count = await client.query<{ n: number }>('SELECT count(*)::int AS n FROM studio_fresh_links WHERE owner = $1', [owner]);
     if (count.rows[0].n >= MAX_LINKS) return null;
-    // The same scene shared again is kept once; each link points to it.
-    const same = await client.query<{ id: string }>('SELECT id FROM studio_fresh_scenes WHERE owner = $1 AND code = $2 LIMIT 1', [owner, code]);
-    const sceneId = same.rows[0]?.id ?? newCode();
-    if (!same.rows[0]) await client.query('INSERT INTO studio_fresh_scenes (id, owner, code) VALUES ($1, $2, $3)', [sceneId, owner, code]);
+    await client.query('INSERT INTO studio_fresh_scenes (id, owner, locked) VALUES ($1, $2, $3)', [sceneId, owner, locked]);
     await client.query('INSERT INTO studio_fresh_links (id, owner, scene_id) VALUES ($1, $2, $3)', [id, owner, sceneId]);
     return { id, secret };
   });
@@ -152,11 +174,11 @@ export async function addShare(url: string, owner: string, code: string): Promis
 /** The text of the scene a link's secret code opens, or null when there is none. */
 export async function readShare(url: string, secret: string): Promise<string | null> {
   const db = await database(url);
-  const found = await db.query<{ code: string }>(
-    'SELECT s.code FROM studio_fresh_links l JOIN studio_fresh_scenes s ON s.id = l.scene_id WHERE l.id = $1',
+  const found = await db.query<{ locked: Uint8Array }>(
+    'SELECT s.locked FROM studio_fresh_links l JOIN studio_fresh_scenes s ON s.id = l.scene_id WHERE l.id = $1',
     [await hashOf(secret)]
   );
-  return found.rows[0]?.code ?? null;
+  return found.rows[0] ? unlock(secret, found.rows[0].locked) : null;
 }
 
 /** One person's links, newest first. */

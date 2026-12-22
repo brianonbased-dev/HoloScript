@@ -249,8 +249,8 @@ describe('the build screen', () => {
   });
 
   it('says who can see a shared scene and what is kept', () => {
-    expect(PAGE).toContain('Anyone with the link can see this scene, without signing in. Studio keeps the scene and your GitHub account number until you delete the link.');
-    expect(readFileSync(path.join(PKG, 'pages/signin.tsx'), 'utf8')).toContain('Studio keeps that scene and your GitHub account number on the server until you delete the link.');
+    expect(PAGE).toContain('Anyone with the link can see this scene, without signing in. Studio keeps a copy of the scene, scrambled so only the link opens it, and your GitHub account number until you delete the link.');
+    expect(readFileSync(path.join(PKG, 'pages/signin.tsx'), 'utf8')).toContain('Studio keeps a copy of that scene, scrambled so only the link opens it, and your GitHub account number on the server until you delete the link.');
   });
 
   it('asks before sharing, word for word, and shares only from that question', () => {
