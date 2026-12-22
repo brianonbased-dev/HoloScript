@@ -41,8 +41,14 @@ export const LOCKED_BUILD =
 /**
  * The build settings, whole. Any other setting could widen what lands in the folder the
  * server may read (for example a tracing setting that copies old Studio's files in).
+ * The two headers (2026-12-22) only tell search engines not to list shared scenes.
  */
 export const LOCKED_CONFIG = { output: 'standalone' };
+const NOINDEX = [{ key: 'X-Robots-Tag', value: 'noindex' }];
+export const LOCKED_HEADERS = [
+  { source: '/s/:path*', headers: NOINDEX },
+  { source: '/api/shared/:path*', headers: NOINDEX },
+];
 
 const pkg = JSON.parse(readFileSync(path.join(PKG, 'package.json'), 'utf8')) as {
   scripts: Record<string, string>;
@@ -57,8 +63,12 @@ describe('fence part 4: the server lock is set up exactly as proven', () => {
     expect(pkg.scripts.build, 'package.json "build" must build and fill the locked folder').toBe(LOCKED_BUILD);
   });
 
-  it('uses no build setting but the self-contained folder', async () => {
-    const config = (await import(pathToFileURL(path.join(PKG, 'next.config.mjs')).href)) as { default: unknown };
-    expect(config.default).toEqual(LOCKED_CONFIG);
+  it('uses no build setting but the self-contained folder and the noindex headers', async () => {
+    const config = (await import(pathToFileURL(path.join(PKG, 'next.config.mjs')).href)) as {
+      default: { headers: () => Promise<unknown> };
+    };
+    const { headers, ...rest } = config.default;
+    expect(rest).toEqual(LOCKED_CONFIG);
+    expect(await headers()).toEqual(LOCKED_HEADERS);
   });
 });

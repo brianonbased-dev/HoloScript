@@ -4,9 +4,13 @@
  * It asks the server whether sign-in is on. While it is off, the screen says so in
  * plain words and shows no button. While it is on, the button takes the visitor to
  * GitHub.
+ *
+ * The notes about share links show only on a server where sharing is on, with the number of
+ * backup days that server gives.
  */
 import { useCallback, useEffect, useState } from 'react';
 import { signIn } from 'next-auth/react';
+import { DELETING_NOTE, withDays } from './shareNote';
 
 export type SignInStatus = 'checking' | 'ready' | 'off' | 'going' | 'error';
 
@@ -19,6 +23,7 @@ export const MSG_OFFLINE = "Studio can't reach its server right now.";
 export function useSignIn() {
   const [status, setStatus] = useState<SignInStatus>('checking');
   const [message, setMessage] = useState(MSG_CHECKING);
+  const [deletingNote, setDeletingNote] = useState('');
 
   useEffect(() => {
     let live = true;
@@ -38,6 +43,12 @@ export function useSignIn() {
         setStatus('off');
         setMessage(MSG_OFFLINE);
       });
+    fetch('/api/share', { cache: 'no-store' })
+      .then((res) => res.json())
+      .then((body: { backupDays?: unknown }) => {
+        if (live) setDeletingNote(withDays(DELETING_NOTE, body.backupDays));
+      })
+      .catch(() => undefined);
     return () => {
       live = false;
     };
@@ -53,5 +64,5 @@ export function useSignIn() {
     });
   }, [status]);
 
-  return { status, message, signInWithGitHub };
+  return { status, message, sharing: deletingNote ? 'yes' : '', deletingNote, signInWithGitHub };
 }

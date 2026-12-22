@@ -3,7 +3,7 @@
  *
  * Needs STUDIO_FRESH_TEST_DATABASE_URL, naming an empty throwaway database. Without it this
  * file fails rather than skips: a skip would read as a pass. It refuses a database that
- * already holds a share table, and removes its own table afterwards.
+ * already holds share tables, and removes its own afterwards.
  */
 import { connect, createServer, type AddressInfo } from 'node:net';
 import { Pool } from 'pg';
@@ -17,59 +17,94 @@ let mine = false;
 beforeAll(async () => {
   if (!URL_) throw new Error('Set STUDIO_FRESH_TEST_DATABASE_URL to an empty throwaway Postgres database.');
   db = new Pool({ connectionString: URL_ });
-  const { rows } = await db.query("SELECT to_regclass('studio_fresh_shares') AS found");
+  const { rows } = await db.query("SELECT coalesce(to_regclass('studio_fresh_links'), to_regclass('studio_fresh_scenes')) AS found");
   if (rows[0].found) throw new Error('This database already holds shared scenes. Use an empty one.');
   mine = true;
-  // First use by many visitors at once must still make one table.
+  // First use by many visitors at once must still make the tables once.
   await Promise.all(Array.from({ length: 8 }, () => listShares(URL_, '1')));
 });
 afterAll(async () => {
   await closeShares();
-  if (mine) await db.query('DROP TABLE IF EXISTS studio_fresh_shares');
+  if (mine) await db.query('DROP TABLE IF EXISTS studio_fresh_links, studio_fresh_scenes');
   await db?.end();
 });
-beforeEach(() => db.query('TRUNCATE studio_fresh_shares'));
+beforeEach(() => db.query('TRUNCATE studio_fresh_links, studio_fresh_scenes'));
+
+const count = async (table: 'links' | 'scenes') => (await db.query(`SELECT 1 FROM studio_fresh_${table}`)).rowCount;
 
 describe('the share store', () => {
   it('keeps a scene exactly, and opens it by its link', async () => {
     const code = `composition "Ünï 'quoted'; DROP TABLE x" { }\n\t"$1"`;
-    const id = await addShare(URL_, '1', code);
-    expect(id).toMatch(/^[0-9a-f]{32}$/);
-    expect(await readShare(URL_, id!)).toBe(code);
+    const made = (await addShare(URL_, '1', code))!;
+    expect(made.secret).toMatch(/^[0-9a-f]{32}$/);
+    expect(await readShare(URL_, made.secret)).toBe(code);
     expect(await readShare(URL_, 'f'.repeat(32))).toBeNull();
   });
 
-  it('keeps only the scene, the time, the account number and the id', async () => {
-    await addShare(URL_, '1', 'a');
-    const { rows } = await db.query('SELECT * FROM studio_fresh_shares');
-    expect(Object.keys(rows[0]).sort()).toEqual(['code', 'created_at', 'id', 'owner']);
+  it('nothing read out of the database opens a scene', async () => {
+    const made = (await addShare(URL_, '1', 'a'))!;
+    const links = (await db.query('SELECT * FROM studio_fresh_links')).rows;
+    const scenes = (await db.query('SELECT * FROM studio_fresh_scenes')).rows;
+    const values = [...links, ...scenes].flatMap((row) => Object.values(row).map(String));
+    expect(values).toHaveLength(7);
+    for (const value of values) expect(await readShare(URL_, value), value).toBeNull();
+    expect(values.join('\n')).not.toContain(made.secret);
+    // The control: the link itself does open it.
+    expect(await readShare(URL_, made.secret)).toBe('a');
   });
 
-  it('delete really removes the row, and only for its owner', async () => {
-    const id = (await addShare(URL_, '1', 'a'))!;
+  it("a link record points to its scene and does not hold the scene's text", async () => {
+    await addShare(URL_, '1', 'the scene text');
+    const [link] = (await db.query('SELECT * FROM studio_fresh_links')).rows;
+    const [scene] = (await db.query('SELECT * FROM studio_fresh_scenes')).rows;
+    expect(Object.keys(link).sort()).toEqual(['created_at', 'id', 'owner', 'scene_id']);
+    expect(Object.keys(scene).sort()).toEqual(['code', 'id', 'owner']);
+    expect(link.scene_id).toBe(scene.id);
+    expect(JSON.stringify(link)).not.toContain('the scene text');
+  });
+
+  it('the same scene shared twice is kept once, and goes with its last link', async () => {
+    const [a, b] = [(await addShare(URL_, '1', 'a'))!, (await addShare(URL_, '1', 'a'))!];
+    const theirs = (await addShare(URL_, '2', 'a'))!;
+    expect(new Set([a.secret, b.secret, theirs.secret]).size).toBe(3);
+    expect([await count('links'), await count('scenes')]).toEqual([3, 2]);
+    await deleteShare(URL_, '1', a.id);
+    expect([await readShare(URL_, a.secret), await readShare(URL_, b.secret)]).toEqual([null, 'a']);
+    await deleteShare(URL_, '1', b.id);
+    expect(await count('scenes')).toBe(1);
+    expect(await readShare(URL_, theirs.secret)).toBe('a');
+  });
+
+  it('delete really removes the link and the scene, and only for its owner', async () => {
+    const { id, secret } = (await addShare(URL_, '1', 'a'))!;
     expect(await deleteShare(URL_, '2', id)).toBe(false);
-    expect(await readShare(URL_, id)).toBe('a');
+    expect(await readShare(URL_, secret)).toBe('a');
     expect(await deleteShare(URL_, '1', id)).toBe(true);
-    expect(await readShare(URL_, id)).toBeNull();
-    expect((await db.query('SELECT 1 FROM studio_fresh_shares')).rowCount).toBe(0);
+    expect(await readShare(URL_, secret)).toBeNull();
+    expect([await count('links'), await count('scenes')]).toEqual([0, 0]);
     expect(await deleteShare(URL_, '1', id)).toBe(false);
   });
 
-  it("lists one person's links, newest first", async () => {
-    const a = await addShare(URL_, '1', 'a');
-    const b = await addShare(URL_, '1', 'b');
+  it("lists one person's links, newest first, with nothing that opens them", async () => {
+    const a = (await addShare(URL_, '1', 'a'))!;
+    const b = (await addShare(URL_, '1', 'b'))!;
     await addShare(URL_, '2', 'c');
-    expect((await listShares(URL_, '1')).map((l) => l.id)).toEqual([b, a]);
+    const listed = await listShares(URL_, '1');
+    expect(listed.map((l) => l.id)).toEqual([b.id, a.id]);
+    expect(listed.map((l) => Object.keys(l).sort())).toEqual([['created', 'id'], ['created', 'id']]);
+    for (const { id } of listed) expect(await readShare(URL_, id)).toBeNull();
   });
 
-  it('two presses at once give one link; another person gets their own', async () => {
-    const ids = await Promise.all(Array.from({ length: 10 }, () => addShare(URL_, '1', 'a')));
-    expect(new Set(ids).size).toBe(1);
-    expect(await addShare(URL_, '2', 'a')).not.toBe(ids[0]);
+  it('many shares and deletes of one scene at once lose nothing', async () => {
+    const first = (await Promise.all(Array.from({ length: 5 }, () => addShare(URL_, '1', 'a')))).map((m) => m!);
+    const [again] = await Promise.all([addShare(URL_, '1', 'a'), ...first.map((m) => deleteShare(URL_, '1', m.id))]);
+    expect(await readShare(URL_, again!.secret)).toBe('a');
+    expect([await count('links'), await count('scenes')]).toEqual([1, 1]);
   });
 
   it('stops at the limit, even with many presses at once, and frees a place on delete', async () => {
-    await db.query("INSERT INTO studio_fresh_shares (id, owner, code) SELECT 'n' || g, '1', 'n' || g FROM generate_series(1, $1::int) g", [MAX_LINKS - 1]);
+    await db.query("INSERT INTO studio_fresh_scenes (id, owner, code) VALUES ('s', '1', 's')");
+    await db.query("INSERT INTO studio_fresh_links (id, owner, scene_id) SELECT 'n' || g, '1', 's' FROM generate_series(1, $1::int) g", [MAX_LINKS - 1]);
     const tries = await Promise.all(Array.from({ length: 6 }, (_, i) => addShare(URL_, '1', `new${i}`)));
     expect(tries.filter(Boolean)).toHaveLength(1);
     expect(await addShare(URL_, '2', 'x')).not.toBeNull();

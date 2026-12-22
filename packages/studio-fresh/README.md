@@ -23,12 +23,12 @@ Job 1 test.
 | `lib/useSignIn.ts` | The sign-in screen's logic: asks the server whether sign-in is on, and starts the GitHub sign-in when the button is pressed. |
 | `pages/api/auth/[...nextauth].ts` | The sign-in route. Answers "Sign-in is switched off on this server." (404) on every sign-in path while sign-in is off. |
 | `test/signin.test.ts` | Six rules for sign-in: off unless switched on; public profile only; keep only username and account number; new Studio's own cookies; Build refuses old Studio's cookies and secret in production; the privacy note on the screen matches what the code keeps. |
-| `holo/share.holo` | The share page, written in HoloScript, generated to `pages/s/[id].tsx`. Shows one scene, look-only, with no sign-in. |
+| `holo/share.holo` | The share page, written in HoloScript, generated to `pages/s/[id].tsx`. Shows one scene, look-only, with no sign-in. Search engines are told not to list it, by a tag in the page (`lib/NoIndex.ts`) and by the server's answer (`next.config.mjs`). |
 | `lib/useShared.ts` | The share page's logic: asks `/api/shared/<id>` for the scene and shows it. Says "Scene not found" only when that is true, and something else when the server is broken or unreachable. With no share database set up, every link says not found. |
-| `lib/shareStore.ts` | Where shared scenes are kept: a small Postgres database of the new Studio's own (Joseph's ruling A, 2026-12-22). Off unless `STUDIO_FRESH_SHARE=on` and `STUDIO_FRESH_SHARE_DATABASE_URL` names a database that is not old Studio's. Keeps the scene text, the time and the sharer's GitHub account number; delete removes the row. At most 200 links a person. |
+| `lib/shareStore.ts` | Where shared scenes are kept: a small Postgres database of the new Studio's own (Joseph's ruling A, 2026-12-22). Off unless `STUDIO_FRESH_SHARE=on` and `STUDIO_FRESH_SHARE_DATABASE_URL` names a database that is not old Studio's, and `STUDIO_FRESH_SHARE_BACKUP_DAYS` gives how many days that database's real backups are kept (the screens tell people that number). A link record keeps the link's secret code hashed, which scene it points to, the time and the sharer's GitHub account number. The scene's text is a copy in a table of its own, because Studio saves scenes nowhere else; it is not hashed, so a leaked backup holds no working links but does show scene text. Delete removes the link, and the scene with its last link. At most 200 links a person. |
 | `pages/api/share.ts`, `lib/visitor.ts` | A signed-in creator's own links: make, list, delete. On your own computer no sign-in is needed. |
 | `pages/api/shared/[id].ts` | The public read of one shared scene. Sends the scene data only, read again with `readScene` each time. |
-| `lib/useShare.ts` | The Share button and "Your shared links" on the build screen. Hidden while sharing is off. Delete takes two presses. |
+| `lib/useShare.ts` | The Share button and "Your shared links" on the build screen. Hidden while sharing is off. Share asks first. A new link's address shows once, because only its hash is kept; the list has dates and Delete. Delete takes two presses. The wording about deleting is in `lib/shareNote.ts`. |
 | `test/share-route.test.ts`, `test/share-store.live.test.ts` | Sharing's server rules (`pnpm test`), and the store on a real database (`pnpm test:share`, which needs `STUDIO_FRESH_TEST_DATABASE_URL` naming an empty throwaway Postgres database and fails without it). |
 | `test/share.test.ts` | What the share page says for each kind of answer, that a crafted link sends nothing, and that the page has nothing to edit. |
 
@@ -55,13 +55,19 @@ points at a file elsewhere (for example `HOLOSERVE_PARITY_REGISTRY`) is refused 
 With no AI configured, pressing Build says: "Studio can't build right now: no AI is connected.
 Nothing was made." That is the intended answer, not a fault.
 
+## After a database backup is restored
+
+After any backup restore, deleted links are re-deleted before sharing re-opens. Keep
+`STUDIO_FRESH_SHARE` off until that is done. Studio keeps no list of deleted links, so when it is
+not known which ones were deleted after the backup was made, delete every restored link.
+
 ## Not done yet
 
 - Motion beyond bounce, spin and sway (`animate` with `animSpeed`, see
   `docs/language/reference-hs-basic.md`). Other motion words are kept in the scene text and hold
   still in the window.
 - Opening Share. It is built and switched off. Turning it on needs its own database (which costs
-  money), sign-in, a law-clerk read of the public wording and of what database backups keep
+  money), the real number of days its backups are kept, sign-in, a law-clerk read of the public wording and of what database backups keep
   after a delete, and Joseph's yes.
 - Any front page beyond these screens.
 - Opening sign-in. The sign-in screen is built and switched off. Turning it on for everyone

@@ -5,22 +5,31 @@
  * Built switched off. Rules this file keeps (test/share-store.live.test.ts, on a real database):
  *   - Off unless STUDIO_FRESH_SHARE is exactly "on" and STUDIO_FRESH_SHARE_DATABASE_URL names
  *     a Postgres database that is not old Studio's (DATABASE_URL on the same server).
- *   - It keeps the scene's text, when it was shared, and the sharer's GitHub account number,
- *     which is how only the sharer can list or delete it. No name, no email, no visitor counts.
- *   - A link's id is 128 random bits, so a link cannot be guessed or counted up to.
- *   - Delete removes the row. Nothing is kept behind it.
+ *   - Off too until STUDIO_FRESH_SHARE_BACKUP_DAYS says how long the database's real backup
+ *     settings keep a copy. The screens tell people that number, so it cannot be left blank.
+ *   - A link record keeps the link's secret code hashed (SHA-256), which scene it points to,
+ *     when it was made, and the sharer's GitHub account number, which is how only the sharer
+ *     can list or delete it. No name, no email, no visitor counts.
+ *   - The secret code is 128 random bits and is handed out once, when the link is made. A copy
+ *     of the database holds no working link, and Studio itself cannot show one again.
+ *   - The scene's text sits in its own table, because Studio saves scenes nowhere else: without
+ *     this copy a link would have nothing to point to. It is a copy of the scene as shared, not
+ *     hashed or encrypted, so a leaked backup would show the scene's text.
+ *   - Delete removes the link record, and the scene once no link points to it.
  */
 import { Pool } from 'pg';
+import type { PoolClient } from 'pg';
 
 export const SHARE_SWITCH_ENV = 'STUDIO_FRESH_SHARE';
 export const SHARE_DATABASE_ENV = 'STUDIO_FRESH_SHARE_DATABASE_URL';
+export const SHARE_BACKUP_DAYS_ENV = 'STUDIO_FRESH_SHARE_BACKUP_DAYS';
 /** The most links one person can have at once, so one account cannot fill the store. */
 export const MAX_LINKS = 200;
 
 type Env = Record<string, string | undefined>;
 
 /** `kept` says whether a store is set up, so a switched-off store is not mistaken for an empty one. */
-export type ShareState = { on: true; url: string } | { on: false; kept: boolean; reason: string };
+export type ShareState = { on: true; url: string; backupDays: number } | { on: false; kept: boolean; reason: string };
 
 /** Which database an address means, whoever signs in to it. '' when it is not a Postgres address. */
 function databaseOf(address: string | undefined): string {
@@ -43,14 +52,16 @@ export function shareState(env: Env = process.env): ShareState {
     return { on: false, kept: false, reason: "the share database must not be old Studio's" };
   }
   if (env.STUDIO_FRESH_SHARE?.trim() !== 'on') return { on: false, kept: true, reason: 'not switched on' };
-  return { on: true, url };
+  const days = env.STUDIO_FRESH_SHARE_BACKUP_DAYS?.trim() ?? '';
+  if (!/^[1-9]\d{0,3}$/.test(days)) return { on: false, kept: true, reason: 'how long backups are kept is not set' };
+  return { on: true, url, backupDays: Number(days) };
 }
 
 export type SharedLink = { id: string; created: string };
 
 let open: { url: string; pool: Pool; ready: Promise<unknown> | null } | null = null;
 
-/** The database, with its one table made on first use. A failed first try is tried again next time. */
+/** The database, with its tables made on first use. A failed first try is tried again next time. */
 async function database(url: string): Promise<Pool> {
   if (!open || open.url !== url) {
     const pool = new Pool({
@@ -68,13 +79,20 @@ async function database(url: string): Promise<Pool> {
   const current = open;
   current.ready ??= current.pool
     .query(
-      `CREATE TABLE IF NOT EXISTS studio_fresh_shares (
+      `CREATE TABLE IF NOT EXISTS studio_fresh_scenes (
          id text PRIMARY KEY,
          owner text NOT NULL,
-         code text NOT NULL,
+         code text NOT NULL
+       );
+       CREATE INDEX IF NOT EXISTS studio_fresh_scenes_owner ON studio_fresh_scenes (owner);
+       CREATE TABLE IF NOT EXISTS studio_fresh_links (
+         id text PRIMARY KEY,
+         owner text NOT NULL,
+         scene_id text NOT NULL REFERENCES studio_fresh_scenes (id),
          created_at timestamptz NOT NULL DEFAULT now()
        );
-       CREATE INDEX IF NOT EXISTS studio_fresh_shares_owner ON studio_fresh_shares (owner, created_at DESC);`
+       CREATE INDEX IF NOT EXISTS studio_fresh_links_owner ON studio_fresh_links (owner, created_at DESC);
+       CREATE INDEX IF NOT EXISTS studio_fresh_links_scene ON studio_fresh_links (scene_id);`
     )
     .catch((err: unknown) => {
       current.ready = null;
@@ -84,35 +102,26 @@ async function database(url: string): Promise<Pool> {
   return current.pool;
 }
 
-function newId(): string {
-  let id = '';
-  crypto.getRandomValues(new Uint8Array(16)).forEach((byte) => {
-    id += byte.toString(16).padStart(2, '0');
-  });
-  return id;
+const hex = (bytes: Uint8Array): string => Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+
+/** 128 random bits: a link's secret code, or a scene's id. */
+const newCode = (): string => hex(crypto.getRandomValues(new Uint8Array(16)));
+
+/** What the database keeps in place of a link's secret code. The code cannot be worked back from it. */
+async function hashOf(secret: string): Promise<string> {
+  return hex(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(secret))));
 }
 
-/** Keep a scene. The same scene shared twice by one person gives the same link. Null when they have too many. */
-export async function addShare(url: string, owner: string, code: string): Promise<string | null> {
+/** Do some work as one step, one at a time per person, so presses at once cannot cross. */
+async function forOwner<T>(url: string, owner: string, work: (client: PoolClient) => Promise<T>): Promise<T> {
   const db = await database(url);
   const client = await db.connect();
   try {
     await client.query('BEGIN');
-    // One at a time per person, so two presses at once cannot make two links or pass the limit.
     await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`studio-fresh-share:${owner}`]);
-    const same = await client.query<{ id: string }>('SELECT id FROM studio_fresh_shares WHERE owner = $1 AND code = $2 LIMIT 1', [owner, code]);
-    let id: string | null = same.rows[0]?.id ?? null;
-    if (!id) {
-      const made = await client.query<{ id: string }>(
-        `INSERT INTO studio_fresh_shares (id, owner, code)
-         SELECT $1, $2, $3 WHERE (SELECT count(*) FROM studio_fresh_shares WHERE owner = $2) < $4
-         RETURNING id`,
-        [newId(), owner, code, MAX_LINKS]
-      );
-      id = made.rows[0]?.id ?? null;
-    }
+    const done = await work(client);
     await client.query('COMMIT');
-    return id;
+    return done;
   } catch (err) {
     await client.query('ROLLBACK').catch(() => undefined);
     throw err;
@@ -121,10 +130,32 @@ export async function addShare(url: string, owner: string, code: string): Promis
   }
 }
 
-/** The text of a shared scene, or null when there is none. */
-export async function readShare(url: string, id: string): Promise<string | null> {
+/** `id` names the link in its owner's list and opens nothing; `secret` opens the scene and is never kept. */
+export type NewLink = { id: string; secret: string };
+
+/** Make a link to a scene. Null when this person has too many. */
+export async function addShare(url: string, owner: string, code: string): Promise<NewLink | null> {
+  const secret = newCode();
+  const id = await hashOf(secret);
+  return forOwner(url, owner, async (client) => {
+    const count = await client.query<{ n: number }>('SELECT count(*)::int AS n FROM studio_fresh_links WHERE owner = $1', [owner]);
+    if (count.rows[0].n >= MAX_LINKS) return null;
+    // The same scene shared again is kept once; each link points to it.
+    const same = await client.query<{ id: string }>('SELECT id FROM studio_fresh_scenes WHERE owner = $1 AND code = $2 LIMIT 1', [owner, code]);
+    const sceneId = same.rows[0]?.id ?? newCode();
+    if (!same.rows[0]) await client.query('INSERT INTO studio_fresh_scenes (id, owner, code) VALUES ($1, $2, $3)', [sceneId, owner, code]);
+    await client.query('INSERT INTO studio_fresh_links (id, owner, scene_id) VALUES ($1, $2, $3)', [id, owner, sceneId]);
+    return { id, secret };
+  });
+}
+
+/** The text of the scene a link's secret code opens, or null when there is none. */
+export async function readShare(url: string, secret: string): Promise<string | null> {
   const db = await database(url);
-  const found = await db.query<{ code: string }>('SELECT code FROM studio_fresh_shares WHERE id = $1', [id]);
+  const found = await db.query<{ code: string }>(
+    'SELECT s.code FROM studio_fresh_links l JOIN studio_fresh_scenes s ON s.id = l.scene_id WHERE l.id = $1',
+    [await hashOf(secret)]
+  );
   return found.rows[0]?.code ?? null;
 }
 
@@ -132,7 +163,7 @@ export async function readShare(url: string, id: string): Promise<string | null>
 export async function listShares(url: string, owner: string): Promise<SharedLink[]> {
   const db = await database(url);
   const found = await db.query<{ id: string; created_at: Date }>(
-    'SELECT id, created_at FROM studio_fresh_shares WHERE owner = $1 ORDER BY created_at DESC, id LIMIT $2',
+    'SELECT id, created_at FROM studio_fresh_links WHERE owner = $1 ORDER BY created_at DESC, id LIMIT $2',
     [owner, MAX_LINKS]
   );
   return found.rows.map((row) => ({ id: row.id, created: row.created_at.toISOString() }));
@@ -140,9 +171,14 @@ export async function listShares(url: string, owner: string): Promise<SharedLink
 
 /** Delete a link. False when this person has no such link (including when it is someone else's). */
 export async function deleteShare(url: string, owner: string, id: string): Promise<boolean> {
-  const db = await database(url);
-  const gone = await db.query('DELETE FROM studio_fresh_shares WHERE id = $1 AND owner = $2', [id, owner]);
-  return gone.rowCount === 1;
+  return forOwner(url, owner, async (client) => {
+    const gone = await client.query('DELETE FROM studio_fresh_links WHERE id = $1 AND owner = $2', [id, owner]);
+    await client.query(
+      'DELETE FROM studio_fresh_scenes s WHERE s.owner = $1 AND NOT EXISTS (SELECT 1 FROM studio_fresh_links l WHERE l.scene_id = s.id)',
+      [owner]
+    );
+    return gone.rowCount === 1;
+  });
 }
 
 /** Close the database (used by tests). */

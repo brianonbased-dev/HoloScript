@@ -1,4 +1,5 @@
 import React from 'react';
+import { NoIndex } from '../../lib/NoIndex';
 import { SceneWindow } from '../../lib/SceneWindow';
 import { useShared } from '../../lib/useShared';
 
@@ -14,6 +15,9 @@ export function ShareScreenComponent() {
       <div style={{"display":"flex","flexDirection":"column","gap":"16px"}} className="fresh-root">
       
       <style dangerouslySetInnerHTML={{ __html: `.fresh-root{max-width:760px;margin:32px auto;padding:0 16px;font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#18181b} .fresh-root h1{margin:0;font-size:32px} .fresh-status{font-size:18px;min-height:1.4em;margin:0} [data-holo-slot=SceneWindow]{height:60vh;min-height:320px;border-radius:10px;overflow:hidden;background:#f4f4f5} .fresh-link{font-size:18px;color:#2563eb}` }} />
+<div data-holo-slot="NoIndex">
+        <NoIndex />
+      </div>
 <h1 className="text-5xl font-bold tracking-tight">
       {`A shared scene`}
       

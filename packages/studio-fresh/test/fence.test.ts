@@ -97,6 +97,8 @@ export const ROUTES = [
  */
 const ALLOWED_IMPORTS = [
   'react',
+  // The share page's "do not list this page" tag (2026-12-22), used by lib/NoIndex.ts only.
+  'next/head',
   'next-auth',
   'next-auth/jwt',
   'next-auth/providers/github',
@@ -131,7 +133,7 @@ const ALLOWED_NAMES: Record<string, string[]> = {
 };
 
 /** Entry points only one file may use. Every database call in Studio sits in lib/shareStore.ts. */
-const ONLY_IN: Record<string, string> = { pg: 'lib/shareStore.ts' };
+const ONLY_IN: Record<string, string> = { pg: 'lib/shareStore.ts', 'next/head': 'lib/NoIndex.ts' };
 
 /** Imports allowed for types only: next's own value export makes a whole Next server for any folder. */
 const TYPE_ONLY_IMPORTS = ['next'];
@@ -794,6 +796,11 @@ describe('fence part 1: each planted opening turns the check red', () => {
     expect(client).toContain('lib/shareStore.ts: takes Client from "pg" (allowed: Pool)');
     const native = plant({ 'lib/shareStore.ts': store.replace("import { Pool } from 'pg';", "import { Pool } from 'pg/lib/native';") });
     expect(native).toContain('lib/shareStore.ts: forbidden import "pg/lib/native"');
+  });
+
+  it('next/head anywhere but the no-index tag', () => {
+    const found = plant({ 'lib/i.ts': "import Head from 'next/head';\nexport const x = Head;\n" });
+    expect(found).toContain('lib/i.ts: import "next/head" is allowed in lib/NoIndex.ts only');
   });
 
   it('removing the one listed route', () => {

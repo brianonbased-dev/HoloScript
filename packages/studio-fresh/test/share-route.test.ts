@@ -8,6 +8,8 @@
  *   3. A scene must read cleanly, and name no files, before it is kept and each time it is opened.
  *   4. Anyone can open a link; the answer holds the scene data and nothing about the sharer.
  *   5. "Not found" is never said for a store that is off or broken.
+ *   6. Before a link is made or deleted, the screen says what that means, in the house's words,
+ *      and the number of days backups are kept is never blank or made up.
  */
 import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
@@ -19,6 +21,7 @@ vi.mock('../lib/shareStore', async (original) => ({ ...(await original<typeof im
 
 import { shareState } from '../lib/shareStore';
 import { SESSION_COOKIE } from '../lib/session';
+import { DELETE_ASK, DELETING_NOTE, withDays } from '../lib/shareNote';
 import { rowsOf } from '../lib/useShare';
 import shareRoute from '../pages/api/share';
 import sharedRoute from '../pages/api/shared/[id]';
@@ -30,7 +33,8 @@ const { encode } = createRequire(path.join(PKG, 'package.json'))('next-auth/jwt'
 const SECRET = 'new-studio-test-secret-fedcba9876543210';
 const OLD_SECRET = 'old-studio-test-secret-0123456789abcdef';
 const URL_ = 'postgres://u:p@share-host:5432/shares';
-const SHARE_ON = { STUDIO_FRESH_SHARE: 'on', STUDIO_FRESH_SHARE_DATABASE_URL: URL_ };
+const SHARE_ON = { STUDIO_FRESH_SHARE: 'on', STUDIO_FRESH_SHARE_DATABASE_URL: URL_, STUDIO_FRESH_SHARE_BACKUP_DAYS: '9' };
+const MADE = { id: 'aa11', secret: 'cc33' };
 const SERVER = {
   NODE_ENV: 'production',
   STUDIO_FRESH_SIGNIN: 'on',
@@ -69,7 +73,7 @@ beforeEach(() => {
     vi.stubEnv(k, k === 'NODE_ENV' ? 'development' : '');
   }
   for (const f of Object.values(store)) f.mockReset();
-  store.addShare.mockResolvedValue('aa11');
+  store.addShare.mockResolvedValue(MADE);
   store.listShares.mockResolvedValue([{ id: 'aa11', created: '2026-12-22T00:00:00.000Z' }]);
   store.deleteShare.mockResolvedValue(true);
   store.readShare.mockResolvedValue(BALL);
@@ -85,7 +89,13 @@ describe('sharing rule 1: switched off unless switched on with its own database'
     for (const u of ['share-host', 'https://share-host/shares', 'postgres://u:p@share-host']) {
       expect(shareState({ ...SHARE_ON, STUDIO_FRESH_SHARE_DATABASE_URL: u }).on, u).toBe(false);
     }
-    expect(shareState(SHARE_ON)).toEqual({ on: true, url: URL_ });
+    expect(shareState(SHARE_ON)).toEqual({ on: true, url: URL_, backupDays: 9 });
+  });
+
+  it('stays off until the real number of backup days is set', () => {
+    for (const days of ['', '[N]', '0', '-1', '7.5', 'thirty', '30 days', '99999']) {
+      expect(shareState({ ...SHARE_ON, STUDIO_FRESH_SHARE_BACKUP_DAYS: days }), days).toMatchObject({ on: false, kept: true });
+    }
   });
 
   it("refuses old Studio's database, however its address is written", () => {
@@ -118,7 +128,7 @@ describe('sharing rule 2: only the signed-in creator, only their own links', () 
     for (const who of tries) {
       expect((await share('POST', { code: BALL }, who)).status).toBe(401);
       expect((await share('DELETE', { id: 'aa11' }, who)).status).toBe(401);
-      expect((await share('GET', undefined, who)).body).toEqual({ on: false, links: [] });
+      expect((await share('GET', undefined, who)).body).toEqual({ on: false, links: [], backupDays: 9 });
     }
     expect(noStoreCalls()).toBe(true);
   });
@@ -126,9 +136,13 @@ describe('sharing rule 2: only the signed-in creator, only their own links', () 
   it("uses the account number from the sign-in, never one from the request", async () => {
     env(SHARE_ON, SERVER);
     const me = await signedIn('42');
-    expect(await share('POST', { code: BALL, owner: '7' }, me)).toMatchObject({ status: 201, body: { id: 'aa11' } });
+    expect(await share('POST', { code: BALL, owner: '7' }, me)).toMatchObject({ status: 201, body: MADE });
     await share('DELETE', { id: 'aa11', owner: '7' }, me);
-    await share('GET', undefined, { ...me, query: { owner: '7' } });
+    expect((await share('GET', undefined, { ...me, query: { owner: '7' } })).body).toEqual({
+      on: true,
+      backupDays: 9,
+      links: [{ id: 'aa11', created: '2026-12-22T00:00:00.000Z' }],
+    });
     expect(store.addShare.mock.calls).toEqual([[URL_, '42', BALL]]);
     expect(store.deleteShare.mock.calls).toEqual([[URL_, '42', 'aa11']]);
     expect(store.listShares.mock.calls).toEqual([[URL_, '42']]);
@@ -230,7 +244,7 @@ describe('the build screen', () => {
   const PAGE = readFileSync(path.join(PKG, 'pages/index.tsx'), 'utf8');
 
   it('shows Share and the links only while sharing is on', () => {
-    expect(PAGE).toMatch(/\(sharing\) === "yes" && \(\s*<button[^\n]*shareScene\(code\)/);
+    expect(PAGE).toMatch(/\(shareReady\) === "yes" && \(\s*<button[^\n]*askToShare\(\)/);
     expect(PAGE).toMatch(/\(listed\) === "yes" && \(\s*<div>\s*\{\(links \?\? \[\]\)\.map/);
   });
 
@@ -239,9 +253,33 @@ describe('the build screen', () => {
     expect(readFileSync(path.join(PKG, 'pages/signin.tsx'), 'utf8')).toContain('Studio keeps that scene and your GitHub account number on the server until you delete the link.');
   });
 
-  it('lists links as full addresses and drops anything that is not a link', () => {
-    const rows = rowsOf([{ id: 'aa11', created: '2026-12-22T00:00:00.000Z' }, null, { id: 5 }, { id: 'x' }], 'https://studio.example');
-    expect(rows.map((r) => [r.id, r.address])).toEqual([['aa11', 'https://studio.example/s/aa11']]);
-    expect(rowsOf('nope', '')).toEqual([]);
+  it('asks before sharing, word for word, and shares only from that question', () => {
+    const words =
+      "Share this scene? Anyone with this link can open and see the scene — no account needed. They can pass the link on. Deleting the link later stops it working, but it can't un-show the scene to people who already opened it. Check the scene for anything private before you share.";
+    const ask = /\(asking\) === "yes" && \(([\s\S]*?)<\/div>/.exec(PAGE)?.[1] ?? '';
+    expect(ask).toContain(`{\`${words}\`}`);
+    expect(ask.match(/onClick=\{[^}]*\}/g)).toEqual(['onClick={() => dontShare()}', 'onClick={() => shareScene(code)}']);
+    expect(PAGE.match(/shareScene\(/g)).toHaveLength(1);
+  });
+
+  it('captions a new link word for word', () => {
+    expect(PAGE).toMatch(/\(made\) === "yes" && \([\s\S]{0,120}\{`Link live — anyone with it can view\. Delete it any time from your links list\.`\}/);
+  });
+
+  it('lists dates only, and drops anything that is not a link', () => {
+    const rows = rowsOf([{ id: 'aa11', created: '2026-12-22T00:00:00.000Z' }, null, { id: 5 }, { id: 'x' }]);
+    expect(rows).toEqual([{ id: 'aa11', made: expect.stringMatching(/^Shared .*2026/) }]);
+    expect(rowsOf('nope')).toEqual([]);
+    const row = PAGE.slice(PAGE.indexOf('(links ?? []).map'));
+    expect(row.slice(0, row.indexOf('</div>')).match(/item\??\.\w+/g)).toEqual(['item?.made', 'item.id']);
+  });
+
+  it('says what deleting means word for word, and never with the number blank', () => {
+    expect(DELETE_ASK).toBe('Delete this link? It stops working now. Backup copies fade out within [N] days.');
+    expect(DELETING_NOTE).toBe(
+      "Deleting a link. Press delete twice and the link stops working right away — anyone who opens it sees 'Scene not found,' and it leaves your list and the live store. Studio's backups still hold the old link record for up to [N] days (backups exist so a broken database can be repaired). A backup never makes a deleted link work again on its own; the record is gone for good when the last backup containing it ages out."
+    );
+    expect(withDays(DELETE_ASK, 9)).toContain('within 9 days');
+    for (const days of [undefined, null, 0, -1, 1.5, NaN, '9', '[N]']) expect(withDays(DELETE_ASK, days), String(days)).toBe('');
   });
 });
