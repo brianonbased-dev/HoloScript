@@ -767,7 +767,7 @@ export class HoloScriptPreviewPanel {
         switch (anim.type) {
           case 'spin':
           case 'rotate':
-            mesh.rotation.y += (anim.speed || 1) * 0.02;
+            mesh.rotation.y = item.baseTurnY + elapsed * anim.speed * 2;
             break;
           case 'float':
           case 'hover':
@@ -784,9 +784,19 @@ export class HoloScriptPreviewPanel {
             mesh.position.x = item.baseX + Math.cos(angle) * radius;
             mesh.position.z = item.baseZ + Math.sin(angle) * radius;
             break;
-          case 'sway':
-            mesh.rotation.z = Math.sin(elapsed * (anim.speed || 1)) * (anim.amplitude || 0.1);
+          // bounce, spin and sway follow core's compiler/SceneMotion.ts; preview-component's
+          // motion test holds these lines to it.
+          case 'bounce': {
+            const part = (elapsed * anim.speed) - Math.floor(elapsed * anim.speed);
+            mesh.position.y = item.baseY + 4 * anim.amplitude * part * (1 - part);
             break;
+          }
+          case 'sway': {
+            const lean = Math.sin(elapsed * anim.speed * 2) * anim.amplitude;
+            mesh.rotation.z = lean;
+            mesh.position.x = item.baseX - lean;
+            break;
+          }
           case 'bob':
             mesh.position.y = item.baseY + Math.abs(Math.sin(elapsed * (anim.speed || 2))) * (anim.amplitude || 0.5);
             break;
@@ -2150,10 +2160,13 @@ export class HoloScriptPreviewPanel {
               baseX: position[0],
               baseZ: position[2],
               baseScale: scale[0],
+              baseTurnY: rotation[1],
               animation: {
                 type: animateMatch[1].toLowerCase(),
                 speed: animSpeedMatch ? parseFloat(animSpeedMatch[1]) : 1,
-                amplitude: animAmplitudeMatch ? parseFloat(animAmplitudeMatch[1]) : 0.3,
+                amplitude: animAmplitudeMatch
+                  ? parseFloat(animAmplitudeMatch[1])
+                  : animateMatch[1].toLowerCase() === 'bounce' ? 1 : 0.3,
                 radius: animRadiusMatch ? parseFloat(animRadiusMatch[1]) : 2
               }
             });

@@ -43,6 +43,7 @@ import {
   OutlineTrait,
   ProximityTrait,
 } from '../traits/InteractionTraits';
+import { SceneMotionTrait, withSceneMotion } from '../traits/SceneMotionTrait';
 import {
   BehaviorTreeTrait,
   EmotionTrait,
@@ -411,7 +412,7 @@ function extractFromHoloAST(ast: HoloComposition): LoadedComposition {
         traitMap.set(t.name, t);
       }
     }
-    const allTraits = Array.from(traitMap.values());
+    const allTraits = withSceneMotion(Array.from(traitMap.values()), getProperty);
 
     objects.push({
       id: obj.name,
@@ -491,7 +492,7 @@ function extractFromHoloAST(ast: HoloComposition): LoadedComposition {
           traitMap.set(t.name, t);
         }
       }
-      const allTraits = Array.from(traitMap.values());
+      const allTraits = withSceneMotion(Array.from(traitMap.values()), getProperty);
 
       objects.push({
         id: obj.name,
@@ -1061,6 +1062,7 @@ class BrowserRuntime implements HoloScriptRuntime {
     this.traitSystem.register(GlowingTrait);
     this.traitSystem.register(TransparentTrait);
     this.traitSystem.register(SpinningTrait);
+    this.traitSystem.register(SceneMotionTrait);
     this.traitSystem.register(FloatingTrait);
     this.traitSystem.register(BillboardTrait);
     this.traitSystem.register(PulseTrait);

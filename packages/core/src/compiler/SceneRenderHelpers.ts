@@ -16,3 +16,11 @@ export {
 export { generateScaleTexture, generateScaleNormalMap } from './ScaleTexture';
 export { MATERIAL_PRESETS } from '../traits/MaterialTrait';
 export { SHADER_PRESETS, createShaderTrait } from '../traits/ShaderTrait';
+export {
+  SCENE_MOTIONS,
+  readSceneMotion,
+  sceneMotionPose,
+  type SceneMotion,
+  type SceneMotionKind,
+  type SceneMotionPose,
+} from './SceneMotion';

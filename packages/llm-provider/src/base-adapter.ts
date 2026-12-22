@@ -164,6 +164,8 @@ Object properties: geometry ("cube", "sphere", "plane", "cylinder", "cone", "tor
 or model: "path/to/asset.glb" for an imported mesh; position: [x, y, z], rotation: [x, y, z],
 scale: n or [x, y, z]; and the surface: color: "#rrggbb", roughness and metallic (0 to 1), and
 emissive: "#rrggbb" with emissiveIntensity for things that glow.
+Movement: animate: "bounce", "spin" or "sway", with animSpeed: 1 for normal speed. Slower is a
+smaller animSpeed (0.5 is half as fast), faster a bigger one (2 is twice as fast).
 Position, rotation, scale and color are properties, not traits: write \`position: [0, 1, 0]\`.
 
 Traits (each on its own line inside an object):

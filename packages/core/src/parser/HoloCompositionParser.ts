@@ -2733,6 +2733,11 @@ export class HoloCompositionParser {
         this.parseTraitName(); // trait name (discarded); records HS1005 when missing
         if (this.check('LPAREN')) this.skipParens();
         else if (this.check('LBRACE')) this.skipBlock();
+      } else if (this.check('ANIMATE') && this.tokens[this.pos + 1]?.type === 'COLON') {
+        // animate: "sway" moves the whole group. `animate` with no colon is a statement, below.
+        this.advance();
+        this.expect('COLON');
+        properties.push({ type: 'GroupProperty', key: 'animate', value: this.parseValue() });
       } else if (this.isStatementKeyword()) {
         const stmt = this.parseStatement();
         if (stmt) body.push(stmt);

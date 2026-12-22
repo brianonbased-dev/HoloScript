@@ -25,6 +25,7 @@ const esbuild = createRequire(req.resolve('tsup'))('esbuild') as typeof import('
 const CORE_ALLOWED = new Set([
   'compiler/SceneRenderHelpers.ts',
   'compiler/ProceduralGeometry.ts',
+  'compiler/SceneMotion.ts',
   'compiler/ScaleTexture.ts',
   'math/vec3.ts',
   'traits/MaterialTrait.ts',

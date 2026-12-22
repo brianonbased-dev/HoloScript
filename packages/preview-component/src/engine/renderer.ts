@@ -376,7 +376,7 @@ export class PreviewRenderer {
         mesh,
         type: obj.animate,
         speed: obj.animSpeed ?? 1,
-        amplitude: obj.animAmplitude ?? 0.3,
+        amplitude: obj.animAmplitude ?? (obj.animate === 'bounce' ? 1 : 0.3),
         radius: obj.animRadius ?? 1,
         originalY: obj.position[1],
         originalPos: { x: obj.position[0], y: obj.position[1], z: obj.position[2] },
@@ -443,9 +443,19 @@ export class PreviewRenderer {
           case 'bob':
             mesh.position.y = originalY + Math.sin(t * 4) * amplitude * 0.5;
             break;
-          case 'sway':
-            mesh.rotation.z = Math.sin(t * 2) * amplitude;
+          // bounce, spin and sway follow core's compiler/SceneMotion.ts; the motion test
+          // holds them to it.
+          case 'bounce': {
+            const part = t - Math.floor(t);
+            mesh.position.y = originalY + 4 * amplitude * part * (1 - part);
             break;
+          }
+          case 'sway': {
+            const lean = Math.sin(t * 2) * amplitude;
+            mesh.rotation.z = lean;
+            mesh.position.x = originalPos.x - lean;
+            break;
+          }
           case 'flicker': {
             const flickerMat = mesh.material as THREE_NS.MeshStandardMaterial;
             if (flickerMat.emissiveIntensity !== undefined) {

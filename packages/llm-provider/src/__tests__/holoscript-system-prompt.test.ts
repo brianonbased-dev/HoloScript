@@ -65,6 +65,13 @@ describe('the prompt that asks a model to write HoloScript', () => {
     );
   });
 
+  // The three motions every web surface plays (core compiler/SceneMotion.ts), and which way
+  // "slower" goes. Not measured yet on the house model: its server was not reachable.
+  it('teaches how things move, and that slower is a smaller number', () => {
+    expect(HOLOSCRIPT_SYSTEM_PROMPT).toContain('animate: "bounce", "spin" or "sway"');
+    expect(HOLOSCRIPT_SYSTEM_PROMPT).toMatch(/Slower is a\s+smaller animSpeed/);
+  });
+
   it('teaches no spelling the language does not define or the parser drops', () => {
     // Group `origin:` is read by no web compiler; the guide places a group with position:.
     expect(HOLOSCRIPT_SYSTEM_PROMPT).not.toMatch(/\borigin:/);

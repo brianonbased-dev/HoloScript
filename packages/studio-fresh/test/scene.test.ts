@@ -35,6 +35,12 @@ describe('rule 1: the scene is sent as plain data the window draws', () => {
     expect(cube.props).toMatchObject({ hsType: 'cube', color: '#ff0000', position: [0, 1, 0] });
   });
 
+  it('keeps how a thing moves and how fast, so the window can play it', () => {
+    const moving = CUBE.replace('    color:', '    animate: "bounce"\n    animSpeed: 0.5\n    color:');
+    const [cube] = meshes(sceneFromCode(moving) as Mesh);
+    expect(cube.props).toMatchObject({ animate: 'bounce', animSpeed: 0.5 });
+  });
+
   it('survives being sent as text, with what its traits did to the shape', () => {
     // In a compiled scene file a trait like @glowing becomes material settings on the shape.
     const scene = sceneFromCode(

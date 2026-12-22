@@ -4239,6 +4239,13 @@ export class SceneIRCompiler {
           props.scale = Array.isArray(prop.value)
             ? prop.value
             : [prop.value, prop.value, prop.value];
+        // A group can move as a whole (SceneMotion.ts), like a single object.
+        else if (
+          prop.key === 'animate' ||
+          prop.key === 'animSpeed' ||
+          prop.key === 'animAmplitude'
+        )
+          props[prop.key] = this.resolveValue(prop.value);
         else if (prop.key === 'stagger') {
           const n = Number(prop.value);
           if (Number.isFinite(n)) {

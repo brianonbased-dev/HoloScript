@@ -1,6 +1,8 @@
 import { createElement, type ReactElement } from 'react';
 import type { R3FNode } from '@holoscript/core';
+import { readSceneMotion } from '@holoscript/core/compiler/scene-render-helpers';
 import { MeshNode } from './MeshNode';
+import { SceneMotionGroup } from './SceneMotionGroup';
 
 export type SceneIRRenderableKind = 'mesh' | 'light' | 'group';
 
@@ -78,7 +80,12 @@ export function renderSceneIRNode(
   }
 
   const elementType = kind === 'light' ? node.type : 'group';
-  return createElement(elementType, renderableProps(node, keyIndex), ...children);
+  const element = createElement(elementType, renderableProps(node, keyIndex), ...children);
+  if (kind === 'group' && readSceneMotion(node.props)) {
+    const key = node.id ?? stableKey(node, keyIndex);
+    return createElement(SceneMotionGroup, { key, motion: node.props }, element);
+  }
+  return element;
 }
 
 function renderableProps(node: R3FNode, keyIndex: number): Record<string, unknown> {

@@ -57,9 +57,9 @@ Nothing was made." That is the intended answer, not a fault.
 
 ## Not done yet
 
-- The 3D view. A successful build shows the scene text for now. The only viewer that takes
-  HoloScript text (`packages/studio/src/embed/SceneViewer.tsx`) pulls in old Studio's VR editor,
-  so reusing it needs a decision (see the start-over plan).
+- Motion beyond bounce, spin and sway (`animate` with `animSpeed`, see
+  `docs/language/reference-hs-basic.md`). Other motion words are kept in the scene text and hold
+  still in the window.
 - Opening Share. It is built and switched off. Turning it on needs its own database (which costs
   money), sign-in, a law-clerk read of the public wording and of what database backups keep
   after a delete, and Joseph's yes.

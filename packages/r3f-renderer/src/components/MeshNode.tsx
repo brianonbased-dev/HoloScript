@@ -10,6 +10,7 @@ import type { R3FNode } from '@holoscript/core';
 import { MeshReflectorMaterial } from '@react-three/drei';
 import { FireEmbers, useKeyframeAnimation } from './ProceduralMesh';
 import { getGeometry, getMaterialProps, isScaledBody, isFireMesh } from '../utils/materialUtils';
+import { useSceneMotion } from '../hooks/useSceneMotion';
 import { useHoloTextures, hasTextures } from '../hooks/useHoloTextures';
 import { useProceduralTexture } from '../hooks/useProceduralTexture';
 
@@ -105,6 +106,9 @@ export function MeshNode({
 
   // Keyframe animation
   useKeyframeAnimation(meshRef, props.keyframes);
+
+  // animate: "bounce" | "spin" | "sway", at animSpeed
+  useSceneMotion(meshRef, props);
 
   // Has fire effects? (skip in draft mode)
   const hasFire = !isDraft && isFireMesh(node) && (props.emissiveIntensity ?? 0) > 1.0;
