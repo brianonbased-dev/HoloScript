@@ -4,7 +4,7 @@
  */
 import { useEffect, useRef, type RefObject } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { Vector3, type Object3D } from 'three';
+import { Vector3, type Material, type Mesh, type Object3D } from 'three';
 import {
   readSceneMotion,
   sceneMotionPose,
@@ -14,6 +14,33 @@ import {
 /** A tab that slept, or a slow frame, moves on by at most this much. */
 const LONGEST_FRAME_SECONDS = 0.1;
 const pivot = new Vector3();
+
+type Look = { opacity: number; transparent: boolean };
+
+/** Make everything in `holder` fainter than the scene made it; null puts it back. */
+function dimHolder(holder: Object3D, dim: number | null): void {
+  holder.traverse((part) => {
+    const material = (part as Mesh).material as Material | Material[] | undefined;
+    for (const one of Array.isArray(material) ? material : material ? [material] : []) {
+      let own = one.userData.beforeFlicker as Look | undefined;
+      if (dim === null) {
+        if (!own) continue;
+        one.opacity = own.opacity;
+        one.transparent = own.transparent;
+        delete one.userData.beforeFlicker;
+        one.needsUpdate = true;
+        continue;
+      }
+      if (!own) {
+        own = { opacity: one.opacity, transparent: one.transparent };
+        one.userData.beforeFlicker = own;
+        one.transparent = true;
+        one.needsUpdate = true;
+      }
+      one.opacity = own.opacity * (1 - dim);
+    }
+  });
+}
 
 /** Put `holder` where the motion says it is after `time`, moving about `position`. */
 export function placeSceneMotion(
@@ -25,13 +52,18 @@ export function placeSceneMotion(
   if (!motion) {
     holder.position.set(0, 0, 0);
     holder.rotation.set(0, 0, 0);
+    holder.scale.setScalar(1);
+    dimHolder(holder, null);
     return;
   }
   const pose = sceneMotionPose(motion, time);
   const [x, y, z] = Array.isArray(position) ? position.map((n) => Number(n) || 0) : [0, 0, 0];
+  const size = 1 + (pose.grow ?? 0);
+  holder.scale.setScalar(size);
+  if (pose.dim !== undefined) dimHolder(holder, pose.dim);
   holder.rotation.set(0, pose.turnY, pose.leanZ);
-  // Turn about the object, not about the middle of the scene: position - R(position) + shift.
-  pivot.set(x || 0, y || 0, z || 0).applyEuler(holder.rotation);
+  // Turn and grow about the object, not about the middle of the scene: position - R(position) + shift.
+  pivot.set(x || 0, y || 0, z || 0).multiplyScalar(size).applyEuler(holder.rotation);
   holder.position.set((x || 0) - pivot.x + pose.x, (y || 0) - pivot.y + pose.y, (z || 0) - pivot.z);
 }
 

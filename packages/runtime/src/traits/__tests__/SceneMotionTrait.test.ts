@@ -52,6 +52,17 @@ describe('browser runtime motions', () => {
     }
   });
 
+  it('float, back and forth, pulse and flicker', () => {
+    near(at(play({ animate: 'float' }, 0.5).object), [2, 1 + Math.sin(1) * 0.3, 3]);
+    near(at(play({ animate: 'oscillate' }, 0.5).object), [2 + Math.sin(1), 1, 3]);
+    const big = new THREE.Object3D();
+    big.scale.setScalar(2);
+    expect(play({ animate: 'pulse' }, 0.5, big).object.scale.x).toBeCloseTo(2 * (1 + Math.sin(1.5) * 0.15), 5);
+    const glass = new THREE.MeshStandardMaterial({ transparent: true, opacity: 0.5 });
+    play({ animate: 'flicker' }, 0.3, new THREE.Mesh(new THREE.BoxGeometry(), glass));
+    expect(glass.opacity).toBeCloseTo(0.5 * (1 - Math.abs(Math.sin(1.5) * Math.sin(0.93)) * 0.7), 5);
+  });
+
   it('goes on from the new place when something else moves the object', () => {
     const { object, run } = play({ animate: 'bounce' }, 1);
     object.position.set(7, 1, 0);

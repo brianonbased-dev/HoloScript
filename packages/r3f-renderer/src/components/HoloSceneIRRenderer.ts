@@ -1,8 +1,11 @@
-import { createElement, type ReactElement } from 'react';
+import { createElement, useMemo, type ReactElement } from 'react';
 import type { R3FNode } from '@holoscript/core';
 import { readSceneMotion } from '@holoscript/core/compiler/scene-render-helpers';
 import { MeshNode } from './MeshNode';
 import { SceneMotionGroup } from './SceneMotionGroup';
+import { SceneSurroundings } from './SceneSurroundings';
+import { TextSign } from './TextSign';
+import { sceneForWindow } from '../utils/sceneForWindow';
 
 export type SceneIRRenderableKind = 'mesh' | 'light' | 'group';
 
@@ -42,6 +45,7 @@ const RENDERABLE_PROP_KEYS = new Set([
   'castShadow',
   'receiveShadow',
   'visible',
+  'shadow-normalBias',
   'userData',
 ]);
 
@@ -52,7 +56,8 @@ export function sceneIRRenderableKind(type: string): SceneIRRenderableKind {
 }
 
 export function HoloSceneIRRenderer(props: HoloSceneIRRendererProps): ReactElement {
-  return renderSceneIRNode(props.node, props);
+  const node = useMemo(() => sceneForWindow(props.node), [props.node]);
+  return createElement(SceneSurroundings, { node: props.node }, renderSceneIRNode(node, props));
 }
 
 export function renderSceneIRNode(
@@ -77,6 +82,14 @@ export function renderSceneIRNode(
       draftMode: options.draftMode,
       draftColor: options.draftColor,
     });
+  }
+
+  if (node.type === 'Text') {
+    const key = node.id ?? stableKey(node, keyIndex);
+    const sign = createElement(TextSign, { key, props: node.props });
+    return readSceneMotion(node.props)
+      ? createElement(SceneMotionGroup, { key, motion: node.props }, sign)
+      : sign;
   }
 
   const elementType = kind === 'light' ? node.type : 'group';

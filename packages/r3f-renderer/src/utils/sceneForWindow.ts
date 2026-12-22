@@ -1,0 +1,95 @@
+/**
+ * Reads a compiled scene the way an author meant it, before HoloSceneIRRenderer draws it.
+ * Pure: it returns a new tree and leaves the one it was given alone.
+ *
+ *   angles   the language's are degrees (docs/guides/objects.md); three.js wants radians
+ *   planes   a plane with no angle lies flat as a floor, unless its own numbers make it a wall
+ *   cones    round, unless the scene says how many sides
+ *   shadows  things that ask to cast one do, and then everything catches them
+ *
+ * Only HoloSceneIRRenderer does this. MeshNode on its own (old Studio's viewers) is unchanged.
+ */
+import type { R3FNode } from '@holoscript/core';
+
+type Props = Record<string, unknown>;
+/** The ground SceneIRCompiler adds under some skies is already turned, in radians. */
+const COMPILER_GROUND = '__ground';
+const FLAT = [-Math.PI / 2, 0, 0];
+const ROUND = 32;
+
+function numbers(value: unknown): number[] | null {
+  return Array.isArray(value) && value.every((n) => typeof n === 'number' && Number.isFinite(n))
+    ? (value as number[])
+    : null;
+}
+
+function firstTrue(...values: unknown[]): boolean | undefined {
+  const said = values.find((v) => typeof v === 'boolean');
+  return said as boolean | undefined;
+}
+
+/** Does the scene ask this thing to cast a shadow? Undefined when it does not say. */
+function castsShadow(node: R3FNode): boolean | undefined {
+  const { props } = node;
+  const said = firstTrue(props.cast_shadows, props.castShadows, props.castShadow);
+  if (said !== undefined) return said;
+  // The compiler makes castShadow of @shadow, and leaves @cast_shadow as its (empty) settings.
+  return props.cast_shadow && typeof props.cast_shadow === 'object' ? true : undefined;
+}
+
+export function anyShadow(node: R3FNode): boolean {
+  return (node.type === 'mesh' && castsShadow(node) === true) || (node.children ?? []).some(anyShadow);
+}
+
+/** A plane [4, 2, 1] is a sign or a wall, 4 wide and 2 high. [20, 1, 20] is a floor. */
+function standsUp(props: Props): boolean {
+  if (typeof props.height === 'number') return true;
+  const scale = numbers(props.scale);
+  return scale?.length === 3 && scale[2] < scale[0] && scale[2] <= scale[1];
+}
+
+function meshProps(node: R3FNode, shadows: boolean): Props {
+  const props: Props = { ...node.props };
+  const isGround = node.id === COMPILER_GROUND;
+  const turn = numbers(props.rotation);
+  if (turn?.length === 3 && !isGround) props.rotation = turn.map((n) => (n * Math.PI) / 180);
+  if (props.hsType === 'plane') {
+    const size = isGround ? numbers(props.args) : null;
+    if (size) [props.width, props.height] = size;
+    else if (!turn && !standsUp(props)) {
+      props.rotation = FLAT;
+      // The plane is drawn upright and laid down, so its depth is the third number, not the second.
+      const scale = numbers(props.scale);
+      if (scale?.length === 3) props.scale = [scale[0], scale[2], scale[1]];
+    }
+  }
+  if (props.hsType === 'cone' && typeof props.radialSegments !== 'number') props.radialSegments = ROUND;
+  if (shadows) {
+    const receive = firstTrue(props.receive_shadows, props.receiveShadows, props.receiveShadow);
+    props.sceneShadow = { cast: castsShadow(node) ?? false, receive: receive ?? true };
+  }
+  return props;
+}
+
+export function sceneForWindow(node: R3FNode, shadows = anyShadow(node)): R3FNode {
+  let props = node.props ?? {};
+  if (node.type === 'mesh') props = meshProps(node, shadows);
+  else if (node.type === 'group' || node.type === 'Text') {
+    const turn = numbers(props.rotation);
+    if (turn?.length === 3) props = { ...props, rotation: turn.map((n) => (n * Math.PI) / 180) };
+  } else if (/Light$/.test(node.type) && props.castShadow) {
+    // Without this, a lit side is speckled with its own shadow.
+    props = { 'shadow-normalBias': 0.03, ...props };
+  }
+  return { ...node, props, children: node.children?.map((child) => sceneForWindow(child, shadows)) };
+}
+
+/** The first node of a type anywhere in the scene. */
+export function findNode(node: R3FNode, type: string): R3FNode | undefined {
+  if (node.type === type) return node;
+  for (const child of node.children ?? []) {
+    const hit = findNode(child, type);
+    if (hit) return hit;
+  }
+  return undefined;
+}

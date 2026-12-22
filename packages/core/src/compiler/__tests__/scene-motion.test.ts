@@ -120,12 +120,40 @@ describe('where a moving object is', () => {
     expect(at('sway', 1, 4 * quarter).leanZ).toBeCloseTo(0, 10);
   });
 
+  it('float, oscillate, pulse and grow-shrink go both ways from where the scene put them', () => {
+    const quarter = Math.PI / 4;
+    expect(at('float', 1, quarter)).toEqual({ ...REST, y: 0.3 });
+    expect(at('float', 1, 3 * quarter).y).toBeCloseTo(-0.3, 10);
+    expect(at('oscillate', 1, quarter)).toEqual({ ...REST, x: 1 });
+    expect(at('oscillate', 1, 3 * quarter).x).toBeCloseTo(-1, 10);
+    expect(at('pulse', 1, Math.PI / 6)).toEqual({ ...REST, grow: 0.15 });
+    expect(at('pulse', 1, Math.PI / 2).grow).toBeCloseTo(-0.15, 10);
+    expect(at('grow-shrink', 1, Math.PI / 2)).toEqual({ ...REST, grow: 0.4 });
+    // Never inside out, whatever the scene asks for.
+    const huge = readSceneMotion({ animate: 'pulse', animAmplitude: 50 })!;
+    for (let s = 0; s < 7; s += 0.05) expect(1 + sceneMotionPose(huge, s).grow!).toBeGreaterThan(0);
+  });
+
+  it('flicker is never a fast flash: under three dims a second at any speed asked for', () => {
+    for (const animSpeed of [1, 20, -1e9]) {
+      const motion = readSceneMotion({ animate: 'flicker', animSpeed, animAmplitude: 9 })!;
+      const dim = (s: number) => sceneMotionPose(motion, s * motion.speed).dim!;
+      let dips = 0;
+      for (let s = 0.001; s < 60; s += 0.001) {
+        expect(dim(s)).toBeLessThanOrEqual(1);
+        if (dim(s) > dim(s - 0.001) && dim(s) >= dim(s + 0.001)) dips++;
+      }
+      expect(dips / 60).toBeGreaterThan(1);
+      expect(dips / 60).toBeLessThan(3);
+    }
+  });
+
   it.each(SCENE_MOTIONS)('%s slower: half the speed takes twice as long to the same place', (kind) => {
     for (const s of [0.2, 0.37, 0.9]) {
       const slow = at(kind, 0.5, 2 * s);
       const normal = at(kind, 1, s);
-      for (const key of ['x', 'y', 'turnY', 'leanZ'] as const) {
-        expect(slow[key]).toBeCloseTo(normal[key], 10);
+      for (const key of ['x', 'y', 'turnY', 'leanZ', 'grow', 'dim'] as const) {
+        expect(slow[key] ?? 0).toBeCloseTo(normal[key] ?? 0, 10);
       }
     }
     expect(at(kind, 0.5, 0.3)).not.toEqual(at(kind, 1, 0.3));

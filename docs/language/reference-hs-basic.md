@@ -228,11 +228,10 @@ object "SpinningCube" {
 - `sway` - Leaning side to side
 - `oscillate` - Back and forth
 
-`bounce`, `spin` and `sway` move the same way in every HoloScript surface that draws a scene on
-the web: compiled pages and the new Studio (`@holoscript/r3f-renderer`), the browser runtime, the
-preview component and the VS Code preview. Old Studio's editor plays them on plain shapes; its embed
-and VR viewers do not yet. The other words are played only by the two previews, and not
-all of them by both. Exports to other engines (Unity, Unreal, Godot and so on) do not carry
+These move the same way in every HoloScript surface that draws a scene on the web: compiled pages
+and the new Studio (`@holoscript/r3f-renderer`), the browser runtime, the preview component and the
+VS Code preview. The one exception is `flicker`, which both previews do in their own way. Old Studio's editor plays them on plain shapes; its embed
+and VR viewers do not yet. Exports to other engines (Unity, Unreal, Godot and so on) do not carry
 `animate` yet. An object marked `@motion_reduced` holds still.
 
 ### Custom Animation Speed
@@ -266,6 +265,11 @@ object "SlowFloat" {
 | `bounce` | One bounce a second                     | Height in scene units (default 1)  |
 | `spin`   | One turn in about 3 seconds             | Not used                           |
 | `sway`   | Side to side and back in about 3 seconds | Lean in radians (default 0.3)     |
+| `float`  | Up, down and back in about 3 seconds    | Height each way (default 0.3)      |
+| `oscillate` | Left, right and back in about 3 seconds | Distance each way (default 1)   |
+| `pulse`  | Bigger and smaller in about 2 seconds   | Part of its size (default 0.15)    |
+| `grow-shrink` | Bigger and smaller in about 6 seconds | Part of its size (default 0.4) |
+| `flicker` | Fainter two or three times a second, never faster | How faint (default 0.7)  |
 
 `animSpeed: 0` is still. In compiled pages and Studio a whole `spatial_group` can move too: write
 `animate` inside the group. The runtime and the two previews move only single objects.

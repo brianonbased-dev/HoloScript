@@ -1,5 +1,5 @@
 /**
- * Plays an object's `animate: "bounce" | "spin" | "sway"` at its `animSpeed`, with the same
+ * Plays an object's `animate` word (bounce, spin, float and the rest) at its `animSpeed`, with the same
  * maths as every other HoloScript surface (core's compiler/SceneMotion.ts).
  *
  * Authors write the property, not a trait: BrowserRuntime adds this one for them through
@@ -23,10 +23,26 @@ interface MotionData {
   home: THREE.Vector3;
   homeTurn: THREE.Quaternion;
   put: THREE.Vector3;
+  homeScale: THREE.Vector3;
 }
 
 const turn = new THREE.Quaternion();
 const angles = new THREE.Euler();
+
+/** Makes everything in `object` fainter, counting from how see-through the scene made it. */
+function dimObject(object: THREE.Object3D, dim: number): void {
+  object.traverse((part) => {
+    const material = (part as THREE.Mesh).material;
+    for (const one of Array.isArray(material) ? material : material ? [material] : []) {
+      const own = (one.userData.ownOpacity ??= one.opacity) as number;
+      if (!one.transparent) {
+        one.transparent = true;
+        one.needsUpdate = true;
+      }
+      one.opacity = own * (1 - dim);
+    }
+  });
+}
 
 export const SceneMotionTrait: TraitHandler = {
   name: NAME,
@@ -38,6 +54,7 @@ export const SceneMotionTrait: TraitHandler = {
       home: object.position.clone(),
       homeTurn: object.quaternion.clone(),
       put: object.position.clone(),
+      homeScale: object.scale.clone(),
     };
     Object.assign(context.data, data);
   },
@@ -51,7 +68,9 @@ export const SceneMotionTrait: TraitHandler = {
     const pose = sceneMotionPose(data.motion, data.time);
     object.position.set(data.home.x + pose.x, data.home.y + pose.y, data.home.z);
     data.put.copy(object.position);
-    if (data.motion.kind !== 'bounce') {
+    if (pose.grow !== undefined) object.scale.copy(data.homeScale).multiplyScalar(1 + pose.grow);
+    if (pose.dim !== undefined) dimObject(object, pose.dim);
+    if (pose.turnY || pose.leanZ || data.motion.kind === 'sway') {
       turn.setFromEuler(angles.set(0, pose.turnY, pose.leanZ));
       object.quaternion.copy(data.homeTurn).premultiply(turn);
     }

@@ -5,11 +5,12 @@
  * specific store (Studio, Hololand, etc.).
  */
 
-import { useRef, Suspense, useEffect } from 'react';
+import { useRef, Suspense, useContext, useEffect } from 'react';
 import type { R3FNode } from '@holoscript/core';
 import { MeshReflectorMaterial } from '@react-three/drei';
 import { FireEmbers, useKeyframeAnimation } from './ProceduralMesh';
 import { getGeometry, getMaterialProps, isScaledBody, isFireMesh } from '../utils/materialUtils';
+import { SurroundingsContext } from './SceneSurroundings';
 import { useSceneMotion } from '../hooks/useSceneMotion';
 import { useHoloTextures, hasTextures } from '../hooks/useHoloTextures';
 import { useProceduralTexture } from '../hooks/useProceduralTexture';
@@ -97,6 +98,12 @@ export function MeshNode({
   }, [node.id, onRef]);
 
   const matProps = getMaterialProps(node);
+  // Something for shiny metal and glass to reflect, where the page gives one. Other surfaces
+  // keep the light the scene set.
+  const surroundings = useContext(SurroundingsContext);
+  if (surroundings && !matProps.envMap && (matProps.metalness >= 0.5 || matProps.transmission > 0)) {
+    matProps.envMap = surroundings;
+  }
 
   // Generate procedural scale texture + normal map for hull/metaball meshes
   const proceduralMaps = useProceduralTexture(isScaledBody(hsType) ? 'scaleFull' : null, {
@@ -160,6 +167,8 @@ export function MeshNode({
         rotation={rotation}
         scale={typeof scale === 'number' ? [scale, scale, scale] : scale}
         userData={{ nodeId: node.id }}
+        castShadow={props.sceneShadow?.cast ?? false}
+        receiveShadow={props.sceneShadow?.receive ?? false}
         onClick={(e: any) => {
           e.stopPropagation();
           if (isBreakMode && node.id) {

@@ -1,5 +1,5 @@
 /**
- * bounce, spin and sway look the same in both previews as in every other HoloScript surface.
+ * Every movement but flicker looks the same in both previews as in every other HoloScript surface.
  *
  * Neither preview can import core (this package stands alone, and the VS Code preview is a page
  * written as text), so each repeats the formulas. This runs both previews' own code next to
@@ -19,7 +19,7 @@ import { PreviewRenderer } from '../src/engine/renderer';
 
 afterEach(() => vi.unstubAllGlobals());
 
-type Place = { x: number; y: number; turnY: number; leanZ: number };
+type Place = { x: number; y: number; turnY: number; leanZ: number; grow: number };
 const HOME = [2, 1, 3] as const;
 
 function placeOf(mesh: THREE.Object3D): Place {
@@ -28,6 +28,7 @@ function placeOf(mesh: THREE.Object3D): Place {
     y: mesh.position.y - HOME[1],
     turnY: mesh.rotation.y,
     leanZ: mesh.rotation.z,
+    grow: mesh.scale.x - 1,
   };
 }
 
@@ -93,8 +94,9 @@ describe.each([
   ['the preview component', inPreview],
   ['the VS Code preview', inVsCode],
 ])('%s', (_name, run) => {
+  // Both previews have a flicker of their own: core's changes how faint a thing is, not where.
   it.each(
-    SCENE_MOTIONS.flatMap((kind) =>
+    SCENE_MOTIONS.filter((kind) => kind !== 'flicker').flatMap((kind) =>
       [undefined, 0.5, 2].flatMap((speed) => [0.4, 1.3].map((s) => [kind, speed, s] as const))
     )
   )('%s at speed %s after %s s is where core says', (animate, animSpeed, seconds) => {
@@ -105,6 +107,7 @@ describe.each([
     for (const key of ['x', 'y', 'turnY', 'leanZ'] as const) {
       expect(actual[key], key).toBeCloseTo(expected[key], 6);
     }
+    expect(actual.grow, 'grow').toBeCloseTo(expected.grow ?? 0, 6);
     expect(Object.values(expected).some((v) => Math.abs(v) > 0.05)).toBe(true);
   });
 });

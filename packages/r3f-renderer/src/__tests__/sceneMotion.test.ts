@@ -6,7 +6,7 @@ import { afterEach, describe, it, expect } from 'vitest';
 import { createElement } from 'react';
 import { act, createRoot, extend, type RootState } from '@react-three/fiber';
 import * as THREE from 'three';
-import { Vector3, type Mesh, type Object3D, type Scene } from 'three';
+import { Vector3, type Material, type Mesh, type Object3D, type Scene } from 'three';
 import type { R3FNode } from '@holoscript/core';
 import { HoloSceneIRRenderer } from '../components/HoloSceneIRRenderer';
 
@@ -65,6 +65,10 @@ async function open() {
         at: found.getWorldPosition(new Vector3()).toArray(),
         up: new Vector3(0, 1, 0).transformDirection(found.matrixWorld).toArray(),
         front: new Vector3(0, 0, 1).transformDirection(found.matrixWorld).toArray(),
+        size: found.getWorldScale(new Vector3()).x,
+        material: (found as Mesh).material as Material,
+        mesh: found as Mesh,
+        page: state,
       };
     },
   };
@@ -183,5 +187,88 @@ describe('scene renderer motions', () => {
     await page.show(thing('Top', { animate: 'spin' }));
     page.sleep(600);
     near(page.where('Top').front, [Math.sin(0.2), 0, Math.cos(0.2)]);
+  });
+
+  it('float, back and forth, pulse: each from its own place and size', async () => {
+    const page = await open();
+    await page.show(
+      thing('Cloud', { animate: 'float' }),
+      thing('Saw', { animate: 'oscillate' }),
+      thing('Heart', { animate: 'pulse', scale: 2 }),
+      thing('Slow', { animate: 'grow-shrink' })
+    );
+    page.run(0.5);
+    near(page.where('Cloud').at, [2, 1 + Math.sin(1) * 0.3, 3]);
+    near(page.where('Saw').at, [2 + Math.sin(1), 1, 3]);
+    near(page.where('Heart').at, [2, 1, 3]);
+    expect(page.where('Heart').size).toBeCloseTo(2 * (1 + Math.sin(1.5) * 0.15), 5);
+    expect(page.where('Slow').size).toBeCloseTo(1 + Math.sin(0.5) * 0.4, 5);
+  });
+
+  it('flicker: fainter for a moment, and put back when it stops', async () => {
+    const page = await open();
+    await page.show(thing('Bulb', { animate: 'flicker' }));
+    page.run(0.3);
+    const lit = 1 - Math.abs(Math.sin(1.5) * Math.sin(0.93)) * 0.7;
+    expect(page.where('Bulb').material.opacity).toBeCloseTo(lit, 5);
+    await page.show(thing('Bulb', {}));
+    page.run(0.02);
+    expect(page.where('Bulb').material).toMatchObject({ opacity: 1, transparent: false });
+  });
+});
+
+describe('what is around a scene', () => {
+  const plain = (type: string, props: Record<string, unknown>, id?: string): R3FNode => ({ type, id, props, children: [] });
+
+  it('sky, fog and camera are set, changed and put back', async () => {
+    const page = await open();
+    await page.show(thing('A', {}));
+    const { page: state } = page.where('A');
+    const start = state.camera.position.toArray();
+    expect(state.scene.background).toBeNull();
+    await page.show(
+      thing('A', {}),
+      plain('Environment', { preset: 'night' }),
+      plain('fog', { color: '#ffffff', near: 2, far: 9 }),
+      plain('Camera', { position: [0, 9, 0.1], lookAt: [0, 9, -5], fov: 30 }, '__camera')
+    );
+    const night = state.scene.background as unknown as { isTexture: boolean; uuid: string };
+    expect(night.isTexture).toBe(true);
+    expect(state.scene.fog).toMatchObject({ near: 2, far: 9 });
+    near(state.camera.position.toArray(), [0, 9, 0.1]);
+    expect(state.camera.getWorldDirection(new Vector3()).z).toBeLessThan(-0.99);
+    expect((state.camera as unknown as { fov: number }).fov).toBe(30);
+    await page.show(thing('A', {}), plain('Environment', { preset: 'sunset' }));
+    expect((state.scene.background as unknown as { uuid: string }).uuid).not.toBe(night.uuid);
+    expect(state.scene.fog).toBeNull();
+    await page.show(thing('A', {}));
+    expect(state.scene.background).toBeNull();
+    near(state.camera.position.toArray(), start);
+  });
+
+  it('only shiny things reflect', async () => {
+    const page = await open();
+    await page.show(thing('Metal', { materialProps: { metalness: 1 } }), thing('Clay', {}));
+    const map = (id: string) => (page.where(id).material as unknown as { envMap: unknown }).envMap;
+    expect(map('Metal')).toBeTruthy();
+    expect(map('Clay')).toBeNull();
+    // In a sunset it reflects the sunset; at night it reflects a lit room, not the dark.
+    const metal = thing('Metal', { materialProps: { metalness: 1 } });
+    await page.show(metal, plain('Environment', { preset: 'sunset' }));
+    expect(map('Metal')).toBe(page.where('Metal').page.scene.background);
+    await page.show(metal, plain('Environment', { preset: 'night' }));
+    expect(map('Metal')).toBeTruthy();
+    expect(map('Metal')).not.toBe(page.where('Metal').page.scene.background);
+  });
+
+  it('shadows are drawn only when asked for', async () => {
+    const page = await open();
+    await page.show(thing('A', {}), thing('B', {}));
+    expect(page.where('A').page.gl.shadowMap.enabled).toBeFalsy();
+    expect(page.where('B').mesh.receiveShadow).toBe(false);
+    await page.show(thing('A', { cast_shadows: true }), thing('B', {}));
+    expect(page.where('A').page.gl.shadowMap.enabled).toBe(true);
+    expect(page.where('A').mesh.castShadow).toBe(true);
+    expect(page.where('B').mesh).toMatchObject({ castShadow: false, receiveShadow: true });
   });
 });

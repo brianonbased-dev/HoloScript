@@ -376,7 +376,7 @@ export class PreviewRenderer {
         mesh,
         type: obj.animate,
         speed: obj.animSpeed ?? 1,
-        amplitude: obj.animAmplitude ?? (obj.animate === 'bounce' ? 1 : 0.3),
+        amplitude: obj.animAmplitude ?? ({ bounce: 1, oscillate: 1, pulse: 0.15, 'grow-shrink': 0.4 }[obj.animate] ?? 0.3),
         radius: obj.animRadius ?? 1,
         originalY: obj.position[1],
         originalPos: { x: obj.position[0], y: obj.position[1], z: obj.position[2] },
@@ -432,10 +432,18 @@ export class PreviewRenderer {
             mesh.position.y = originalY + Math.sin(t * 2) * amplitude;
             break;
           case 'pulse': {
-            const s = 1 + Math.sin(t * 3) * 0.15;
+            const s = 1 + Math.sin(t * 3) * amplitude;
             mesh.scale.set(s, s, s);
             break;
           }
+          case 'grow-shrink': {
+            const s = 1 + Math.sin(t) * amplitude;
+            mesh.scale.set(s, s, s);
+            break;
+          }
+          case 'oscillate':
+            mesh.position.x = originalPos.x + Math.sin(t * 2) * amplitude;
+            break;
           case 'orbit':
             mesh.position.x = originalPos.x + Math.cos(t) * radius;
             mesh.position.z = originalPos.z + Math.sin(t) * radius;
@@ -443,7 +451,7 @@ export class PreviewRenderer {
           case 'bob':
             mesh.position.y = originalY + Math.sin(t * 4) * amplitude * 0.5;
             break;
-          // bounce, spin and sway follow core's compiler/SceneMotion.ts; the motion test
+          // every motion here but orbit, bob, flicker and rainbow follows core's compiler/SceneMotion.ts; the motion test
           // holds them to it.
           case 'bounce': {
             const part = t - Math.floor(t);

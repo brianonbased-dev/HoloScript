@@ -8,6 +8,7 @@ import type { R3FNode } from '@holoscript/core';
 import { MATERIAL_PRESETS } from '@holoscript/core/compiler/scene-render-helpers';
 import { ProceduralGeometryComponent } from '../components/ProceduralMesh';
 import { traitMapOf } from './traitMap';
+import { outlineGeometry } from './outlineGeometry';
 
 // =============================================================================
 // Geometry Factory
@@ -112,6 +113,15 @@ export function getGeometry(
       return <torusGeometry args={[s * 0.5, s * 0.15, torusTube, seg]} />;
     case 'ring':
       return <ringGeometry args={[s * 0.3, s * 0.5, seg]} />;
+    case 'star':
+    case 'heart':
+    case 'gear':
+    case 'lightning':
+      return outlineGeometry(hsType, s);
+    case 'crystal':
+    case 'gem':
+    case 'diamond':
+      return outlineGeometry('crystal', s);
     case 'capsule':
       return <capsuleGeometry args={[s * 0.3, s * 0.5, detail === 'low' ? 2 : 4, seg / 2]} />;
     // ── Advanced procedural geometry ─────────────────────────
