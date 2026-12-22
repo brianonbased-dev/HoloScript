@@ -13,6 +13,9 @@
  * full, one with nothing in it to see, or one that names picture or model files (which
  * the window would make the visitor's browser fetch) is a failure like any other: no scene.
  *
+ * What the scene asks for that the window cannot show goes along as `missing`, and the page
+ * says it (lib/whatStudioShows.ts). The house AI is told the same list before it writes.
+ *
  * Plain answers only. Every failure says what happened and that nothing was made,
  * in words a visitor can read. No developer text, and never a made-up scene.
  *
@@ -32,6 +35,7 @@ import { getToken } from 'next-auth/jwt';
 import { minimalClaims, signInState } from '../../lib/auth';
 import { SESSION_COOKIE } from '../../lib/session';
 import { readScene } from '../../lib/sceneFromCode';
+import { notShownNote, studioGuide } from '../../lib/whatStudioShows';
 
 export const MAX_PROMPT_CHARS = 2000;
 /** A scene sent back to be changed. The house AI's answers stop near 8,000 characters. */
@@ -79,7 +83,7 @@ export function changeRequest(current: string, words: string): string {
   ].join('\n');
 }
 
-type Reply = { code: string; scene: unknown } | { message: string; signIn?: string };
+type Reply = { code: string; scene: unknown; missing?: string[] } | { message: string; signIn?: string };
 
 function timeout(ms: number): Promise<never> {
   return new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), ms));
@@ -134,7 +138,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse<
   try {
     result = await Promise.race([
       provider.generateHoloScript({
-        prompt: changing ? changeRequest(current, prompt) : prompt,
+        prompt: `${studioGuide()}\n\n${changing ? changeRequest(current, prompt) : `Request: ${prompt}`}`,
         targetFormat: 'holo',
       }),
       timeout(TIMEOUT_MS),
@@ -150,9 +154,13 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse<
   const code = typeof result?.code === 'string' ? result.code.trim() : '';
   if (!code) return res.status(502).json({ message: say.noScene });
   const reading = readScene(code);
-  if (!reading.ok) return res.status(502).json({ message: reading.why === 'files' ? say.files : say.unreadable });
-  if (changing && JSON.stringify(reading.scene) === JSON.stringify(currentScene)) {
-    return res.status(502).json({ message: CHANGE_MSG.same });
+  if (!reading.ok) {
+    return res.status(502).json({
+      message: reading.why === 'files' ? say.files : say.unreadable + notShownNote(reading.missing ?? []),
+    });
   }
-  return res.status(200).json({ code, scene: reading.scene });
+  if (changing && JSON.stringify(reading.scene) === JSON.stringify(currentScene)) {
+    return res.status(502).json({ message: CHANGE_MSG.same + notShownNote(reading.missing) });
+  }
+  return res.status(200).json({ code, scene: reading.scene, missing: reading.missing });
 }

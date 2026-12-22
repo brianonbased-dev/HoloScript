@@ -11,11 +11,14 @@
  * renderer's texture loader takes any address, from any site), and a missing picture
  * can break the window. Studio's scenes stand on their own: shapes, colours and light.
  *
+ * What Studio read but the window cannot show is named, never passed over: see `missing`.
+ *
  * The text is only read and compiled. Nothing it names is fetched or opened here.
  */
 // The parser comes from the scene entry, not @holoscript/core/parser: once bundled, that entry's
 // parser is never set up (core's package-exports-bundled test).
 import { parseHolo, SceneIRCompiler, toPlainSceneIR } from '@holoscript/core/compiler/scene-ir';
+import { notShown } from './whatStudioShows';
 
 /** Longer answers are refused before they are read. */
 export const MAX_SCENE_CHARS = 100_000;
@@ -73,7 +76,13 @@ export function hasSomethingToSee(node: unknown, depth = 0): boolean {
   return Array.isArray(children) && children.some((child) => hasSomethingToSee(child, depth + 1));
 }
 
-export type SceneReading = { ok: true; scene: unknown } | { ok: false; why: 'unreadable' | 'files' };
+/**
+ * `missing` is what the scene asks for that the window will not show (lib/whatStudioShows.ts).
+ * It comes with a scene, and with one Studio read fine but that has nothing to see in it.
+ */
+export type SceneReading =
+  | { ok: true; scene: unknown; missing: string[] }
+  | { ok: false; why: 'unreadable' | 'files'; missing?: string[] };
 
 /** Read the AI's text. Says why when there is no scene to show. */
 export function readScene(code: unknown): SceneReading {
@@ -91,8 +100,9 @@ export function readScene(code: unknown): SceneReading {
     return { ok: false, why: 'unreadable' };
   }
   if (namesAFile(scene)) return { ok: false, why: 'files' };
-  if (!hasSomethingToSee(scene)) return { ok: false, why: 'unreadable' };
-  return { ok: true, scene };
+  const missing = notShown(code);
+  if (!hasSomethingToSee(scene)) return { ok: false, why: 'unreadable', missing };
+  return { ok: true, scene, missing };
 }
 
 /** The scene data to show, or null when there is none. */

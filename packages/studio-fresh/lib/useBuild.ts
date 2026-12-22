@@ -13,6 +13,9 @@
  * scene is theirs and still true; clearing it would throw their work away. A new Build
  * still clears everything first.
  *
+ * A scene the window can show only part of says so: "Your scene is ready. Studio can't show
+ * this yet: fog."
+ *
  * Only the newest request may change the screen: an older answer that arrives late (a
  * change sent before a new Build) is dropped.
  *
@@ -21,6 +24,7 @@
  * is "yes" when the sign-in link should show.
  */
 import { useCallback, useRef, useState } from 'react';
+import { notShownNote } from './whatStudioShows';
 
 export type BuildStatus = 'idle' | 'building' | 'built' | 'unavailable' | 'signin' | 'error';
 
@@ -52,10 +56,17 @@ function isSceneData(value: unknown): boolean {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+/** The sentence naming what the window will not show. A list Studio cannot read is said too, not skipped. */
+function saidMissing(missing: unknown): string {
+  if (missing === undefined) return '';
+  if (Array.isArray(missing) && missing.every((item) => typeof item === 'string')) return notShownNote(missing);
+  return ' Some of it may not show.';
+}
+
 /** What the server's answer means on screen: a built scene only with both its text and its data. */
-export function outcomeOf(ok: boolean, httpStatus: number, body: { code?: unknown; scene?: unknown; message?: unknown }): BuildOutcome {
+export function outcomeOf(ok: boolean, httpStatus: number, body: { code?: unknown; scene?: unknown; missing?: unknown; message?: unknown }): BuildOutcome {
   if (ok && typeof body.code === 'string' && body.code.trim() && isSceneData(body.scene)) {
-    return { status: 'built', message: MSG_BUILT, code: body.code, scene: body.scene };
+    return { status: 'built', message: MSG_BUILT + saidMissing(body.missing), code: body.code, scene: body.scene };
   }
   const said = !ok && typeof body.message === 'string' && body.message ? body.message : '';
   return { ...failureFor(ok ? 500 : httpStatus, said), code: '', scene: null };
@@ -69,12 +80,12 @@ export function outcomeOf(ok: boolean, httpStatus: number, body: { code?: unknow
 export function changeOutcomeOf(
   ok: boolean,
   httpStatus: number,
-  body: { code?: unknown; scene?: unknown; message?: unknown },
+  body: { code?: unknown; scene?: unknown; missing?: unknown; message?: unknown },
   code: string,
   scene: unknown
 ): BuildOutcome {
   if (ok && typeof body.code === 'string' && body.code.trim() && isSceneData(body.scene)) {
-    return { status: 'built', message: MSG_CHANGED, code: body.code, scene: body.scene };
+    return { status: 'built', message: MSG_CHANGED + saidMissing(body.missing), code: body.code, scene: body.scene };
   }
   if (!ok && httpStatus === 401) return { status: 'signin', message: MSG_CHANGE_SIGNIN, code, scene };
   const said = !ok && typeof body.message === 'string' && body.message ? body.message : '';
@@ -120,7 +131,7 @@ export function useBuild() {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ prompt: words }),
       });
-      const body = (await res.json().catch(() => ({}))) as { code?: unknown; scene?: unknown; message?: unknown };
+      const body = (await res.json().catch(() => ({}))) as { code?: unknown; scene?: unknown; missing?: unknown; message?: unknown };
       if (ticket !== latest.current) return;
       show(outcomeOf(res.ok, res.status, body));
     } catch {
@@ -149,7 +160,7 @@ export function useBuild() {
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ prompt: words, current: had.code }),
         });
-        const body = (await res.json().catch(() => ({}))) as { code?: unknown; scene?: unknown; message?: unknown };
+        const body = (await res.json().catch(() => ({}))) as { code?: unknown; scene?: unknown; missing?: unknown; message?: unknown };
         if (ticket !== latest.current) return;
         show(changeOutcomeOf(res.ok, res.status, body, had.code, had.scene));
       } catch {
