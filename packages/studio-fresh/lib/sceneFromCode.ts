@@ -71,8 +71,9 @@ export function namesAFile(value: unknown): boolean {
 /** True when the scene holds at least one shape the 3D window draws. */
 export function hasSomethingToSee(node: unknown, depth = 0): boolean {
   if (!node || typeof node !== 'object' || depth > MAX_DEPTH) return false;
-  const { type, children } = node as { type?: unknown; children?: unknown };
+  const { type, children, props } = node as { type?: unknown; children?: unknown; props?: { text?: unknown } };
   if (type === 'mesh') return true;
+  if (type === 'Text') return typeof props?.text === 'string' && props.text.trim() !== '';
   return Array.isArray(children) && children.some((child) => hasSomethingToSee(child, depth + 1));
 }
 

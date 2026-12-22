@@ -15,28 +15,34 @@
  * (`rain { amount: 3 }` at the top of a scene is gone after reading).
  *
  * The list is held to the renderer by test/what-studio-shows.test.ts. When the window learns
- * a word, move it here from NOT_YET and the page stops apologising for it.
+ * a word, move it here from NOT_YET (and off HOUSE-BUILD-LIST.md) and the page stops apologising for it.
  */
 
 /** Shapes the renderer has its own drawing for (r3f-renderer materialUtils getGeometry). Anything else draws a box. */
 export const SHAPES = [
   'cube', 'box', 'sphere', 'orb', 'cylinder', 'pyramid', 'cone', 'torus', 'ring', 'capsule',
-  'circle', 'disc', 'lilypad', 'plane', 'hull', 'metaball', 'blob', 'spline', 'membrane',
+  'circle', 'disc', 'lilypad', 'plane', 'star', 'heart', 'gear', 'lightning', 'crystal', 'gem', 'diamond',
+  'hull', 'metaball', 'blob', 'spline', 'membrane',
 ];
 /** Core's SceneMotion.ts. */
-export const MOTIONS = ['bounce', 'spin', 'sway'];
+export const MOTIONS = ['bounce', 'spin', 'sway', 'float', 'oscillate', 'pulse', 'grow-shrink', 'flicker'];
 /** The light words the renderer has lights for. */
 export const LIGHTS = ['directional', 'point', 'spot', 'hemisphere', 'ambient', 'area'];
 /**
  * Core's MATERIAL_PRESETS that change the picture (each seen in a browser, 2026-12-22). Wood and
- * rubber do not: the shape looks the same as without them. The metals come out nearly black, and
- * what stands behind glass does too.
+ * rubber do not: the shape looks the same as without them.
  */
 export const MATERIALS = [
-  'plastic', 'fabric', 'leather', 'stone', 'marble', 'cotton',
+  'metal', 'chrome', 'gold', 'copper', 'glass', 'plastic', 'fabric', 'leather', 'stone', 'marble', 'cotton',
+];
+/** Words in a sky's name the renderer has a sky for (r3f-renderer skies.ts). A colour works too. */
+export const SKIES = [
+  'night', 'space', 'nebula', 'stars', 'midnight', 'sunset', 'dusk', 'evening', 'dawn', 'sunrise', 'morning',
+  'overcast', 'cloudy', 'storm', 'stormy', 'studio', 'showroom', 'gallery', 'white', 'day', 'daylight', 'noon',
+  'clear', 'sunny', 'blue', 'gradient', 'sky', 'default',
 ];
 /** Traits with a look the window draws. Every other trait only tints the shape, or does nothing. */
-const TRAITS = new Set(['glowing', 'emissive', 'transparent', 'motion_reduced']);
+const TRAITS = new Set(['glowing', 'emissive', 'transparent', 'motion_reduced', 'shadow', 'cast_shadow']);
 /** Asks for what the window does anyway: nothing moves by itself, and a plain surface is matte. */
 const TRUE_ALREADY = new Set(['static', 'matte']);
 /** Notes for people, not for the window. */
@@ -51,24 +57,36 @@ const PLACE = ['position', 'rotation', 'scale'];
 const MOTION = ['animate', 'animSpeed', 'animAmplitude'];
 const SIZE = ['size', 'radius', 'height', 'width', 'radiusTop', 'radiusBottom', 'radialSegments'];
 const PROCEDURAL = ['blobs', 'resolution', 'threshold', 'points', 'radii', 'anchors', 'subdivisions', 'bulge'];
+/** On a thing. A light needs no word: the window's own lamp throws the shadows. */
+export const SHADOW = [
+  'cast_shadows', 'castShadows', 'cast_shadow', 'castShadow',
+  'receive_shadows', 'receiveShadows', 'receive_shadow', 'receiveShadow',
+];
 const LIGHT = [
   'type', 'light_type', 'color', 'intensity', 'position', 'distance', 'decay', 'angle', 'penumbra',
   'ground_color', 'groundColor', 'width', 'height',
 ];
 
-type Place = 'root' | 'object' | 'group' | 'light' | 'material' | 'environment';
+type Place = 'root' | 'object' | 'text' | 'group' | 'light' | 'material' | 'environment' | 'camera' | 'fog';
 /** The settings each kind of block may hold. */
 const SETTINGS: ReadonlyMap<Place, ReadonlySet<string>> = new Map<Place, ReadonlySet<string>>([
   ['root', new Set<string>()],
-  ['object', new Set(['geometry', 'mesh', 'material', ...PLACE, ...SURFACE, ...MOTION, ...SIZE, ...PROCEDURAL])],
+  ['object', new Set(['geometry', 'mesh', 'material', ...PLACE, ...SURFACE, ...MOTION, ...SIZE, ...PROCEDURAL, ...SHADOW])],
+  ['text', new Set(['geometry', 'text', 'font_size', 'fontSize', 'size', 'color', ...PLACE, ...MOTION])],
   ['group', new Set([...PLACE, ...MOTION])],
   ['light', new Set(LIGHT)],
   ['material', new Set(['preset', ...SURFACE])],
-  ['environment', new Set(['ambient_light'])],
+  ['environment', new Set(['ambient_light', 'skybox', 'preset', 'fog'])],
+  ['camera', new Set(['position', 'look_at', 'lookAt', 'fov', 'field_of_view'])],
+  ['fog', new Set(['color', 'near', 'far'])],
 ]);
 
-/** Plain words for what is not there yet. A word missing here is reported by its own name. */
-const NOT_YET = new Map<string, string>(
+/**
+ * Plain words for what is not there yet. A word missing here is reported by its own name.
+ * The house builds from this: HOUSE-BUILD-LIST.md ranks every line of it, and the test holds the
+ * two together, so a line cannot be added here without a place in the queue.
+ */
+export const NOT_YET = new Map<string, string>(
   (
     [
       ['reacting to a click', 'clickable pointable on_click onclick on_tap on_press on_pointer_down click tap'],
@@ -89,15 +107,15 @@ const NOT_YET = new Map<string, string>(
       ['clouds', 'clouds volumetric_clouds'],
       ['wind', 'wind'],
       ['time of day', 'time_of_day'],
-      ['fog', 'fog volumetric_fog'],
-      ['the sky', 'skybox sky preset background'],
-      ['shadows', 'shadow shadows cast_shadow cast_shadows castshadow receive_shadow receive_shadows receiveshadow'],
+      ['fog written this way', 'fog volumetric_fog'],
+      ['a sky written this way', 'skybox sky preset background'],
+      ['shadows written this way', 'shadow shadows cast_shadow cast_shadows castshadow receive_shadow receive_shadows receiveshadow'],
       ['reflections', 'reflective mirror reflection'],
       ['screen effects like bloom', 'effects post_processing post_fx bloom vignette'],
-      ['signs and writing', 'text label billboard font_size fontsize'],
+      ['writing on a thing', 'text label billboard font_size fontsize'],
       ['buttons and menus', 'ui button panel'],
       ['sound', 'audio sound spatial_audio ambient_audio music'],
-      ['where you look from', 'camera'],
+      ['a flat or moving camera', 'camera'],
       ['pictures and models from files', 'model src source texture image video'],
       ['hiding things', 'visible'],
       ['repeating things by rule', 'for foreach for_each'],
@@ -110,15 +128,6 @@ const NOT_YET = new Map<string, string>(
     ] as const
   ).flatMap(([said, words]) => words.split(' ').map((word): [string, string] => [word, said]))
 );
-
-const METALS = new Set(['metal', 'chrome', 'gold', 'copper', 'silver', 'steel', 'iron', 'brass', 'bronze']);
-const SAY_METAL = 'shiny metal (it comes out nearly black)';
-const SAY_GLASS = 'clear glass (what is behind it comes out dark)';
-const SAY_PLANE = 'flat ground (it stands up like a wall)';
-const SAY_CONE = 'a round cone (it comes out with four flat sides)';
-const SAY_ANGLE = 'turning things by degrees (they end up at the wrong angle)';
-/** More than a full turn in radians, which is what the window reads, is somebody writing degrees. */
-const FULL_TURN = 6.3;
 
 /** `cast_shadows` and `castShadows` as "cast shadows". */
 function plain(word: string): string {
@@ -206,20 +215,15 @@ export function notShown(code: string): string[] {
     return tokens.slice(start, at);
   };
 
-  const checkSetting = (place: Place, key: string, tokensOfValue: Token[], quiet: (word: string) => boolean) => {
+  const checkSetting = (place: Place, key: string, tokensOfValue: Token[]) => {
     const first = tokensOfValue[0];
     const word = first && (first.kind === 'text' || first.kind === 'word') ? first.text.trim() : '';
     if ((key === 'geometry' || key === 'mesh') && place === 'object') {
-      const shape = word.toLowerCase();
-      if (shape === 'text') found.add('signs and writing');
-      else if (shape === 'plane') found.add(SAY_PLANE);
-      else if (shape === 'cone' && !quiet('radialSegments')) found.add(SAY_CONE);
-      else if (!SHAPES.includes(word)) found.add(`${a(tidy(plain(word)) || 'shape')} (it comes out as a box)`);
+      if (!SHAPES.includes(word)) found.add(`${a(tidy(plain(word)) || 'shape')} (it comes out as a box)`);
       return;
     }
     if (key === 'type' && (place === 'object' || place === 'light')) {
-      if (word === 'text') found.add('signs and writing');
-      else if (!LIGHTS.includes(word)) missing(word || key, 'the kind');
+      if (!LIGHTS.includes(word)) missing(word || key, 'the kind');
       return;
     }
     if (NOTES.has(key)) return;
@@ -229,32 +233,30 @@ export function notShown(code: string): string[] {
     }
     if (key === 'animate' && !MOTIONS.includes(word.toLowerCase())) {
       found.add(`the movement "${tidy(plain(word))}"`);
-    } else if (key === 'metallic' || key === 'metalness') {
-      if (Number(first?.text) >= 0.5) found.add(SAY_METAL);
-    } else if (key === 'transmission') {
-      if (Number(first?.text) > 0) found.add(SAY_GLASS);
-    } else if (key === 'rotation') {
-      if (tokensOfValue.some((t) => t.kind === 'number' && Math.abs(Number(t.text)) > FULL_TURN)) found.add(SAY_ANGLE);
+    } else if (place === 'environment' && (key === 'skybox' || key === 'preset')) {
+      const colour = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(word);
+      const parts = word.toLowerCase().split(/[^a-z]+/);
+      if (word !== 'none' && !colour && !parts.some((part) => SKIES.includes(part))) {
+        found.add(`the sky "${tidy(plain(word))}"`);
+      }
     } else if ((key === 'material' || key === 'preset') && word) {
-      if (METALS.has(word)) found.add(SAY_METAL);
-      else if (word === 'glass') found.add(SAY_GLASS);
-      else if (!MATERIALS.includes(word) && !TRUE_ALREADY.has(word)) found.add(`the material "${tidy(plain(word))}"`);
+      if (!MATERIALS.includes(word) && !TRUE_ALREADY.has(word)) found.add(`the material "${tidy(plain(word))}"`);
     }
+  };
+
+  /** Is the block just opened one with `geometry: "text"` (or the older `type: "text"`)? */
+  const isWriting = () => {
+    let depth = 0;
+    for (let i = at; i < tokens.length; i++) {
+      if (isMark('{', i)) depth++;
+      else if (isMark('}', i) && depth-- === 0) return false;
+      else if (depth === 0 && /^(?:geometry|type)$/.test(tokens.at(i)?.text ?? '') && isMark(':', i + 1) && tokens.at(i + 2)?.text === 'text') return true;
+    }
+    return false;
   };
 
   /** Reads what is inside one block, up to and including its closing bracket. */
   const inside = (place: Place) => {
-    const start = at;
-    /** Is this setting written in this same block? */
-    const has = (key: string) => {
-      let depth = 0;
-      for (let i = start; i < tokens.length; i++) {
-        if (isMark('{', i)) depth++;
-        else if (isMark('}', i) && depth-- === 0) return false;
-        else if (depth === 0 && tokens.at(i)?.text === key && isMark(':', i + 1)) return true;
-      }
-      return false;
-    };
     while (at < tokens.length) {
       if (isMark('}')) {
         at++;
@@ -274,10 +276,15 @@ export function notShown(code: string): string[] {
       if (token.kind !== 'word' && token.kind !== 'text') continue;
       if (isMark(':')) {
         at++;
-        if (token.text === 'material' && isMark('{')) {
+        const nested = (token.text === 'material' && 'material') || (token.text === 'fog' && place === 'environment' && 'fog');
+        if (nested && isMark('{')) {
           at++;
-          inside('material');
-        } else checkSetting(place, token.text, value(), has);
+          inside(nested);
+        } else if (token.text === 'fog' && nested) {
+          // `fog: true` gives no colour or distance, and the compiler makes no fog of it.
+          value();
+          missing('fog', 'the setting');
+        } else checkSetting(place, token.text, value());
         continue;
       }
       // A block: its kind, its name and so on, up to its opening bracket.
@@ -296,13 +303,22 @@ export function notShown(code: string): string[] {
       }
       at++;
       if (kind === 'composition' || kind === 'scene') inside('root');
-      else if (kind === 'object' || kind === 'template') inside('object');
+      else if (kind === 'text' || (kind === 'object' && isWriting())) {
+        // The window draws writing that stands on its own, not writing kept inside another thing.
+        if (place === 'root' || place === 'group') inside('text');
+        else {
+          missing('text', 'the word');
+          at--;
+          bracket();
+        }
+      } else if (kind === 'object' || kind === 'template') inside('object');
       else if (kind === 'spatial_group' || kind === 'group') inside('group');
       else if (kind === 'environment') inside('environment');
+      else if (kind === 'camera' && place === 'root' && (!header[0] || header[0].text === 'perspective')) inside('camera');
       else if (kind === 'material' && place === 'object') inside('material');
       else if (place === 'root' && (kind === 'light' || LIGHTS.some((name) => kind === `${name}_light`))) inside('light');
       else if (SHAPES.includes(kind)) {
-        checkSetting('object', 'geometry', [{ kind: 'word', text: kind, line: false }], has);
+        checkSetting('object', 'geometry', [{ kind: 'word', text: kind, line: false }]);
         inside('object');
       } else {
         missing(kind, 'the word');
@@ -327,16 +343,19 @@ export function notShownNote(missing: readonly string[]): string {
 
 /** What the house AI is told on top of its general guide, which teaches the whole language. */
 export function studioGuide(): string {
-  const shapes = SHAPES.filter((s) => !['orb', 'box', 'plane', 'disc', 'hull', 'metaball', 'blob', 'spline', 'membrane'].includes(s));
+  const shapes = SHAPES.filter((s) => !['orb', 'box', 'disc', 'gem', 'diamond', 'hull', 'metaball', 'blob', 'spline', 'membrane'].includes(s));
   return [
     "This scene is for Studio's 3D window, which draws only part of HoloScript. Use only:",
-    `- shapes: ${shapes.join(', ')} (for ground, use a wide, thin cube)`,
-    '- position, scale, color, roughness, opacity, emissive with emissiveIntensity, @glowing, @transparent',
+    `- shapes: ${shapes.join(', ')} (a plane with no rotation lies flat, so use one for ground)`,
+    '- position, scale, rotation in degrees, color, roughness, metallic, opacity, emissive with emissiveIntensity, cast_shadows: true, @glowing, @transparent',
+    '- text "Name" { text: "HELLO" position: [0, 2, 0] font_size: 0.5 color: "#222222" } for a sign',
+    '- environment { skybox: "night" } (or sunset, dawn, overcast, day, studio), and in it fog: { color: "#cccccc", near: 5, far: 30 }',
+    '- camera "perspective" { position: [0, 6, 8] look_at: [0, 1, 0] } only if asked where to look from',
     `- material: ${MATERIALS.join(', ')}`,
     `- animate: ${MOTIONS.join(', ')}, with animSpeed`,
     `- lights: ${LIGHTS.join(', ')}`,
     '- template, spatial_group and comments',
-    'Do not use files, skybox, fog, physics, clicks, text, cameras, timelines, states or any other trait or block: nothing would show.',
+    'Do not use files, physics, clicks, timelines, states or any other trait or block: nothing would show.',
     "If the request asks for something this list cannot do, leave it out and write one line inside the composition for it: // can't show: <what it was, in the visitor's words>",
   ].join('\n');
 }

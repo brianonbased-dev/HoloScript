@@ -1,8 +1,9 @@
 /**
  * Studio never passes over a word it cannot show (lib/whatStudioShows.ts).
  *
- *   1. The 33 asks of 2026-12-22, frozen: the 10 the window gets right are not mentioned, and
- *      each of the 23 it gets wrong or ignores is named.
+ *   1. The 33 asks of 2026-12-22, frozen (the asks, not the answers): the ones the window gets
+ *      right are not mentioned, and each it gets wrong or ignores is named. 10 were right that
+ *      day; step 2 made it 25.
  *   2. A word nobody listed, a misspelled one, and one the parser leaves out are named too.
  *   3. The list is the renderer's own: a shape, movement or light on it is one the renderer
  *      draws, and none the renderer draws is missing from it.
@@ -22,9 +23,11 @@ import { SCENE_MOTIONS } from '../../core/src/compiler/SceneMotion';
 import { MATERIAL_PRESETS } from '../../core/src/compiler/SceneIRCompiler';
 import { sceneIRRenderableKind } from '../../r3f-renderer/src/components/HoloSceneIRRenderer';
 import { getGeometry } from '../../r3f-renderer/src/utils/materialUtils';
+import { sceneForWindow } from '../../r3f-renderer/src/utils/sceneForWindow';
+import { SKY_WORDS, skyNamed } from '../../r3f-renderer/src/utils/skies';
 import { readScene } from '../lib/sceneFromCode';
 import { MSG_BUILT, MSG_CHANGED, changeOutcomeOf, outcomeOf } from '../lib/useBuild';
-import { LIGHTS, MATERIALS, MAX_NAMED, MOTIONS, SHAPES, notShown, notShownNote, studioGuide } from '../lib/whatStudioShows';
+import { LIGHTS, MATERIALS, MAX_NAMED, MOTIONS, NOT_YET, SHADOW, SHAPES, SKIES, notShown, notShownNote, studioGuide } from '../lib/whatStudioShows';
 import buildRoute from '../pages/api/build';
 
 const scene = (body: string) => `composition "T" {\n${body}\n}`;
@@ -43,35 +46,35 @@ const ASKS: Array<[string, string, string]> = [
   ['bounce', ball('animate: "bounce"'), ''],
   ['spin', ball('animate: "spin"'), ''],
   ['sway', ball('animate: "sway"'), ''],
-  ['shiny metal', ball('metallic: 1\n  roughness: 0.1'), 'shiny metal'],
-  ['a cone', shape('cone'), 'a round cone'],
-  ['a star', shape('star'), 'a star'],
-  ['a heart', shape('heart'), 'a heart'],
-  ['flat ground', `${ball()}\nobject "G" {\n  geometry: "plane"\n  scale: 6\n}`, 'flat ground'],
-  ['a sign that says HELLO', `${ball()}\ntext "Sign" {\n  text: "HELLO"\n}`, 'signs and writing'],
-  ['night sky', `environment { skybox: "night" }\n${ball()}`, 'the sky'],
-  ['sunset sky', `environment { skybox: "sunset" }\n${ball()}`, 'the sky'],
-  ['foggy', `environment { fog: { color: "#ffffff", near: 2, far: 9 } }\n${ball()}`, 'fog'],
-  ['shadow on the floor', ball('cast_shadows: true'), 'shadows'],
+  ['shiny metal', ball('metallic: 1\n  roughness: 0.1'), ''],
+  ['a cone', shape('cone'), ''],
+  ['a star', shape('star'), ''],
+  ['a heart', shape('heart'), ''],
+  ['flat ground', `${ball()}\nobject "G" {\n  geometry: "plane"\n  scale: 6\n}`, ''],
+  ['a sign that says HELLO', `${ball()}\ntext "Sign" {\n  text: "HELLO"\n}`, ''],
+  ['night sky', `environment { skybox: "night" }\n${ball()}`, ''],
+  ['sunset sky', `environment { skybox: "sunset" }\n${ball()}`, ''],
+  ['foggy', `environment { fog: { color: "#ffffff", near: 2, far: 9 } }\n${ball()}`, ''],
+  ['shadow on the floor', ball('cast_shadows: true'), ''],
   ['rain', ball('@particle'), 'rain'],
-  ['float gently', ball('animate: "float"'), 'float'],
-  ['pulse', ball('animate: "pulse"'), 'pulse'],
-  ['flicker', ball('animate: "flicker"'), 'flicker'],
-  ['back and forth', ball('animate: "oscillate"'), 'oscillate'],
+  ['float gently', ball('animate: "float"'), ''],
+  ['pulse', ball('animate: "pulse"'), ''],
+  ['flicker', ball('animate: "flicker"'), ''],
+  ['back and forth', ball('animate: "oscillate"'), ''],
   ['move along a path', ball('animation "go" { property: "position.x", from: -2, to: 2, duration: 1000 }'), 'moving along a path'],
   ['fall down', ball('@physics'), 'falling'],
   ['turn blue on click', ball('on_click { color: "#2255cc" }'), 'reacting to a click'],
   ['turn blue on click, by states', `${ball()}\nstate_machine "s" {\n  initial: "red"\n  state "red" {\n    transitions: [\n      {\n        target: "blue"\n        event: "click"\n      }\n    ]\n  }\n  state "blue" { color: "#2255cc" }\n}`, 'changing from one state to another'],
   ['pick it up', ball('@grabbable'), 'picking things up'],
   ['light up when pointed at', ball('@hoverable'), 'reacting when pointed at'],
-  ['see it from above', `${ball()}\ncamera "perspective" {\n  position: [0, 9, 0.1]\n  look_at: [0, 0, 0]\n}`, 'where you look from'],
+  ['see it from above', `${ball()}\ncamera "perspective" {\n  position: [0, 9, 0.1]\n  look_at: [0, 0, 0]\n}`, ''],
   ['change after a moment', `${ball()}\ntimeline "t" {\n  autoplay: true\n  0.5: animate "Ball" { scale: 2 }\n}`, 'changes over time'],
 ];
 
 describe('rule 1: the 33 asks', () => {
-  it('are 33: 10 the window gets right and 23 it does not', () => {
+  it('are 33: 25 the window gets right and 8 it does not', () => {
     expect(ASKS).toHaveLength(33);
-    expect(ASKS.filter(([, , named]) => !named)).toHaveLength(10);
+    expect(ASKS.filter(([, , named]) => !named)).toHaveLength(25);
   });
   it.each(ASKS)('%s', (_ask, body, named) => {
     const reading = readScene(scene(body));
@@ -92,20 +95,21 @@ describe('rule 2: a word is named unless the list says the window draws it', () 
     ['a shape that is not one', shape('dragon'), 'a dragon (it comes out as a box)'],
     ['a block the parser leaves out', `rain { amount: 3 }\n${ball()}`, 'rain'],
     ['a setting the parser leaves out', `fog: true\n${ball()}`, 'fog'],
+    ['fog with no colour or distances', `environment { fog: true }\n${ball()}`, 'fog written this way'],
+    ['a sky nobody drew', `environment { skybox: "underwater" }\n${ball()}`, 'the sky "underwater"'],
+    ['writing kept inside another thing', ball('text "t" { text: "HI" }'), 'writing on a thing'],
+    ['a flat camera', `${ball()}\ncamera "orthographic" { position: [0, 5, 0] }`, 'camera'],
+    ['a sky with an unknown setting', `environment { skybox: "night" moons: 2 }\n${ball()}`, 'the setting "moons"'],
     ['a block nobody listed', `volcano "v" { heat: 3 }\n${ball()}`, 'the word "volcano"'],
     ['a block inside an object', ball('lava { heat: 3 }'), 'the word "lava"'],
     ['a material nobody listed', ball('material: "cheese"'), 'the material "cheese"'],
-    ['clear glass', ball('material: "glass"'), 'clear glass'],
-    ['clear glass, by number', ball('transmission: 0.9'), 'clear glass'],
     ['a material that changes nothing', ball('material: "wood"'), 'the material "wood"'],
     ['a setting inside a material', ball('material: { color: "#fff", bumpy: 1 }'), 'the setting "bumpy"'],
-    ['something inside a group', `spatial_group "g" {\n  position: [1, 0, 0]\n  ${shape('star')}\n}`, 'a star'],
-    ['something inside a scene block', `scene "s" {\n  ${shape('star')}\n}`, 'a star'],
-    ['something in a template', `template "T" {\n  geometry: "star"\n}\nobject "a" using "T" { scale: 2 }`, 'a star'],
+    ['something inside a group', `spatial_group "g" {\n  position: [1, 0, 0]\n  ${shape('dragon')}\n}`, 'a dragon'],
+    ['something inside a scene block', `scene "s" {\n  ${shape('dragon')}\n}`, 'a dragon'],
+    ['something in a template', `template "T" {\n  geometry: "dragon"\n}\nobject "a" using "T" { scale: 2 }`, 'a dragon'],
     ['a template that is not there', `object "a" using "Nope" { scale: 2 }\n${ball()}`, 'the template "Nope"'],
-    ['degrees', ball('rotation: [0, 45, 0]'), 'turning things by degrees'],
     ['repeating by rule', `for i in [1, 2] {\n  ${ball()}\n}`, 'repeating things by rule'],
-    ['metal by name', ball('material: "gold"'), 'shiny metal'],
   ])('%s', (_what, body, named) => {
     expect(notShown(scene(body)).join('\n')).toContain(named);
   });
@@ -113,9 +117,9 @@ describe('rule 2: a word is named unless the list says the window draws it', () 
   it('is not fooled by words in names, in writing or in comments', () => {
     expect(notShown(scene(`// a star, some fog\n/* rain { } */\n${ball().replace('"Ball"', '"rain { fog: 1 } @physics"')}`))).toEqual([]);
   });
-  it('lets sums, short forms, a full turn in radians and notes for people through', () => {
+  it('lets sums, short forms, degrees and notes for people through', () => {
     expect(
-      notShown(scene('sphere "S" { color: "#f00" position: [1, 0 + 2, -1.5] scale: 2 * 3 rotation: [0, 3.14, 0] description: "x" }\npoint_light "p" { intensity: 2 }'))
+      notShown(scene('sphere "S" { color: "#f00" position: [1, 0 + 2, -1.5] scale: 2 * 3 rotation: [0, 270, 0] description: "x" }\npoint_light "p" { intensity: 2 }'))
     ).toEqual([]);
   });
   it('passes on what the AI says it left out, as plain short words', () => {
@@ -137,9 +141,22 @@ describe('rule 3: the list is what the renderer draws', () => {
   it('every shape on it has its own drawing, and every shape with one is on it', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     for (const word of SHAPES) if (word !== 'cube' && word !== 'box') expect(drawn(word), word).not.toBe('boxGeometry');
-    expect(drawn('star')).toBe('boxGeometry'); // the control: what an unknown shape comes out as
+    expect(drawn('dragon')).toBe('boxGeometry'); // the control: what an unknown shape comes out as
     const source = readFileSync(path.join(__dirname, '../../r3f-renderer/src/utils/materialUtils.tsx'), 'utf8');
     expect([...source.matchAll(/^ {4}case '(\w+)':/gm)].map((m) => m[1]).sort()).toEqual([...SHAPES].sort());
+  });
+  it('every way it lets a thing ask for a shadow makes one, and a light is not one of them', () => {
+    const shadowOf = (line: string) => {
+      const reading = readScene(scene(ball(line)));
+      expect(reading.ok && reading.missing, line).toEqual([]);
+      const drawn = sceneForWindow((reading as { scene: never }).scene);
+      return drawn.children!.find((n) => n.id === 'Ball')!.props.sceneShadow;
+    };
+    const casts = SHADOW.filter((word) => word.startsWith('cast'));
+    expect(casts).toHaveLength(4);
+    for (const line of [...casts.map((word) => `${word}: true`), '@shadow', '@cast_shadow']) expect(shadowOf(line), line).toEqual({ cast: true, receive: true });
+    for (const word of SHADOW.filter((w) => w.startsWith('receive'))) expect(shadowOf(`cast_shadows: true\n  ${word}: false`), word).toEqual({ cast: true, receive: false });
+    expect(notShown(scene(`light "L" { type: "point" castShadow: true }\n${ball()}`)).join()).toContain('shadows');
   });
   it('the movements are the language\'s', () => {
     expect([...MOTIONS]).toEqual([...SCENE_MOTIONS]);
@@ -157,11 +174,26 @@ describe('rule 3: the list is what the renderer draws', () => {
     expect(kinds.size).toBe(LIGHTS.length);
     expect(sceneIRRenderableKind('fog')).toBe('group'); // the control: drawn as nothing
   });
-  it('every material on it is one the compiler knows, and none is a shiny metal', () => {
+  it('every sky word on it has a sky, and every sky has a word', () => {
+    expect([...SKIES].sort()).toEqual(SKY_WORDS.map(([word]) => word).sort());
+    for (const word of SKIES) expect(skyNamed(`old_${word}`), word).toBeTruthy();
+    expect(skyNamed('underwater')).toBeNull(); // the control
+  });
+  it('every material on it is one the compiler knows', () => {
     for (const word of MATERIALS) {
       expect(MATERIAL_PRESETS[word], word).toBeTruthy();
-      expect(Number(MATERIAL_PRESETS[word].metalness ?? 0), word).toBeLessThan(0.5);
     }
+  });
+});
+
+describe('the house build list', () => {
+  const list = readFileSync(path.join(__dirname, '../HOUSE-BUILD-LIST.md'), 'utf8');
+  const waiting = [...list.matchAll(/^\| \d+ \| (.+?) \|/gm)].map((m) => m[1]);
+  it('has every line of NOT_YET once, and nothing else', () => {
+    expect([...waiting].sort()).toEqual([...new Set(NOT_YET.values())].sort());
+  });
+  it('is numbered in order', () => {
+    expect([...list.matchAll(/^\| (\d+) \|/gm)].map((m) => Number(m[1]))).toEqual(waiting.map((_, i) => i + 1));
   });
 });
 
@@ -216,8 +248,7 @@ describe('rule 4: the house AI gets the same list', () => {
     const offered = (start: string) => guide.split('\n').find((l) => l.startsWith(`- ${start}: `))!.slice(start.length + 4).replace(/ \(.*|,? *with animSpeed/g, '').split(', ').filter(Boolean);
     const shapes = offered('shapes');
     expect(shapes).toContain('sphere');
-    // The cone is offered with its flat sides named by the page, until it is round.
-    for (const word of shapes) if (word !== 'cone') expect(notShown(scene(shape(word))), word).toEqual([]);
+    for (const word of shapes) expect(notShown(scene(shape(word))), word).toEqual([]);
     for (const word of offered('material')) expect(notShown(scene(ball(`material: "${word}"`))), word).toEqual([]);
     for (const word of offered('animate')) expect(notShown(scene(ball(`animate: "${word}"`))), word).toEqual([]);
   });
@@ -225,8 +256,14 @@ describe('rule 4: the house AI gets the same list', () => {
     const line = studioGuide().split('\n').find((l) => l.startsWith('- position'))!;
     const words = line.slice(2).split(/, | with /);
     expect(words).toContain('color');
-    const written = words.map((w) => (w.startsWith('@') ? w : `${w}: ${/color|emissive$/.test(w) ? '"#ffffff"' : '0.5'}`));
+    const written = words.map((w) => (w.startsWith('@') ? w : `${w}: ${/color|emissive$/.test(w) ? '"#ffffff"' : '0.5'}`.replace('rotation in degrees: 0.5', 'rotation: [0, 45, 0]').replace(': true: 0.5', ': true')));
     expect(notShown(scene(`object "a" {\n  geometry: "cube"\n  ${written.join('\n  ')}\n}`))).toEqual([]);
+  });
+  it('the sign, sky, fog and camera lines are scenes the page would not apologise for', () => {
+    const lines = studioGuide().split('\n').filter((l) => /^- (text|environment|camera) /.test(l));
+    expect(lines).toHaveLength(3);
+    for (const line of lines) expect(notShown(scene(`${line.slice(2, line.lastIndexOf(' }') + 2).replace(/ \(or .*? fog: (.*)$/, '\nenvironment { fog: $1 }')}\n${ball()}`)), line).toEqual([]);
+    for (const sky of ['sunset', 'dawn', 'overcast', 'day', 'studio']) expect(SKIES).toContain(sky);
   });
   it('is sent with a build and with a change', async () => {
     answer = scene(ball());
@@ -242,11 +279,11 @@ describe('rule 4: the house AI gets the same list', () => {
 
 describe('rule 5: the page says it', () => {
   it('a build with something missing', async () => {
-    answer = scene(`// can't show: music\nenvironment { fog: { near: 1 } }\n${ball()}`);
+    answer = scene(`// can't show: music\nenvironment { fog: { near: 1, thick: 2 } }\n${ball()}`);
     const { status, body } = await post({ prompt: 'x' });
     expect(status).toBe(200);
-    expect(outcomeOf(true, 200, body).message).toBe("Your scene is ready. Studio can't show this yet: music; fog.");
-    expect(changeOutcomeOf(true, 200, body, '', null).message).toBe("Your scene is changed. Studio can't show this yet: music; fog.");
+    expect(outcomeOf(true, 200, body).message).toBe('Your scene is ready. Studio can\'t show this yet: music; the setting "thick".');
+    expect(changeOutcomeOf(true, 200, body, '', null).message).toBe('Your scene is changed. Studio can\'t show this yet: music; the setting "thick".');
   });
   it('a build with nothing missing says only that it is ready', async () => {
     answer = scene(ball());
@@ -262,10 +299,10 @@ describe('rule 5: the page says it', () => {
     expect(body.message).toBe("The AI answered with the same scene. Nothing changed. Studio can't show this yet: rain.");
   });
   it('a scene with nothing in it Studio can show', async () => {
-    answer = scene('text "Sign" { text: "HELLO" }');
+    answer = scene('text "Sign" { text: "" }\nrain { amount: 3 }');
     const { status, body } = await post({ prompt: 'a sign' });
     expect(status).toBe(502);
-    expect(body.message).toBe("The AI answered, but its scene had nothing Studio could show. Nothing was made. Studio can't show this yet: signs and writing.");
+    expect(body.message).toBe("The AI answered, but its scene had nothing Studio could show. Nothing was made. Studio can't show this yet: rain.");
   });
   it('an answer without a list it can read does not claim all is well', () => {
     for (const missing of ['fog', [1], null]) {
