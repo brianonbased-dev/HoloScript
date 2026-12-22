@@ -42,6 +42,21 @@ corepack pnpm --workspace-concurrency=1 --filter "@holoscript/cli..." run build 
 corepack pnpm --filter @holoscript/studio-fresh dev                              # http://localhost:3200
 ```
 
+### On your own computer, with sharing on, free
+
+```bash
+corepack pnpm --filter @holoscript/studio-fresh run home        # this computer only: http://localhost:3200
+corepack pnpm --filter @holoscript/studio-fresh run home:wifi   # phones on the same wifi too: open the "Network" address it prints
+```
+
+One command starts Studio and a small Postgres database (PGlite) that lives in the folder `.home`
+here and answers this computer only. The first run downloads it, at an exact version. Settings are
+in `home.env`. Set `HOLOLLAMA_URL` first if the house AI is not at its usual address. Stop with
+Ctrl+C; shared scenes are still there next time, and links open only while it is running. Do not
+copy a `localhost` link to a phone: open Studio at the Network address and share from there. With
+`home:wifi` there is no sign-in, so anyone on the same wifi can build, share and delete. Use it at
+home, not on public wifi.
+
 On a server, build and start it locked (Node 22 or later; set `PORT`, default 3000):
 
 ```bash

@@ -4,3 +4,5 @@ next-env.d.ts
 AGENTS.md
 CLAUDE.md
 .lock-plant/
+# scenes shared on your own computer (pnpm run home)
+.home/

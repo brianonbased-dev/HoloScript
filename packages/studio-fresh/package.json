@@ -9,6 +9,9 @@
     "dev": "next dev --webpack --port 3200",
     "build": "pnpm run holo && next build --webpack && node -e \"require('fs').cpSync('.next/static','.next/standalone/packages/studio-fresh/.next/static',{recursive:true})\"",
     "start": "node --permission --allow-fs-read=.next/standalone .next/standalone/packages/studio-fresh/server.js",
+    "home": "pnpm run holo && pnpm --package=@electric-sql/pglite@0.6.3 --package=@electric-sql/pglite-socket@0.3.4 dlx pglite-server --db=.home --port=5433 --max-connections=10 --exit-after-run --run \"pnpm run home:studio 127.0.0.1\"",
+    "home:wifi": "pnpm run holo && pnpm --package=@electric-sql/pglite@0.6.3 --package=@electric-sql/pglite-socket@0.3.4 dlx pglite-server --db=.home --port=5433 --max-connections=10 --exit-after-run --run \"pnpm run home:studio\"",
+    "home:studio": "node --env-file=home.env -e \"process.exit(require('child_process').spawnSync(process.execPath,['node_modules/next/dist/bin/next','dev','--webpack','--port','3200',...(process.argv[1]?['--hostname',process.argv[1]]:[])],{stdio:'inherit'}).status??0)\"",
     "test": "vitest run --exclude test/lock.live.test.ts --exclude test/share-store.live.test.ts",
     "test:lock": "vitest run test/lock.live.test.ts",
     "test:share": "vitest run test/share-store.live.test.ts"
