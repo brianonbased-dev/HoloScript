@@ -127,7 +127,7 @@ export const RESERVED_PROPERTY_NAMES = [
  */
 // prettier-ignore
 export const RESERVED_GROUP_NAMES = [
-  'achievement', 'action', 'animate', 'composition', 'element', 'emit', 'from', 'light',
+  'achievement', 'action', 'composition', 'element', 'emit', 'from', 'light',
   'node', 'on_error', 'return', 'spatial_container', 'spatial_group', 'state_machine',
   'talent_tree', 'template', 'theme',
 ] as const;
