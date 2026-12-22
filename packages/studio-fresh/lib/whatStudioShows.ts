@@ -245,6 +245,11 @@ export function notShown(code: string): string[] {
       missing(key, 'the setting');
       return;
     }
+    // A place, a turn or a size is numbers. Words there are read, and then nothing is moved.
+    if (PLACE.includes(key) && word) {
+      found.add(`the ${key} "${tidy(plain(word))}"`);
+      return;
+    }
     if (key === 'animate' && !MOTIONS.includes(word.toLowerCase())) {
       found.add(`the movement "${tidy(plain(word))}"`);
     } else if (place === 'environment' && (key === 'skybox' || key === 'preset')) {
@@ -269,6 +274,18 @@ export function notShown(code: string): string[] {
     return false;
   };
 
+  /** An ability (`@name`, with its settings). Written before the {, that { is the thing's own. */
+  const ability = (name: string, before = false) => {
+    const config = isMark('(') || (isMark('{') && !before) ? bracket() : [];
+    if (name === 'material') {
+      const end = at;
+      at -= config.length - 1;
+      if (config.length) inside('material');
+      at = end;
+    } else if (ASKS_TO_REACT.has(name)) asksToReact.set(name, ASKS_TO_REACT.get(name)!);
+    else if (!TRAITS.has(name) && !TRUE_ALREADY.has(name)) missing(name, 'the ability');
+  };
+
   /**
    * Reads what is inside one block, up to and including its closing bracket. `reacts` where the
    * reader keeps what a click does: in an object or a template, not in the short form of a shape.
@@ -281,14 +298,7 @@ export function notShown(code: string): string[] {
       }
       const token = take();
       if (token.kind === 'trait') {
-        const config = isMark('(') || isMark('{') ? bracket() : [];
-        if (token.text === 'material') {
-          const end = at;
-          at -= config.length - 1;
-          if (config.length) inside('material');
-          at = end;
-        } else if (ASKS_TO_REACT.has(token.text)) asksToReact.set(token.text, ASKS_TO_REACT.get(token.text)!);
-        else if (!TRAITS.has(token.text) && !TRUE_ALREADY.has(token.text)) missing(token.text, 'the ability');
+        ability(token.text);
         continue;
       }
       if (token.kind !== 'word' && token.kind !== 'text') continue;
@@ -321,7 +331,8 @@ export function notShown(code: string): string[] {
       const kind = token.text;
       const header: Token[] = [];
       while (at < tokens.length && !isMark('{') && !isMark('}') && !tokens.at(at)?.line) {
-        if (isMark('[') || isMark('(')) header.push(...bracket());
+        if (tokens.at(at)?.kind === 'trait') ability(take().text, true);
+        else if (isMark('[') || isMark('(')) header.push(...bracket());
         else header.push(take());
       }
       const using = header.findIndex((t) => t.kind === 'word' && t.text === 'using');

@@ -71,6 +71,24 @@ const ASKS: Array<[string, string, string]> = [
   ['change after a moment', `${ball()}\ntimeline "t" {\n  autoplay: true\n  0.5: animate "Ball" { scale: 2 }\n}`, 'changes over time'],
 ];
 
+describe('found on 2026-12-22 while measuring "on top of": words that were passed over', () => {
+  it('names an ability written before the {, as it does one written inside', () => {
+    expect(notShown(scene('object "Lamp" @on_top_of("Table") {\n  geometry: "sphere"\n}'))).toEqual(['the ability "on top of"']);
+    expect(notShown(scene('object "Lamp" @wobblefoo @glowing {\n  geometry: "sphere"\n}'))).toEqual(['the ability "wobblefoo"']);
+    expect(notShown(scene('object "Rain" @particle(count: 5) {\n  geometry: "sphere"\n}'))).toEqual(['rain, smoke, sparks and other particles']);
+  });
+
+  it('names a place, turn or size given in words', () => {
+    expect(notShown(scene('object "Lamp" {\n  geometry: "sphere"\n  position: "on top of Table"\n}'))).toEqual(['the position "on top of table"']);
+    expect(notShown(scene('object "Lamp" {\n  geometry: "sphere"\n  position: on_top_of("Table")\n}'))).toEqual(['the position "on top of"']);
+    expect(notShown(scene('object "Lamp" {\n  geometry: "sphere"\n  scale: "huge"\n}'))).toEqual(['the scale "huge"']);
+  });
+
+  it('control: the same things written so the window can follow are not mentioned', () => {
+    expect(notShown(scene('object "Lamp" @glowing @clickable {\n  geometry: "sphere"\n  position: [0, 1, 0]\n  scale: 2\n  on_click() { this.color = "#2255cc" }\n}'))).toEqual([]);
+  });
+});
+
 describe('rule 1: the 33 asks', () => {
   it('are 33: 25 the window gets right and 8 it does not', () => {
     expect(ASKS).toHaveLength(33);
