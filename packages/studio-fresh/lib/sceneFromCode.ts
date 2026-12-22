@@ -18,7 +18,7 @@
 // The parser comes from the scene entry, not @holoscript/core/parser: once bundled, that entry's
 // parser is never set up (core's package-exports-bundled test).
 import { parseHolo, SceneIRCompiler, toPlainSceneIR } from '@holoscript/core/compiler/scene-ir';
-import { notFollowed, notShown } from './whatStudioShows';
+import { notFollowed, notPlaced, notShown } from './whatStudioShows';
 
 /** Longer answers are refused before they are read. */
 export const MAX_SCENE_CHARS = 100_000;
@@ -77,11 +77,21 @@ export function hasSomethingToSee(node: unknown, depth = 0): boolean {
   return Array.isArray(children) && children.some((child) => hasSomethingToSee(child, depth + 1));
 }
 
-/** The reactions a scene asks for that the window cannot follow, in plain words. */
+/** The reactions and places a scene asks for that could not be followed, in plain words. */
 export function leftOut(node: unknown, depth = 0): string[] {
   if (!node || typeof node !== 'object' || depth > MAX_DEPTH) return [];
-  const { id, children, whenThenLeftOut } = node as { id?: unknown; children?: unknown; whenThenLeftOut?: unknown };
-  const own = Array.isArray(whenThenLeftOut) ? whenThenLeftOut.map((moment) => notFollowed(String(moment), typeof id === 'string' ? id : '')) : [];
+  const { id, props, children, whenThenLeftOut, placeLeftOut } = node as {
+    id?: unknown;
+    props?: object;
+    children?: unknown;
+    whenThenLeftOut?: unknown;
+    placeLeftOut?: unknown;
+  };
+  const name = typeof id === 'string' ? id : '';
+  const own = [
+    ...(Array.isArray(whenThenLeftOut) ? whenThenLeftOut.map((moment) => notFollowed(String(moment), name)) : []),
+    ...(Array.isArray(placeLeftOut) ? placeLeftOut.map((word) => notPlaced(String(word), name, props ?? {})) : []),
+  ];
   return [...own, ...(Array.isArray(children) ? children.flatMap((child) => leftOut(child, depth + 1)) : [])];
 }
 

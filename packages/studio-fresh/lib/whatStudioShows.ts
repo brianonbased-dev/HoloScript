@@ -54,6 +54,8 @@ const SURFACE = [
   'clearcoat', 'clearcoatRoughness', 'wireframe',
 ];
 const PLACE = ['position', 'rotation', 'scale'];
+/** Where a thing stands, by the name of another (core's ScenePlaces.ts). sceneFromCode.ts names what could not be done. */
+const BY_NAME = ['on_top_of', 'next_to'];
 const MOTION = ['animate', 'animSpeed', 'animAmplitude'];
 const SIZE = ['size', 'radius', 'height', 'width', 'radiusTop', 'radiusBottom', 'radialSegments'];
 const PROCEDURAL = ['blobs', 'resolution', 'threshold', 'points', 'radii', 'anchors', 'subdivisions', 'bulge'];
@@ -83,7 +85,7 @@ type Place = 'root' | 'object' | 'text' | 'group' | 'light' | 'material' | 'envi
 /** The settings each kind of block may hold. */
 const SETTINGS: ReadonlyMap<Place, ReadonlySet<string>> = new Map<Place, ReadonlySet<string>>([
   ['root', new Set<string>()],
-  ['object', new Set(['geometry', 'mesh', 'material', ...PLACE, ...SURFACE, ...MOTION, ...SIZE, ...PROCEDURAL, ...SHADOW, 'visible'])],
+  ['object', new Set(['geometry', 'mesh', 'material', ...PLACE, ...BY_NAME, ...SURFACE, ...MOTION, ...SIZE, ...PROCEDURAL, ...SHADOW, 'visible'])],
   ['text', new Set(['geometry', 'text', 'font_size', 'fontSize', 'size', 'color', ...PLACE, ...MOTION, 'visible'])],
   ['group', new Set([...PLACE, ...MOTION])],
   ['light', new Set(LIGHT)],
@@ -379,6 +381,16 @@ export function notFollowed(moment: string, name: string): string {
   return `${said} the way ${tidy(name) ? `"${tidy(name)}"` : 'it'} asks`;
 }
 
+/** What is said of a place that could not be worked out. `props` are the thing's own words. */
+export function notPlaced(word: string, name: string, props: { on_top_of?: unknown; next_to?: unknown }): string {
+  const quoted = (said: unknown, unsaid: string) => (typeof said === 'string' && tidy(said) ? `"${tidy(said)}"` : unsaid);
+  const it = quoted(name, 'something');
+  if (word === 'position') return `the position of ${it} (next to sets it)`;
+  if (word === 'on_top_of') return `putting ${it} on top of ${quoted(props.on_top_of, 'something')}`;
+  const [beside] = Array.isArray(props.next_to) ? props.next_to : [props.next_to];
+  return `putting ${it} next to ${quoted(beside, 'something')}`;
+}
+
 /** The most things named in one message; the rest are counted, never dropped. */
 export const MAX_NAMED = 8;
 
@@ -396,6 +408,11 @@ export function studioGuide(): string {
     "This scene is for Studio's 3D window, which draws only part of HoloScript. Use only:",
     `- shapes: ${shapes.join(', ')} (a plane with no rotation lies flat, so use one for ground)`,
     '- position, scale, rotation in degrees, color, roughness, metallic, opacity, emissive with emissiveIntensity, cast_shadows: true, @glowing, @transparent',
+    '- to put an object on or beside another, name it and leave position out; the place is worked out from their sizes:',
+    '  on_top_of: "Table"',
+    '  next_to: "Table"',
+    '  next_to: ["Table", "left"]',
+    '  The side is right unless you say left, right, front or behind. With both, on_top_of: "Table" and next_to: "Plate", it stands on the table by the plate. For two things on one table, add position: only its left/right and forward/back count, and they must be over the table. Give every object its own name.',
     '- text "Name" { text: "HELLO" position: [0, 2, 0] font_size: 0.5 color: "#222222" } for a sign',
     '- environment { skybox: "night" } (or sunset, dawn, overcast, day, studio), and in it fog: { color: "#cccccc", near: 5, far: 30 }',
     '- camera "perspective" { position: [0, 6, 8] look_at: [0, 1, 0] } only if asked where to look from',

@@ -221,7 +221,7 @@ describe('clicking and pointing (step 3): it reacts, or the page says it does no
     }
   });
   it('every click line in the guide is one that works', () => {
-    const lines = studioGuide().split('\n').filter((l) => l.startsWith('  on_'));
+    const lines = studioGuide().split('\n').filter((l) => /^  on_(?:click|hover)/.test(l));
     expect(lines.length).toBeGreaterThanOrEqual(5);
     for (const line of lines) {
       const reading = readScene(scene(`${ball(line)}\nobject "Lamp" { geometry: "cone" }`));
@@ -229,6 +229,48 @@ describe('clicking and pointing (step 3): it reacts, or the page says it does no
       expect(reading.ok && reacts(reading.scene), line).toBe(true);
     }
     expect(studioGuide()).not.toMatch(/Do not use[^\n]*click/);
+  });
+});
+
+describe('on top of and next to (step 4): it is put there, or the page says it is not', () => {
+  const table = 'object "Table" {\n  geometry: "box"\n  position: [2, 0.5, 0]\n}';
+  const lamp = (more: string) => scene(`${table}\nobject "Lamp" {\n  geometry: "sphere"\n  ${more}\n}`);
+  const missing = (code: string) => {
+    const reading = readScene(code);
+    expect(reading.ok).toBe(true);
+    return reading.missing;
+  };
+
+  it('puts it there and mentions nothing', () => {
+    const reading = readScene(lamp('on_top_of: "Table"'));
+    expect(reading).toMatchObject({ ok: true, missing: [] });
+    expect(JSON.stringify(reading)).toContain('"position":[2,1.5,0]');
+    expect(missing(lamp('next_to: ["Table", "left"]'))).toEqual([]);
+    expect(missing(scene(`${table}\nsphere "Lamp" { on_top_of: "Table" }`))).toEqual([]);
+  });
+
+  it('names what it could not do, by the names the scene uses', () => {
+    expect(missing(lamp('on_top_of: "Tabel"'))).toEqual(['putting "Lamp" on top of "Tabel"']);
+    expect(missing(lamp('next_to: "Chair"'))).toEqual(['putting "Lamp" next to "Chair"']);
+    expect(missing(lamp('next_to: ["Table", "above"]'))).toEqual(['putting "Lamp" next to "Table"']);
+    expect(missing(lamp('on_top_of: 4'))).toEqual(['putting "Lamp" on top of something']);
+    expect(missing(lamp('next_to: "Table"\n  position: [9, 9, 9]'))).toEqual(['the position of "Lamp" (next to sets it)']);
+    expect(missing(lamp('on_top_of: "<b>x</b>"'))).toEqual(['putting "Lamp" on top of "b x b"']);
+  });
+
+  it('names the words where they are not followed: on a light, a group or writing, and as an ability', () => {
+    expect(missing(`${lamp('')}`.replace(/\}$/, 'light "Sun" { type: "point" on_top_of: "Table" }\n}'))).toEqual(['the setting "on top of"']);
+    expect(missing(`${lamp('')}`.replace(/\}$/, 'spatial_group "G" { next_to: "Table" }\n}'))).toEqual(['the setting "next to"']);
+    expect(missing(lamp('@on_top_of("Table")'))).toEqual(['the ability "on top of"']);
+  });
+
+  it('every place line in the guide is one that works', () => {
+    const lines = studioGuide().split('\n').filter((l) => /^\s+(?:on_top_of|next_to):/.test(l));
+    expect(lines.length).toBeGreaterThanOrEqual(3);
+    for (const line of lines) {
+      const code = scene(`${table}\nobject "Plate" {\n  geometry: "cylinder"\n  scale: 0.2\n  on_top_of: "Table"\n}\nobject "Cup" {\n  geometry: "box"\n  scale: 0.1\n${line}\n}`);
+      expect(missing(code), line).toEqual([]);
+    }
   });
 });
 
