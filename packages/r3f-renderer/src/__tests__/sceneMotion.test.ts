@@ -271,4 +271,18 @@ describe('what is around a scene', () => {
     expect(page.where('A').mesh.castShadow).toBe(true);
     expect(page.where('B').mesh).toMatchObject({ castShadow: false, receiveShadow: true });
   });
+
+  it('shadows come back when the page redraws, which switches them off', async () => {
+    const page = await open();
+    await page.show(thing('A', { cast_shadows: true }));
+    const { gl } = page.where('A').page;
+    const made = page.where('A').material.version;
+    gl.shadowMap.enabled = false; // what <Canvas> does each time
+    page.run(0.02);
+    expect(gl.shadowMap.enabled).toBe(true);
+    expect(page.where('A').material.version).toBeGreaterThan(made);
+    await page.show(thing('A', {}));
+    page.run(0.02);
+    expect(gl.shadowMap.enabled).toBe(false);
+  });
 });

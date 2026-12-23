@@ -5,9 +5,12 @@
  *      window draws ({ code, scene }), only if Studio could read all of it.
  *   2. Text with mistakes, an answer that is not a scene, or a scene with nothing in it
  *      to see gives no scene at all and a plain "nothing was made" answer.
- *   2b. A scene that names picture or model files, or web addresses, is refused the same
- *      way: the window would make each visitor's browser fetch them (from any site), and
- *      a missing picture can break the window. Studio shows scenes that stand on their own.
+ *   2b. Nothing that names a picture, model or sound file, or a web address, reaches the
+ *      window: it would make each visitor's browser fetch them (from any site), and a missing
+ *      picture can break the window. Such a scene is refused where scenes are kept or shared.
+ *      On the Build page the rest of it is shown since 2026-12-23 (Joseph's pick): a wire box
+ *      stands where a file would go, and the page names it. A file that could not be taken out
+ *      still refuses the scene.
  *   3. The build screen shows a scene only when the answer carries both the scene text
  *      and the scene data. Anything else is a failure, with the scene cleared.
  */
@@ -15,7 +18,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { MAX_SCENE_CHARS, hasSomethingToSee, namesAFile, readScene, sceneFromCode } from '../lib/sceneFromCode';
+import { MAX_SCENE_CHARS, hasSomethingToSee, namesAFile, readScene, sceneFromCode, withoutFiles } from '../lib/sceneFromCode';
 import { MSG_BUILT, MSG_ERROR, outcomeOf } from '../lib/useBuild';
 import buildRoute from '../pages/api/build';
 
@@ -83,6 +86,74 @@ describe('rule 2b: no scene that makes the browser fetch files', () => {
     const result = readScene(withMaterial('albedo_map: "https://example.com/wood.png"'));
     expect(result).toEqual({ ok: false, why: 'files' });
     expect(sceneFromCode(withMaterial('albedo_map: "https://example.com/wood.png"'))).toBeNull();
+  });
+
+  it('shows a thing in its own colour when its picture is a web address, and says so', () => {
+    const result = readScene(withMaterial('albedo_map: "https://example.com/wood.png" color: "#885522"'), { standIns: true });
+    expect(result).toMatchObject({ ok: true, missing: expect.arrayContaining(['the files "Floor" uses']) });
+    expect(JSON.stringify((result as { scene: Mesh }).scene)).not.toMatch(/example|wood|albedo/);
+    expect((result as { missing: string[] }).missing.join()).not.toMatch(/example|wood/);
+    const [floor] = meshes((result as { scene: Mesh }).scene);
+    expect(floor.props).toMatchObject({ hsType: 'plane', materialProps: { color: '#885522' } });
+  });
+
+  const SHOP = [
+    'composition "Shop" {',
+    '  object "Table" { geometry: "cube" color: "#885522" }',
+    '  object "Chair" { model: "models/chair.glb" position: [2, 0, 1] rotation: [0, 90, 0] scale: 0.5 }',
+    '  object "Poster" { src: "https://example.com/poster.jpg" position: [0, 2, -1] scale: [2, 3, 1] }',
+    '  spatial_group "Corner" { object "Plant" { source: "plant.glb" } }',
+    '  object "Music" { src: "song.mp3" }',
+    '}',
+  ].join('\n');
+
+  it('puts a wire box where a model goes, a thin one where a picture goes, and nothing for a sound', () => {
+    const result = readScene(SHOP, { standIns: true }) as { ok: true; scene: Mesh; missing: string[] };
+    const seen = new Map(meshes(result.scene).map((mesh) => [mesh.id, mesh.props]));
+    expect([...seen.keys()]).toEqual(['Table', 'Chair', 'Poster', 'Plant']);
+    expect(seen.get('Table')).toMatchObject({ color: '#885522' });
+    expect(seen.get('Table')?.materialProps).toBeUndefined();
+    expect(seen.get('Chair')).toMatchObject({ hsType: 'cube', position: [2, 0, 1], rotation: [0, 90, 0], scale: [0.5, 0.5, 0.5], materialProps: { wireframe: true }, castShadow: false });
+    expect(seen.get('Poster')).toMatchObject({ hsType: 'cube', position: [0, 2, -1], scale: [2, 3, 0.02], materialProps: { wireframe: true } });
+    expect(result.missing).toContain('"Chair", "Poster" and "Plant" from files (a wire box marks each place)');
+    expect(result.missing).toContain('the sound of "Music"');
+    expect(JSON.stringify(result.scene)).not.toMatch(/glb|jpg|mp3|example/);
+  });
+
+  it('names a few and counts the rest', () => {
+    const many = ['A', 'B', 'C', 'D', 'E'].map((id) => `object "${id}" { model: "${id}.glb" }`).join('\n');
+    expect(readScene(`composition "M" {\n${many}\n}`, { standIns: true })).toMatchObject({
+      ok: true,
+      missing: expect.arrayContaining(['"A", "B", "C" and 2 more from files (a wire box marks each place)']),
+    });
+  });
+
+  it('takes a file out wherever it hides, and refuses the scene if one is left', () => {
+    const hidden = {
+      type: 'group',
+      children: [
+        { type: 'mesh', id: 'A', props: { color: '#111111', video: 'clips/intro.MP4', deep: { list: ['ok', '//cdn.example.com/n.jpg'] } } },
+        { type: 'mesh', id: 'B', props: { materialProps: { roughness_map: 'stone', textures: [{ type: 'map', path: 'x' }] } } },
+        { type: 'Environment', props: { preset: 'skies/park.hdr', background: true } },
+        { type: 'mesh', id: 'C', props: { hsType: 'chair.glb' }, traits: { screen: { src: 'data:image/png;base64,AA' } }, whenThen: [{ to: 'a.png' }] },
+      ],
+    };
+    expect(namesAFile(hidden)).toBe(true);
+    const { scene, said } = withoutFiles(hidden);
+    expect(namesAFile(scene)).toBe(false);
+    expect(JSON.stringify(scene)).not.toMatch(/intro|cdn|stone|"x"|park|glb|data:|png/);
+    expect(meshes(scene as Mesh)[0].props).toMatchObject({ color: '#111111' });
+    expect(said.join()).toContain('"A"');
+    // The gate stays: something that cannot be walked is not let through half done.
+    const loop: Record<string, unknown> = { type: 'mesh' };
+    loop.self = loop;
+    expect(namesAFile(withoutFiles(loop).scene)).toBe(true);
+  });
+
+  it('control: a scene without files is not touched', () => {
+    const scene = { type: 'group', children: [{ type: 'mesh', id: 'A', props: { color: '#fff' }, children: [] }] };
+    expect(withoutFiles(scene)).toEqual({ scene, said: [] });
+    expect(withoutFiles(scene).scene).toBe(scene);
   });
 
   it('refuses picture and model files by name, wherever they sit in the scene', () => {

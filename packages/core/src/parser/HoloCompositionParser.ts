@@ -1541,8 +1541,9 @@ export class HoloCompositionParser {
       const value = this.parseValue();
 
       // Override light type if declared as property
-      if (key === 'type' && typeof value === 'string' && lightTypeNames[value]) {
-        lightType = lightTypeNames[value]!;
+      const kind = typeof value === 'string' ? lightTypeNames[value.replace(/_light$/, '')] : undefined;
+      if (key === 'type' && kind) {
+        lightType = kind;
       } else {
         properties.push({ type: 'LightProperty', key, value });
       }

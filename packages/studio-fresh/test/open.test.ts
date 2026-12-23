@@ -76,9 +76,16 @@ describe('rule 2: the same door', () => {
     vi.stubEnv('NEXTAUTH_URL', 'http://127.0.0.1');
     expect((await post({ open: BALL })).status).toBe(401);
   });
-  it('refuses files and web addresses, too much text, and nothing', async () => {
+  it('shows a scene that names files without them: none reaches the browser, and each is named', async () => {
+    const out = await post({ open: `${BALL.replace(/\}\s*$/, '')}  object "Chair" { src: "https://example.com/a.glb" }\n}` });
+    expect(out.status).toBe(200);
+    expect(JSON.stringify(out.body.scene)).toContain('"wireframe":true');
+    expect(JSON.stringify(out.body.scene)).toContain('#ff0000');
+    expect(JSON.stringify(out.body.scene)).not.toMatch(/example|glb/);
+    expect(out.body.missing).toContain('"Chair" from files (a wire box marks each place)');
+  });
+  it('refuses too much text, and nothing', async () => {
     const said = async (open: unknown) => { const { status, body } = await post({ open }); expect(status).toBe(400); expect(body.scene).toBeUndefined(); return body.message; };
-    expect(await said(BALL.replace('color: "#ff0000"', 'src: "https://example.com/a.glb"'))).toMatch(/picture or model files.*Nothing was opened/);
     expect(await said(BALL + ' '.repeat(3) + '//' + 'x'.repeat(MAX_SCENE_CHARS))).toMatch(/too long.*Nothing was opened/);
     expect(await said('  ')).toMatch(/Paste/);
     expect(await said(7)).toMatch(/Paste/);

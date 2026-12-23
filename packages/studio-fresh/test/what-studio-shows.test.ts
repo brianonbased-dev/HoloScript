@@ -312,10 +312,46 @@ describe('rule 3: the list is what the renderer draws', () => {
     expect(kinds.size).toBe(LIGHTS.length);
     expect(sceneIRRenderableKind('fog')).toBe('group'); // the control: drawn as nothing
   });
+  it('a lamp written as an object is a lamp, in both spellings', () => {
+    for (const word of LIGHTS.flatMap((kind) => [kind, `${kind}_light`])) {
+      for (const block of ['light', 'object']) {
+        const reading = readScene(scene(`${block} "L" { type: "${word}" intensity: 0.5 color: "#ffeedd" }\n${ball()}`));
+        expect(reading.ok && reading.missing, `${block} ${word}`).toEqual([]);
+        const nodes = (reading as { scene: { children: Array<{ id?: string; type: string }> } }).scene.children;
+        expect(sceneIRRenderableKind(nodes.find((n) => n.id === 'L')!.type), `${block} ${word}`).toBe('light');
+      }
+    }
+    // The controls: no such lamp, a lamp's words on a shape, and a shape's words on a lamp.
+    expect(notShown(scene('object "L" { type: "traffic_light" }')).join()).toContain('traffic light');
+    expect(notShown(scene('object "L" { geometry: "cube" intensity: 2 }'))).toEqual(['the setting "intensity"']);
+    expect(notShown(scene('object "L" { type: "point_light" roughness: 1 }'))).toEqual(['the setting "roughness"']);
+    expect(notShown(scene('object "L" { type: "point_light" on_click() { this.color = "#fff" } }')).join()).toContain('click');
+  });
+  it('shadows for the whole scene are there, or named', () => {
+    const cast = (said: string) => {
+      const reading = readScene(scene(`environment { shadows: ${said} }\n${ball()}`)) as { scene: never; missing: string[] };
+      const shadow = sceneForWindow(reading.scene).children!.find((n) => n.id === 'Ball')!.props.sceneShadow as { cast: boolean } | undefined;
+      return [shadow?.cast ?? false, reading.missing];
+    };
+    for (const said of ['true', '"pcf"', '"pcf_soft"', '"soft"']) expect(cast(said), said).toEqual([true, []]);
+    expect(cast('false')).toEqual([false, []]);
+    const lamp = (env: string, said = 'true') => notShown(scene(`${env}\nlight "L" { type: "point" cast_shadows: ${said} }\n${ball()}`));
+    expect(lamp('environment { shadows: true }')).toEqual([]);
+    expect(lamp('')).toEqual(['shadows written this way']);
+    expect(lamp('environment { shadows: false }')).toEqual(['shadows written this way']);
+    expect(lamp('', 'false')).toEqual([]);
+    expect(cast('"purple"')).toEqual([false, ['shadows written this way']]);
+  });
+  it('the simplest starter HoloScript gives new people shows in full', () => {
+    const starter = readFileSync(path.join(__dirname, '../../create-holoscript/templates/instant/src/scene.holo'), 'utf8');
+    expect(readScene(starter)).toMatchObject({ ok: true, missing: [] });
+  });
   it('every sky word on it has a sky, and every sky has a word', () => {
     expect([...SKIES].sort()).toEqual(SKY_WORDS.map(([word]) => word).sort());
     for (const word of SKIES) expect(skyNamed(`old_${word}`), word).toBeTruthy();
     expect(skyNamed('underwater')).toBeNull(); // the control
+    // A file is no sky, whatever word is in its name.
+    expect(notShown(scene(`environment { skybox: "hdri/dawn_pond.hdr" }\n${ball()}`))).toEqual(['the sky from a file']);
   });
   it('every material on it is one the compiler knows', () => {
     for (const word of MATERIALS) {

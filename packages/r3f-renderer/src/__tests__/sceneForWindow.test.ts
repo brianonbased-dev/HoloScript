@@ -4,6 +4,8 @@ import { parseHolo, SceneIRCompiler, toPlainSceneIR } from '@holoscript/core/com
 import type { R3FNode } from '@holoscript/core';
 import { findNode, sceneForWindow } from '../utils/sceneForWindow';
 import { SKY_WORDS, skyNamed, skyPixels } from '../utils/skies';
+import { Group, Material, Mesh } from 'three';
+import { remakeSurfaces } from '../components/SceneSurroundings';
 import { signLines, MAX_SIGN_CHARS } from '../components/TextSign';
 
 function read(body: string): (id: string) => Record<string, any> {
@@ -63,6 +65,26 @@ describe('shadows', () => {
     expect(get('A').sceneShadow).toEqual({ cast: true, receive: true });
     expect(get('B').sceneShadow).toEqual({ cast: false, receive: true });
     expect(get('C').sceneShadow).toEqual({ cast: true, receive: false });
+  });
+
+  it('asked for by the scene, everything casts one but what says no', () => {
+    const things = `${thing('A', 'cube')}\n${thing('B', 'cube', 'cast_shadows: false')}\nspatial_group "G" {\n${thing('C', 'cube')}\n}`;
+    const get = read(`environment { shadows: true }\n${things}`);
+    expect(get('A').sceneShadow).toEqual({ cast: true, receive: true });
+    expect(get('B').sceneShadow).toEqual({ cast: false, receive: true });
+    expect(get('C').sceneShadow).toEqual({ cast: true, receive: true });
+    expect(read(things)('A').sceneShadow).toBeUndefined();
+  });
+
+  it('switched on later, every surface already drawn is made again, or it could not catch one', () => {
+    const [one, two, three] = [new Material(), new Material(), new Material()];
+    const scene = new Group().add(new Mesh(undefined, one), new Group().add(new Mesh(undefined, [two, three])));
+    remakeSurfaces(scene);
+    expect([one, two, three].map((m) => m.version)).toEqual([1, 1, 1]);
+  });
+
+  it('refused by the scene, nothing casts one', () => {
+    expect(read(`environment { shadows: false }\n${thing('A', 'cube', 'cast_shadows: true')}`)('A').sceneShadow).toBeUndefined();
   });
 });
 

@@ -5,7 +5,8 @@
  *   angles   the language's are degrees (docs/guides/objects.md); three.js wants radians
  *   planes   a plane with no angle lies flat as a floor, unless its own numbers make it a wall
  *   cones    round, unless the scene says how many sides
- *   shadows  things that ask to cast one do, and then everything catches them
+ *   shadows  things that ask to cast one do, and then everything catches them; a scene whose
+ *            environment asks for them (or refuses them) speaks for all that do not say
  *   hidden   `visible: false` takes a thing and its parts out, so nothing unseen can be clicked
  *   keys     each thing carries its place in the tree, for SceneReactions
  *
@@ -40,11 +41,21 @@ function castsShadow(node: R3FNode): boolean | undefined {
   return props.cast_shadow && typeof props.cast_shadow === 'object' ? true : undefined;
 }
 
-export function anyShadow(node: R3FNode): boolean {
-  return (node.type === 'mesh' && castsShadow(node) === true) || (node.children ?? []).some(anyShadow);
+/** What the scene's environment says about shadows for everything in it. Undefined when it does not. */
+function sceneShadows(node: R3FNode): boolean | undefined {
+  return firstTrue(findNode(node, 'Environment')?.props?.shadows);
 }
 
-function meshProps(node: R3FNode, shadows: boolean): Props {
+function castsAny(node: R3FNode, all: boolean): boolean {
+  return (node.type === 'mesh' && (castsShadow(node) ?? all)) || (node.children ?? []).some((child) => castsAny(child, all));
+}
+
+export function anyShadow(node: R3FNode): boolean {
+  const all = sceneShadows(node);
+  return all !== false && castsAny(node, all ?? false);
+}
+
+function meshProps(node: R3FNode, shadows: boolean, all: boolean): Props {
   const props: Props = { ...node.props };
   const isGround = node.id === COMPILER_GROUND;
   const turn = numbers(props.rotation);
@@ -62,14 +73,14 @@ function meshProps(node: R3FNode, shadows: boolean): Props {
   if (props.hsType === 'cone' && typeof props.radialSegments !== 'number') props.radialSegments = ROUND;
   if (shadows) {
     const receive = firstTrue(props.receive_shadows, props.receiveShadows, props.receiveShadow);
-    props.sceneShadow = { cast: castsShadow(node) ?? false, receive: receive ?? true };
+    props.sceneShadow = { cast: castsShadow(node) ?? all, receive: receive ?? true };
   }
   return props;
 }
 
-export function sceneForWindow(node: R3FNode, shadows = anyShadow(node), key = ''): R3FNode {
+export function sceneForWindow(node: R3FNode, shadows = anyShadow(node), key = '', all = sceneShadows(node) ?? false): R3FNode {
   let props = node.props ?? {};
-  if (node.type === 'mesh') props = meshProps(node, shadows);
+  if (node.type === 'mesh') props = meshProps(node, shadows, all);
   else if (node.type === 'group' || node.type === 'Text') {
     const turn = numbers(props.rotation);
     if (turn?.length === 3) props = { ...props, rotation: turn.map((n) => (n * Math.PI) / 180) };
@@ -79,7 +90,7 @@ export function sceneForWindow(node: R3FNode, shadows = anyShadow(node), key = '
   }
   if (node.type === 'mesh' || node.type === 'Text') props = { ...props, sceneKey: key };
   const children = node.children
-    ?.map((child, i) => sceneForWindow(child, shadows, key ? `${key}.${i}` : `${i}`))
+    ?.map((child, i) => sceneForWindow(child, shadows, key ? `${key}.${i}` : `${i}`, all))
     .filter((child) => child.props.visible !== false);
   return { ...node, props, children };
 }

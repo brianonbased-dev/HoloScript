@@ -10,8 +10,10 @@
  *
  * The answer carries the scene twice: as the text the AI wrote (code) and as scene data
  * the 3D window draws (scene, from lib/sceneFromCode.ts). A scene Studio cannot read in
- * full, one with nothing in it to see, or one that names picture or model files (which
- * the window would make the visitor's browser fetch) is a failure like any other: no scene.
+ * full, or one with nothing in it to see, is a failure like any other: no scene. Picture, model
+ * and sound files are never sent on: the window would make the visitor's browser fetch them. When
+ * the visitor's own scene names some, the rest of it is shown with a wire box in each one's place,
+ * and the page names them. An AI answer that brings in files is a failure.
  *
  * To open a scene the visitor already has, written by them or by their own AI agent, the page
  * sends it as `open`. It goes through the same sign-in and the same reading, and no AI is asked:
@@ -48,6 +50,8 @@ export const MAX_PROMPT_CHARS = 2000;
 export const MAX_CURRENT_CHARS = 20_000;
 export const HOUSE_AI = new Set(['holollama', 'holoserve']);
 const TIMEOUT_MS = 60_000;
+/** A scene that names files shows without them, each place marked (lib/sceneFromCode.ts). */
+const STAND_INS = { standIns: true };
 
 const MSG = {
   method: 'Use POST to build a scene.',
@@ -94,12 +98,12 @@ function open(pasted: unknown, res: NextApiResponse<Reply>) {
   if (!text) return res.status(400).json({ message: OPEN_MSG.empty });
   if (text.length > MAX_SCENE_CHARS) return res.status(400).json({ message: OPEN_MSG.tooLong });
   const code = gatherParts(text).trim();
-  const reading = readScene(code);
+  const reading = readScene(code, STAND_INS);
   if (reading.ok) return res.status(200).json({ code, scene: reading.scene, missing: reading.missing });
   if (reading.why === 'files') return res.status(400).json({ message: OPEN_MSG.files });
   if (reading.why === 'empty') return res.status(400).json({ message: OPEN_MSG.nothing + notShownNote(reading.missing ?? []) });
   // Gathering moves lines, so the line is counted in the text as it was pasted.
-  const asPasted = code === text ? reading : readScene(text);
+  const asPasted = code === text ? reading : readScene(text, STAND_INS);
   const line = asPasted.ok ? undefined : asPasted.line;
   const where = line ? ` The trouble starts near line ${line}.` : '';
   return res.status(400).json({ message: `Studio couldn't read that as a HoloScript scene.${where} Nothing was opened.` });
@@ -151,12 +155,14 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse<
   // A scene to change must read cleanly here before anything goes to the AI.
   let current = '';
   let currentScene: unknown = null;
+  let hasFiles = false;
   if (changing) {
     current = typeof body?.current === 'string' ? body.current.trim() : '';
     if (current.length > MAX_CURRENT_CHARS) return res.status(400).json({ message: CHANGE_MSG.longCurrent });
-    const reading = readScene(current);
+    const reading = readScene(current, STAND_INS);
     if (!reading.ok) return res.status(400).json({ message: CHANGE_MSG.badCurrent });
     currentScene = reading.scene;
+    hasFiles = !readScene(current).ok;
   }
 
   let resolved;
@@ -191,7 +197,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse<
 
   const code = typeof result?.code === 'string' ? result.code.trim() : '';
   if (!code) return res.status(502).json({ message: say.noScene });
-  const reading = readScene(code);
+  // The house AI is told to use no files. It may only keep the ones the visitor's scene came with.
+  const reading = readScene(code, hasFiles ? STAND_INS : {});
   if (!reading.ok) {
     return res.status(502).json({
       message: reading.why === 'files' ? say.files : say.unreadable + notShownNote(reading.missing ?? []),

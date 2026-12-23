@@ -28,6 +28,10 @@ export const SHAPES = [
 export const MOTIONS = ['bounce', 'spin', 'sway', 'float', 'oscillate', 'pulse', 'grow-shrink', 'flicker'];
 /** The light words the renderer has lights for. */
 export const LIGHTS = ['directional', 'point', 'spot', 'hemisphere', 'ambient', 'area'];
+/** `point` and `point_light` are the same lamp (core's SceneIRCompiler.ts, lampKind). */
+const isLamp = (word: string) => LIGHTS.includes(word.replace(/_light$/, ''));
+/** `shadows:` for a whole scene (core's SceneIRCompiler.ts, SHADOW_STYLES). */
+const SCENE_SHADOWS = new Set(['true', 'false', 'pcf', 'pcf_soft', 'soft']);
 /**
  * Core's MATERIAL_PRESETS that change the picture (each seen in a browser, 2026-12-22). Wood and
  * rubber do not: the shape looks the same as without them.
@@ -75,11 +79,15 @@ const REACTIONS = new Map([
 /** Traits that ask for a reaction without saying what it is. */
 const ASKS_TO_REACT = new Map([['clickable', 'click'], ['pointable', 'click'], ['hoverable', 'hover']]);
 
-/** On a thing. A light needs no word: the window's own lamp throws the shadows. */
+/**
+ * On a thing. On a lamp it needs something that casts one: `shadows: true` for the whole scene, or
+ * it is named.
+ */
 export const SHADOW = [
   'cast_shadows', 'castShadows', 'cast_shadow', 'castShadow',
   'receive_shadows', 'receiveShadows', 'receive_shadow', 'receiveShadow',
 ];
+const LAMP_SHADOW = new Set(SHADOW.filter((word) => word.startsWith('cast')));
 const LIGHT = [
   'type', 'light_type', 'color', 'intensity', 'position', 'distance', 'decay', 'angle', 'penumbra',
   'ground_color', 'groundColor', 'width', 'height',
@@ -105,7 +113,7 @@ const SETTINGS: ReadonlyMap<Place, ReadonlySet<string>> = new Map<Place, Readonl
   ['light', new Set(LIGHT)],
   ['material', new Set(['preset', ...SURFACE])],
   ['own_material', OWN_MATERIAL],
-  ['environment', new Set(['ambient_light', 'skybox', 'preset', 'fog', 'render_mode'])],
+  ['environment', new Set(['ambient_light', 'skybox', 'preset', 'fog', 'render_mode', 'shadows'])],
   ['camera', new Set([...AIM, ...LOOK, 'position', 'look_at', 'lookAt', 'fov', 'field_of_view'])],
   ['fog', new Set(['color', 'near', 'far'])],
 ]);
@@ -218,6 +226,8 @@ export function notShown(code: string): string[] {
   );
   const imported = new Set<string>();
   let scenes = 0;
+  let lampsCast = false;
+  let sceneCasts = false;
   const reactsTo = new Set<string>();
   const asksToReact = new Map<string, string>();
   let at = 0;
@@ -258,12 +268,17 @@ export function notShown(code: string): string[] {
   const checkSetting = (place: Place, key: string, tokensOfValue: Token[]) => {
     const first = tokensOfValue[0];
     const word = first && (first.kind === 'text' || first.kind === 'word') ? first.text.trim() : '';
+    if (place === 'light' && LAMP_SHADOW.has(key) && (word === 'true' || word === 'false')) {
+      if (word === 'true') lampsCast = true;
+      return;
+    }
+    if (place === 'environment' && key === 'shadows' && SCENE_SHADOWS.has(word)) sceneCasts = word !== 'false';
     if ((key === 'geometry' || key === 'mesh') && place === 'object') {
       if (!SHAPES.includes(word)) found.add(`${a(tidy(plain(word)) || 'shape')} (it comes out as a box)`);
       return;
     }
     if (key === 'type' && (place === 'object' || place === 'light')) {
-      if (!LIGHTS.includes(word)) missing(word || key, 'the kind');
+      if (!isLamp(word)) missing(word || key, 'the kind');
       return;
     }
     if (NOTES.has(key)) return;
@@ -277,12 +292,14 @@ export function notShown(code: string): string[] {
       return;
     }
     if (key === 'render_mode' && word !== 'world') missing(key, 'the setting');
+    else if (key === 'shadows' && !SCENE_SHADOWS.has(word)) missing(key, 'the setting');
     else if (key === 'animate' && !MOTIONS.includes(word.toLowerCase())) {
       found.add(`the movement "${tidy(plain(word))}"`);
     } else if (place === 'environment' && (key === 'skybox' || key === 'preset')) {
       const colour = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(word);
       const parts = word.toLowerCase().split(/[^a-z]+/);
-      if (word !== 'none' && !colour && !parts.some((part) => SKIES.includes(part))) {
+      if (/\.\w+$|:\/\//.test(word)) found.add('the sky from a file');
+      else if (word !== 'none' && !colour && !parts.some((part) => SKIES.includes(part))) {
         found.add(`the sky "${tidy(plain(word))}"`);
       }
     } else if ((key === 'material' || key === 'preset') && word) {
@@ -291,15 +308,16 @@ export function notShown(code: string): string[] {
     }
   };
 
-  /** Is the block just opened one with `geometry: "text"` (or the older `type: "text"`)? */
-  const isWriting = () => {
+  /** What the block just opened says it is: its last `geometry:`, `mesh:` or `type:`, as the compiler reads it. */
+  const saysItIs = () => {
     let depth = 0;
+    let said = '';
     for (let i = at; i < tokens.length; i++) {
       if (isMark('{', i)) depth++;
-      else if (isMark('}', i) && depth-- === 0) return false;
-      else if (depth === 0 && /^(?:geometry|type)$/.test(tokens.at(i)?.text ?? '') && isMark(':', i + 1) && tokens.at(i + 2)?.text === 'text') return true;
+      else if (isMark('}', i) && depth-- === 0) break;
+      else if (depth === 0 && /^(?:geometry|mesh|type)$/.test(tokens.at(i)?.text ?? '') && isMark(':', i + 1)) said = tokens.at(i + 2)?.text ?? '';
     }
-    return false;
+    return said;
   };
 
   /** An ability (`@name`, with its settings). Written before the {, that { is the thing's own. */
@@ -388,7 +406,7 @@ export function notShown(code: string): string[] {
         at--;
         bracket();
       } else if (kind === 'composition' || kind === 'scene') inside('root');
-      else if (kind === 'text' || (kind === 'object' && isWriting())) {
+      else if (kind === 'text' || (kind === 'object' && saysItIs() === 'text')) {
         // The window draws writing that stands on its own, not writing kept inside another thing.
         if (place === 'root' || place === 'group') inside('text', kind === 'object');
         else {
@@ -396,7 +414,8 @@ export function notShown(code: string): string[] {
           at--;
           bracket();
         }
-      } else if (kind === 'object' || kind === 'template') inside('object', true);
+      } else if ((kind === 'object' || kind === 'template') && isLamp(saysItIs())) inside('light');
+      else if (kind === 'object' || kind === 'template') inside('object', true);
       else if (kind === 'spatial_group' || kind === 'group') inside('group');
       else if (kind === 'environment') inside('environment');
       else if (kind === 'camera' && place === 'root' && (!header[0] || header[0].text === 'perspective')) inside('camera');
@@ -414,6 +433,7 @@ export function notShown(code: string): string[] {
     }
   };
   inside('root');
+  if (lampsCast && !sceneCasts) missing('shadows', 'the setting');
   for (const [word, moment] of asksToReact) if (!reactsTo.has(moment)) missing(word, 'the ability');
   return [...found];
 }
@@ -484,4 +504,20 @@ export function studioGuide(): string {
     'Do not use files, physics, timelines, states or any other trait or block: nothing would show.',
     "If the request asks for something this list cannot do, leave it out and write one line inside the composition for it: // can't show: <what it was, in the visitor's words>",
   ].join('\n');
+}
+
+/** `"Chair", "Lamp" and 3 more`. */
+function namesOf(ids: readonly string[]): string {
+  const names = [...new Set(ids.map((id) => (tidy(id) ? `"${tidy(id)}"` : 'a thing without a name')))];
+  const shown = names.slice(0, 3);
+  const last = names.length > 3 ? `${names.length - 3} more` : shown.length > 1 ? shown.pop() : '';
+  return shown.join(', ') + (last ? ` and ${last}` : '');
+}
+/** What is said of things that come from files (sceneFromCode.ts, withoutFiles). */
+export function fromFiles(places: readonly string[], surfaces: readonly string[], sounds: readonly string[]): string[] {
+  return [
+    ...(places.length ? [`${namesOf(places)} from files (a wire box marks each place)`] : []),
+    ...(surfaces.length ? [`the files ${namesOf(surfaces)} ${surfaces.length > 1 ? 'use' : 'uses'}`] : []),
+    ...(sounds.length ? [`the sound of ${namesOf(sounds)}`] : []),
+  ];
 }

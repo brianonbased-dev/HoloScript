@@ -135,12 +135,15 @@ describe('rule 2: the scene to change must read cleanly before anything goes to 
     expect(received).toHaveLength(0);
   });
 
-  it('refuses a scene that names a file the browser would fetch', async () => {
-    answer = fenced(BLUE);
+  it('changes a scene that came with files, and still sends none to the browser', async () => {
     const linked = 'composition "Linked" {\n  object "Floor" {\n    geometry: "plane"\n    material: { albedo_map: "https://example.com/wood.png" }\n  }\n}';
+    answer = fenced(linked.replace('"plane"', '"plane"\n    color: "#0000ff"'));
     const out = await post({ prompt: 'make it blue', current: linked });
-    expect(out).toEqual({ status: 400, body: { message: BAD } });
-    expect(received).toHaveLength(0);
+    expect(out.status).toBe(200);
+    expect(received).toHaveLength(1);
+    expect(JSON.stringify(out.body.scene)).toContain('#0000ff');
+    expect(JSON.stringify(out.body.scene)).not.toMatch(/example|wood|albedo/);
+    expect(out.body.missing).toContain('the files "Floor" uses');
   });
 
   it('refuses a scene too long to send', async () => {

@@ -6,10 +6,13 @@
  * mistakes in it, or a scene with nothing in it to see, gives null, and the page then
  * shows no scene at all. Never half a scene, never a made-up one.
  *
- * Second rule: a scene that names picture, model or sound files, or web addresses, is
- * refused too. The 3D window would make each visitor's browser fetch them (the
+ * Second rule: nothing that names a picture, model or sound file, or a web address, is ever
+ * sent to the window. The 3D window would make each visitor's browser fetch them (the
  * renderer's texture loader takes any address, from any site), and a missing picture
- * can break the window. Studio's scenes stand on their own: shapes, colours and light.
+ * can break the window. Such a scene is refused, or, on the Build page, they are taken out
+ * first (withoutFiles): the rest of the scene shows, a
+ * wire box stands where a model or picture goes, and the page names each. What comes out is
+ * then checked as before (namesAFile), and one name left in it refuses the whole scene.
  *
  * What Studio read but the window cannot show is named, never passed over: see `missing`.
  *
@@ -18,7 +21,7 @@
 // The parser comes from the scene entry, not @holoscript/core/parser: once bundled, that entry's
 // parser is never set up (core's package-exports-bundled test).
 import { parseHolo, SceneIRCompiler, toPlainSceneIR } from '@holoscript/core/compiler/scene-ir';
-import { notAimed, notFollowed, notHollow, notPlaced, notShown } from './whatStudioShows';
+import { fromFiles, notAimed, notFollowed, notHollow, notPlaced, notShown } from './whatStudioShows';
 
 /** Longer answers are refused before they are read. */
 export const MAX_SCENE_CHARS = 100_000;
@@ -30,6 +33,8 @@ const ADDRESS = /^(?:https?:|\/\/|data:|blob:|file:|ftp:|wss?:|javascript:)/i;
 /** Picture, model, sound and font files (checked at the end of any text in the scene). */
 const FILE_ENDING =
   /\.(?:png|jpe?g|gif|webp|avif|bmp|svg|ico|tiff?|ktx2?|basis|hdr|exr|tga|dds|glb|gltf|obj|fbx|usdz?|ply|stl|splat|spz|drc|mp4|webm|mov|m4v|ogv|mp3|wav|ogg|m4a|aac|flac|ttf|otf|woff2?)(?:[?#].*)?$/i;
+const SOUND_ENDING = /\.(?:mp3|wav|ogg|m4a|aac|flac)(?:[?#].*)?$/i;
+const PICTURE_ENDING = /\.(?:png|jpe?g|gif|webp|avif|bmp|svg|ico|tiff?|tga|mp4|webm|mov|m4v|ogv)(?:[?#].*)?$/i;
 /** Settings the renderer's texture loader reads (r3f-renderer hooks/useHoloTextures.ts). */
 const TEXTURE_KEY = /^(?:textureMaps|textures)$|(?:Map|_map)$/;
 
@@ -66,6 +71,78 @@ export function namesAFile(value: unknown): boolean {
     return true;
   }
   return found;
+}
+
+/** Does this one value, under this name, ask for a file? */
+function asksForFile(key: string, item: unknown): boolean {
+  if (TEXTURE_KEY.test(key) && isFilled(item)) return true;
+  return typeof item === 'string' && (ADDRESS.test(item.trim()) || FILE_ENDING.test(item.trim()));
+}
+
+type SceneNode = { type?: unknown; id?: unknown; props?: object; children?: unknown };
+/** How thick the wire box of a picture is, beside its height and width. */
+const PICTURE_DEPTH = 0.02;
+
+/** The wire box that stands where a model or a picture goes: same place, turn and size. */
+function wireBox(node: SceneNode, flat: boolean) {
+  const { position, rotation, scale, visible } = (node.props ?? {}) as Record<string, unknown>;
+  const [x, y, z] = Array.isArray(scale) ? scale : [1, 1, 1];
+  return {
+    type: 'mesh',
+    id: node.id,
+    props: {
+      hsType: 'cube',
+      size: 1,
+      position,
+      rotation,
+      visible,
+      scale: [x, y, flat ? PICTURE_DEPTH : z],
+      color: '#7a7a85',
+      materialProps: { wireframe: true },
+      castShadow: false,
+    },
+    children: [],
+    traits: {},
+    directives: [],
+  };
+}
+
+/**
+ * The scene with every file and web address taken out of it, and what to say about each. A scene
+ * that names none comes back as it was. `readScene` checks the result: this is not the gate.
+ */
+export function withoutFiles(scene: unknown): { scene: unknown; said: string[] } {
+  if (!namesAFile(scene)) return { scene, said: [] };
+  const places: string[] = [];
+  const surfaces: string[] = [];
+  const sounds: string[] = [];
+  const clean = (node: unknown, depth: number): unknown[] => {
+    if (!node || typeof node !== 'object' || depth > MAX_DEPTH) return [];
+    const { children, ...own } = node as SceneNode;
+    const id = typeof own.id === 'string' ? own.id : '';
+    const kept = Array.isArray(children) ? children.flatMap((child) => clean(child, depth + 1)) : children;
+    if (!namesAFile(own)) return [{ ...own, children: kept }];
+    const { src, hsType } = (own.props ?? {}) as { src?: unknown; hsType?: unknown };
+    const file = [src, hsType].find((said) => typeof said === 'string' && FILE_ENDING.test(said.trim()));
+    if (own.type === 'gltfModel' || asksForFile('', hsType)) {
+      if (typeof file === 'string' && SOUND_ENDING.test(file.trim())) {
+        sounds.push(id);
+        return Array.isArray(kept) ? kept : [];
+      }
+      places.push(id);
+      const box = wireBox(own, typeof file === 'string' && PICTURE_ENDING.test(file.trim()));
+      return [{ ...box, children: kept }];
+    }
+    // A sky from a file is named where the text is read (whatStudioShows.ts).
+    if (own.type !== 'Environment') surfaces.push(id);
+    const rest = JSON.parse(JSON.stringify(own, (key: string, item: unknown) => (asksForFile(key, item) ? undefined : item)));
+    return [{ ...rest, children: kept }];
+  };
+  try {
+    return { scene: clean(scene, 0).at(0), said: fromFiles(places, surfaces, sounds) };
+  } catch {
+    return { scene, said: [] };
+  }
 }
 
 /** True when the scene holds at least one shape the 3D window draws. */
@@ -122,8 +199,13 @@ export type SceneReading =
   | { ok: true; scene: unknown; missing: string[] }
   | { ok: false; why: 'unreadable' | 'files' | 'empty'; missing?: string[]; line?: number };
 
-/** Read a scene's text. Says why when there is no scene to show, and the line of the first mistake. */
-export function readScene(code: unknown): SceneReading {
+/**
+ * Read a scene's text. Says why when there is no scene to show, and the line of the first mistake.
+ * A scene that names files is refused, unless `standIns` asks for the rest of it with wire boxes in
+ * their place: the Build page does. Sharing and Google Drive do not, so nothing is kept or sent to
+ * others that points at a file elsewhere.
+ */
+export function readScene(code: unknown, { standIns = false }: { standIns?: boolean } = {}): SceneReading {
   if (typeof code !== 'string' || !code.trim() || code.length > MAX_SCENE_CHARS) {
     return { ok: false, why: 'unreadable' };
   }
@@ -138,8 +220,10 @@ export function readScene(code: unknown): SceneReading {
   } catch {
     return { ok: false, why: 'unreadable' };
   }
-  if (namesAFile(scene)) return { ok: false, why: 'files' };
-  const missing = [...new Set([...notShown(code), ...leftOut(scene)])];
+  const own = standIns ? withoutFiles(scene) : { scene, said: [] };
+  if (namesAFile(own.scene)) return { ok: false, why: 'files' };
+  const missing = [...new Set([...own.said, ...notShown(code), ...leftOut(own.scene)])];
+  scene = own.scene;
   if (!hasSomethingToSee(scene)) return { ok: false, why: 'empty', missing };
   return { ok: true, scene, missing };
 }

@@ -2087,6 +2087,19 @@ function hasWalls(shape: string, hollow: unknown): boolean {
   return (shape === 'cube' || shape === 'box') && typeof thick === 'number' && thick > 0;
 }
 
+const LAMP_KINDS = ['directional', 'point', 'spot', 'hemisphere', 'ambient', 'area'];
+
+/** `point` or `point_light` as `point`; undefined for a word that is no lamp. */
+function lampKind(word: unknown): string | undefined {
+  return LAMP_KINDS.find((kind) => word === kind || word === `${kind}_light`);
+}
+
+/** Every way a lamp says whether it casts shadows. */
+const LAMP_SHADOW = ['castShadow', 'cast_shadow', 'castShadows', 'cast_shadows'];
+
+/** Named ways of smoothing a shadow's edge. All of them ask for shadows. */
+const SHADOW_STYLES = new Set<unknown>(['pcf', 'pcf_soft', 'soft']);
+
 export class SceneIRCompiler {
   // ─── Options & Quality Tier ────────────────────────────────────────────
 
@@ -3220,7 +3233,7 @@ export class SceneIRCompiler {
       for (const prop of light.properties as CompositionChild[]) {
         const key = prop.key as string;
         const value = prop.value;
-        if (key === 'cast_shadow' || key === 'castShadow') {
+        if (LAMP_SHADOW.includes(key)) {
           props.castShadow = value;
         } else if (key === 'ground_color' || key === 'groundColor') {
           props.groundColor = value;
@@ -3333,6 +3346,14 @@ export class SceneIRCompiler {
       }
     }
 
+    // Shadows for the whole scene. Kept on the Environment node, for the renderer to follow.
+    const shadows: { shadows?: boolean } =
+      typeof envProps.shadows === 'boolean'
+        ? { shadows: envProps.shadows }
+        : SHADOW_STYLES.has(envProps.shadows)
+          ? { shadows: true }
+          : {};
+
     // Environment preset (skybox or preset name)
     const presetName = (envProps.skybox || envProps.preset) as string | undefined;
     if (presetName) {
@@ -3342,6 +3363,7 @@ export class SceneIRCompiler {
           this.createNode('Environment', {
             background: true,
             preset: preset.envPreset || presetName,
+            ...shadows,
           })
         );
 
@@ -3409,7 +3431,7 @@ export class SceneIRCompiler {
           );
         }
       } else {
-        nodes.push(this.createNode('Environment', { background: true, preset: presetName }));
+        nodes.push(this.createNode('Environment', { background: true, preset: presetName, ...shadows }));
       }
     } else {
       // No skybox or preset: the block still sets the scene's lighting. The
@@ -3418,7 +3440,7 @@ export class SceneIRCompiler {
       // a node with its default HDRI preset ("studio"), where a tree without one
       // gets the viewport's own fallback ("apartment") instead. Emit the same
       // node, so both readings light the scene the same way.
-      nodes.push(this.createNode('Environment', {}));
+      nodes.push(this.createNode('Environment', { ...shadows }));
     }
 
     // Explicit ambient_light
@@ -3534,12 +3556,10 @@ export class SceneIRCompiler {
           const valStr = value as string;
           if (['text', 'sparkles', 'portal', 'audio'].includes(valStr)) {
             geometryType = valStr;
-          } else if (
-            ['directional', 'point', 'spot', 'hemisphere', 'ambient', 'area'].includes(valStr)
-          ) {
-            // Light-type shorthand: type: "directional" implies a light
+          } else if (lampKind(valStr)) {
+            // Light-type shorthand: type: "directional" (or "directional_light") implies a light
             geometryType = 'light';
-            props.lightType = valStr;
+            props.lightType = lampKind(valStr);
           } else {
             props[key] = value;
           }
@@ -4019,6 +4039,11 @@ export class SceneIRCompiler {
       };
       type = lightMapping[lightType as string] || 'directionalLight';
       delete props.lightType;
+      // The same as in a light block: any spelling, and sun and spot lamps cast unless told not to.
+      const said = LAMP_SHADOW.find((word) => props[word] !== undefined);
+      const casts = said ? props[said] : type === 'directionalLight' || type === 'spotLight';
+      for (const word of LAMP_SHADOW) delete props[word];
+      if (said || casts) props.castShadow = casts;
     } else if (geometryType === 'text') {
       type = 'Text';
     } else if (geometryType === 'sparkles') {

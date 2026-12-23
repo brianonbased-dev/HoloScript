@@ -8,11 +8,12 @@ import {
   createElement,
   useLayoutEffect,
   useMemo,
+  useRef,
   type ReactElement,
   type ReactNode,
 } from 'react';
-import { useThree } from '@react-three/fiber';
-import { Color, Fog, type PerspectiveCamera, type Texture } from 'three';
+import { useFrame, useThree } from '@react-three/fiber';
+import { Color, Fog, type Mesh, type Object3D, type PerspectiveCamera, type Texture } from 'three';
 import type { R3FNode } from '@holoscript/core';
 import { skyNamed, skyTexture } from '../utils/skies';
 import { lookAround, type LookRules } from '../utils/lookAround';
@@ -37,6 +38,17 @@ function point(value: unknown): [number, number, number] | null {
   return Array.isArray(value) && value.length === 3 && value.every((n) => Number.isFinite(n))
     ? (value as [number, number, number])
     : null;
+}
+
+/**
+ * three.js decides whether a surface can catch a shadow when it first draws it. A thing that stays
+ * while the scene around it changes has to be told that shadows were switched on or off.
+ */
+export function remakeSurfaces(scene: Object3D): void {
+  scene.traverse((thing) => {
+    const { material } = thing as Mesh;
+    for (const one of Array.isArray(material) ? material : [material]) if (one) one.needsUpdate = true;
+  });
 }
 
 interface SceneSurroundingsProps {
@@ -132,13 +144,24 @@ export function SceneSurroundings({
   }, [camera, gl, invalidate, byHand, viewText]);
 
   const shadows = anyShadow(node);
-  useLayoutEffect(() => {
-    if (!shadows || gl.shadowMap.enabled) return undefined;
+  const switchedOn = useRef(false);
+  const switchOn = () => {
+    if (!shadows || gl.shadowMap.enabled) return;
+    switchedOn.current = true;
     gl.shadowMap.enabled = true;
+    remakeSurfaces(scene);
+  };
+  useLayoutEffect(() => {
+    switchOn();
     return () => {
+      if (!switchedOn.current) return;
+      switchedOn.current = false;
       gl.shadowMap.enabled = false;
+      remakeSurfaces(scene);
     };
-  }, [gl, shadows]);
+  }, [gl, scene, shadows]);
+  // Looked at before every picture: <Canvas> switches shadows off again each time its page redraws.
+  useFrame(switchOn);
 
   return createElement(SurroundingsContext.Provider, { value: roomTexture ?? texture }, children);
 }
