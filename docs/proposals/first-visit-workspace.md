@@ -17,9 +17,21 @@ and the 2D-to-3D slicer fill in.
 
 ## Built now, on the draft branch and switched off
 
-Step 1. The page opens in a small room with a table, a ball and a lamp that lights when pressed. It
-says it is a starter and that it is not saved. After a failed build the page still shows no scene, as
+**The starter.** The page opens in a small room with a table, a ball and a lamp that lights when pressed. It
+says it is a starter. After a failed build the page still shows no scene, as
 its rule says, with a button back to the starter.
+
+**Kept between visits.** The last scene someone made is kept in their own browser, with its data and the
+list of what could not be shown. Next time it opens in place of the starter, with no sign-in, and nothing
+is sent anywhere. The page says it is in this browser only and that anyone who uses the browser can open
+it. "Start over" asks, removes it, and opens the starter.
+
+- A failed build still shows no scene. The scene from before stays kept, and a button opens it.
+- If the browser refuses or is full, the page says the scene is not saved.
+- If a kept scene breaks the page twice, it is left alone and the starter opens, so nobody is locked out.
+- One scene is kept, the newest. A new build replaces it. With two tabs open, the last one to build wins.
+- Signing out does not remove it. On a shared computer, "Start over" does.
+- Clearing the browser removes it, and some browsers clear it by themselves after a while.
 
 There is no scan button. Nothing behind one works yet (below), and a button that does nothing, or
 makes something up, would be worse than none.
@@ -32,7 +44,7 @@ makes something up, would be worse than none.
 | **The room reader has no trained model.** | Its own guide says no trained model is in the repo. The iPhone room scan is code for an iPhone app, not something a web page can use. | Needs a real reader before any scan button. |
 | **The 2D-to-3D slicer was not found by that name.** | In these three repos the nearest is the hologram maker. It gives one photo depth, like a relief picture, and does not join several photos into a room. Without its model it guesses depth from brightness. The other "slicer" here is for 3D printers. | Joseph to say if he means the hologram maker or something kept elsewhere. |
 | **New Studio refuses files.** | A scene may not name pictures or models, on purpose, so a scanned room could not be shown. | Allow only the visitor's own scan, kept by Studio, never an address. |
-| **Nothing is saved.** | Leaving the page loses the workspace. | Next step below. |
+| **Nothing was saved.** | Leaving the page lost the workspace. | Built: kept in the visitor's own browser. |
 | **No agents live in new Studio.** | There is only the house AI behind the text boxes, so "workspace" is still just a scene. | After saving. |
 | **Old Studio's workspace is a copy of a GitHub project.** | Its recommended quick start is GitHub, pick, deploy, live. | Do not carry it over. Bringing in a project can be an extra later. |
 | **Sign-in wording.** | A first-time visitor who presses Change is told "Please sign in again." | Change to "Please sign in", with the sign-in work. |
@@ -45,13 +57,14 @@ the law clerk reads the wording first.
 
 ## Order
 
-1. Keep the workspace between visits, in the visitor's own browser. Nothing goes to the server.
+1. Built: keep the workspace between visits, in the visitor's own browser. Nothing goes to the server.
 2. A place for agents in the workspace, starting with the house AI.
 3. A real photo or scan reader, tested against rooms with known sizes before anyone sees a button.
 
 ## What remains after this plan
 
 - Workspaces that follow a person from phone to computer. That needs storage on the server.
+- Getting back an earlier scene after a new build has replaced it.
 - More than one workspace, naming them, and choosing a different starter.
 - Opening the workspace in a headset.
 - Whether real first-time visitors understand the page. Nobody has been watched using it.

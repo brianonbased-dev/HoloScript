@@ -11,6 +11,7 @@ Job 1 test.
 | --- | --- |
 | `holo/build.holo` | The build screen, written in HoloScript. The only place the screen is authored. |
 | `pages/index.tsx` | **Generated** from `holo/build.holo` by the Native2D compiler. Do not edit; run `pnpm run holo`. |
+| `lib/keepWorkspace.ts` | The visitor's scene, kept between visits in their own browser. Nothing in it can send. |
 | `lib/useBuild.ts` | The screen's one piece of logic: send the words, show the answer, and on any failure show **no** scene. |
 | `test/fence.test.ts` | The fence, part 1 (`pnpm test`): the package's only server routes are Build, sign-in, the two share routes and the Google Drive route, and no code here may reach files, run programs, use git or GitHub clients, or import old Studio. Imports come from an exact list of entry points (nothing deep inside a package; next for its types only), from the house AI client only `resolveSovereignProvider` and types may be taken (its main entry also hands out a file reader and the outside-AI connections), and no import may pass through a folder the scan skips (test, node_modules, .next, holo or any name starting with a dot, at any depth). The TypeScript settings may not re-point imports (no paths, baseUrl or extends, no jsconfig.json): Next follows them, and a measured build swapped the house AI client for a hidden file that way. It reads each file as code (TypeScript parser): process only as process.env, no eval, Function, globalThis, module, require, Object, Proxy, arguments, with or the bundler's own names, no constructor, mainModule, require or process as a property in any spelling (after a dot, in brackets, by destructuring or as an object key), and every property name spelled out in the source. It plants each kind of opening in a copy, including 13 hidden-require forms, 13 destructuring forms, 12 more from a later sweep, 6 skipped-folder imports, 6 settings tricks and 12 house-AI-name and bundler-name forms, and checks it is caught. Adding a route means changing its list on purpose. |
 | `test/old-studio-gate.test.ts` | The fence, part 2: reads every old Studio route file and sends an outside GitHub account through old Studio's own gate on each route that is not public by old Studio's declared rule. Every try must be refused as "not on the invite list"; no workspace route may be public. Two controls make sure the check can fail. Old Studio's code is only read, never changed. |
@@ -43,7 +44,9 @@ There are no hand-written screen files. The render-surface gate
 (`scripts/holo-ci/check-render-surface-native.mjs`) checks this whole package by default.
 
 The first visit opens in a ready-made starter workspace (`lib/starterWorkspace.ts`), with no sign-in and
-no AI. It says it is a starter, and it is not saved yet. The plan, and what works against it, is in
+no AI. It says it is a starter. What the visitor makes is kept in their own browser and nowhere else
+(`lib/keepWorkspace.ts`), and is there when they come back; "Start over" asks, then removes it. The plan,
+and what works against it, is in
 [first-visit-workspace.md](../../docs/proposals/first-visit-workspace.md).
 
 ## Run it

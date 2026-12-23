@@ -50,12 +50,12 @@ describe('the first visit', () => {
     expect(win).toBeLessThan(change);
   });
 
-  it('says it is a starter, not something the AI built, and that it is not saved yet', () => {
+  it('says it is a starter, not something the AI built, and promises nothing about saving', () => {
     const { message, status } = onArrival();
     expect(status).toBe('idle');
     expect(message).toBe(MSG_STARTER);
     expect(message).toMatch(/starter workspace/);
-    expect(message).toMatch(/isn't saved/);
+    expect(message).not.toMatch(/save/);
     expect([MSG_BUILT, MSG_CHANGED]).not.toContain(message);
     expect(PAGE).not.toMatch(/the AI made/);
   });

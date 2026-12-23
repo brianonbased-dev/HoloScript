@@ -2,7 +2,8 @@
 // One job: type what you want, press Build, see it, then change it by saying what to
 // change. Nothing else lives here.
 // Everyone arrives in a ready-made starter workspace (lib/starterWorkspace.ts), before any
-// sign-in. After a failed build a button opens it again.
+// sign-in. What they make is kept in their own browser (lib/keepWorkspace.ts) and is there when
+// they come back. After a failed build a button opens it, or the starter if there is none.
 // A successful build shows the scene in the 3D window (holo/window.holo, compiled to
 // lib/SceneWindow.tsx), with the scene text the AI wrote under it. A failed build
 // shows no scene at all. A failed change keeps the scene the visitor had and says so
@@ -17,13 +18,13 @@ composition "BuildScreen" {
   }
 
   object "Root" {
-    @hook { name: "useBuild", import: "../lib/useBuild", returns: "status, message, code, scene, view, signin, home, build, change, openStarter" }
+    @hook { name: "useBuild", import: "../lib/useBuild", returns: "status, message, code, scene, view, signin, home, build, change, openStarter, back, saved, keptMessage, askingStartOver, openSaved, askStartOver, dontStartOver, startOver" }
     @layout { flex: "column", gap: "16px" }
     @theme { className: "fresh-root" }
 
     object "Styles" {
       @theme { tag: "style" }
-      @text { content: ".fresh-root{max-width:760px;margin:48px auto;padding:0 16px;font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#18181b} .fresh-root h1{margin:0;font-size:40px} .fresh-hint{font-size:18px;color:#52525b} .fresh-input{font-size:18px;padding:12px 14px;border:1px solid #a1a1aa;border-radius:10px} .fresh-button{align-self:flex-start;font-size:18px;padding:12px 28px;border:none;border-radius:10px;background:#2563eb;color:#fff;cursor:pointer} .fresh-status{font-size:18px;min-height:1.4em;margin:0} .fresh-scene-label{font-size:16px;color:#52525b;margin:8px 0 0} [data-holo-slot=SceneWindow]{height:420px;border-radius:10px;overflow:hidden;background:#f4f4f5} .fresh-link{font-size:18px;color:#2563eb} .fresh-share{display:flex;flex-direction:column;gap:12px} .fresh-note{font-size:16px;color:#3f3f46;margin:0} .fresh-ask{display:flex;flex-wrap:wrap;gap:12px;align-items:center;border:1px solid #a1a1aa;border-radius:10px;padding:16px} .fresh-ask .fresh-button{align-self:auto} .fresh-ask-text{flex:1 1 100%;font-size:18px;margin:0} .fresh-links-title{font-size:20px;font-weight:600;margin:8px 0 0} .fresh-row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;border-top:1px solid #d4d4d8;padding:12px 0} .fresh-address{flex:1 1 100%;font-size:16px;margin:0;overflow-wrap:anywhere} .fresh-made{flex:1 1 auto;font-size:14px;color:#52525b;margin:0} .fresh-small{font-size:16px;padding:10px 18px;border:1px solid #a1a1aa;border-radius:10px;background:#fff;color:#18181b;cursor:pointer} .fresh-scene{white-space:pre-wrap;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px;background:#f4f4f5;border-radius:10px;padding:14px;margin:0}" }
+      @text { content: ".fresh-root{max-width:760px;margin:48px auto;padding:0 16px;font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#18181b} .fresh-root h1{margin:0;font-size:40px} .fresh-hint{font-size:18px;color:#52525b} .fresh-input{font-size:18px;padding:12px 14px;border:1px solid #a1a1aa;border-radius:10px} .fresh-button{align-self:flex-start;font-size:18px;padding:12px 28px;border:none;border-radius:10px;background:#2563eb;color:#fff;cursor:pointer} .fresh-status{font-size:18px;min-height:1.4em;margin:0} .fresh-scene-label{font-size:16px;color:#52525b;margin:8px 0 0} [data-holo-slot=SceneWindow]{height:420px;border-radius:10px;overflow:hidden;background:#f4f4f5} .fresh-link{font-size:18px;color:#2563eb} .fresh-share{display:flex;flex-direction:column;gap:12px} .fresh-note{font-size:16px;color:#3f3f46;margin:0} .fresh-ask{display:flex;flex-wrap:wrap;gap:12px;align-items:center;border:1px solid #a1a1aa;border-radius:10px;padding:16px} .fresh-ask .fresh-button,.fresh-ask .fresh-small,.fresh-row .fresh-small{align-self:auto} .fresh-ask-text{flex:1 1 100%;font-size:18px;margin:0} .fresh-links-title{font-size:20px;font-weight:600;margin:8px 0 0} .fresh-row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;border-top:1px solid #d4d4d8;padding:12px 0} .fresh-address{flex:1 1 100%;font-size:16px;margin:0;overflow-wrap:anywhere} .fresh-made{flex:1 1 auto;font-size:14px;color:#52525b;margin:0} .fresh-small{align-self:flex-start;font-size:16px;padding:10px 18px;border:1px solid #a1a1aa;border-radius:10px;background:#fff;color:#18181b;cursor:pointer} .fresh-scene{white-space:pre-wrap;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px;background:#f4f4f5;border-radius:10px;padding:14px;margin:0}" }
     }
     object "Title" {
       @hook { name: "useSharing", import: "../lib/useShare", returns: "driveOn, driveReady, driveAsking, driveListed, driveLinks, driveMessage, askDrive, dontDrive, showDrive, shareToDrive, copyDrive, deleteFromDrive, sharing, keeps, shareReady, asking, made, newLink, listed, links, shareMessage, askToShare, dontShare, shareScene, deleteLink, copyLink" }
@@ -67,6 +68,45 @@ composition "BuildScreen" {
       @button { content: "Open the starter workspace", type: "button" }
       @event { on: "click", handler: "openStarter()" }
       @theme { className: "fresh-small" }
+    }
+    object "SavedButton" {
+      @when { state: "back", eq: "yes" }
+      @button { content: "Open your saved scene", type: "button" }
+      @event { on: "click", handler: "openSaved()" }
+      @theme { className: "fresh-small" }
+    }
+    object "KeptBox" {
+      @when { state: "view", eq: "scene" }
+      @theme { className: "fresh-share" }
+      object "Kept" {
+        @text { variant: "body" }
+        @bind { state: "keptMessage", fallback: "" }
+        @theme { className: "fresh-note", attributes: "{\"role\":\"status\",\"aria-live\":\"polite\",\"data-kept\":\"\"}" }
+      }
+      object "StartOver" {
+        @when { state: "saved", eq: "yes" }
+        @button { content: "Start over", type: "button" }
+        @event { on: "click", handler: "askStartOver()" }
+        @theme { className: "fresh-small" }
+      }
+      object "StartOverAsk" {
+        @when { state: "askingStartOver", eq: "yes" }
+        @theme { className: "fresh-ask", attributes: "{\"role\":\"dialog\",\"aria-label\":\"Start over?\",\"aria-describedby\":\"start-over-ask\"}" }
+        object "StartOverText" {
+          @text { variant: "body", content: "Start over? This removes the scene saved in this browser and opens the starter workspace. It can't be undone. Links you already shared are not changed." }
+          @theme { id: "start-over-ask", className: "fresh-ask-text" }
+        }
+        object "StartOverCancel" {
+          @button { content: "Keep my scene", type: "button" }
+          @event { on: "click", handler: "dontStartOver()" }
+          @theme { id: "start-over-cancel", className: "fresh-small" }
+        }
+        object "StartOverYes" {
+          @button { content: "Yes, start over", type: "button" }
+          @event { on: "click", handler: "startOver()" }
+          @theme { className: "fresh-button" }
+        }
+      }
     }
     object "ChangeHint" {
       @when { state: "view", eq: "scene" }
