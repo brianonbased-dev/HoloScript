@@ -31,12 +31,13 @@ and reactions on a light, a group or the short form of a shape (`sphere "Ball" {
 
 ## Playing a box by hand
 
-A box can be opened, seen and changed in Studio, not played. The phone's rules for sliding, turning
+A box can be opened, seen, turned round and changed in Studio, not played. Row 9 is what is left of
+turning the view: gliding to a stop (`damping`) and limits set outside the `camera` block. The phone's rules for sliding, turning
 and locking exist on the coordinator's machine; these rows should reuse them, not write them again.
 
 | # | Cannot show yet | Where the work is |
 | --- | --- | --- |
-| 9 | turning the view by hand | renderer |
+| 9 | a special way of turning the view | renderer |
 | 10 | touching parts to slide, turn or lift them | reuse the phone's rules |
 | 11 | finding things, keeping them and using them | reuse the phone's rules |
 | 12 | taps you can feel | phones only |

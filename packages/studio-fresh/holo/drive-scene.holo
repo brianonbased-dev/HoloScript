@@ -9,7 +9,7 @@ composition "DriveSceneScreen" {
 
     object "Styles" {
       @theme { tag: "style" }
-      @text { content: ".fresh-root{max-width:760px;margin:32px auto;padding:0 16px;font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#18181b} .fresh-root h1{margin:0;font-size:32px} .fresh-status{font-size:18px;min-height:1.4em;margin:0} [data-holo-slot=SceneWindow]{height:60vh;min-height:320px;border-radius:10px;overflow:hidden;background:#f4f4f5} .fresh-link{font-size:18px;color:#2563eb}" }
+      @text { content: ".fresh-root{max-width:760px;margin:32px auto;padding:0 16px;font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#18181b} .fresh-root h1{margin:0;font-size:32px} .fresh-status{font-size:18px;min-height:1.4em;margin:0} .fresh-look{font-size:14px;color:#52525b;margin:0} [data-holo-slot=SceneWindow]{height:60vh;min-height:320px;border-radius:10px;overflow:hidden;background:#f4f4f5} .fresh-link{font-size:18px;color:#2563eb}" }
     }
     object "NoIndex" {
       @slot { name: "NoIndex", import: "../lib/NoIndex" }
@@ -25,6 +25,11 @@ composition "DriveSceneScreen" {
     object "SceneWindow" {
       @when { state: "view", eq: "scene" }
       @slot { name: "SceneWindow", import: "../lib/SceneWindow", bind: "scene" }
+    }
+    object "LookHint" {
+      @when { state: "view", eq: "scene" }
+      @text { variant: "body", content: "Drag to look around. To come closer, pinch, or click the scene and press the + key." }
+      @theme { className: "fresh-look" }
     }
     object "Home" {
       @link { href: "/", content: "Go to Studio" }

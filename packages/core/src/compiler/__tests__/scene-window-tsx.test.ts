@@ -61,7 +61,7 @@ describe('emitSceneWindowTsx', () => {
     const tsx = emitSceneWindowTsx(compileWindow());
     expect(tsx).toContain('export function SceneWindow({ scene }: { scene?: unknown }) {');
     expect(tsx).toContain(
-      "{scene ? <HoloSceneIRRenderer node={scene as HoloSceneIRRendererProps['node']} /> : null}"
+      "{scene ? <HoloSceneIRRenderer node={scene as HoloSceneIRRendererProps['node']} lookAround /> : null}"
     );
     expect(tsx).toContain('export default SceneWindow;');
   });

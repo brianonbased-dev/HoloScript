@@ -91,13 +91,22 @@ After any backup restore, deleted links are re-deleted before sharing re-opens. 
 `STUDIO_FRESH_SHARE` off until that is done. Studio keeps no list of deleted links, so when it is
 not known which ones were deleted after the backup was made, delete every restored link.
 
+## Looking around by hand
+
+Every scene in the window can be turned: drag, or the arrow keys. Come closer with a pinch, or `+` and
+`-`; `0` starts again. The page keeps its own scrolling, so one finger up or down and the mouse wheel
+still move the page; two fingers tilt the view on a phone, and so does a sideways drag once begun. A
+drag is not a click. A scene can set limits in its `camera` block (`min_distance_m`, `max_distance_m`,
+`min_pitch_deg`, `max_pitch_deg`, `min_yaw_deg`, `max_yaw_deg`). It moves the camera for that visitor
+only and changes nothing in the scene. The code is r3f-renderer's `utils/lookAround.ts`.
+
 ## Not done yet
 
 - Found by an outside agent using the page (2026-12-23), still open: a scene over 20,000 characters
   can be opened but not sent to the AI to change (the house AI's own answers stop near 8,000); an
   agent that reads the page as an outline sees the scene on one line, so a `//` note in it hides the
   rest when pasted back (the starter uses `/* */` for that reason); a camera distance set for an
-  upright phone looks small in a wide window; the view cannot be turned by hand.
+  upright phone looks small in a wide window until the visitor comes closer.
 - The 2D screen compiler does not escape quote marks in a `placeholder`; the page's own avoids them.
 - Reactions beyond clicking and pointing, and beyond changing how things look and move
   (`docs/proposals/when-this-then-that.md`). The full list of what Studio cannot show is in

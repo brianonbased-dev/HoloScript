@@ -3,19 +3,34 @@
  * metal and glass to reflect. Reads the nodes the compiler makes and sets them on the page's own
  * three.js scene, putting back what was there when the scene goes away. Fetches nothing.
  */
-import { createContext, createElement, useLayoutEffect, useMemo, type ReactElement, type ReactNode } from 'react';
+import {
+  createContext,
+  createElement,
+  useLayoutEffect,
+  useMemo,
+  type ReactElement,
+  type ReactNode,
+} from 'react';
 import { useThree } from '@react-three/fiber';
 import { Color, Fog, type PerspectiveCamera, type Texture } from 'three';
 import type { R3FNode } from '@holoscript/core';
 import { skyNamed, skyTexture } from '../utils/skies';
+import { lookAround, type LookRules } from '../utils/lookAround';
 import { anyShadow, findNode } from '../utils/sceneForWindow';
 
 /** What shiny things reflect, or null where nothing gives one (MeshNode on its own). */
 export const SurroundingsContext = createContext<Texture | null>(null);
 
 function needsReflections(node: R3FNode): boolean {
-  const own = { ...node.props, ...(node.props?.materialProps as Record<string, unknown> | undefined) };
-  return Number(own.metalness) >= 0.5 || Number(own.transmission) > 0 || (node.children ?? []).some(needsReflections);
+  const own = {
+    ...node.props,
+    ...(node.props?.materialProps as Record<string, unknown> | undefined),
+  };
+  return (
+    Number(own.metalness) >= 0.5 ||
+    Number(own.transmission) > 0 ||
+    (node.children ?? []).some(needsReflections)
+  );
 }
 
 function point(value: unknown): [number, number, number] | null {
@@ -24,14 +39,26 @@ function point(value: unknown): [number, number, number] | null {
     : null;
 }
 
-export function SceneSurroundings({ node, children }: { node: R3FNode; children?: ReactNode }): ReactElement {
+interface SceneSurroundingsProps {
+  node: R3FNode;
+  /** May the visitor turn the view by hand? */
+  byHand?: boolean;
+  children?: ReactNode;
+}
+
+export function SceneSurroundings({
+  node,
+  byHand = false,
+  children,
+}: SceneSurroundingsProps): ReactElement {
   const scene = useThree((state) => state.scene);
   const camera = useThree((state) => state.camera);
   const gl = useThree((state) => state.gl);
 
   const skyName = findNode(node, 'Environment')?.props.preset;
   const sky = skyNamed(skyName);
-  const plain = typeof skyName === 'string' && /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(skyName) ? skyName : null;
+  const plain =
+    typeof skyName === 'string' && /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(skyName) ? skyName : null;
   const reflects = needsReflections(node);
   const texture = useMemo(() => (sky ? skyTexture(sky) : null), [sky]);
   useLayoutEffect(() => () => texture?.dispose(), [texture]);
@@ -61,24 +88,48 @@ export function SceneSurroundings({ node, children }: { node: R3FNode; children?
   }, [scene, sky, plain, texture, fogText]);
 
   const view = findNode(node, 'Camera')?.props;
-  const viewText = view ? JSON.stringify([view.position, view.lookAt, view.fov]) : '';
+  const { min_distance_m, max_distance_m, min_pitch_deg, max_pitch_deg, min_yaw_deg, max_yaw_deg } =
+    view ?? {};
+  const limits = {
+    min_distance_m,
+    max_distance_m,
+    min_pitch_deg,
+    max_pitch_deg,
+    min_yaw_deg,
+    max_yaw_deg,
+  };
+  const viewText =
+    view || byHand ? JSON.stringify([view?.position, view?.lookAt, view?.fov, limits]) : '';
+  const invalidate = useThree((state) => state.invalidate);
+  // A changed scene with the same view keeps the visitor's own turn of it.
   useLayoutEffect(() => {
     if (!viewText) return undefined;
-    const [from, to, fov] = JSON.parse(viewText) as unknown[];
-    const lens = (camera as PerspectiveCamera).isPerspectiveCamera ? (camera as PerspectiveCamera) : null;
-    const before = { position: camera.position.clone(), turn: camera.quaternion.clone(), fov: lens?.fov };
+    const [from, to, fov, rules] = JSON.parse(viewText) as [unknown, unknown, unknown, LookRules];
+    const lens = (camera as PerspectiveCamera).isPerspectiveCamera
+      ? (camera as PerspectiveCamera)
+      : null;
+    const before = {
+      position: camera.position.clone(),
+      turn: camera.quaternion.clone(),
+      fov: lens?.fov,
+    };
     const place = point(from);
     if (place) camera.position.set(...place);
-    camera.lookAt(...(point(to) ?? [0, 0, 0]));
+    const target = point(to) ?? [0, 0, 0];
+    camera.lookAt(...target);
     if (lens && typeof fov === 'number' && fov > 0 && fov < 180) lens.fov = fov;
     lens?.updateProjectionMatrix();
+    const stopLooking = byHand
+      ? lookAround(gl.domElement, camera, target, rules, invalidate)
+      : null;
     return () => {
+      stopLooking?.();
       camera.position.copy(before.position);
       camera.quaternion.copy(before.turn);
       if (lens && before.fov !== undefined) lens.fov = before.fov;
       lens?.updateProjectionMatrix();
     };
-  }, [camera, viewText]);
+  }, [camera, gl, invalidate, byHand, viewText]);
 
   const shadows = anyShadow(node);
   useLayoutEffect(() => {

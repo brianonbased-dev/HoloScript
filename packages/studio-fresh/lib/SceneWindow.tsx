@@ -63,7 +63,7 @@ export function SceneWindow({ scene }: { scene?: unknown }) {
     <Canvas camera={{"position":[0,2.5,6],"fov":50}}>
       <color attach="background" args={["#f4f4f5"]} />
       <HoloSceneIRRenderer node={SceneWindowFrameIR} />
-      {scene ? <HoloSceneIRRenderer node={scene as HoloSceneIRRendererProps['node']} /> : null}
+      {scene ? <HoloSceneIRRenderer node={scene as HoloSceneIRRendererProps['node']} lookAround /> : null}
     </Canvas>
   );
 }

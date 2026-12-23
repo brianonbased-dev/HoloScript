@@ -14,7 +14,7 @@ export function ShareScreenComponent() {
     <div className="holoscript-2d-root w-full h-full">
       <div style={{"display":"flex","flexDirection":"column","gap":"16px"}} className="fresh-root">
       
-      <style dangerouslySetInnerHTML={{ __html: `.fresh-root{max-width:760px;margin:32px auto;padding:0 16px;font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#18181b} .fresh-root h1{margin:0;font-size:32px} .fresh-status{font-size:18px;min-height:1.4em;margin:0} [data-holo-slot=SceneWindow]{height:60vh;min-height:320px;border-radius:10px;overflow:hidden;background:#f4f4f5} .fresh-link{font-size:18px;color:#2563eb}` }} />
+      <style dangerouslySetInnerHTML={{ __html: `.fresh-root{max-width:760px;margin:32px auto;padding:0 16px;font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#18181b} .fresh-root h1{margin:0;font-size:32px} .fresh-status{font-size:18px;min-height:1.4em;margin:0} .fresh-look{font-size:14px;color:#52525b;margin:0} [data-holo-slot=SceneWindow]{height:60vh;min-height:320px;border-radius:10px;overflow:hidden;background:#f4f4f5} .fresh-link{font-size:18px;color:#2563eb}` }} />
 <div data-holo-slot="NoIndex">
         <NoIndex />
       </div>
@@ -30,6 +30,12 @@ export function ShareScreenComponent() {
       <div data-holo-slot="SceneWindow">
           <SceneWindow scene={scene} />
         </div>
+    )}
+{(view) === "scene" && (
+      <p className="fresh-look">
+        {`Drag to look around. To come closer, pinch, or click the scene and press the + key.`}
+        
+      </p>
     )}
 <a className="fresh-link" href="/">
       {`Go to Studio`}

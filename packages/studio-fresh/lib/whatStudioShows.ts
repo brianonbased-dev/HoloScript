@@ -87,6 +87,8 @@ const LIGHT = [
 
 /** A camera at a distance from a named thing (core's SceneWorldMode.ts). sceneFromCode.ts names one that could not be. */
 const AIM = ['target', 'distance_m', 'pitch_deg', 'yaw_deg'];
+/** How near, far and round a visitor may take the view by hand (r3f-renderer's lookAround.ts). */
+const LOOK = ['min_distance_m', 'max_distance_m', 'min_pitch_deg', 'max_pitch_deg', 'min_yaw_deg', 'max_yaw_deg'];
 /** What a material the scene names itself may say (core's SceneIRCompiler.ts, sceneMaterials). */
 const OWN_MATERIAL = new Set([
   'color', 'baseColor', 'base_color', 'roughness', 'metalness', 'metallic', 'opacity', 'emissive',
@@ -104,7 +106,7 @@ const SETTINGS: ReadonlyMap<Place, ReadonlySet<string>> = new Map<Place, Readonl
   ['material', new Set(['preset', ...SURFACE])],
   ['own_material', OWN_MATERIAL],
   ['environment', new Set(['ambient_light', 'skybox', 'preset', 'fog', 'render_mode'])],
-  ['camera', new Set([...AIM, 'position', 'look_at', 'lookAt', 'fov', 'field_of_view'])],
+  ['camera', new Set([...AIM, ...LOOK, 'position', 'look_at', 'lookAt', 'fov', 'field_of_view'])],
   ['fog', new Set(['color', 'near', 'far'])],
 ]);
 
@@ -144,7 +146,7 @@ export const NOT_YET = new Map<string, string>(
       ['buttons and menus', 'ui button panel'],
       ['sound', 'audio sound spatial_audio ambient_audio music'],
       ['a flat or moving camera', 'camera'],
-      ['turning the view by hand', 'orbit_camera orbit_controls damping min_distance_m max_distance_m min_pitch_deg max_pitch_deg min_yaw_deg max_yaw_deg'],
+      ['a special way of turning the view', 'orbit_camera orbit_controls damping min_distance_m max_distance_m min_pitch_deg max_pitch_deg min_yaw_deg max_yaw_deg'],
       ['touching parts to slide, turn or lift them', 'slidable hinge dial rotatable pushable joint latch lockable tap_select'],
       ['finding things, keeping them and using them', 'collectible key_item inventory'],
       ['taps you can feel', 'haptic haptic_cue haptics'],

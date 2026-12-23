@@ -19,6 +19,8 @@ export interface HoloSceneIRRendererProps {
   isBreakMode?: boolean;
   draftMode?: boolean;
   draftColor?: string;
+  /** Let the visitor turn the view and come closer by hand (utils/lookAround.ts). */
+  lookAround?: boolean;
 }
 
 const LIGHT_NODE_TYPES = new Set([
@@ -60,7 +62,7 @@ export function HoloSceneIRRenderer(props: HoloSceneIRRendererProps): ReactEleme
   const { scene, pointer } = useSceneReactions(props.node);
   const node = useMemo(() => sceneForWindow(scene), [scene]);
   const drawn = createElement(ReactionsContext.Provider, { value: pointer }, renderSceneIRNode(node, props));
-  return createElement(SceneSurroundings, { node: props.node }, drawn);
+  return createElement(SceneSurroundings, { node: props.node, byHand: props.lookAround }, drawn);
 }
 
 export function renderSceneIRNode(

@@ -75,7 +75,7 @@ const WINDOW_CAMERA_KEYS = ['position', 'fov', 'near', 'far'] as const;
  * A live 3D window. `windowRoot` is a compiled window composition: its camera goes on the canvas
  * and its other nodes (lights) are baked as a frame the window always draws. The scene itself is
  * NOT baked: it is the component's `scene` prop, so a scene that arrives while the page is open
- * (sent as text, see toPlainSceneIR) can be shown. Imports the renderer from its web-page entry.
+ * (sent as text, see toPlainSceneIR) can be shown. The visitor may turn it by hand. Imports the renderer from its web-page entry.
  */
 export function emitSceneWindowTsx(
   windowRoot: R3FNode,
@@ -115,7 +115,7 @@ export function emitSceneWindowTsx(
     `    ${canvasOpen}`,
     background,
     `      <HoloSceneIRRenderer node={${frameConstName}} />`,
-    "      {scene ? <HoloSceneIRRenderer node={scene as HoloSceneIRRendererProps['node']} /> : null}",
+    "      {scene ? <HoloSceneIRRenderer node={scene as HoloSceneIRRendererProps['node']} lookAround /> : null}",
     '    </Canvas>',
     '  );',
     '}',

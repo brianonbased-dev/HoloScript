@@ -45,6 +45,8 @@ export interface HoloSceneIRRendererProps {
   isBreakMode?: boolean;
   draftMode?: boolean;
   draftColor?: string;
+  /** Let the visitor turn the view and come closer by hand. */
+  lookAround?: boolean;
 }
 export declare function sceneIRRenderableKind(type: string): SceneIRRenderableKind;
 export declare function renderSceneIRNode(
