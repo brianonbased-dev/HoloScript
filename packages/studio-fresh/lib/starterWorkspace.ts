@@ -31,7 +31,7 @@ export const STARTER_CODE = `composition "Starter workspace" {
     scale: [1.8, 0.8, 0.9]
     color: "#8a5a35"
   }
-  // Click the lamp to turn it on, and again to turn it off.
+  /* Click the lamp to turn it on, and again to turn it off. */
   object "Lamp" {
     geometry: "sphere"
     position: [-0.5, 1.05, 0]

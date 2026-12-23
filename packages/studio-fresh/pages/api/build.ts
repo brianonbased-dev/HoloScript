@@ -13,6 +13,11 @@
  * full, one with nothing in it to see, or one that names picture or model files (which
  * the window would make the visitor's browser fetch) is a failure like any other: no scene.
  *
+ * To open a scene the visitor already has, written by them or by their own AI agent, the page
+ * sends it as `open`. It goes through the same sign-in and the same reading, and no AI is asked:
+ * Studio can be used with no house AI (Joseph's ruling, 2026-12-22). Text of the files its parts
+ * come from may follow it (lib/gatherParts.ts). It is only read; nothing it names is fetched.
+ *
  * What the scene asks for that the window cannot show goes along as `missing`, and the page
  * says it (lib/whatStudioShows.ts). The house AI is told the same list before it writes.
  *
@@ -34,7 +39,8 @@ import { resolveSovereignProvider } from '@holoscript/llm-provider';
 import { getToken } from 'next-auth/jwt';
 import { minimalClaims, signInState } from '../../lib/auth';
 import { SESSION_COOKIE } from '../../lib/session';
-import { readScene } from '../../lib/sceneFromCode';
+import { gatherParts } from '../../lib/gatherParts';
+import { MAX_SCENE_CHARS, readScene } from '../../lib/sceneFromCode';
 import { notShownNote, studioGuide } from '../../lib/whatStudioShows';
 
 export const MAX_PROMPT_CHARS = 2000;
@@ -67,9 +73,37 @@ const CHANGE_MSG = {
   noScene: 'The AI answered, but not with a scene. Your scene was not changed.',
   unreadable: 'The AI answered, but its scene had nothing Studio could show. Your scene was not changed.',
   files: "The AI's scene uses picture or model files, which Studio does not fetch. Your scene was not changed.",
+  longCurrent: 'This scene is too long for the AI to change. Your scene was not changed.',
   badCurrent: "Studio couldn't read the scene you want to change. Your scene was not changed.",
   same: 'The AI answered with the same scene. Nothing changed.',
 } as const;
+
+/** The answers for a scene the visitor pastes in. */
+const OPEN_MSG = {
+  ...MSG,
+  empty: 'Paste a scene written in HoloScript first.',
+  tooLong: `That scene is too long. Keep it under ${MAX_SCENE_CHARS.toLocaleString('en-US')} characters. Nothing was opened.`,
+  off: 'Opening a scene is switched off on this server until sign-in opens. Nothing was opened.',
+  nothing: 'Studio read that, but there is nothing in it to see. Nothing was opened.',
+  files: 'That scene uses picture or model files, which Studio does not fetch. Nothing was opened.',
+} as const;
+
+/** Opens a scene the visitor pasted. No AI. */
+function open(pasted: unknown, res: NextApiResponse<Reply>) {
+  const text = typeof pasted === 'string' ? pasted.trim() : '';
+  if (!text) return res.status(400).json({ message: OPEN_MSG.empty });
+  if (text.length > MAX_SCENE_CHARS) return res.status(400).json({ message: OPEN_MSG.tooLong });
+  const code = gatherParts(text).trim();
+  const reading = readScene(code);
+  if (reading.ok) return res.status(200).json({ code, scene: reading.scene, missing: reading.missing });
+  if (reading.why === 'files') return res.status(400).json({ message: OPEN_MSG.files });
+  if (reading.why === 'empty') return res.status(400).json({ message: OPEN_MSG.nothing + notShownNote(reading.missing ?? []) });
+  // Gathering moves lines, so the line is counted in the text as it was pasted.
+  const asPasted = code === text ? reading : readScene(text);
+  const line = asPasted.ok ? undefined : asPasted.line;
+  const where = line ? ` The trouble starts near line ${line}.` : '';
+  return res.status(400).json({ message: `Studio couldn't read that as a HoloScript scene.${where} Nothing was opened.` });
+}
 
 /** What the house AI is asked for a change: the whole scene back, with only the asked-for change. */
 export function changeRequest(current: string, words: string): string {
@@ -94,9 +128,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse<
     res.setHeader('Allow', 'POST');
     return res.status(405).json({ message: MSG.method });
   }
-  const body = req.body as { prompt?: unknown; current?: unknown } | undefined;
+  const body = req.body as { prompt?: unknown; current?: unknown; open?: unknown } | undefined;
+  const opening = body?.open !== undefined;
   const changing = body?.current !== undefined;
-  const say = changing ? CHANGE_MSG : MSG;
+  const say = opening ? OPEN_MSG : changing ? CHANGE_MSG : MSG;
   if (process.env.NODE_ENV === 'production') {
     const signIn = signInState();
     if (!signIn.on) return res.status(503).json({ message: say.off });
@@ -105,6 +140,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse<
       return res.status(401).json({ message: MSG.signIn, signIn: '/signin' });
     }
   }
+
+  if (opening) return open(body?.open, res);
 
   const raw = body?.prompt;
   const prompt = typeof raw === 'string' ? raw.trim() : '';
@@ -116,8 +153,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse<
   let currentScene: unknown = null;
   if (changing) {
     current = typeof body?.current === 'string' ? body.current.trim() : '';
-    const reading = current.length <= MAX_CURRENT_CHARS ? readScene(current) : null;
-    if (!reading || !reading.ok) return res.status(400).json({ message: CHANGE_MSG.badCurrent });
+    if (current.length > MAX_CURRENT_CHARS) return res.status(400).json({ message: CHANGE_MSG.longCurrent });
+    const reading = readScene(current);
+    if (!reading.ok) return res.status(400).json({ message: CHANGE_MSG.badCurrent });
     currentScene = reading.scene;
   }
 

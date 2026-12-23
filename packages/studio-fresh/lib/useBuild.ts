@@ -59,6 +59,13 @@ export const MSG_CHANGE_ERROR = 'Something went wrong while changing. Your scene
 export const MSG_CHANGE_OFFLINE = "Studio can't reach its server right now. Your scene was not changed.";
 export const MSG_CHANGE_SIGNIN = 'Please sign in again. Your scene was not changed.';
 
+export const MSG_OPEN_EMPTY = 'Paste a scene written in HoloScript first. Nothing was opened.';
+export const MSG_OPENING = 'Opening your scene…';
+export const MSG_OPENED = 'Your scene is open.';
+export const MSG_OPEN_ERROR = 'Something went wrong while opening. Nothing was opened.';
+export const MSG_OPEN_OFFLINE = "Studio can't reach its server right now. Nothing was opened.";
+export const MSG_OPEN_SIGNIN = 'Please sign in to open a scene. Nothing was opened.';
+
 /** What a failed answer means on screen. Never a bare error code. */
 export function failureFor(httpStatus: number, said: string): { status: BuildStatus; message: string } {
   if (httpStatus === 401) return { status: 'signin', message: MSG_SIGNIN };
@@ -77,7 +84,7 @@ function saidMissing(missing: unknown): string {
 
 /** What a message adds about things the window does not show, to say again on the next visit. */
 export function noteIn(message: string): string {
-  return [MSG_BUILT, MSG_CHANGED].reduce((left, said) => left.replace(said, ''), message);
+  return [MSG_BUILT, MSG_CHANGED, MSG_OPENED].reduce((left, said) => left.replace(said, ''), message);
 }
 
 /** What the server's answer means on screen: a built scene only with both its text and its data. */
@@ -107,6 +114,22 @@ export function changeOutcomeOf(
   if (!ok && httpStatus === 401) return { status: 'signin', message: MSG_CHANGE_SIGNIN, code, scene };
   const said = !ok && typeof body.message === 'string' && body.message ? body.message : '';
   return { status: 'built', message: said || MSG_CHANGE_ERROR, code, scene };
+}
+
+/** What the answer to opening a pasted scene means. Like a failed change, a failed opening keeps what was there. */
+export function openOutcomeOf(
+  ok: boolean,
+  httpStatus: number,
+  body: { code?: unknown; scene?: unknown; missing?: unknown; message?: unknown },
+  code: string,
+  scene: unknown
+): BuildOutcome {
+  if (ok && typeof body.code === 'string' && body.code.trim() && isSceneData(body.scene)) {
+    return { status: 'built', message: MSG_OPENED + saidMissing(body.missing), code: body.code, scene: body.scene };
+  }
+  if (!ok && httpStatus === 401) return { status: 'signin', message: MSG_OPEN_SIGNIN, code, scene };
+  const said = !ok && typeof body.message === 'string' && body.message ? body.message : '';
+  return { status: viewOf(code, scene) ? 'built' : 'error', message: said || MSG_OPEN_ERROR, code, scene };
 }
 
 /** "scene" while there is a scene to show (text and data), else "". */
@@ -258,6 +281,36 @@ export function useBuild() {
     [code, scene, show, showMade]
   );
 
+  /** Opens a scene the visitor, or their own AI agent, already wrote. */
+  const openScene = useCallback(
+    async (pasted: string) => {
+      const text = typeof pasted === 'string' ? pasted.trim() : '';
+      if (!text) {
+        setMessage(MSG_OPEN_EMPTY);
+        return;
+      }
+      const had = { code, scene };
+      const ticket = ++latest.current;
+      setStatus('building');
+      setMessage(MSG_OPENING);
+      try {
+        const res = await fetch('/api/build', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ open: text }),
+        });
+        const body = (await res.json().catch(() => ({}))) as { code?: unknown; scene?: unknown; missing?: unknown; message?: unknown };
+        if (ticket !== latest.current) return;
+        const outcome = openOutcomeOf(res.ok, res.status, body, had.code, had.scene);
+        (outcome.scene === had.scene ? show : showMade)(outcome);
+      } catch {
+        if (ticket !== latest.current) return;
+        show({ ...openOutcomeOf(false, 0, { message: MSG_OPEN_OFFLINE }, had.code, had.scene) });
+      }
+    },
+    [code, scene, show, showMade]
+  );
+
   const view = viewOf(code, scene);
   const signin = status === 'signin' ? 'yes' : '';
   const wayBack = homeOf(status, view);
@@ -266,7 +319,7 @@ export function useBuild() {
   const keptMessage = kept === 'yes' ? MSG_KEPT : kept === 'no' ? MSG_NOT_KEPT : '';
   const askingStartOver = startingOver ? 'yes' : '';
   return {
-    status, message, code, scene, view, signin, home, build, change, openStarter,
+    status, message, code, scene, view, signin, home, build, change, openScene, openStarter,
     back, saved, keptMessage, askingStartOver, openSaved, askStartOver, dontStartOver, startOver,
   };
 }

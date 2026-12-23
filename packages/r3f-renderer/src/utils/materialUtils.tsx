@@ -9,6 +9,7 @@ import { MATERIAL_PRESETS } from '@holoscript/core/compiler/scene-render-helpers
 import { ProceduralGeometryComponent } from '../components/ProceduralMesh';
 import { traitMapOf } from './traitMap';
 import { outlineGeometry } from './outlineGeometry';
+import { hollowBox, hollowWalls } from './hollowBox';
 
 // =============================================================================
 // Geometry Factory
@@ -82,8 +83,10 @@ export function getGeometry(
     case 'orb':
       return <sphereGeometry args={[radius, seg, seg]} />;
     case 'cube':
-    case 'box':
-      return <boxGeometry args={[s, s, s]} />;
+    case 'box': {
+      const walls = hollowWalls(props);
+      return walls ? hollowBox(s, walls) : <boxGeometry args={[s, s, s]} />;
+    }
     case 'cylinder':
       return <cylinderGeometry args={[radiusTop, radiusBottom, height, radialSegments]} />;
     case 'pyramid':

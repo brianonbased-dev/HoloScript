@@ -5,6 +5,7 @@
  * specific store (Studio, Hololand, etc.).
  */
 
+import { drawParts } from '../utils/drawParts';
 import { useRef, Suspense, useContext, useEffect } from 'react';
 import type { R3FNode } from '@holoscript/core';
 import { MeshReflectorMaterial } from '@react-three/drei';
@@ -103,7 +104,11 @@ export function MeshNode({
   // Something for shiny metal and glass to reflect, where the page gives one. Other surfaces
   // keep the light the scene set.
   const surroundings = useContext(SurroundingsContext);
-  if (surroundings && !matProps.envMap && (matProps.metalness >= 0.5 || matProps.transmission > 0)) {
+  if (
+    surroundings &&
+    !matProps.envMap &&
+    (matProps.metalness >= 0.5 || matProps.transmission > 0)
+  ) {
     matProps.envMap = surroundings;
   }
 
@@ -126,20 +131,18 @@ export function MeshNode({
   const needsTextures = !isDraft && hasTextures(matProps);
 
   // Recursively render nested children (native asset primitives)
-  const childMeshes = node.children
-    ?.filter((c: R3FNode) => c.type === 'mesh')
-    .map((child: R3FNode, i: number) => (
-      <MeshNode
-        key={child.id || `child-${i}`}
-        node={child}
-        onSelect={onSelect}
-        onRemove={onRemove}
-        onRef={onRef}
-        isBreakMode={isBreakMode}
-        draftMode={isDraft}
-        draftColor={resolvedDraftColor}
-      />
-    ));
+  const childMeshes = drawParts(node.children, (child, key) => (
+    <MeshNode
+      key={key}
+      node={child}
+      onSelect={onSelect}
+      onRemove={onRemove}
+      onRef={onRef}
+      isBreakMode={isBreakMode}
+      draftMode={isDraft}
+      draftColor={resolvedDraftColor}
+    />
+  ));
 
   // Draft material: flat color, no textures, cheapest rendering path
   const draftMaterial = isDraft ? (

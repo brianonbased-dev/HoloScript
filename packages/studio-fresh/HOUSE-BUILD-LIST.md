@@ -29,55 +29,67 @@ and reactions on a light, a group or the short form of a shape (`sphere "Ball" {
 | 7 | falling and bumping into things | step 3 |
 | 8 | reacting to what happens | step 3 |
 
+## Playing a box by hand
+
+A box can be opened, seen and changed in Studio, not played. The phone's rules for sliding, turning
+and locking exist on the coordinator's machine; these rows should reuse them, not write them again.
+
+| # | Cannot show yet | Where the work is |
+| --- | --- | --- |
+| 9 | turning the view by hand | renderer |
+| 10 | touching parts to slide, turn or lift them | reuse the phone's rules |
+| 11 | finding things, keeping them and using them | reuse the phone's rules |
+| 12 | taps you can feel | phones only |
+
 ## Weather and small bits
 
 | # | Cannot show yet | Where the work is |
 | --- | --- | --- |
-| 9 | rain, smoke, sparks and other particles | renderer |
-| 10 | rain | renderer |
-| 11 | snow | renderer |
-| 12 | clouds | renderer |
-| 13 | weather | renderer |
-| 14 | wind | renderer |
-| 15 | time of day | renderer |
+| 13 | rain, smoke, sparks and other particles | renderer |
+| 14 | rain | renderer |
+| 15 | snow | renderer |
+| 16 | clouds | renderer |
+| 17 | weather | renderer |
+| 18 | wind | renderer |
+| 19 | time of day | renderer |
 
 ## Step 4 and other scene building
 
 | # | Cannot show yet | Where the work is |
 | --- | --- | --- |
-| 16 | repeating things by rule | step 4 |
-| 17 | things that appear only sometimes | step 4 |
-| 18 | scattering many things | step 4 |
-| 19 | ground made of hills | step 4 |
-| 20 | hiding a whole group | step 4 |
-| 21 | this kind of movement | step 4 |
+| 20 | repeating things by rule | step 4 |
+| 21 | things that appear only sometimes | step 4 |
+| 22 | scattering many things | step 4 |
+| 23 | ground made of hills | step 4 |
+| 24 | hiding a whole group | step 4 |
+| 25 | this kind of movement | step 4 |
 
 ## Looks
 
 | # | Cannot show yet | Where the work is |
 | --- | --- | --- |
-| 22 | writing on a thing | renderer |
-| 23 | reflections | renderer |
-| 24 | screen effects like bloom | renderer |
-| 25 | a flat or moving camera | renderer |
+| 26 | writing on a thing | renderer |
+| 27 | reflections | renderer |
+| 28 | screen effects like bloom | renderer |
+| 29 | a flat or moving camera | renderer |
 
 ## Bigger jobs, each its own decision
 
 | # | Cannot show yet | Where the work is |
 | --- | --- | --- |
-| 26 | sound | ask Joseph |
-| 27 | pictures and models from files | ask Joseph |
-| 28 | buttons and menus | ask Joseph |
-| 29 | throwing things | ask Joseph |
-| 30 | resizing by hand | ask Joseph |
-| 31 | characters that think for themselves | ask Joseph |
-| 32 | playing together with others | ask Joseph |
-| 33 | remembering changes | ask Joseph |
+| 30 | sound | ask Joseph |
+| 31 | pictures and models from files | ask Joseph |
+| 32 | buttons and menus | ask Joseph |
+| 33 | throwing things | ask Joseph |
+| 34 | resizing by hand | ask Joseph |
+| 35 | characters that think for themselves | ask Joseph |
+| 36 | playing together with others | ask Joseph |
+| 37 | remembering changes | ask Joseph |
 
 ## Built, but not when written this way
 
 | # | Cannot show yet | Where the work is |
 | --- | --- | --- |
-| 34 | fog written this way | renderer |
-| 35 | a sky written this way | renderer |
-| 36 | shadows written this way | renderer |
+| 38 | fog written this way | renderer |
+| 39 | a sky written this way | renderer |
+| 40 | shadows written this way | renderer |

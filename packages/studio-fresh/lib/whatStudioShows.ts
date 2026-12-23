@@ -42,7 +42,11 @@ export const SKIES = [
   'clear', 'sunny', 'blue', 'gradient', 'sky', 'default',
 ];
 /** Traits with a look the window draws. Every other trait only tints the shape, or does nothing. */
-const TRAITS = new Set(['glowing', 'emissive', 'transparent', 'motion_reduced', 'shadow', 'cast_shadow']);
+const TRAITS = new Set([
+  'glowing', 'emissive', 'transparent', 'motion_reduced', 'shadow', 'cast_shadow',
+  // Only a box with walls: sceneFromCode.ts names the others.
+  'hollow',
+]);
 /** Asks for what the window does anyway: nothing moves by itself, and a plain surface is matte. */
 const TRUE_ALREADY = new Set(['static', 'matte']);
 /** Notes for people, not for the window. */
@@ -81,7 +85,15 @@ const LIGHT = [
   'ground_color', 'groundColor', 'width', 'height',
 ];
 
-type Place = 'root' | 'object' | 'text' | 'group' | 'light' | 'material' | 'environment' | 'camera' | 'fog';
+/** A camera at a distance from a named thing (core's SceneWorldMode.ts). sceneFromCode.ts names one that could not be. */
+const AIM = ['target', 'distance_m', 'pitch_deg', 'yaw_deg'];
+/** What a material the scene names itself may say (core's SceneIRCompiler.ts, sceneMaterials). */
+const OWN_MATERIAL = new Set([
+  'color', 'baseColor', 'base_color', 'roughness', 'metalness', 'metallic', 'opacity', 'emissive',
+  'emissiveIntensity', 'emissive_intensity', 'transmission', 'thickness', 'ior', 'clearcoat',
+]);
+
+type Place = 'own_material' | 'root' | 'object' | 'text' | 'group' | 'light' | 'material' | 'environment' | 'camera' | 'fog';
 /** The settings each kind of block may hold. */
 const SETTINGS: ReadonlyMap<Place, ReadonlySet<string>> = new Map<Place, ReadonlySet<string>>([
   ['root', new Set<string>()],
@@ -90,8 +102,9 @@ const SETTINGS: ReadonlyMap<Place, ReadonlySet<string>> = new Map<Place, Readonl
   ['group', new Set([...PLACE, ...MOTION])],
   ['light', new Set(LIGHT)],
   ['material', new Set(['preset', ...SURFACE])],
-  ['environment', new Set(['ambient_light', 'skybox', 'preset', 'fog'])],
-  ['camera', new Set(['position', 'look_at', 'lookAt', 'fov', 'field_of_view'])],
+  ['own_material', OWN_MATERIAL],
+  ['environment', new Set(['ambient_light', 'skybox', 'preset', 'fog', 'render_mode'])],
+  ['camera', new Set([...AIM, 'position', 'look_at', 'lookAt', 'fov', 'field_of_view'])],
   ['fog', new Set(['color', 'near', 'far'])],
 ]);
 
@@ -131,6 +144,10 @@ export const NOT_YET = new Map<string, string>(
       ['buttons and menus', 'ui button panel'],
       ['sound', 'audio sound spatial_audio ambient_audio music'],
       ['a flat or moving camera', 'camera'],
+      ['turning the view by hand', 'orbit_camera orbit_controls damping min_distance_m max_distance_m min_pitch_deg max_pitch_deg min_yaw_deg max_yaw_deg'],
+      ['touching parts to slide, turn or lift them', 'slidable hinge dial rotatable pushable joint latch lockable tap_select'],
+      ['finding things, keeping them and using them', 'collectible key_item inventory'],
+      ['taps you can feel', 'haptic haptic_cue haptics'],
       ['pictures and models from files', 'model src source texture image video'],
       ['repeating things by rule', 'for foreach for_each'],
       ['things that appear only sometimes', 'if else'],
@@ -194,6 +211,11 @@ export function notShown(code: string): string[] {
   const templates = new Set(
     tokens.flatMap((t, i) => (t.text === 'template' && tokens.at(i + 1)?.kind === 'text' ? [tokens.at(i + 1)!.text] : []))
   );
+  const named = new Set(
+    tokens.flatMap((t, i) => (t.text === 'material' && t.kind === 'word' && tokens.at(i + 1)?.kind === 'text' ? [tokens.at(i + 1)!.text] : []))
+  );
+  const imported = new Set<string>();
+  let scenes = 0;
   const reactsTo = new Set<string>();
   const asksToReact = new Map<string, string>();
   let at = 0;
@@ -252,7 +274,8 @@ export function notShown(code: string): string[] {
       found.add(`the ${key} "${tidy(plain(word))}"`);
       return;
     }
-    if (key === 'animate' && !MOTIONS.includes(word.toLowerCase())) {
+    if (key === 'render_mode' && word !== 'world') missing(key, 'the setting');
+    else if (key === 'animate' && !MOTIONS.includes(word.toLowerCase())) {
       found.add(`the movement "${tidy(plain(word))}"`);
     } else if (place === 'environment' && (key === 'skybox' || key === 'preset')) {
       const colour = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(word);
@@ -261,6 +284,7 @@ export function notShown(code: string): string[] {
         found.add(`the sky "${tidy(plain(word))}"`);
       }
     } else if ((key === 'material' || key === 'preset') && word) {
+      if (named.has(word) || imported.has(word)) return;
       if (!MATERIALS.includes(word) && !TRUE_ALREADY.has(word)) found.add(`the material "${tidy(plain(word))}"`);
     }
   };
@@ -329,23 +353,39 @@ export function notShown(code: string): string[] {
         } else checkSetting(place, token.text, value());
         continue;
       }
+      if (token.text === 'import' && place === 'root' && isMark('{')) {
+        // Its parts are in a file Studio was not given (lib/gatherParts.ts takes in the ones it was).
+        for (const { kind, text } of bracket()) {
+          if (kind !== 'word') continue;
+          imported.add(text);
+          found.add(`"${tidy(text)}" from another file`);
+        }
+        if (tokens.at(at)?.text === 'from') at += 2;
+        continue;
+      }
       // A block: its kind, its name and so on, up to its opening bracket.
       const kind = token.text;
       const header: Token[] = [];
       while (at < tokens.length && !isMark('{') && !isMark('}') && !tokens.at(at)?.line) {
-        if (tokens.at(at)?.kind === 'trait') ability(take().text, true);
+        // What kind of surface a named material is, is said again by its settings.
+        if (kind === 'material' && place === 'root' && tokens.at(at)?.kind === 'trait') at++;
+        else if (tokens.at(at)?.kind === 'trait') ability(take().text, true);
         else if (isMark('[') || isMark('(')) header.push(...bracket());
         else header.push(take());
       }
       const using = header.findIndex((t) => t.kind === 'word' && t.text === 'using');
       const from = using >= 0 ? header.at(using + 1)?.text : undefined;
-      if (from !== undefined && !templates.has(from)) found.add(`the template "${tidy(from)}" (there is none)`);
+      if (from !== undefined && !templates.has(from) && !imported.has(from)) found.add(`the template "${tidy(from)}" (there is none)`);
       if (!isMark('{')) {
         missing(kind, 'the word');
         continue;
       }
       at++;
-      if (kind === 'composition' || kind === 'scene') inside('root');
+      if (kind === 'composition' && ++scenes > 1) {
+        found.add('the scenes after the first');
+        at--;
+        bracket();
+      } else if (kind === 'composition' || kind === 'scene') inside('root');
       else if (kind === 'text' || (kind === 'object' && isWriting())) {
         // The window draws writing that stands on its own, not writing kept inside another thing.
         if (place === 'root' || place === 'group') inside('text', kind === 'object');
@@ -359,6 +399,7 @@ export function notShown(code: string): string[] {
       else if (kind === 'environment') inside('environment');
       else if (kind === 'camera' && place === 'root' && (!header[0] || header[0].text === 'perspective')) inside('camera');
       else if (kind === 'material' && place === 'object') inside('material');
+      else if (kind === 'material' && place === 'root' && header[0]?.kind === 'text') inside('own_material');
       else if (place === 'root' && (kind === 'light' || LIGHTS.some((name) => kind === `${name}_light`))) inside('light');
       else if (SHAPES.includes(kind)) {
         checkSetting('object', 'geometry', [{ kind: 'word', text: kind, line: false }]);
@@ -379,6 +420,15 @@ export function notShown(code: string): string[] {
 export function notFollowed(moment: string, name: string): string {
   const said = NOT_YET.get(moment === 'click' ? 'on_click' : 'on_hover');
   return `${said} the way ${tidy(name) ? `"${tidy(name)}"` : 'it'} asks`;
+}
+
+/** What is said of a hollow thing the window draws solid. */
+export function notHollow(name: string): string {
+  return `the inside of ${tidy(name) ? `"${tidy(name)}"` : 'a hollow thing'}`;
+}
+/** What is said of a view that could not be worked out. */
+export function notAimed(target: unknown): string {
+  return `looking at ${typeof target === 'string' && tidy(target) ? `"${tidy(target)}"` : 'something'} from the distance asked for`;
 }
 
 /** What is said of a place that could not be worked out. `props` are the thing's own words. */

@@ -18,7 +18,7 @@
 // The parser comes from the scene entry, not @holoscript/core/parser: once bundled, that entry's
 // parser is never set up (core's package-exports-bundled test).
 import { parseHolo, SceneIRCompiler, toPlainSceneIR } from '@holoscript/core/compiler/scene-ir';
-import { notFollowed, notPlaced, notShown } from './whatStudioShows';
+import { notAimed, notFollowed, notHollow, notPlaced, notShown } from './whatStudioShows';
 
 /** Longer answers are refused before they are read. */
 export const MAX_SCENE_CHARS = 100_000;
@@ -77,10 +77,25 @@ export function hasSomethingToSee(node: unknown, depth = 0): boolean {
   return Array.isArray(children) && children.some((child) => hasSomethingToSee(child, depth + 1));
 }
 
-/** The reactions and places a scene asks for that could not be followed, in plain words. */
+/** True when the window draws this thing with walls (r3f-renderer utils/hollowBox.ts holds the same rule). */
+export function drawnHollow(props: Record<string, unknown>): boolean {
+  const { hollow, hsType, size, scale = 1 } = props as {
+    hollow?: { wall_thickness?: unknown; open_side?: unknown }; hsType?: unknown; size?: unknown; scale?: unknown;
+  };
+  const wall = hollow?.wall_thickness;
+  const open = hollow?.open_side ?? 'top';
+  if (hsType !== 'cube' && hsType !== 'box') return false;
+  if (typeof wall !== 'number' || !(wall > 0)) return false;
+  if (!['top', 'bottom', 'left', 'right', 'back', 'front'].includes(String(open))) return false;
+  const whole = typeof size === 'number' && size ? size : 1;
+  return (Array.isArray(scale) ? scale : [scale]).every((n) => wall / Math.abs(Number(n) * whole) < 0.5);
+}
+
+/** The reactions, places, walls and views a scene asks for that could not be followed, in plain words. */
 export function leftOut(node: unknown, depth = 0): string[] {
   if (!node || typeof node !== 'object' || depth > MAX_DEPTH) return [];
-  const { id, props, children, whenThenLeftOut, placeLeftOut } = node as {
+  const { type, id, props, children, whenThenLeftOut, placeLeftOut } = node as {
+    type?: unknown;
     id?: unknown;
     props?: object;
     children?: unknown;
@@ -88,9 +103,13 @@ export function leftOut(node: unknown, depth = 0): string[] {
     placeLeftOut?: unknown;
   };
   const name = typeof id === 'string' ? id : '';
+  const said = (props ?? {}) as Record<string, unknown>;
+  const aimed = said.target !== undefined || said.distance_m !== undefined;
   const own = [
     ...(Array.isArray(whenThenLeftOut) ? whenThenLeftOut.map((moment) => notFollowed(String(moment), name)) : []),
     ...(Array.isArray(placeLeftOut) ? placeLeftOut.map((word) => notPlaced(String(word), name, props ?? {})) : []),
+    ...(type === 'mesh' && said.hollow !== undefined && !drawnHollow(said) ? [notHollow(name)] : []),
+    ...(type === 'Camera' && aimed && !(said.position && said.lookAt) ? [notAimed(said.target)] : []),
   ];
   return [...own, ...(Array.isArray(children) ? children.flatMap((child) => leftOut(child, depth + 1)) : [])];
 }
@@ -101,9 +120,9 @@ export function leftOut(node: unknown, depth = 0): string[] {
  */
 export type SceneReading =
   | { ok: true; scene: unknown; missing: string[] }
-  | { ok: false; why: 'unreadable' | 'files'; missing?: string[] };
+  | { ok: false; why: 'unreadable' | 'files' | 'empty'; missing?: string[]; line?: number };
 
-/** Read the AI's text. Says why when there is no scene to show. */
+/** Read a scene's text. Says why when there is no scene to show, and the line of the first mistake. */
 export function readScene(code: unknown): SceneReading {
   if (typeof code !== 'string' || !code.trim() || code.length > MAX_SCENE_CHARS) {
     return { ok: false, why: 'unreadable' };
@@ -112,7 +131,8 @@ export function readScene(code: unknown): SceneReading {
   try {
     const parsed = parseHolo(code);
     if (!parsed || !parsed.success || !parsed.ast || (parsed.errors && parsed.errors.length > 0)) {
-      return { ok: false, why: 'unreadable' };
+      const line = parsed?.errors?.at(0)?.loc?.line;
+      return { ok: false, why: 'unreadable', ...(typeof line === 'number' ? { line } : {}) };
     }
     scene = toPlainSceneIR(new SceneIRCompiler({}).compileComposition(parsed.ast));
   } catch {
@@ -120,7 +140,7 @@ export function readScene(code: unknown): SceneReading {
   }
   if (namesAFile(scene)) return { ok: false, why: 'files' };
   const missing = [...new Set([...notShown(code), ...leftOut(scene)])];
-  if (!hasSomethingToSee(scene)) return { ok: false, why: 'unreadable', missing };
+  if (!hasSomethingToSee(scene)) return { ok: false, why: 'empty', missing };
   return { ok: true, scene, missing };
 }
 

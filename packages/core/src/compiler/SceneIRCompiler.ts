@@ -3,6 +3,7 @@ import type { HoloComposition, CompositionChild } from '../types/index';
 import type { HoloDomainBlock, HoloEffect, HoloEventHandler, HoloValue } from '../parser/HoloCompositionTypes';
 import { handlersWithTemplate, readSceneReactions, settleSceneReactions, type SceneMoment, type SceneReaction } from './SceneReactions';
 import { settleScenePlaces, type ScenePlaceWord } from './ScenePlaces';
+import { isWorldMode, settleSceneCamera, settleWorldMode } from './SceneWorldMode';
 import { TraitCompositor } from '../traits/visual/TraitCompositor';
 import { ProvenanceSemiring, type ProvenanceContext } from './traits/ProvenanceSemiring';
 import {
@@ -2058,6 +2059,34 @@ function fillTraitPresetLook(
   return { ...filled, ...own };
 }
 
+/** What a material the scene names may say about a look. Numbers and colours only, never a picture. */
+const SCENE_MATERIAL_NUMBERS = [
+  'roughness', 'metalness', 'opacity', 'emissiveIntensity', 'transmission', 'thickness', 'ior', 'clearcoat',
+];
+
+/** The top-level `material "name" { … }` blocks of a scene, under the names a renderer reads. */
+function sceneMaterials(blocks: unknown): Map<string, Record<string, unknown>> {
+  const found = new Map<string, Record<string, unknown>>();
+  for (const block of (Array.isArray(blocks) ? blocks : []) as HoloDomainBlock[]) {
+    if (block.keyword !== 'material' || !block.name) continue;
+    const said = canonicalMaterialKeys((block.properties ?? {}) as Record<string, unknown>);
+    const look: Record<string, unknown> = {};
+    for (const key of ['color', 'emissive']) {
+      if (typeof said[key] === 'string' && /^(?:#[0-9a-f]{3,8}|[a-z]+)$/i.test(said[key] as string)) look[key] = said[key];
+    }
+    for (const key of SCENE_MATERIAL_NUMBERS) if (typeof said[key] === 'number') look[key] = said[key];
+    if (typeof look.opacity === 'number' && look.opacity < 1) look.transparent = true;
+    found.set(block.name, look);
+  }
+  return found;
+}
+
+/** Is this a box that says how thick its walls are? Drawn hollow (r3f-renderer hollowBox.ts). */
+function hasWalls(shape: string, hollow: unknown): boolean {
+  const thick = (hollow as { wall_thickness?: unknown } | undefined)?.wall_thickness;
+  return (shape === 'cube' || shape === 'box') && typeof thick === 'number' && thick > 0;
+}
+
 export class SceneIRCompiler {
   // ─── Options & Quality Tier ────────────────────────────────────────────
 
@@ -2066,6 +2095,8 @@ export class SceneIRCompiler {
   private readonly _defaultLighting: boolean;
   private readonly _holomapPointCloud?: HolomapPointCloudPayload;
   private readonly _platformTarget?: CompilePlatformTarget;
+  /** The materials the scene being compiled names itself. */
+  private _sceneMaterials: ReadonlyMap<string, Record<string, unknown>> = new Map();
   private readonly compilerName: string;
 
   constructor(options: SceneIRCompilerOptions = {}) {
@@ -2968,6 +2999,8 @@ export class SceneIRCompiler {
     root.traits = new Map();
     root.directives = [];
 
+    this._sceneMaterials = sceneMaterials(composition.domainBlocks);
+
     // Build template map for trait merging
     const templateMap = new Map<string, CompositionChild>();
     if (Array.isArray(composition.templates)) {
@@ -3150,7 +3183,9 @@ export class SceneIRCompiler {
     this.injectHolomapPointCloud(root);
     this.injectDefaultLighting(root);
     settleSceneReactions(root);
+    if (isWorldMode(composition.environment)) settleWorldMode(root);
     settleScenePlaces(root);
+    settleSceneCamera(root);
     return root;
   }
 
@@ -3417,6 +3452,7 @@ export class SceneIRCompiler {
   ): R3FNode {
     const props: Record<string, unknown> = {};
     let geometryType = 'cube';
+    let sceneMaterialColor: unknown;
 
     // Merge template traits onto the object if it uses a template
     if (obj.template && templateMap) {
@@ -3527,7 +3563,11 @@ export class SceneIRCompiler {
           props.fontSize = value;
         } else if (key === 'material') {
           const currentMaterialProps = (props.materialProps || {}) as Record<string, unknown>;
-          if (typeof value === 'string' && MATERIAL_PRESETS[value]) {
+          const own = typeof value === 'string' ? this._sceneMaterials.get(value) : undefined;
+          if (own) {
+            props.materialProps = { ...own, ...currentMaterialProps };
+            sceneMaterialColor = own.color;
+          } else if (typeof value === 'string' && MATERIAL_PRESETS[value]) {
             props.materialProps = { ...MATERIAL_PRESETS[value], ...currentMaterialProps };
           } else if (typeof value === 'object' && value !== null) {
             const valObj = value as Record<string, unknown>;
@@ -3594,6 +3634,12 @@ export class SceneIRCompiler {
           props[key] = this.resolveValue(value);
         }
       }
+    }
+
+    // A thing's own colour wins over the colour of a material the scene names.
+    if (sceneMaterialColor !== undefined && props.color !== undefined) {
+      const look = props.materialProps as Record<string, unknown>;
+      if (look.color === sceneMaterialColor) delete look.color;
     }
 
     // Apply traits from .holo format
@@ -3929,6 +3975,11 @@ export class SceneIRCompiler {
       const traitNames = traits.map((t: Record<string, unknown>) => t.name as string);
       const compositor = new TraitCompositor();
       const composedMaterial = compositor.compose(traitNames);
+      // A box with walls of its own is hollow for real, not a solid one you can see into.
+      if (hasWalls(geometryType, props.hollow)) {
+        delete composedMaterial.transparent;
+        delete composedMaterial.opacity;
+      }
       if (Object.keys(composedMaterial).length > 0) {
         props.materialProps = fillTraitPresetLook(
           props,
@@ -4014,7 +4065,7 @@ export class SceneIRCompiler {
 
     if (obj.children && Array.isArray(obj.children)) {
       for (const child of obj.children) {
-        r3fNode.children!.push(this.compileObjectDecl(child as Record<string, unknown>));
+        r3fNode.children!.push(this.compileObjectDecl({ ...(child as Record<string, unknown>) }, templateMap));
       }
     }
 

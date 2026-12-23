@@ -278,7 +278,7 @@ export function settleScenePlaces(root: SceneIRNode): void {
         });
       }
       return (node.children ?? []).every((child) =>
-        node.type === 'mesh' && child.type !== 'mesh' ? true : add(child, node.type === 'mesh' ? frame : whole)
+        node.type === 'mesh' && child.type !== 'mesh' && child.type !== 'group' ? true : add(child, node.type === 'mesh' ? frame : whole)
       );
     };
     const frame = frameAt(thing.groups);
@@ -288,7 +288,9 @@ export function settleScenePlaces(root: SceneIRNode): void {
   const shift = (node: SceneIRNode, by: Three) => {
     const from = three(node.props.position, [0, 0, 0]);
     if (from) node.props.position = from.map((n, i) => Math.round((n + by[i]) * 1e6) / 1e6 + 0);
-    for (const child of node.children ?? []) if (child.type === 'mesh' && !asking.has(child)) shift(child, by);
+    for (const child of node.children ?? []) {
+      if ((child.type === 'mesh' || child.type === 'group') && !asking.has(child)) shift(child, by);
+    }
   };
 
   const done = new Set<SceneIRNode>();

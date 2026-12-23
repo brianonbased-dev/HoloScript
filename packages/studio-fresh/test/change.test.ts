@@ -147,7 +147,10 @@ describe('rule 2: the scene to change must read cleanly before anything goes to 
     answer = fenced(BLUE);
     const long = RED.replace('composition "Ball" {', `composition "Ball" {\n  // ${'x'.repeat(MAX_CURRENT_CHARS)}`);
     const out = await post({ prompt: 'make it blue', current: long });
-    expect(out).toEqual({ status: 400, body: { message: BAD } });
+    expect(out).toEqual({
+      status: 400,
+      body: { message: 'This scene is too long for the AI to change. Your scene was not changed.' },
+    });
     expect(received).toHaveLength(0);
   });
 

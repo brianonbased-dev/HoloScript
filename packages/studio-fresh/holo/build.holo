@@ -8,6 +8,8 @@
 // lib/SceneWindow.tsx), with the scene text the AI wrote under it. A failed build
 // shows no scene at all. A failed change keeps the scene the visitor had and says so
 // (lib/useBuild.ts).
+// A scene the visitor or their own AI agent already wrote can be pasted in and opened, with no
+// house AI (Joseph's ruling, 2026-12-22).
 // Share, and the list of links with Delete, show only while the server has sharing switched
 // on and the visitor is signed in (lib/useShare.ts). Share asks first. A new link's address
 // shows once; the list has dates only.
@@ -15,16 +17,17 @@ composition "BuildScreen" {
   state {
     prompt: ""
     changeText: ""
+    sceneText: ""
   }
 
   object "Root" {
-    @hook { name: "useBuild", import: "../lib/useBuild", returns: "status, message, code, scene, view, signin, home, build, change, openStarter, back, saved, keptMessage, askingStartOver, openSaved, askStartOver, dontStartOver, startOver" }
+    @hook { name: "useBuild", import: "../lib/useBuild", returns: "status, message, code, scene, view, signin, home, build, change, openScene, openStarter, back, saved, keptMessage, askingStartOver, openSaved, askStartOver, dontStartOver, startOver" }
     @layout { flex: "column", gap: "16px" }
     @theme { className: "fresh-root" }
 
     object "Styles" {
       @theme { tag: "style" }
-      @text { content: ".fresh-root{max-width:760px;margin:48px auto;padding:0 16px;font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#18181b} .fresh-root h1{margin:0;font-size:40px} .fresh-hint{font-size:18px;color:#52525b} .fresh-input{font-size:18px;padding:12px 14px;border:1px solid #a1a1aa;border-radius:10px} .fresh-button{align-self:flex-start;font-size:18px;padding:12px 28px;border:none;border-radius:10px;background:#2563eb;color:#fff;cursor:pointer} .fresh-status{font-size:18px;min-height:1.4em;margin:0} .fresh-scene-label{font-size:16px;color:#52525b;margin:8px 0 0} [data-holo-slot=SceneWindow]{height:420px;border-radius:10px;overflow:hidden;background:#f4f4f5} .fresh-link{font-size:18px;color:#2563eb} .fresh-share{display:flex;flex-direction:column;gap:12px} .fresh-note{font-size:16px;color:#3f3f46;margin:0} .fresh-ask{display:flex;flex-wrap:wrap;gap:12px;align-items:center;border:1px solid #a1a1aa;border-radius:10px;padding:16px} .fresh-ask .fresh-button,.fresh-ask .fresh-small,.fresh-row .fresh-small{align-self:auto} .fresh-ask-text{flex:1 1 100%;font-size:18px;margin:0} .fresh-links-title{font-size:20px;font-weight:600;margin:8px 0 0} .fresh-row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;border-top:1px solid #d4d4d8;padding:12px 0} .fresh-address{flex:1 1 100%;font-size:16px;margin:0;overflow-wrap:anywhere} .fresh-made{flex:1 1 auto;font-size:14px;color:#52525b;margin:0} .fresh-small{align-self:flex-start;font-size:16px;padding:10px 18px;border:1px solid #a1a1aa;border-radius:10px;background:#fff;color:#18181b;cursor:pointer} .fresh-scene{white-space:pre-wrap;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px;background:#f4f4f5;border-radius:10px;padding:14px;margin:0}" }
+      @text { content: ".fresh-root{max-width:760px;margin:48px auto;padding:0 16px;font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#18181b} .fresh-root h1{margin:0;font-size:40px} .fresh-hint{font-size:18px;color:#52525b} .fresh-input{font-size:18px;padding:12px 14px;border:1px solid #a1a1aa;border-radius:10px} .fresh-paste{min-height:120px;resize:vertical;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:16px} .fresh-button{align-self:flex-start;font-size:18px;padding:12px 28px;border:none;border-radius:10px;background:#2563eb;color:#fff;cursor:pointer} .fresh-status{font-size:18px;min-height:1.4em;margin:0} .fresh-scene-label{font-size:16px;color:#52525b;margin:8px 0 0} [data-holo-slot=SceneWindow]{height:420px;border-radius:10px;overflow:hidden;background:#f4f4f5} .fresh-link{font-size:18px;color:#2563eb} .fresh-share{display:flex;flex-direction:column;gap:12px} .fresh-note{font-size:16px;color:#3f3f46;margin:0} .fresh-ask{display:flex;flex-wrap:wrap;gap:12px;align-items:center;border:1px solid #a1a1aa;border-radius:10px;padding:16px} .fresh-ask .fresh-button,.fresh-ask .fresh-small,.fresh-row .fresh-small{align-self:auto} .fresh-ask-text{flex:1 1 100%;font-size:18px;margin:0} .fresh-links-title{font-size:20px;font-weight:600;margin:8px 0 0} .fresh-row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;border-top:1px solid #d4d4d8;padding:12px 0} .fresh-address{flex:1 1 100%;font-size:16px;margin:0;overflow-wrap:anywhere} .fresh-made{flex:1 1 auto;font-size:14px;color:#52525b;margin:0} .fresh-small{align-self:flex-start;font-size:16px;padding:10px 18px;border:1px solid #a1a1aa;border-radius:10px;background:#fff;color:#18181b;cursor:pointer} .fresh-scene{white-space:pre-wrap;overflow-wrap:anywhere;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px;background:#f4f4f5;border-radius:10px;padding:14px;margin:0}" }
     }
     object "Title" {
       @hook { name: "useSharing", import: "../lib/useShare", returns: "driveOn, driveReady, driveAsking, driveListed, driveLinks, driveMessage, askDrive, dontDrive, showDrive, shareToDrive, copyDrive, deleteFromDrive, sharing, keeps, shareReady, asking, made, newLink, listed, links, shareMessage, askToShare, dontShare, shareScene, deleteLink, copyLink" }
@@ -282,6 +285,20 @@ composition "BuildScreen" {
           }
         }
       }
+    }
+    object "OpenHint" {
+      @text { variant: "body", content: "Already have a scene written in HoloScript, by you or your AI? Paste it here, then press Open. If it uses parts from other files, paste those after it." }
+      @theme { className: "fresh-hint" }
+    }
+    object "OpenBox" {
+      @input { placeholder: "HoloScript goes here" }
+      @model { state: "sceneText" }
+      @theme { tag: "textarea", className: "fresh-input fresh-paste", attributes: "{\"aria-label\":\"Paste a scene\",\"spellCheck\":\"false\"}" }
+    }
+    object "OpenButton" {
+      @button { content: "Open", type: "button" }
+      @event { on: "click", handler: "openScene(sceneText)" }
+      @theme { className: "fresh-button" }
     }
     object "CodeLabel" {
       @when { state: "view", eq: "scene" }
