@@ -18,16 +18,19 @@ composition "BuildScreen" {
     prompt: ""
     changeText: ""
     sceneText: ""
+    ideaText: ""
+    ideaWhy: ""
+    helperName: ""
   }
 
   object "Root" {
-    @hook { name: "useBuild", import: "../lib/useBuild", returns: "status, message, code, scene, view, signin, home, build, change, openScene, openStarter, back, saved, keptMessage, askingStartOver, openSaved, askStartOver, dontStartOver, startOver" }
+    @hook { name: "useBuild", import: "../lib/useBuild", returns: "status, message, code, scene, view, signin, home, build, change, openScene, openStarter, back, saved, keptMessage, askingStartOver, openSaved, askStartOver, dontStartOver, startOver, single, canStartOver, helpers, addHelper, removeHelper, showCard, copyCard, startIdea, dropIdea, leaveIdea, lookAt, stopLooking, sayYes, sayNo, goBack" }
     @layout { flex: "column", gap: "16px" }
     @theme { className: "fresh-root" }
 
     object "Styles" {
       @theme { tag: "style" }
-      @text { content: ".fresh-root{max-width:760px;margin:48px auto;padding:0 16px;font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#18181b} .fresh-root h1{margin:0;font-size:40px} .fresh-hint{font-size:18px;color:#52525b} .fresh-input{font-size:18px;padding:12px 14px;border:1px solid #a1a1aa;border-radius:10px} .fresh-paste{min-height:120px;resize:vertical;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:16px} .fresh-button{align-self:flex-start;font-size:18px;padding:12px 28px;border:none;border-radius:10px;background:#2563eb;color:#fff;cursor:pointer} .fresh-status{font-size:18px;min-height:1.4em;margin:0} .fresh-scene-label{font-size:16px;color:#52525b;margin:8px 0 0} .fresh-look{font-size:14px;color:#52525b;margin:0} [data-holo-slot=SceneWindow]{height:420px;border-radius:10px;overflow:hidden;background:#f4f4f5} .fresh-link{font-size:18px;color:#2563eb} .fresh-share{display:flex;flex-direction:column;gap:12px} .fresh-note{font-size:16px;color:#3f3f46;margin:0} .fresh-ask{display:flex;flex-wrap:wrap;gap:12px;align-items:center;border:1px solid #a1a1aa;border-radius:10px;padding:16px} .fresh-ask .fresh-button,.fresh-ask .fresh-small,.fresh-row .fresh-small{align-self:auto} .fresh-ask-text{flex:1 1 100%;font-size:18px;margin:0} .fresh-links-title{font-size:20px;font-weight:600;margin:8px 0 0} .fresh-row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;border-top:1px solid #d4d4d8;padding:12px 0} .fresh-address{flex:1 1 100%;font-size:16px;margin:0;overflow-wrap:anywhere} .fresh-made{flex:1 1 auto;font-size:14px;color:#52525b;margin:0} .fresh-small{align-self:flex-start;font-size:16px;padding:10px 18px;border:1px solid #a1a1aa;border-radius:10px;background:#fff;color:#18181b;cursor:pointer} .fresh-scene{white-space:pre-wrap;overflow-wrap:anywhere;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px;background:#f4f4f5;border-radius:10px;padding:14px;margin:0}" }
+      @text { content: ".fresh-root{max-width:760px;margin:48px auto;padding:0 16px;font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#18181b} .fresh-root h1{margin:0;font-size:40px} .fresh-hint{font-size:18px;color:#52525b} .fresh-input{font-size:18px;padding:12px 14px;border:1px solid #a1a1aa;border-radius:10px} .fresh-paste{min-height:120px;resize:vertical;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:16px} .fresh-button{align-self:flex-start;font-size:18px;padding:12px 28px;border:none;border-radius:10px;background:#2563eb;color:#fff;cursor:pointer} .fresh-status{font-size:18px;min-height:1.4em;margin:0} .fresh-scene-label{font-size:16px;color:#52525b;margin:8px 0 0} .fresh-idea{display:flex;flex-direction:column;gap:12px;border:1px solid #a1a1aa;border-radius:10px;padding:16px} .fresh-idea .fresh-button,.fresh-idea .fresh-small,.fresh-people .fresh-row .fresh-small{align-self:auto} .fresh-waiting{background:#eff6ff;border-color:#2563eb} .fresh-waiting .fresh-small{align-self:flex-start!important} .fresh-two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px 10px} .fresh-one [data-holo-slot=SceneWindow]{height:300px} @media (max-width:600px){.fresh-one [data-holo-slot=SceneWindow]{height:130px}} .fresh-quote{margin:0;font-size:18px;overflow-wrap:anywhere;border-left:4px solid #a1a1aa;padding-left:12px} .fresh-warning{margin:0;font-size:16px;color:#7c2d12;background:#fff7ed;border-radius:8px;padding:10px 12px} .fresh-buttons{display:flex;flex-wrap:wrap;gap:10px;align-items:center} .fresh-people{display:flex;flex-direction:column;gap:12px;border-top:1px solid #d4d4d8;padding-top:16px;margin-top:12px} .fresh-name{flex:1 1 100%;font-size:18px;font-weight:600;margin:0;overflow-wrap:anywhere} .fresh-look{font-size:14px;color:#52525b;margin:0} [data-holo-slot=SceneWindow]{height:420px;border-radius:10px;overflow:hidden;background:#f4f4f5} .fresh-link{font-size:18px;color:#2563eb} .fresh-share{display:flex;flex-direction:column;gap:12px} .fresh-note{font-size:16px;color:#3f3f46;margin:0} .fresh-ask{display:flex;flex-wrap:wrap;gap:12px;align-items:center;border:1px solid #a1a1aa;border-radius:10px;padding:16px} .fresh-ask .fresh-button,.fresh-ask .fresh-small,.fresh-row .fresh-small{align-self:auto} .fresh-ask-text{flex:1 1 100%;font-size:18px;margin:0} .fresh-links-title{font-size:20px;font-weight:600;margin:8px 0 0} .fresh-row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;border-top:1px solid #d4d4d8;padding:12px 0} .fresh-address{flex:1 1 100%;font-size:16px;margin:0;overflow-wrap:anywhere} .fresh-made{flex:1 1 auto;font-size:14px;color:#52525b;margin:0} .fresh-small{align-self:flex-start;font-size:16px;padding:10px 18px;border:1px solid #a1a1aa;border-radius:10px;background:#fff;color:#18181b;cursor:pointer} .fresh-scene{white-space:pre-wrap;overflow-wrap:anywhere;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px;background:#f4f4f5;border-radius:10px;padding:14px;margin:0}" }
     }
     object "Title" {
       @hook { name: "useSharing", import: "../lib/useShare", returns: "driveOn, driveReady, driveAsking, driveListed, driveLinks, driveMessage, askDrive, dontDrive, showDrive, shareToDrive, copyDrive, deleteFromDrive, sharing, keeps, shareReady, asking, made, newLink, listed, links, shareMessage, askToShare, dontShare, shareScene, deleteLink, copyLink" }
@@ -36,16 +39,102 @@ composition "BuildScreen" {
     object "SceneLabel" {
       @when { state: "view", eq: "scene" }
       @text { variant: "body", content: "Your scene in 3D:" }
-      @theme { className: "fresh-scene-label" }
+      @theme { id: "scene-now", className: "fresh-scene-label" }
     }
     object "SceneWindow" {
-      @when { state: "view", eq: "scene" }
+      @when { state: "single", eq: "scene" }
       @slot { name: "SceneWindow", import: "../lib/SceneWindow", bind: "scene" }
     }
     object "LookHint" {
       @when { state: "view", eq: "scene" }
       @text { variant: "body", content: "Drag to look around. To come closer, pinch, or click the scene and press the + key." }
       @theme { className: "fresh-look" }
+    }
+    object "Compare" {
+      @when { state: "helpers", path: "looking", eq: "yes" }
+      @theme { className: "fresh-idea", attributes: "{\"role\":\"group\",\"aria-label\":\"A helper's idea\"}" }
+      object "IdeaTitle" {
+        @text { variant: "h2" }
+        @bind { state: "helpers", path: "title", fallback: "" }
+        @theme { className: "fresh-links-title" }
+      }
+      object "Two" {
+        @theme { className: "fresh-two" }
+        object "NowLabel" {
+          @text { variant: "body", content: "Now" }
+          @theme { className: "fresh-look" }
+        }
+        object "IdeaLabel" {
+          @text { variant: "body", content: "With the idea" }
+          @theme { className: "fresh-look" }
+        }
+        object "OneOfTwo" {
+          @each { state: "helpers", path: "compared", as: "scene" }
+          @theme { className: "fresh-one" }
+          object "ComparedWindow" {
+            @slot { name: "SceneWindow", import: "../lib/SceneWindow", bind: "scene" }
+          }
+        }
+      }
+      object "IdeaWhy" {
+        @text { variant: "body" }
+        @bind { state: "helpers", path: "why", fallback: "" }
+        @theme { className: "fresh-quote" }
+      }
+      object "IdeaStale" {
+        @when { state: "helpers", path: "isStale", eq: "yes" }
+        @text { variant: "body" }
+        @bind { state: "helpers", path: "stale", fallback: "" }
+        @theme { className: "fresh-warning" }
+      }
+      object "IdeaDiffers" {
+        @text { variant: "body" }
+        @bind { state: "helpers", path: "differs", fallback: "" }
+        @theme { className: "fresh-note", attributes: "{\"data-differs\":\"\"}" }
+      }
+      object "IdeaNotShown" {
+        @text { variant: "body" }
+        @bind { state: "helpers", path: "notShown", fallback: "" }
+        @theme { className: "fresh-note" }
+      }
+      object "Answers" {
+        @theme { className: "fresh-buttons" }
+        object "SayYes" {
+          @button { content: "Yes, use it", type: "button" }
+          @event { on: "click", handler: "sayYes(helpers.id)" }
+          @theme { className: "fresh-button" }
+        }
+        object "SayNo" {
+          @button { content: "No, leave my scene", type: "button" }
+          @event { on: "click", handler: "sayNo(helpers.id)" }
+          @theme { id: "idea-no", className: "fresh-small" }
+        }
+        object "Later" {
+          @button { content: "Decide later", type: "button" }
+          @event { on: "click", handler: "stopLooking()" }
+          @theme { className: "fresh-small" }
+        }
+      }
+    }
+    object "Waiting" {
+      @each { state: "helpers", path: "waiting", as: "item" }
+      @theme { className: "fresh-idea fresh-waiting" }
+      object "WaitingTitle" {
+        @text { variant: "body" }
+        @bind { state: "item", path: "title", fallback: "" }
+        @theme { className: "fresh-links-title" }
+      }
+      object "WaitingWhy" {
+        @text { variant: "body" }
+        @bind { state: "item", path: "why", fallback: "" }
+        @theme { className: "fresh-quote" }
+      }
+      object "Look" {
+        @button { type: "button" }
+        @bind { state: "item", path: "label", fallback: "Look at it" }
+        @event { on: "click", handler: "lookAt(item.id)" }
+        @theme { className: "fresh-small" }
+      }
     }
     object "Hint" {
       @text { variant: "body", content: "Type a scene in plain words, then press Build." }
@@ -92,7 +181,7 @@ composition "BuildScreen" {
         @theme { className: "fresh-note", attributes: "{\"role\":\"status\",\"aria-live\":\"polite\",\"data-kept\":\"\"}" }
       }
       object "StartOver" {
-        @when { state: "saved", eq: "yes" }
+        @when { state: "canStartOver", eq: "yes" }
         @button { content: "Start over", type: "button" }
         @event { on: "click", handler: "askStartOver()" }
         @theme { className: "fresh-small" }
@@ -101,7 +190,7 @@ composition "BuildScreen" {
         @when { state: "askingStartOver", eq: "yes" }
         @theme { className: "fresh-ask", attributes: "{\"role\":\"dialog\",\"aria-label\":\"Start over?\",\"aria-describedby\":\"start-over-ask\"}" }
         object "StartOverText" {
-          @text { variant: "body", content: "Start over? This removes the scene saved in this browser and opens the starter workspace. It can't be undone. Links you already shared are not changed." }
+          @text { variant: "body", content: "Start over? This removes the scene saved in this browser, with your helpers, their ideas and the list of changes, and opens the starter workspace. It can't be undone. Links you already shared are not changed." }
           @theme { id: "start-over-ask", className: "fresh-ask-text" }
         }
         object "StartOverCancel" {
@@ -289,6 +378,156 @@ composition "BuildScreen" {
             @theme { className: "fresh-small" }
           }
         }
+      }
+    }
+    object "People" {
+      @theme { className: "fresh-people", attributes: "{\"role\":\"group\",\"aria-label\":\"Who works here\"}" }
+      object "PeopleTitle" {
+        @text { variant: "h2", content: "Who works here" }
+        @theme { className: "fresh-links-title" }
+      }
+      object "PeopleNote" {
+        @text { variant: "body", content: "You, and any AI helpers you add. A helper opens this page in your browser and leaves ideas. An idea changes nothing until you say yes. Everything here stays in this browser, and anyone who uses this browser can see it." }
+        @theme { className: "fresh-note" }
+      }
+      object "OnlyYou" {
+        @text { variant: "body", content: "Only you can: say yes to an idea, go back, start over, share, delete, sign in, and add or remove a helper. This is a house rule for helpers, not a lock: a helper using your own browser could still press these buttons, and the list below would say it was you." }
+        @theme { className: "fresh-note" }
+      }
+      object "HelperRow" {
+        @each { state: "helpers", path: "rows", as: "item" }
+        @theme { className: "fresh-row", attributes: "{\"data-helper\":\"\"}" }
+        object "HelperName" {
+          @text { variant: "body" }
+          @bind { state: "item", path: "title", fallback: "" }
+          @theme { className: "fresh-name" }
+        }
+        object "HelperLast" {
+          @text { variant: "body" }
+          @bind { state: "item", path: "last", fallback: "" }
+          @theme { className: "fresh-made" }
+        }
+        object "HelperIdea" {
+          @button { type: "button" }
+          @bind { state: "item", path: "ideaLabel", fallback: "Leave an idea" }
+          @event { on: "click", handler: "startIdea(item.id)" }
+          @theme { className: "fresh-small" }
+        }
+        object "HelperCard" {
+          @button { type: "button" }
+          @bind { state: "item", path: "cardLabel", fallback: "Card" }
+          @event { on: "click", handler: "showCard(item.id)" }
+          @theme { className: "fresh-small" }
+        }
+        object "HelperRemove" {
+          @button { type: "button" }
+          @bind { state: "item", path: "removeLabel", fallback: "Remove" }
+          @event { on: "click", handler: "removeHelper(item.id)" }
+          @theme { className: "fresh-small" }
+        }
+      }
+      object "HouseAI" {
+        @text { variant: "body", content: "House AI: it will have its place here when it is ready." }
+        @theme { className: "fresh-made" }
+      }
+      object "HelperStatus" {
+        @text { variant: "body" }
+        @bind { state: "helpers", path: "message", fallback: "" }
+        @theme { className: "fresh-status", attributes: "{\"role\":\"status\",\"aria-live\":\"polite\",\"data-helper-status\":\"\"}" }
+      }
+      object "HelperSignIn" {
+        @when { state: "helpers", path: "signIn", eq: "yes" }
+        @link { href: "/signin", content: "Sign in" }
+        @theme { className: "fresh-link" }
+      }
+      object "CardBox" {
+        @when { state: "helpers", path: "hasCard", eq: "yes" }
+        @theme { className: "fresh-share" }
+        object "Card" {
+          @text { variant: "body" }
+          @bind { state: "helpers", path: "card", fallback: "" }
+          @theme { className: "fresh-scene", attributes: "{\"aria-label\":\"Card for your helper\"}" }
+        }
+        object "CopyCard" {
+          @button { content: "Copy the card", type: "button" }
+          @event { on: "click", handler: "copyCard(helpers.card)" }
+          @theme { className: "fresh-small" }
+        }
+      }
+      object "IdeaForm" {
+        @when { state: "helpers", path: "writing", eq: "yes" }
+        @theme { className: "fresh-idea" }
+        object "IdeaAs" {
+          @text { variant: "h2" }
+          @bind { state: "helpers", path: "writingAs", fallback: "" }
+          @theme { className: "fresh-links-title" }
+        }
+        object "IdeaScene" {
+          @input { placeholder: "The whole changed scene, in HoloScript" }
+          @model { state: "ideaText" }
+          @theme { tag: "textarea", className: "fresh-input fresh-paste", attributes: "{\"aria-label\":\"The whole changed scene\",\"spellCheck\":\"false\"}" }
+        }
+        object "IdeaReason" {
+          @input { type: "text", placeholder: "What changed, and why" }
+          @model { state: "ideaWhy" }
+          @theme { className: "fresh-input", attributes: "{\"aria-label\":\"What changed, and why\"}" }
+        }
+        object "IdeaButtons" {
+          @theme { className: "fresh-buttons" }
+          object "LeaveIdea" {
+            @button { content: "Leave this idea", type: "button" }
+            @event { on: "click", handler: "leaveIdea(ideaText, ideaWhy)" }
+            @theme { className: "fresh-button" }
+          }
+          object "DropIdea" {
+            @button { content: "Cancel", type: "button" }
+            @event { on: "click", handler: "dropIdea()" }
+            @theme { className: "fresh-small" }
+          }
+        }
+      }
+      object "NewName" {
+        @input { type: "text", placeholder: "Claude" }
+        @model { state: "helperName" }
+        @theme { className: "fresh-input", attributes: "{\"aria-label\":\"Name for a new helper\"}" }
+      }
+      object "AddHelper" {
+        @button { content: "Add a helper", type: "button" }
+        @event { on: "click", handler: "addHelper(helperName)" }
+        @theme { className: "fresh-small" }
+      }
+    }
+    object "Changes" {
+      @when { state: "helpers", path: "hasChanges", eq: "yes" }
+      @theme { className: "fresh-people", attributes: "{\"role\":\"group\",\"aria-label\":\"What happened here\"}" }
+      object "ChangesTitle" {
+        @text { variant: "h2", content: "What happened here" }
+        @theme { className: "fresh-links-title" }
+      }
+      object "ChangeRow" {
+        @each { state: "helpers", path: "changes", as: "item" }
+        @theme { className: "fresh-row", attributes: "{\"data-change\":\"\"}" }
+        object "ChangeWhat" {
+          @text { variant: "body" }
+          @bind { state: "item", path: "what", fallback: "" }
+          @theme { className: "fresh-address" }
+        }
+        object "ChangeLine" {
+          @text { variant: "body" }
+          @bind { state: "item", path: "line", fallback: "" }
+          @theme { className: "fresh-made" }
+        }
+        object "GoBack" {
+          @when { state: "item", path: "canGo", eq: "yes" }
+          @button { content: "Go back to before this", type: "button" }
+          @event { on: "click", handler: "goBack(item.id)" }
+          @theme { className: "fresh-small" }
+        }
+      }
+      object "ChangesKept" {
+        @text { variant: "body" }
+        @bind { state: "helpers", path: "kept", fallback: "" }
+        @theme { className: "fresh-made" }
       }
     }
     object "OpenHint" {

@@ -27,12 +27,18 @@
  * again on their next visit in place of the starter. A failed build leaves it kept: the button then
  * opens it, instead of the starter. "Start over" asks, removes it, and opens the starter.
  *
+ * Helpers (Joseph's yes, 2026-12-23): the visitor's own AI agents have a name here and leave ideas,
+ * which change nothing until the visitor says yes. Every change keeps the scene from before it, so
+ * there is a way back. The lists and buttons for that are in useHelpers.ts.
+ *
  * What the screen shows is reported apart from the status, because the screen's show/hide
  * rule matches one value: `view` is "scene" while there is a scene to show, and `signin`
  * is "yes" when the sign-in link should show, and `home` when the way back to the starter should.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { browserStore, forgetKept, isSceneData, keep, openKept, peekKept, settled } from './keepWorkspace';
+import { KEPT_KEY, browserStore, forgetKept, isSceneData, openKept, peekKept, settled, type Workspace } from './keepWorkspace';
+import { record, type NewChange } from './helpers';
+import { useHelpers } from './useHelpers';
 import { STARTER_CODE, STARTER_SCENE } from './starterWorkspace';
 import { notShownNote } from './whatStudioShows';
 
@@ -45,6 +51,11 @@ export const MSG_BROKEN =
   "The scene saved in this browser wouldn't open, so this is the starter workspace. Say what to change in it, or describe something new.";
 export const MSG_KEPT = 'Saved in this browser only. Anyone who uses this browser can open it.';
 export const MSG_NOT_KEPT = "Studio couldn't save this scene in this browser. It will be gone when you leave.";
+export const MSG_NO_WAY_BACK = 'Saved in this browser only, but there was no room to keep the scene from before.';
+export const MSG_OTHER_WINDOW = 'Your scene was changed in another window. This is the newest one.';
+export const MSG_IDEA_IN = 'The idea is in your scene.';
+export const MSG_WENT_BACK = "You're back to the scene from before that change.";
+export const MSG_NO_ROOM = "This browser has no room to keep the scene you have now, so nothing was changed.";
 export const MSG_EMPTY = 'Type what you want to see first.';
 export const MSG_BUILDING = 'Building your scene…';
 export const MSG_BUILT = 'Your scene is ready.';
@@ -84,7 +95,7 @@ function saidMissing(missing: unknown): string {
 
 /** What a message adds about things the window does not show, to say again on the next visit. */
 export function noteIn(message: string): string {
-  return [MSG_BUILT, MSG_CHANGED, MSG_OPENED].reduce((left, said) => left.replace(said, ''), message);
+  return [MSG_BUILT, MSG_CHANGED, MSG_OPENED, MSG_IDEA_IN, MSG_WENT_BACK].reduce((left, said) => left.replace(said, ''), message);
 }
 
 /** What the server's answer means on screen: a built scene only with both its text and its data. */
@@ -152,6 +163,8 @@ export function useBuild() {
   // "yes" while this browser holds a scene of the visitor's.
   const [saved, setSaved] = useState('');
   const [startingOver, setStartingOver] = useState(false);
+  // The scene in this workspace: the one on screen, or the last there was while none is.
+  const now = useRef<Workspace>({ code: STARTER_CODE, scene: STARTER_SCENE, note: '' });
   // Counts requests; an answer is shown only if no newer request has started since.
   const latest = useRef(0);
 
@@ -163,12 +176,22 @@ export function useBuild() {
     setStartingOver(false);
   }, []);
 
-  /** Shows something just made, and keeps it. */
-  const showMade = useCallback((made: BuildOutcome) => {
+  /**
+   * Shows something just made, and keeps it with the scene from before it. With `sure`, it is not
+   * shown at all unless both were kept.
+   */
+  const showMade = useCallback((made: BuildOutcome, change: NewChange, sure = false): boolean => {
+    const workspace = { code: made.code, scene: made.scene, note: noteIn(made.message) };
+    const kept = record(browserStore(), workspace, now.current, change, Date.now(), sure);
+    if (sure && kept !== 'kept') {
+      setMessage(MSG_NO_ROOM);
+      return false;
+    }
+    now.current = workspace;
     show(made);
-    const worked = keep(browserStore(), { code: made.code, scene: made.scene, note: noteIn(made.message) });
-    setKept(worked ? 'yes' : 'no');
-    if (worked) setSaved('yes');
+    setKept(kept === 'kept' ? 'yes' : kept === 'not kept' ? 'no' : 'no way back');
+    if (kept !== 'not kept') setSaved('yes');
+    return true;
   }, [show]);
 
   useEffect(() => {
@@ -177,6 +200,7 @@ export function useBuild() {
     if (opened.found === 'broken') setMessage(MSG_BROKEN);
     if (opened.found !== 'kept') return;
     const { code, scene, note } = opened.workspace;
+    now.current = opened.workspace;
     show({ status: 'built', message: MSG_BACK + note, code, scene });
     setKept('yes');
     setSaved('yes');
@@ -192,6 +216,7 @@ export function useBuild() {
 
   const openStarter = useCallback(() => {
     latest.current++; // an answer still on its way must not replace it
+    now.current = { code: STARTER_CODE, scene: STARTER_SCENE, note: '' };
     show({ status: 'idle', message: MSG_STARTER, code: STARTER_CODE, scene: STARTER_SCENE });
     setKept('');
   }, [show]);
@@ -205,9 +230,34 @@ export function useBuild() {
       return;
     }
     latest.current++;
+    now.current = workspace;
     show({ status: 'built', message: MSG_BACK + workspace.note, code: workspace.code, scene: workspace.scene });
     setKept('yes');
   }, [show, openStarter]);
+
+  // Another window of this browser changed the scene: an AI agent working in one, say. Showing it
+  // here stops this window from putting its older scene over the newer one.
+  useEffect(() => {
+    const other = (event: StorageEvent) => {
+      if (event.key !== KEPT_KEY && event.key !== null) return;
+      const workspace = peekKept(browserStore());
+      if (workspace?.code === now.current.code) return;
+      latest.current++;
+      if (!workspace) {
+        setSaved('');
+        openStarter();
+        return;
+      }
+      now.current = workspace;
+      show({ status: 'built', message: MSG_OTHER_WINDOW + workspace.note, code: workspace.code, scene: workspace.scene });
+      setKept('yes');
+      setSaved('yes');
+    };
+    addEventListener('storage', other);
+    return () => removeEventListener('storage', other);
+  }, [show, openStarter]);
+
+  const helpers = useHelpers({ code, scene, showMade, setMessage });
 
   const askStartOver = useCallback(() => setStartingOver(true), []);
   const dontStartOver = useCallback(() => setStartingOver(false), []);
@@ -216,9 +266,10 @@ export function useBuild() {
   }, [startingOver]);
   const startOver = useCallback(() => {
     forgetKept(browserStore());
+    helpers.forget();
     setSaved('');
     openStarter();
-  }, [openStarter]);
+  }, [openStarter, helpers.forget]);
 
   const build = useCallback(async (prompt: string) => {
     const ticket = ++latest.current;
@@ -242,7 +293,8 @@ export function useBuild() {
       const body = (await res.json().catch(() => ({}))) as { code?: unknown; scene?: unknown; missing?: unknown; message?: unknown };
       if (ticket !== latest.current) return;
       const outcome = outcomeOf(res.ok, res.status, body);
-      (outcome.status === 'built' ? showMade : show)(outcome);
+      if (outcome.status === 'built') showMade(outcome, { who: 'You', what: `Built: ${words}` });
+      else show(outcome);
     } catch {
       if (ticket !== latest.current) return;
       setStatus('error');
@@ -272,7 +324,8 @@ export function useBuild() {
         const body = (await res.json().catch(() => ({}))) as { code?: unknown; scene?: unknown; missing?: unknown; message?: unknown };
         if (ticket !== latest.current) return;
         const outcome = changeOutcomeOf(res.ok, res.status, body, had.code, had.scene);
-        (outcome.scene === had.scene ? show : showMade)(outcome);
+        if (outcome.scene === had.scene) show(outcome);
+        else showMade(outcome, { who: 'You', what: `Changed: ${words}` });
       } catch {
         if (ticket !== latest.current) return;
         show({ status: 'built', message: MSG_CHANGE_OFFLINE, code: had.code, scene: had.scene });
@@ -302,7 +355,8 @@ export function useBuild() {
         const body = (await res.json().catch(() => ({}))) as { code?: unknown; scene?: unknown; missing?: unknown; message?: unknown };
         if (ticket !== latest.current) return;
         const outcome = openOutcomeOf(res.ok, res.status, body, had.code, had.scene);
-        (outcome.scene === had.scene ? show : showMade)(outcome);
+        if (outcome.scene === had.scene) show(outcome);
+        else showMade(outcome, { who: 'You', what: 'Opened a scene' });
       } catch {
         if (ticket !== latest.current) return;
         show({ ...openOutcomeOf(false, 0, { message: MSG_OPEN_OFFLINE }, had.code, had.scene) });
@@ -316,10 +370,16 @@ export function useBuild() {
   const wayBack = homeOf(status, view);
   const home = saved ? '' : wayBack;
   const back = saved ? wayBack : '';
-  const keptMessage = kept === 'yes' ? MSG_KEPT : kept === 'no' ? MSG_NOT_KEPT : '';
+  const keptMessage = kept === 'yes' ? MSG_KEPT : kept === 'no way back' ? MSG_NO_WAY_BACK : kept === 'no' ? MSG_NOT_KEPT : '';
   const askingStartOver = startingOver ? 'yes' : '';
+  // One scene, or two side by side while an idea is being looked at.
+  const single = view && !helpers.looking ? 'scene' : '';
+  const canStartOver = saved || helpers.anything;
   return {
     status, message, code, scene, view, signin, home, build, change, openScene, openStarter,
+    single, canStartOver, helpers: helpers.shown, addHelper: helpers.add, removeHelper: helpers.remove, showCard: helpers.showCard,
+    startIdea: helpers.startIdea, dropIdea: helpers.dropIdea, leaveIdea: helpers.leave, lookAt: helpers.look, stopLooking: helpers.stopLooking,
+    sayYes: helpers.sayYes, sayNo: helpers.sayNo, goBack: helpers.goBack, copyCard: helpers.copyCard,
     back, saved, keptMessage, askingStartOver, openSaved, askStartOver, dontStartOver, startOver,
   };
 }
