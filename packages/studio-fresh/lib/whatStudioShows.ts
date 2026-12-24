@@ -516,6 +516,11 @@ export function notAimed(target: unknown): string {
   return `looking at ${typeof target === 'string' && tidy(target) ? `"${tidy(target)}"` : 'something'} from the distance asked for`;
 }
 
+/** What is said of a place, turn or size that is not one the window can use (r3f-renderer's sceneForWindow.ts leaves it out). */
+export function notNumbers(word: string, name: string): string {
+  return `the ${word} of ${tidy(name) ? `"${tidy(name)}"` : 'something'} (it takes three numbers)`;
+}
+
 /** What is said of a place that could not be worked out. `props` are the thing's own words. */
 export function notPlaced(word: string, name: string, props: { on_top_of?: unknown; next_to?: unknown }): string {
   const quoted = (said: unknown, unsaid: string) => (typeof said === 'string' && tidy(said) ? `"${tidy(said)}"` : unsaid);

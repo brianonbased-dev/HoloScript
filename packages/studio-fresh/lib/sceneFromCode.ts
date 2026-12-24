@@ -22,7 +22,7 @@
 // parser is never set up (core's package-exports-bundled test).
 import { parseHolo, SceneIRCompiler, toPlainSceneIR } from '@holoscript/core/compiler/scene-ir';
 import { outline, sameName } from './gatherParts';
-import { MOTIONS, fromFiles, notAimed, notControlled, notFalling, notFollowed, notHollow, notInWays, notPlaced, notShown, nowhere } from './whatStudioShows';
+import { MOTIONS, fromFiles, notAimed, notControlled, notFalling, notFollowed, notHollow, notInWays, notNumbers, notPlaced, notShown, nowhere } from './whatStudioShows';
 
 /** Longer answers are refused before they are read. */
 export const MAX_SCENE_CHARS = 100_000;
@@ -169,6 +169,23 @@ export function drawnHollow(props: Record<string, unknown>): boolean {
   return (Array.isArray(scale) ? scale : [scale]).every((n) => wall / Math.abs(Number(n) * whole) < 0.5);
 }
 
+/**
+ * The place, turn and size of a thing that the window cannot use (r3f-renderer's sceneForWindow.ts
+ * holds the same rule). One given as a word is named where the text is read (whatStudioShows.ts).
+ */
+function oddPlaces({ position, rotation, scale }: Record<string, unknown>): string[] {
+  const word = (value: unknown) => value === undefined || value === null || typeof value === 'string';
+  const three = (value: unknown) => word(value) || (Array.isArray(value) && value.length === 3 && value.every((n) => Number.isFinite(n)));
+  // The compiler gives one size three times over.
+  const [first, second] = Array.isArray(scale) ? scale : [];
+  const size = (first === null || typeof first === 'string') && first === second ? first : scale;
+  return [
+    ...(three(position) ? [] : ['position']),
+    ...(three(rotation) ? [] : ['rotation']),
+    ...(three(size) || Number.isFinite(size) ? [] : ['scale']),
+  ];
+}
+
 /** The reactions, places, walls and views a scene asks for that could not be followed, in plain words. */
 export function leftOut(node: unknown, depth = 0): string[] {
   if (!node || typeof node !== 'object' || depth > MAX_DEPTH) return [];
@@ -191,6 +208,8 @@ export function leftOut(node: unknown, depth = 0): string[] {
   const own = [
     ...(Array.isArray(whenThenLeftOut) ? whenThenLeftOut.map((moment) => notFollowed(String(moment), name)) : []),
     ...(Array.isArray(placeLeftOut) ? placeLeftOut.map((word) => notPlaced(String(word), name, props ?? {})) : []),
+    // A flat panel's place is two numbers, and Studio names the panel itself.
+    ...(type === 'UIElement' ? [] : oddPlaces(said)).map((word) => notNumbers(word, name)),
     ...(Array.isArray(controlsLeftOut) ? controlsLeftOut.map((word) => notControlled(String(word))) : []),
     ...(Array.isArray(waysLeftOut) ? waysLeftOut.map((one) => String(one).replace(/\.$/, '')) : []),
     ...(Array.isArray(ways) ? notInWays(ways as Parameters<typeof notInWays>[0]) : []),
