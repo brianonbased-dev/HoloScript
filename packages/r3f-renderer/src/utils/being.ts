@@ -58,8 +58,9 @@ function insideOf(viewable: unknown): Thing['inside'] {
 export function thingsIn(root: Object3D): Thing[] {
   const found: Thing[] = [];
   root.traverseVisible((at) => {
-    const { nodeId, sceneKey, body, viewable } = at.userData;
-    if ((at as Mesh).isMesh) {
+    const { nodeId, sceneKey, body, viewable, holds } = at.userData;
+    if (holds) found.push({ key: sceneKey, name: nodeId, holder: at, at, inside: insideOf(viewable), falls: holds.falls });
+    else if ((at as Mesh).isMesh) {
       if (typeof nodeId === 'string' && sceneKey !== undefined && at.parent) found.push({ key: sceneKey, name: nodeId, holder: at.parent, at, inside: insideOf(viewable), falls: !!body?.falls });
     } else if (at !== root && at.name && !at.userData.door) found.push({ key: `group ${at.name}`, name: at.name, holder: at, at, inside: null, falls: false });
   });

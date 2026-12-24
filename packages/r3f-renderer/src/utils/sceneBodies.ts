@@ -57,6 +57,8 @@ export function bodyOf(props: Record<string, unknown>): SceneBody {
 
 export interface DrawnBody extends SceneBody {
   mesh: Mesh;
+  /** It is a part of this, which has no shape of its own and falls as one piece. */
+  whole?: Object3D;
 }
 
 /**
@@ -65,28 +67,32 @@ export interface DrawnBody extends SceneBody {
  */
 export function drawnBodies(root: Object3D): DrawnBody[] {
   const found: DrawnBody[] = [];
-  const look = (thing: Object3D) => {
+  const look = (thing: Object3D, whole?: Object3D) => {
     // Somebody is it (being.ts): it goes where they go, and is not in its own way.
     if (!thing.visible || thing.userData.driven) return;
+    if ((thing.userData.holds as SceneBody | undefined)?.falls) whole ??= thing;
     let falls = false;
     for (const child of thing.children) {
       const body = child.userData.body as SceneBody | undefined;
       if (!body || !(child as Mesh).isMesh || !child.visible) continue;
       falls ||= body.falls;
-      if (body.solid && (child as Mesh).geometry?.getAttribute('position')) found.push({ ...body, mesh: child as Mesh });
+      if (body.solid && (child as Mesh).geometry?.getAttribute('position')) found.push({ ...body, mesh: child as Mesh, ...(whole && { whole, falls: true }) });
     }
-    if (falls) return;
-    for (const child of thing.children) look(child);
+    if (falls && !whole) return;
+    for (const child of thing.children) look(child, whole);
   };
   look(root);
   return found;
 }
 
 /** The box a solid thing fits in. What falls is measured where the scene puts it, not where it has got to. */
-export function placed({ mesh, falls }: DrawnBody): Box3 {
+export function placed({ mesh, falls, whole }: DrawnBody): Box3 {
   mesh.updateWorldMatrix(true, false);
   const matrix = mesh.matrixWorld.clone();
-  if (falls && mesh.parent) {
+  if (whole) {
+    matrix.premultiply(whole.matrixWorld.clone().invert());
+    if (whole.parent) matrix.premultiply(whole.parent.matrixWorld);
+  } else if (falls && mesh.parent) {
     mesh.updateMatrix();
     matrix.copy(mesh.matrix);
     if (mesh.parent.parent) matrix.premultiply(mesh.parent.parent.matrixWorld);

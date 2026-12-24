@@ -64,7 +64,7 @@ function meshProps(node: R3FNode, shadows: boolean, all: boolean): Props {
   const props: Props = { ...node.props };
   const isGround = node.id === COMPILER_GROUND;
   const turn = numbers(props.rotation);
-  if (turn?.length === 3 && !isGround) props.rotation = turn.map((n) => (n * Math.PI) / 180);
+  if (turn?.length === 3 && !isGround) props.rotation = props.partsTurn = turn.map((n) => (n * Math.PI) / 180);
   if (props.hsType === 'plane') {
     const size = isGround ? numbers(props.args) : null;
     if (size) [props.width, props.height] = size;

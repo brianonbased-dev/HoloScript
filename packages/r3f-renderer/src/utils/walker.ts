@@ -65,11 +65,11 @@ export class Walker {
     this.eyes = EYES * size;
   }
 
-  /** Look again at what is drawn. Things that fall are not walls: Falling.push() deals with them. */
+  /** Look again at what is drawn. Things that fall are not walls: Falling.push() deals with them. What is made of parts is. */
   see(root: Object3D): void {
     const drawn = drawnBodies(root);
     this.solids = drawn
-      .filter((body) => !body.falls)
+      .filter((body) => !body.falls || body.whole)
       .map(({ mesh }) => {
         mesh.updateWorldMatrix(true, false);
         const felt = this.feelers.get(mesh) ?? new Mesh(mesh.geometry, BOTH_SIDES);
@@ -83,8 +83,7 @@ export class Walker {
       return solid.geometry.boundingBox!.clone().applyMatrix4(solid.matrixWorld);
     });
     const ground = unseenGround([
-      ...this.reach.map((box) => ({ box, falls: false })),
-      ...drawn.filter(({ falls }) => falls).map((body) => ({ box: placed(body), falls: true })),
+      ...drawn.map((body) => ({ box: placed(body), falls: body.falls })),
     ]);
     this.groundless = ground !== null;
     this.bottom = ground ?? Math.min(...this.reach.map(({ min }) => min.y));

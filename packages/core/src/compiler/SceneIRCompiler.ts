@@ -2119,6 +2119,25 @@ const LAMP_SHADOW = ['castShadow', 'cast_shadow', 'castShadows', 'cast_shadows']
 /** Named ways of smoothing a shadow's edge. All of them ask for shadows. */
 const SHADOW_STYLES = new Set<unknown>(['pcf', 'pcf_soft', 'soft']);
 
+/** Said of a thing itself, any of these means it is there to be seen. */
+const SEEN_WORDS = new Set([
+  'geometry', 'mesh', 'shape', 'type', 'model', 'src', 'source', 'text', 'size', 'radius', 'color', 'colour',
+  'material', 'opacity', 'emissive', 'texture', 'wireframe',
+]);
+
+/** `behavior "ProductInfo" { price: 899 }` in a sofa is something about the sofa, and not a thing beside it. */
+function isBehaviour(obj: Record<string, unknown>): boolean {
+  const said = Array.isArray(obj.properties) ? (obj.properties as { key: string; value: unknown }[]) : [];
+  return said.some(({ key, value }) => key === 'type' && value === 'behavior');
+}
+
+/** A name for its parts together, like "street lamp": it has parts, and nothing is said of a look of its own. */
+function onlyHolds(obj: Record<string, unknown>): boolean {
+  const parts = Array.isArray(obj.children) ? obj.children.filter((part) => !isBehaviour(part)) : [];
+  const said = Array.isArray(obj.properties) ? (obj.properties as { key: string }[]) : [];
+  return parts.length > 0 && !said.some(({ key }) => SEEN_WORDS.has(key));
+}
+
 export class SceneIRCompiler {
   // ─── Options & Quality Tier ────────────────────────────────────────────
 
@@ -4094,6 +4113,8 @@ export class SceneIRCompiler {
     } else {
       type = 'mesh';
       props.hsType = geometryType;
+      if (isBehaviour(obj)) props.visible = false;
+      else if (geometryType === 'cube' && onlyHolds(obj)) props.holds = true;
       if (!props.args) {
         const size = typeof props.size === 'number' ? props.size : 1;
         props.args = this.getGeometryArgs(geometryType, { size });

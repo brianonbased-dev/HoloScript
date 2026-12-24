@@ -29,6 +29,8 @@ interface Thing {
   box: Box3;
   corners: Vector3[];
   middle: Vector3;
+  /** What it is a part of, if that falls as one piece. */
+  whole?: Object3D;
 }
 
 /** How much of the picture the scene may fill. The rest keeps its foot clear of the words along the bottom. */
@@ -48,16 +50,20 @@ const LOOKED_FOR = 60;
 
 /** How far up `animate: "bounce"` goes (core's SceneMotion). */
 const BOUNCE = 1;
-const falls = ({ mesh }: Thing) => !!(mesh.userData.body as SceneBody | undefined)?.falls;
+const falls = ({ mesh, whole }: Thing) => !!whole || !!(mesh.userData.body as SceneBody | undefined)?.falls;
 
 /** What bounces is seen to the top of it, and what falls to where it lands: on whatever is under its middle. */
 function withItsWay(things: Thing[]): Thing[] {
   const solid = things.filter(({ mesh }) => (mesh.userData.body as SceneBody | undefined)?.solid);
   const unseen = unseenGround(solid.map((thing) => ({ box: thing.box, falls: falls(thing) })));
+  const foot = new Map<Object3D, number>();
+  for (const { whole, box } of things) if (whole) foot.set(whole, Math.min(foot.get(whole) ?? Infinity, box.min.y));
   return things.map((thing) => {
     const { box, middle, mesh } = thing;
     let to = mesh.userData.bounces ? BOUNCE : 0;
-    if (falls(thing)) {
+    // What is made of parts goes down as one, until its foot is on the ground.
+    if (thing.whole) to = unseen === null ? 0 : Math.min(0, unseen - foot.get(thing.whole)!);
+    else if (falls(thing)) {
       const under = things.filter(
         (other) =>
           other !== thing &&
@@ -80,11 +86,12 @@ function withItsWay(things: Thing[]): Thing[] {
 /** Every thing drawn under `root`, where the scene puts it. */
 export function thingsIn(root: Object3D): Thing[] {
   const found: Thing[] = [];
-  const look = (thing: Object3D, around: Matrix4) => {
+  const look = (thing: Object3D, around: Matrix4, whole?: Object3D) => {
     if (!thing.visible || thing.userData.driven) return;
+    if ((thing.userData.holds as SceneBody | undefined)?.falls) whole ??= thing;
     const mesh = thing as Mesh;
     // What holds a moving or falling thing (MeshNode, SceneMotionGroup) is only ever moved by that.
-    const holds = thing.userData.moves || thing.children.some((child) => child.userData.body);
+    const holds = thing.userData.moves || thing.userData.holds || thing.children.some((child) => child.userData.body);
     const here = holds ? around : around.clone().multiply(new Matrix4().compose(thing.position, thing.quaternion, thing.scale));
     if (mesh.isMesh && mesh.geometry?.getAttribute('position') && (mesh.material as Material)?.side !== BackSide) {
       if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
@@ -94,10 +101,10 @@ export function thingsIn(root: Object3D): Thing[] {
       );
       if (corners.every(({ x, y, z }) => Number.isFinite(x + y + z))) {
         const box = new Box3().setFromPoints(corners);
-        found.push({ mesh, box, corners, middle: box.getCenter(new Vector3()) });
+        found.push({ mesh, box, corners, middle: box.getCenter(new Vector3()), whole });
       }
     }
-    for (const child of thing.children) look(child, here);
+    for (const child of thing.children) look(child, here, whole);
   };
   for (const child of root.children) look(child, new Matrix4());
   return withItsWay(found);

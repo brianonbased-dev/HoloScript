@@ -170,8 +170,8 @@ export function MeshNode({
   );
 
   return (
-    <group ref={meshRef}>
-      <mesh
+    <group ref={meshRef} userData={props.holds ? { holds: bodyOf(props), nodeId: node.id, sceneKey: props.sceneKey, viewable: props.viewable } : undefined}>
+      {!props.holds && <mesh
         position={position}
         rotation={rotation}
         scale={typeof scale === 'number' ? [scale, scale, scale] : scale}
@@ -246,10 +246,15 @@ export function MeshNode({
             <meshBasicMaterial color="#3b82f6" wireframe transparent opacity={0.4} />
           </mesh>
         )}
-      </mesh>
+      </mesh>}
       {/* Fire ember particles */}
       {hasFire && <FireEmbers position={position} />}
-      {childMeshes}
+      {/* Parts are placed from what they belong to, and turn with it. A size is its own. */}
+      {childMeshes && childMeshes.length > 0 && (
+        <group position={position} rotation={props.partsTurn ?? [0, 0, 0]}>
+          {childMeshes}
+        </group>
+      )}
     </group>
   );
 }
