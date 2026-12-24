@@ -113,13 +113,14 @@ const OWN_MATERIAL = new Set([
   'emissiveIntensity', 'emissive_intensity', 'transmission', 'thickness', 'ior', 'clearcoat',
 ]);
 
-type Place = 'own_material' | 'root' | 'portal' | 'object' | 'text' | 'group' | 'light' | 'material' | 'environment' | 'camera' | 'fog';
+type Place = 'own_material' | 'repeat' | 'root' | 'portal' | 'object' | 'text' | 'group' | 'light' | 'material' | 'environment' | 'camera' | 'fog';
 /** The settings each kind of block may hold. */
 const SETTINGS: ReadonlyMap<Place, ReadonlySet<string>> = new Map<Place, ReadonlySet<string>>([
   ['root', new Set<string>()],
   ['object', new Set(['geometry', 'mesh', 'material', ...PLACE, ...BY_NAME, ...SURFACE, ...MOTION, ...SIZE, ...PROCEDURAL, ...SHADOW, ...FALLING, 'visible'])],
   ['text', new Set(['geometry', 'text', 'font_size', 'fontSize', 'size', 'color', ...PLACE, ...MOTION, 'visible'])],
   ['group', new Set([...PLACE, ...MOTION])],
+  ['repeat', new Set(['turn', 'move'])],
   ['light', new Set(LIGHT)],
   ['material', new Set(['preset', ...SURFACE])],
   ['own_material', OWN_MATERIAL],
@@ -449,6 +450,8 @@ export function notShown(code: string): string[] {
       } else if ((kind === 'object' || kind === 'template') && isLamp(saysItIs())) inside('light');
       else if (kind === 'object' || kind === 'template') inside('object', true);
       else if (kind === 'spatial_group' || kind === 'group') inside('group');
+      // Core's RepeatBlock.ts: the things in it are read as if each were typed out.
+      else if (kind === 'repeat' && header.length === 1 && header[0].kind === 'number') inside('repeat');
       else if (kind === 'environment') inside('environment');
       // sceneFromCode.ts names what is in it that cannot be followed.
       else if (place === 'root' && ((kind === 'controls' && !header.length) || (kind === 'way' && header[0]?.kind === 'text'))) {

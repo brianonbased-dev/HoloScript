@@ -138,6 +138,7 @@ import type {
 } from './HoloCompositionTypes';
 import { TRAIT_ALIAS_CODE, settleTraitAliases } from '../validation/TraitAliases';
 import { parsePipeline as parsePipelineSource } from './PipelineParser';
+import { MOST_COPIES, MOST_REPEATED, cannotRepeat, howMany, isThree, leansOn, repeatObjects, type Leaning, type Repeat } from './RepeatBlock';
 import { TypoDetector } from './TypoDetector';
 import { ErrorRecovery } from './ErrorRecovery';
 
@@ -218,6 +219,10 @@ export function getPropDefaults(parsedObject: unknown): Record<string, unknown> 
 export class HoloCompositionParser {
   private tokens: Token[] = [];
   private pos: number = 0;
+  /** How many things the repeats in this text have made so far. */
+  private repeated: number = 0;
+  /** Repeated things that do not say where they are, or how they are turned, and so may lose what their template says. */
+  private leaning: Leaning[] = [];
   private errors: HoloParseError[] = [];
   private warnings: HoloParseWarning[] = [];
   private options: HoloParserOptions;
@@ -273,6 +278,8 @@ export class HoloCompositionParser {
     const lexer = new HoloLexer(source);
     this.tokens = lexer.tokenize();
     this.pos = 0;
+    this.repeated = 0;
+    this.leaning = [];
     this.skipNewlines();
     // HS1001: nothing but whitespace and comments is not a composition. The empty implicit
     // AST is still returned below so editors keep a shape, but the parse does not succeed.
@@ -299,6 +306,9 @@ export class HoloCompositionParser {
         this.warnings.push({ message, suggestion: hint, loc, code: TRAIT_ALIAS_CODE });
       }
       this.warnings.push(...missingTemplateWarnings(ast));
+      for (const { name, template, word, loc } of this.leaning)
+        if (ast.templates?.some((one) => one.name === template && one.properties.some(({ key }) => key === word)))
+          this.errors.push({ message: `say the ${word} of "${name}" where it is repeated: the one in "${template}" is not looked at`, loc, severity: 'error' });
 
       return {
         success: this.errors.length === 0,
@@ -743,6 +753,8 @@ export class HoloCompositionParser {
       composition.templates.push(this.parseTemplate());
     } else if (this.check('OBJECT')) {
       composition.objects.push(this.parseObject());
+    } else if (this.isRepeatStart()) {
+      composition.objects.push(...this.parseRepeat());
     } else if (this.check('SPATIAL_GROUP')) {
       composition.spatialGroups.push(this.parseSpatialGroup());
     } else if (this.check('LIGHT')) {
@@ -1498,6 +1510,8 @@ export class HoloCompositionParser {
         environment = this.parseEnvironment();
       } else if (this.check('OBJECT')) {
         objects.push(this.parseObject());
+      } else if (this.isRepeatStart()) {
+        objects.push(...this.parseRepeat());
       } else if (this.check('LBRACE')) {
         // Nested block (unknown keyword body already consumed) — depth-track to avoid early exit
         this.skipBlock();
@@ -2257,6 +2271,8 @@ export class HoloCompositionParser {
 
       if (this.check('OBJECT') && this.peek(1).type !== 'COLON') {
         (template.children ??= []).push(this.parseObject());
+      } else if (this.isRepeatStart()) {
+        (template.children ??= []).push(...this.parseRepeat());
       } else if (this.check('STATE') && this.peek(1).type !== 'COLON') {
         template.state = this.parseState();
       } else if ((this.check('ACTION') && this.peek(1).type !== 'COLON') || this.check('ASYNC')) {
@@ -2408,6 +2424,57 @@ export class HoloCompositionParser {
   }
 
   // ===========================================================================
+  // REPEAT (docs/proposals/repeat.md)
+  // ===========================================================================
+
+  /** `repeat 15 {`. The word is only this in front of a number and a bracket, so it stays free as a name. */
+  private isRepeatStart(): boolean {
+    const [word, count, open] = [this.current(), this.peek(1), this.peek(2)];
+    return word.type === 'IDENTIFIER' && word.value === 'repeat' && count?.type === 'NUMBER' && open?.type === 'LBRACE';
+  }
+
+  /** The copies, as the objects they would be if each were typed out. */
+  private parseRepeat(): HoloObjectDecl[] {
+    this.advance(); // 'repeat'
+    const count = Number(this.advance().value);
+    this.expect('LBRACE');
+    const repeat: Repeat = { count, turn: 0, move: [0, 0, 0] };
+    const objects: HoloObjectDecl[] = [];
+    let says = Number.isInteger(count) && count >= 1 && count <= MOST_COPIES;
+    if (!says) this.error(`repeat takes a whole number from 1 to ${MOST_COPIES}, got ${count}`);
+    while (!this.check('RBRACE') && !this.isAtEnd()) {
+      this.skipBlockMemberSeparators();
+      if (this.check('RBRACE')) break;
+      if (this.check('OBJECT')) objects.push(this.parseObject());
+      else if (this.isRepeatStart()) objects.push(...this.parseRepeat());
+      else if ((this.current().value === 'turn' || this.current().value === 'move') && this.peek(1).type === 'COLON') {
+        const word = this.advance().value as 'turn' | 'move';
+        this.advance(); // ':'
+        const value = this.parseValue();
+        if (word === 'turn' && typeof value === 'number') repeat.turn = value;
+        else if (word === 'move' && isThree(value)) repeat.move = value;
+        else {
+          says = false;
+          this.error(word === 'turn' ? 'turn takes a number of degrees' : 'move takes three numbers, like [0, 0.2, 0]');
+        }
+      } else {
+        says = false;
+        this.error(`repeat holds objects, more repeats, turn and move, not "${this.current().value}"`);
+        this.advance();
+        if (this.check('LBRACE')) this.skipBlock();
+      }
+    }
+    this.expect('RBRACE');
+    const odd = objects.map((object) => cannotRepeat(object, objects)).find(Boolean);
+    this.leaning.push(...objects.flatMap((object) => leansOn(object, repeat)));
+    if (odd) this.error(odd);
+    this.repeated += howMany(objects) * (says ? count : 0);
+    const tooMany = this.repeated > MOST_REPEATED;
+    if (tooMany) this.error(`the repeats in one text may make ${MOST_REPEATED} things at most`);
+    return says && !odd && !tooMany ? repeatObjects(objects, repeat) : objects;
+  }
+
+  // ===========================================================================
   // OBJECT
   // ===========================================================================
 
@@ -2485,6 +2552,8 @@ export class HoloCompositionParser {
       ) {
         const nestedType = this.check('OBJECT') ? undefined : this.current().value.toLowerCase();
         children.push(this.parseObject(nestedType));
+      } else if (this.isRepeatStart()) {
+        children.push(...this.parseRepeat());
       } else if (this.check('SUB_ORB')) {
         subOrbs.push(this.parseSubOrb());
       } else if ((this.check('ACTION') && this.peek(1).type !== 'COLON') || this.check('ASYNC')) {
@@ -2845,6 +2914,8 @@ export class HoloCompositionParser {
 
       if (this.check('OBJECT')) {
         objects.push(this.parseObject());
+      } else if (this.isRepeatStart()) {
+        objects.push(...this.parseRepeat());
       } else if (this.check('LIGHT')) {
         lights.push(this.parseLight());
       } else if (this.check('SPATIAL_GROUP')) {
