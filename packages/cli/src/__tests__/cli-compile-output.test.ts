@@ -58,6 +58,19 @@ function writeSmokeHolo(tempDir: string): string {
 }
 
 describe('CLI compile output writing', () => {
+  it('says which things lose their holes, beside the output and not in it', async () => {
+    const tempDir = mkdtempSync(path.join(tmpdir(), 'holo-cut-'));
+    try {
+      const file = path.join(tempDir, 'jar.holo');
+      writeFileSync(file, 'composition "S" { object "Jar" { geometry: "cylinder" radius: 0.05 height: 0.1 cut { geometry: "cylinder" radius: 0.04 height: 0.1 } } }');
+      const { stdout, stderr } = await runCli(['compile', file, '--target', 'unity']);
+      expect(stderr).toContain('Holes are lost: unity does not know "cut", so it gives "Jar" whole.');
+      expect(stdout).not.toContain('Holes are lost');
+    } finally {
+      rmSync(tempDir, { recursive: true, force: true });
+    }
+  }, 90_000);
+
   it('creates parent directories for single-file target output', async () => {
     const tempDir = mkdtempSync(path.join(tmpdir(), 'holoscript-cli-compile-output-'));
 

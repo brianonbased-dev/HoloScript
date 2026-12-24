@@ -17,6 +17,7 @@
  * @package @holoscript/core/compiler
  */
 
+import { lostCuts } from './lostCuts';
 import type { HoloComposition } from '../parser/HoloCompositionTypes';
 import {
   CircuitBreakerRegistry,
@@ -521,11 +522,10 @@ export class ExportManager {
     });
 
     try {
-      if (opts.useCircuitBreaker) {
-        return await this.exportWithCircuitBreaker(target, composition, opts, startTime);
-      } else {
-        return await this.exportDirect(target, composition, opts, startTime);
-      }
+      const result = opts.useCircuitBreaker
+        ? await this.exportWithCircuitBreaker(target, composition, opts, startTime)
+        : await this.exportDirect(target, composition, opts, startTime);
+      return result.success ? { ...result, warnings: [...result.warnings, ...lostCuts(composition, target)] } : result;
     } catch (error) {
       const result: ExportResult = {
         target,

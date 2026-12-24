@@ -28,6 +28,6 @@ object "Jar" {
 - `contactSlop` on the physics world says how far things may rest in each other. It stays 10 mm unless a world says less; Studio's falling says 0.5 mm.
 
 ## Not done
-- Other exporters do not know `cut` yet: they give the thing whole.
+- Other exporters do not know `cut` yet: they give the thing whole, and say so (`compiler/lostCuts.ts`).
 - Glass is not drawn together, so every glass thing in a `repeat` is a drawing step of its own.
 - No rounded edges, no cut that is itself cut, no picture on a cut surface.

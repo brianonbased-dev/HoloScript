@@ -6433,6 +6433,8 @@ export const DialectRegistry: {
   readonly size: number;
 };
 export declare function registerBuiltinDialects(): void;
+/** What a target that cannot make holes leaves out, in a sentence. */
+export declare function lostCuts(composition: any, target: string): string[];
 export declare function absorbFMU(input: any): any;
 export declare function streamWorldTiles(composition: any, options?: any): any;
 export class USDPhysicsCompiler extends CompilerBase { constructor(options?: any); compile(ast: any, token: CompilerToken): any; }

@@ -2133,6 +2133,13 @@ async function main(): Promise<void> {
         const isHsplus = filePath.endsWith('.hsplus');
         let ast: any;
 
+        if (isHolo && /\bcut\b/.test(content)) {
+          const { parseHolo } = await import('@holoscript/core');
+          const { lostCuts } = await import('@holoscript/core/compiler/index');
+          const { ast: scene } = parseHolo(content);
+          for (const lost of scene ? lostCuts(scene, target) : []) process.stderr.write(`\x1b[33m⚠ ${lost}\x1b[0m\n`);
+        }
+
         if (isHolo) {
           if (options.verbose)
             console.log(`\x1b[2m[DEBUG] Using HoloCompositionParser for .holo file...\x1b[0m`);

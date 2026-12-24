@@ -602,6 +602,9 @@ export type {
 // Dialect boot (registers all compilers as dialects)
 export { registerBuiltinDialects } from './registerBuiltinDialects';
 
+// What a target that cannot make holes leaves out
+export { lostCuts } from './lostCuts';
+
 // Unreal PCG graph compiler
 export {
   PCGGraphCompiler,
