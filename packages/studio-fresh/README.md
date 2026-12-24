@@ -18,7 +18,7 @@ Job 1 test.
 | `test/helpers.test.ts` | Eight rules: nothing changes before yes; no changes nothing; back is exact; the list of differences hides nothing; an older idea is named as one; a broken idea is refused with its line; notes are plain text; a full browser never costs the scene. |
 | `lib/useBuild.ts` | The screen's one piece of logic: send the words, show the answer, and on any failure show **no** scene. |
 | `lib/useWalk.ts` | The switch between looking at the scene and walking in it. Changes nothing in the scene and sends nothing. |
-| `lib/controls.ts`, `test/controls.test.ts` | The choices under the window while walking: what visitors may also do, how the controls are shown, when they go away. Each is written in the scene's own text as its `controls` block ([the words](../../docs/proposals/controls.md)). The test holds text and data together. |
+| `lib/controls.ts`, `test/controls.test.ts` | The choices under the window while walking: what people can do, how the controls are shown, when their words go away. Each is written in the scene's own text, in its [Way](../../docs/proposals/ways.md) or its [`controls` block](../../docs/proposals/controls.md). The test holds text and data together. |
 | `lib/beach.ts`, `test/beach.test.ts` | The beach to walk on and the forest behind its door, ready-made. The test keeps them whole: everything in them shows, the sand leads down into the water, the door leads there and back, and it opens with no request. |
 | `test/worlds.test.ts` | Worlds and doors: which worlds a text holds, and what is said of a door that leads nowhere. |
 | `test/fence.test.ts` | The fence, part 1 (`pnpm test`): the package's only server routes are Build, sign-in, the two share routes and the Google Drive route, and no code here may reach files, run programs, use git or GitHub clients, or import old Studio. Imports come from an exact list of entry points (nothing deep inside a package; next for its types only), from the house AI client only `resolveSovereignProvider` and types may be taken (its main entry also hands out a file reader and the outside-AI connections), and no import may pass through a folder the scan skips (test, node_modules, .next, holo or any name starting with a dot, at any depth). The TypeScript settings may not re-point imports (no paths, baseUrl or extends, no jsconfig.json): Next follows them, and a measured build swapped the house AI client for a hidden file that way. It reads each file as code (TypeScript parser): process only as process.env, no eval, Function, globalThis, module, require, Object, Proxy, arguments, with or the bundler's own names, no constructor, mainModule, require or process as a property in any spelling (after a dot, in brackets, by destructuring or as an object key), and every property name spelled out in the source. It plants each kind of opening in a copy, including 13 hidden-require forms, 13 destructuring forms, 12 more from a later sweep, 6 skipped-folder imports, 6 settings tricks and 12 house-AI-name and bundler-name forms, and checks it is caught. Adding a route means changing its list on purpose. |
@@ -127,22 +127,15 @@ only and changes nothing in the scene. The code is r3f-renderer's `utils/lookAro
 ## Walking in it, and things that fall
 
 "Walk around in it" puts the visitor in the scene, eyes 1.6 metres up, on every page that shows one scene.
-On a phone, press on the scene and push: up walks, sideways turns, a second finger looks. Keys: the arrows,
-or W, A, S and D; drag to look. "Stop walking" or Escape gives the view from outside back. While it is on,
-the scene takes the finger, so the page scrolls only from outside it.
+What they can do there is the scene's [Way](../../docs/proposals/ways.md): walk, run and jump unless it says
+otherwise. "Stop walking" or Escape gives the view from outside back. While it is on, the window is bigger
+and takes the finger, so the page scrolls only from outside it.
 
-The window itself says what can be done in it, in a strip along its bottom edge, so every page says it the
-same way in the same place. Only what works at that moment is listed: for a finger or for a mouse and keys,
-whichever was used last; looking or walking; "Tap to change something here" only while something on the
-screen answers and is not hidden; a door only when the visitor is near it, faces it and it leads somewhere.
-Do not write instructions on a page. The words are r3f-renderer's `utils/controls.ts`, and
-`components/SceneControls.ts` draws them. What remains: windows under 240 pixels high show no strip; there
-are no words for a headset or a game controller, which the window does not take yet; it is in English only;
-a scene cannot add a line of its own.
-
-A scene's `controls` block adds jumping, crouching, lying down and flying, and says whether the controls are
-shown as words, as shapes on the glass, both or not at all, and when they go away. The buttons under the
-window write that block. The rules, and what remains, are in [controls.md](../../docs/proposals/controls.md).
+The window makes every control itself, from the Way: a stick and buttons for a finger, keycaps for keys,
+its own marks for a gamepad, one hint at a time, a help list and what a screen reader says. Do not write
+instructions on a page. The words are r3f-renderer's `utils/controls.ts`, the places `utils/controlShapes.ts`,
+the keys `utils/bindings.ts`, and `utils/controlsOverlay.ts` puts them on the page as ordinary buttons.
+Whatever a Way asks for that the window cannot do is named under it. What remains is in the two proposals.
 
 Everything drawn is solid without being told, except writing. `physics: false` or `@collidable(false)` on a
 thing lets people and falling things through it: water, say. A step up to 35 cm is climbed; at the edge of

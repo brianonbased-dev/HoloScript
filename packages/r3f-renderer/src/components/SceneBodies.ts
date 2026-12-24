@@ -9,21 +9,37 @@ import type { Object3D, PerspectiveCamera } from 'three';
 import { Falling } from '../utils/falling';
 import { Doorways } from '../utils/doors';
 import { WIDE, Walker } from '../utils/walker';
-import type { Act, Hands } from '../utils/walkAround';
+import type { Hands } from '../utils/walkAround';
+import { nextPose } from '../utils/ways';
 
 /** A slow frame walks no further than this, so nobody is flung across the scene. */
 const LONGEST = 0.1;
 /** Up or down while flying, in metres a second. */
 const CLIMBS = 3;
 
-/** Does what was asked for, and says so to whoever tells them how. */
-function act(walker: Walker, hands: Hands, what: Act): void {
-  if (!hands.may.has(what)) return;
-  let did: boolean;
-  if (what === 'jump') did = walker.jump();
-  else if (what === 'fly') did = walker.fly(!walker.flying);
-  else did = !walker.flying && walker.take(walker.pose === what ? 'stand' : what);
-  if (did) hands.done.add(what);
+/** How long one has to run for it to count as having done so, in seconds. */
+const RAN = 0.7;
+const did = (hands: Hands, what: string, times = 1) => hands.done.set(what, (hands.done.get(what) ?? 0) + times);
+
+/** Does what a body can do of what was asked for, and hands on the rest. */
+function act(walker: Walker, hands: Hands): void {
+  const may = (move: string) => hands.way.moves.some(({ name }) => name === move);
+  const rest: string[] = [];
+  for (const what of hands.asked()) {
+    if (what === 'jump') {
+      if (may('jump') && walker.jump()) did(hands, 'jump');
+    } else if (what === 'fly') {
+      if (may('fly') && walker.fly(!walker.flying)) did(hands, 'fly');
+    } else if (what === 'stance') {
+      const next = nextPose(hands.way, walker.pose);
+      if (!walker.flying && next !== walker.pose && walker.take(next)) {
+        did(hands, next);
+        did(hands, 'stance');
+      }
+    } else rest.push(what);
+  }
+  // Helping, stopping and using a thing are not the body's to do (SceneControls).
+  rest.forEach((what) => hands.leave(what));
 }
 
 /** One moment: things fall, the visitor walks, and each gets out of the other's way. */
@@ -37,15 +53,16 @@ export function liveOn(
   if (walking) {
     const { walker, hands, camera } = walking;
     walker.see(root);
-    for (const what of hands.asked()) act(walker, hands, what);
+    act(walker, hands);
     hands.flying = walker.flying;
     hands.pose = walker.pose;
     const climb = hands.climb();
     if (climb) {
       walker.climb(climb * CLIMBS * time);
-      hands.done.add(climb > 0 ? 'up' : 'down');
+      did(hands, climb > 0 ? 'up' : 'down', time * 2);
     }
     const way = hands.go(time).map((speed) => speed * walker.speed) as [number, number];
+    if (hands.running) did(hands, 'run', time / RAN);
     walker.walk(way[0] * time, way[1] * time);
     walker.settle(time);
     if (falling) {
@@ -95,7 +112,7 @@ export function SceneBodies({ root, here, falls, walking, onDoor }: SceneBodiesP
     liveOn(world, seconds, falling.current, walking.current && { ...walking.current, camera });
     const to = walking.current?.doorways.through(world, walking.current.walker.feet);
     if (to) {
-      walking.current?.hands.done.add('door');
+      walking.current?.hands.done.set('door', 1);
       onDoor?.(to);
     }
   }, BEFORE_CONTROLS);

@@ -30,9 +30,16 @@ export function useWalk(view: string, arrived = 0) {
     const leave = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setAsked(false);
     };
+    // Another key, or a gamepad: the window says so itself.
+    const stop = () => setAsked(false);
+    // It is bigger while they walk, so it is brought where all of it can be seen.
+    const settled = setTimeout(() => document.querySelector('[data-holo-slot=SceneWindow]')?.scrollIntoView({ block: 'center' }), 300);
     addEventListener('keydown', leave);
+    addEventListener('scene-stop', stop);
     return () => {
+      clearTimeout(settled);
       removeEventListener('keydown', leave);
+      removeEventListener('scene-stop', stop);
       setTimeout(() => document.getElementById('start-walking')?.focus({ preventScroll: true }));
     };
   }, [walk]);

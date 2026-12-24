@@ -1,74 +1,65 @@
 /**
- * Walking in a scene by hand. On a phone, press and push: up to walk, down to step back, sideways
- * to turn; a second finger looks up, down and round. With a mouse, drag to look. Keys: W and S or
- * the up and down arrows walk, A and D step sideways, the left and right arrows turn.
+ * The input router: what fingers, keys, a mouse and a gamepad ask for, in the words of the Way
+ * somebody is in. It knows no key by heart: bindings.ts has the player's own.
  *
- * Where the scene allows more than walking: Space jumps, C crouches, X lies down, F flies, and
- * while flying Space goes up and C down. On a phone those are pressed on what SceneControls draws,
- * which says here where each one is.
+ * On a phone the left thumb walks, on a stick that is wherever it lands, and any other finger
+ * looks. Pushed right out for half a second, the stick runs. With a mouse, one click and the view
+ * follows it, or drag where a page may not take the mouse. Arrows turn, so keys alone are enough.
  *
  * It takes the page's scrolling for as long as it runs, inside the scene only. A tap or a click
  * that goes nowhere is still a click on what is there.
  */
 import { MathUtils } from 'three';
+import type { SceneWay } from '@holoscript/core/compiler/scene-render-helpers';
+import { bindingsFor, bindingsVersion, type Bindings } from './bindings';
+import type { Pose } from './ways';
 
-/** Metres a second, and degrees a second. */
+/** Metres a second, how much faster running is, and degrees a second. */
 const WALK = 2.5;
+const RUN = 2;
 const TURN = 100;
-/** How far the thumb goes for full speed, in pixels. */
-const REACH = 60;
+const PAD_TURN = 150;
+/** How far the thumb goes for full speed, in pixels, and how far out and how long (seconds) is running. */
+export const REACH = 60;
+const RUNS = { out: 0.9, after: 0.5 };
 /** How far a press may wander and still be a click, in pixels. */
 const STEADY = { touch: 10, other: 4 };
 /** One turn of the view for this share of a drag across the window's height, in degrees. */
 const LOOK = 120;
+/** Degrees for each pixel of a mouse that has been taken. */
+const MOUSE = 0.12;
 const HIGHEST = 80;
+/** A gamepad's sticks are never quite still. */
+const LOOSE = 0.15;
 
-const KEYS: Record<string, [on: number, side: number, turn: number]> = {
-  w: [1, 0, 0],
-  arrowup: [1, 0, 0],
-  s: [-1, 0, 0],
-  arrowdown: [-1, 0, 0],
-  a: [0, -1, 0],
-  d: [0, 1, 0],
-  arrowleft: [0, 0, 1],
-  arrowright: [0, 0, -1],
-};
-export const WALK_LABEL =
-  '3D scene. You are walking in it. The up and down arrows or W and S walk, A and D step sideways, the left and right arrows turn, Escape stops walking.';
-
-/** What a visitor may be allowed besides walking. */
-export const ACTS = ['jump', 'crouch', 'prone', 'fly'] as const;
-export type Act = (typeof ACTS)[number];
-/** What can be pressed: those, and going up and down while flying. */
-export type Pressable = Act | 'up' | 'down';
-const ACT_KEYS: Record<string, { act: Act; flying?: 'up' | 'down' }> = {
-  ' ': { act: 'jump', flying: 'up' },
-  c: { act: 'crouch', flying: 'down' },
-  x: { act: 'prone' },
-  f: { act: 'fly' },
-};
-/** Something drawn that can be pressed: its middle and how far from it still counts, in pixels. */
-export interface Button {
-  press: Pressable;
-  x: number;
-  y: number;
-  reach: number;
-}
-
+export type Hand = 'touch' | 'keys' | 'pad';
 export interface Hands {
-  /** What the scene allows besides walking. */
-  may: ReadonlySet<Act>;
-  /** Are they flying? Then Space and C go up and down. */
+  /** What they may do. */
+  way: SceneWay;
+  /** The player's own keys and buttons for it. */
+  readonly bindings: Bindings;
+  /** What they are using now. */
+  hand: Hand;
+  /** The gamepad in use, by its own name. */
+  pad: string;
   flying: boolean;
-  pose: 'stand' | 'crouch' | 'prone';
-  /** What is drawn to be pressed by a finger. */
-  buttons: Button[];
-  /** The thumb that pushes: where it came down and where it is now, in pixels from the corner. */
-  thumb: { from: [number, number]; at: [number, number] } | null;
-  /** What has been done since they began to walk, for what goes away once it has been used. */
-  done: Set<string>;
+  pose: Pose;
+  running: boolean;
+  /** Does the mouse turn the view without being held? */
+  readonly taken: boolean;
+  /** The thumb that walks: where it came down and where it is now, in pixels from the corner. */
+  readonly stick: { from: [number, number]; at: [number, number] } | null;
+  /** How often each thing has been done since they began, for what goes away once it has been used. */
+  done: Map<string, number>;
+  /** Seconds since they last did anything. */
+  idle: number;
   /** What was asked for since last time. */
-  asked(): Act[];
+  asked(): string[];
+  /** Something asked for that is for somebody else to do. */
+  leave(what: string): void;
+  /** Pressed on the page, and let go of. `by` is the finger, or anything that tells one press from another. */
+  press(what: string, by: unknown): void;
+  release(by: unknown): void;
   /** Up is 1, down is -1. */
   climb(): number;
   /** Which way they face, in degrees: 0 is into the screen, more is to the left. */
@@ -80,76 +71,149 @@ export interface Hands {
   stop(): void;
 }
 
-export function walkAround(canvas: HTMLElement, yaw = 0, pitch = 0, may: Iterable<Act> = []): Hands {
+const pads = () => (typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : []);
+
+export function walkAround(canvas: HTMLElement, way: SceneWay, yaw = 0, pitch = 0): Hands {
+  let bindings = bindingsFor(way);
+  let known = bindingsVersion();
+  let mine = way;
   const held = new Set<string>();
-  let asked: Act[] = [];
-  /** Buttons being held, by the finger on each. */
-  const pressed = new Map<number, Pressable>();
-  const press = (what: Pressable) => {
-    if (what !== 'up' && what !== 'down') asked.push(what);
-  };
+  let asked: string[] = [];
+  /** What is held on the page, by the finger on each. */
+  const pressed = new Map<unknown, string>();
+  let padHeld = new Set<number>();
+  let out = 0; // seconds the thumb has been right out
+  let padRuns = false;
   interface Press {
     from: [number, number];
     at: [number, number];
-    pushes: boolean;
+    walks: boolean;
   }
   const down = new Map<number, Press>();
-  let onButton = false; // so a press on what is drawn does not click what is behind it
+  let settling = true; // the first move of a mouse just taken is it being put in the middle
   let dragged = false; // so the click that ends it is not one; the next press starts afresh
 
+  const may = (move: string) => mine.moves.some(({ name }) => name === move);
+  const keysOf = (action: string) => hands.bindings[action]?.keys ?? [];
+  const holds = (action: string) => keysOf(action).some((key) => held.has(key)) || (hands.bindings[action]?.pad ?? []).some((button) => padHeld.has(button));
+  /** Everything one press can ask for, in this Way. */
+  const asks = () => ['jump', 'stance', 'fly', 'help', 'stop', ...mine.moves.map(({ name }) => name)].filter(
+    (action, i, all) => all.indexOf(action) === i && (action === 'help' || action === 'stop' || (action === 'stance' ? may('crouch') || may('prone') : may(action) && hands.bindings[action]) && action !== 'run')
+  );
+  const ask = (what: string) => {
+    if (hands.flying && (what === 'jump' || what === 'stance' || what === 'up' || what === 'down')) return;
+    asked.push(what);
+  };
+  const taken = () => typeof document !== 'undefined' && document.pointerLockElement === canvas;
+  const uses = (hand: Hand) => {
+    hands.hand = hand;
+    hands.idle = 0;
+  };
+
   const hands: Hands = {
+    get way() {
+      return mine;
+    },
+    set way(next) {
+      mine = next;
+      known = -1;
+    },
+    get bindings() {
+      if (known !== bindingsVersion()) {
+        known = bindingsVersion();
+        bindings = bindingsFor(mine);
+      }
+      return bindings;
+    },
+    hand: typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches ? 'touch' : 'keys',
+    pad: '',
     yaw,
     pitch,
-    may: new Set(may),
     flying: false,
     pose: 'stand',
-    buttons: [],
-    get thumb() {
-      const push = [...down.values()].find((one) => one.pushes);
-      if (!push) return null;
+    running: false,
+    get taken() {
+      return taken();
+    },
+    get stick() {
+      const thumb = [...down.values()].find((one) => one.walks);
+      if (!thumb) return null;
       const { left, top } = canvas.getBoundingClientRect();
       const inside = ([x, y]: [number, number]): [number, number] => [x - left, y - top];
-      return { from: inside(push.from), at: inside(push.at) };
+      return { from: inside(thumb.from), at: inside(thumb.at) };
     },
-    done: new Set(),
+    done: new Map(),
+    idle: 0,
     asked() {
       const all = asked;
       asked = [];
       return all;
     },
+    leave(what) {
+      asked.push(what);
+    },
+    press(what, by) {
+      pressed.set(by, what);
+      hands.idle = 0;
+      ask(what);
+    },
+    release(by) {
+      pressed.delete(by);
+    },
     climb() {
-      const to = (way: 'up' | 'down') =>
-        [...pressed.values()].includes(way) || [...held].some((key) => Object.hasOwn(ACT_KEYS, key) && ACT_KEYS[key].flying === way);
-      return hands.flying ? Number(to('up')) - Number(to('down')) : 0;
+      if (!hands.flying) return 0;
+      const to = (action: string, button: string) => Number(holds(action) || [...pressed.values()].includes(button));
+      return to('jump', 'up') - to('stance', 'down');
     },
     go(seconds) {
-      let [on, side, turn] = [0, 0, 0];
-      for (const key of held) {
-        if (!Object.hasOwn(KEYS, key)) continue;
-        const [a, b, c] = KEYS[key];
-        on += a;
-        side += b;
-        turn += c;
-      }
-      for (const { from, at, pushes } of down.values()) {
-        if (!pushes) continue;
+      hands.idle += seconds;
+      let on = Number(holds('forward')) - Number(holds('back'));
+      let side = Number(holds('right')) - Number(holds('left'));
+      const turn = Number(holds('turn_left')) - Number(holds('turn_right'));
+      let far = 0;
+      for (const { from, at, walks } of down.values()) {
+        if (!walks) continue;
         // The first few pixels are a finger that is not steady, not a wish to go.
-        const push = (n: number) =>
-          (Math.sign(n) * MathUtils.clamp(Math.abs(n) - STEADY.touch, 0, REACH)) / REACH;
-        on += push(from[1] - at[1]);
-        turn += push(from[0] - at[0]);
+        const [x, y] = [at[0] - from[0], at[1] - from[1]];
+        const push = Math.hypot(x, y);
+        far = MathUtils.clamp((push - STEADY.touch) / (REACH - STEADY.touch), 0, 1);
+        if (far) {
+          on -= (y / push) * far;
+          side += (x / push) * far;
+        }
       }
-      hands.yaw += MathUtils.clamp(turn, -1, 1) * TURN * seconds;
-      const fast = WALK / Math.max(1, Math.hypot(on, side));
-      const way = MathUtils.degToRad(hands.yaw);
-      return [
-        (-Math.sin(way) * on + Math.cos(way) * side) * fast,
-        (-Math.cos(way) * on - Math.sin(way) * side) * fast,
-      ];
+      const pad = pads().find((one) => one?.connected);
+      if (pad) {
+        const now = new Set(pad.buttons.flatMap(({ pressed: is }, i) => (is ? [i] : [])));
+        const axes = pad.axes.map((n) => (Math.abs(n) > LOOSE ? n : 0));
+        const fresh = [...now].filter((button) => !padHeld.has(button));
+        padHeld = now;
+        if (now.size || axes.some(Boolean)) {
+          uses('pad');
+          hands.pad = pad.id;
+        }
+        for (const action of asks()) if (fresh.some((button) => hands.bindings[action].pad.includes(button))) ask(action);
+        if (fresh.some((button) => hands.bindings.run.pad.includes(button))) padRuns = !padRuns;
+        side += axes[0] ?? 0;
+        on -= axes[1] ?? 0;
+        hands.yaw -= (axes[2] ?? 0) * PAD_TURN * seconds;
+        hands.pitch = MathUtils.clamp(hands.pitch - (axes[3] ?? 0) * PAD_TURN * 0.6 * seconds, -HIGHEST, HIGHEST);
+      } else padHeld = new Set();
+      hands.yaw += turn * TURN * seconds;
+      if (!may('walk')) [on, side] = [0, 0];
+      const push = Math.hypot(on, side);
+      if (!push) padRuns = false;
+      if (held.size || down.size || pressed.size) hands.idle = 0;
+      out = far >= RUNS.out ? out + seconds : 0;
+      hands.running = may('run') && push > 0 && !hands.flying && hands.pose === 'stand' && (keysOf('run').some((key) => held.has(key)) || padRuns || out >= RUNS.after);
+      const fast = (WALK * (hands.running ? RUN : 1)) / Math.max(1, push);
+      const to = MathUtils.degToRad(hands.yaw);
+      return [(-Math.sin(to) * on + Math.cos(to) * side) * fast, (-Math.cos(to) * on - Math.sin(to) * side) * fast];
     },
     stop() {
       for (const [type, act] of listeners) canvas.removeEventListener(type, act as EventListener, how);
       canvas.style.touchAction = touchAction;
+      if (taken()) document.exitPointerLock();
     },
   };
 
@@ -159,26 +223,29 @@ export function walkAround(canvas: HTMLElement, yaw = 0, pitch = 0, may: Iterabl
       (event: PointerEvent) => {
         if (event.button !== 0) return;
         if (!down.size) dragged = false;
-        onButton = false;
         const at: [number, number] = [event.clientX, event.clientY];
         const touch = event.pointerType === 'touch';
-        if (touch && hands.buttons.length) {
-          const { left, top } = canvas.getBoundingClientRect();
-          const far = ({ x, y }: Button) => Math.hypot(at[0] - left - x, at[1] - top - y);
-          const button = hands.buttons.filter((one) => far(one) <= one.reach).sort((a, b) => far(a) - far(b))[0];
-          if (button) {
-            pressed.set(event.pointerId, button.press);
-            press(button.press);
-            onButton = true;
-            return;
-          }
-        }
-        down.set(event.pointerId, { from: at, at, pushes: touch && ![...down.values()].some((one) => one.pushes) });
+        uses(touch ? 'touch' : 'keys');
+        const { left, top, width, height } = canvas.getBoundingClientRect();
+        const walks = touch && may('walk') && at[0] - left < width / 2 && at[1] - top > height / 3 && ![...down.values()].some((one) => one.walks);
+        down.set(event.pointerId, { from: at, at, walks });
       },
     ],
     [
       'pointermove',
       (event: PointerEvent) => {
+        const look = (x: number, y: number, degrees: number) => {
+          hands.yaw += x * degrees;
+          hands.pitch = MathUtils.clamp(hands.pitch + y * degrees, -HIGHEST, HIGHEST);
+          hands.idle = 0;
+        };
+        // Taken, the view goes the way the mouse goes. Dragged, the world goes with the hand.
+        if (taken()) {
+          const jump = settling || Math.abs(event.movementX) > canvas.clientWidth / 2;
+          settling = false;
+          return jump ? undefined : look(-event.movementX, -event.movementY, MOUSE);
+        }
+        settling = true;
         const press = down.get(event.pointerId);
         if (!press) return;
         const at: [number, number] = [event.clientX, event.clientY];
@@ -188,25 +255,18 @@ export function walkAround(canvas: HTMLElement, yaw = 0, pitch = 0, may: Iterabl
           dragged = true;
           canvas.setPointerCapture(event.pointerId);
         }
-        if (!press.pushes) {
-          const turn = LOOK / (canvas.clientHeight || 400);
-          hands.yaw += (at[0] - press.at[0]) * turn;
-          hands.pitch = MathUtils.clamp(hands.pitch + (at[1] - press.at[1]) * turn, -HIGHEST, HIGHEST);
-        }
+        if (!press.walks) look(at[0] - press.at[0], at[1] - press.at[1], LOOK / (canvas.clientHeight || 400));
         press.at = at;
       },
     ],
-    ...(['pointerup', 'pointercancel'].map((type) => [
-      type,
-      ({ pointerId }: PointerEvent) => {
-        down.delete(pointerId);
-        pressed.delete(pointerId);
-      },
-    ]) as [string, (event: never) => void][]),
+    ...(['pointerup', 'pointercancel'].map((type) => [type, ({ pointerId }: PointerEvent) => void down.delete(pointerId)]) as [string, (event: never) => void][]),
     [
       'click',
       (event: MouseEvent) => {
-        if (dragged || onButton) event.stopImmediatePropagation();
+        if (dragged) return event.stopImmediatePropagation();
+        if (hands.hand !== 'keys' || taken() || !canvas.requestPointerLock) return;
+        // A page inside another page may not be allowed to take it. Then dragging looks round.
+        Promise.resolve(canvas.requestPointerLock() as Promise<void> | void).catch(() => undefined);
       },
     ],
     [
@@ -214,11 +274,13 @@ export function walkAround(canvas: HTMLElement, yaw = 0, pitch = 0, may: Iterabl
       (event: KeyboardEvent) => {
         const key = event.key.toLowerCase();
         if (event.ctrlKey || event.metaKey || event.altKey) return;
-        const act = Object.hasOwn(ACT_KEYS, key) ? ACT_KEYS[key] : null;
-        const climbs = !!act?.flying && hands.flying;
-        if (!Object.hasOwn(KEYS, key) && !climbs && !(act && hands.may.has(act.act))) return;
+        const action = asks().find((one) => keysOf(one).includes(key));
+        const moves = ['forward', 'back', 'left', 'right', 'turn_left', 'turn_right', 'run'].some((one) => keysOf(one).includes(key));
+        const climbs = hands.flying && ['jump', 'stance'].some((one) => keysOf(one).includes(key));
+        if (!action && !moves && !climbs) return;
+        uses('keys');
         // Holding a key down says it again and again, but it was asked for once.
-        if (act && !climbs && !event.repeat && !held.has(key)) press(act.act);
+        if (action && !event.repeat && !held.has(key)) ask(action);
         held.add(key);
         event.preventDefault();
       },
@@ -233,7 +295,6 @@ export function walkAround(canvas: HTMLElement, yaw = 0, pitch = 0, may: Iterabl
   canvas.style.touchAction = 'none';
   canvas.tabIndex = 0;
   canvas.setAttribute('role', 'application');
-  canvas.setAttribute('aria-label', WALK_LABEL);
   canvas.focus({ preventScroll: true });
   return hands;
 }

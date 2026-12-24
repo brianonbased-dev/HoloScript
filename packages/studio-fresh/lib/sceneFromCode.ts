@@ -22,7 +22,7 @@
 // parser is never set up (core's package-exports-bundled test).
 import { parseHolo, SceneIRCompiler, toPlainSceneIR } from '@holoscript/core/compiler/scene-ir';
 import { outline, sameName } from './gatherParts';
-import { MOTIONS, fromFiles, notAimed, notControlled, notFalling, notFollowed, notHollow, notPlaced, notShown, nowhere } from './whatStudioShows';
+import { MOTIONS, fromFiles, notAimed, notControlled, notFalling, notFollowed, notHollow, notInWays, notPlaced, notShown, nowhere } from './whatStudioShows';
 
 /** Longer answers are refused before they are read. */
 export const MAX_SCENE_CHARS = 100_000;
@@ -80,7 +80,7 @@ function asksForFile(key: string, item: unknown): boolean {
   return typeof item === 'string' && (ADDRESS.test(item.trim()) || FILE_ENDING.test(item.trim()));
 }
 
-type SceneNode = { type?: unknown; id?: unknown; props?: object; children?: unknown; controls?: unknown; controlsLeftOut?: unknown };
+type SceneNode = { type?: unknown; id?: unknown; props?: object; children?: unknown; controls?: unknown; controlsLeftOut?: unknown; ways?: unknown; startWay?: unknown; waysLeftOut?: unknown };
 /** How thick the wire box of a picture is, beside its height and width. */
 const PICTURE_DEPTH = 0.02;
 
@@ -172,7 +172,7 @@ export function drawnHollow(props: Record<string, unknown>): boolean {
 /** The reactions, places, walls and views a scene asks for that could not be followed, in plain words. */
 export function leftOut(node: unknown, depth = 0): string[] {
   if (!node || typeof node !== 'object' || depth > MAX_DEPTH) return [];
-  const { type, id, props, children, whenThenLeftOut, placeLeftOut, controlsLeftOut } = node as {
+  const { type, id, props, children, whenThenLeftOut, placeLeftOut, controlsLeftOut, ways, startWay, waysLeftOut } = node as {
     type?: unknown;
     id?: unknown;
     props?: object;
@@ -180,6 +180,9 @@ export function leftOut(node: unknown, depth = 0): string[] {
     whenThenLeftOut?: unknown;
     placeLeftOut?: unknown;
     controlsLeftOut?: unknown;
+    ways?: unknown;
+    startWay?: unknown;
+    waysLeftOut?: unknown;
   };
   const name = typeof id === 'string' ? id : '';
   const said = (props ?? {}) as Record<string, unknown>;
@@ -189,6 +192,8 @@ export function leftOut(node: unknown, depth = 0): string[] {
     ...(Array.isArray(whenThenLeftOut) ? whenThenLeftOut.map((moment) => notFollowed(String(moment), name)) : []),
     ...(Array.isArray(placeLeftOut) ? placeLeftOut.map((word) => notPlaced(String(word), name, props ?? {})) : []),
     ...(Array.isArray(controlsLeftOut) ? controlsLeftOut.map((word) => notControlled(String(word))) : []),
+    ...(Array.isArray(waysLeftOut) ? waysLeftOut.map((one) => String(one).replace(/\.$/, '')) : []),
+    ...(Array.isArray(ways) ? notInWays(ways as Parameters<typeof notInWays>[0], startWay) : []),
     ...(type === 'mesh' && said.hollow !== undefined && !drawnHollow(said) ? [notHollow(name)] : []),
     ...(type === 'mesh' && weight === 'dynamic' && MOTIONS.includes(String(said.animate).toLowerCase()) ? [notFalling(name)] : []),
     ...(type === 'Camera' && aimed && !(said.position && said.lookAt) ? [notAimed(said.target)] : []),
@@ -221,9 +226,14 @@ function readOne(code: string): { scene: SceneNode } | { line: number } {
   }
 }
 
-/** What a world's own `controls` block says, to go along with it. */
-function controlsOf({ controls, controlsLeftOut }: SceneNode): Pick<SceneNode, 'controls' | 'controlsLeftOut'> {
-  return { ...(controls ? { controls } : {}), ...(controlsLeftOut ? { controlsLeftOut } : {}) };
+/** What a world's own `way` and `controls` blocks say, to go along with it. */
+function controlsOf({ controls, controlsLeftOut, ways, startWay, waysLeftOut }: SceneNode): Partial<SceneNode> {
+  return {
+    ...(ways ? { ways, startWay } : {}),
+    ...(waysLeftOut ? { waysLeftOut } : {}),
+    ...(controls ? { controls } : {}),
+    ...(controlsLeftOut ? { controlsLeftOut } : {}),
+  };
 }
 
 /** The doors in a scene and where each says it leads (core's SceneDoors.ts makes them). */

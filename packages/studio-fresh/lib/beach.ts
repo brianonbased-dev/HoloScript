@@ -8,7 +8,13 @@
  * it prints the data to put here.
  */
 export const BEACH_CODE = `composition "Beach" {
-  controls { moves: ["jump", "crouch", "prone", "fly"] show: "both" until: "used" }
+  /* What people can do here. Buttons, keys, hints and help are all made from it. */
+  way "Walk the beach" {
+    icon: "walk"
+    @body {}
+    @view { kind: "first_person" }
+    @moves { walk, run, jump, crouch, prone, fly, interact }
+  }
   environment { skybox: "day" ambient_light: 0.7 shadows: true }
   camera "perspective" { position: [0.4, 1.7, 7] look_at: [1.4, 1.2, -2] }
   object "Sun" { type: "directional_light" intensity: 1.6 position: [6, 12, 8] }
@@ -207,4 +213,4 @@ export const BEACH_SCENE: unknown = {"type":"group","props":{},"id":"Beach","chi
 {"type":"mesh","props":{"hsType":"cube","args":[1,1,1],"position":[0,1.125,0],"scale":[1.6,0.15,0.2],"color":"#6b4f3a"},"children":[],"traits":{},"directives":[]},
 {"type":"mesh","props":{"hsType":"cube","args":[1,1,1],"position":[0,-0.075,0],"scale":[1.3,2.25,0.02],"color":"#ffe9b0","materialProps":{"emissive":"#ffe9b0","emissiveIntensity":0.6,"opacity":0.6,"transparent":true},"physics":false,"castShadow":false,"receiveShadow":false},"children":[],"traits":{},"directives":[]},
 {"type":"Text","props":{"text":"To the beach","position":[0,1.5,0.02],"rotation":[0,0,0],"fontSize":0.26,"color":"#ffffff","oneSided":true},"children":[],"traits":{},"directives":[]},
-{"type":"Text","props":{"text":"To the beach","position":[0,1.5,-0.02],"rotation":[0,180,0],"fontSize":0.26,"color":"#ffffff","oneSided":true},"children":[],"traits":{},"directives":[]}],"traits":{},"directives":[]}]}],"traits":{},"directives":[],"controls":{"moves":["jump","crouch","prone","fly"],"show":"both","until":"used"}};
+{"type":"Text","props":{"text":"To the beach","position":[0,1.5,-0.02],"rotation":[0,180,0],"fontSize":0.26,"color":"#ffffff","oneSided":true},"children":[],"traits":{},"directives":[]}],"traits":{},"directives":[]}]}],"traits":{},"directives":[],"ways":[{"name":"Walk the beach","icon":"walk","body":{"control":"drive"},"view":{"kind":"first_person","also":[]},"moves":[{"name":"walk","label":"Walk","icon":"walk"},{"name":"run","label":"Run","icon":"run"},{"name":"jump","label":"Jump","icon":"jump"},{"name":"crouch","label":"Crouch","icon":"crouch"},{"name":"prone","label":"Lie down","icon":"prone"},{"name":"fly","label":"Fly","icon":"fly"},{"name":"interact","label":"Use","icon":"hand"}]}],"startWay":"Walk the beach"};

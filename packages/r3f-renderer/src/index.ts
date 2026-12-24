@@ -10,6 +10,9 @@ export type {
   HoloSceneIRRendererProps,
   SceneIRRenderableKind,
 } from './components/HoloSceneIRRenderer';
+// The Ways of a world, and the player's own keys for them.
+export { wayIn } from './utils/ways';
+export { bindingsFor, rebind, resetBindings, type Binding } from './utils/bindings';
 export {
   TrajectoryVisualizer,
   buildGradientColors,

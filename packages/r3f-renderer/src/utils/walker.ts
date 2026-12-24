@@ -27,6 +27,8 @@ const POSES: Record<Pose, { tall: number; stair: number; pace: number; felt: num
 /** How high a jump takes the feet, how fast flying goes against walking, and how high it may go above the ground. */
 const JUMP = 1;
 const FLYING = 2;
+/** How far ahead they look for something to jump onto or duck under. */
+const AHEAD = 1.6;
 const HIGHEST = 30;
 const ROUND = Array.from({ length: 16 }, (_, i) => new Vector3(Math.cos((i * Math.PI) / 8), 0, Math.sin((i * Math.PI) / 8)));
 /** Something this wide both ways is a ground. */
@@ -131,6 +133,17 @@ export class Walker {
       return false;
     }
     return true;
+  }
+
+  /** What is just ahead of them: something a jump gets them onto, or a gap they have to duck for. */
+  ahead(yaw: number): 'step' | 'low' | null {
+    const { feet } = this;
+    if (this.airborne || this.flying) return null;
+    const way = new Vector3(-Math.sin((yaw * Math.PI) / 180), 0, -Math.cos((yaw * Math.PI) / 180));
+    const hits = (up: number) => this.first(new Vector3(feet.x, feet.y + up, feet.z), way, AHEAD) !== null;
+    // Open at the knees and closed at the head, then low. Closed at the knees and open above, then a step.
+    if (this.pose === 'stand' && !hits(0.45) && (hits(TALL - 0.1) || hits(1.2) || hits(0.8))) return 'low';
+    return hits(STAIR + 0.05) && !hits(JUMP + 0.05) && !hits(TALL) ? 'step' : null;
   }
 
   /** Jump, from the ground and not from lying down. */

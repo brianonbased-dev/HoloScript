@@ -10,12 +10,15 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { CONTROL_GEOMETRIES, CONTROL_MOVES, CONTROL_SHOWS } from '../../core/src/compiler/SceneControlWords';
+import { WINDOW_CAN } from '../../r3f-renderer/src/utils/ways';
+import { CONTROL_GEOMETRIES, CONTROL_SHOWS } from '../../core/src/compiler/SceneControlWords';
+import * as SceneWays from '../../core/src/compiler/SceneWays';
+import { MOVES as LANGUAGE_MOVES } from '../../core/src/traits/ways/ViewsAndMoves';
 import { BEACH_CODE } from '../lib/beach';
-import { chooseControl, controlChoices } from '../lib/controls';
+import { MOVES, WALK_AROUND, chooseControl, controlChoices } from '../lib/controls';
 import { readScene } from '../lib/sceneFromCode';
 import { STARTER_CODE } from '../lib/starterWorkspace';
-import { SHAPES, studioGuide } from '../lib/whatStudioShows';
+import { SHAPES, WAY_MOVES, WAY_VIEWS, studioGuide } from '../lib/whatStudioShows';
 
 const read = (code: string) => {
   const reading = readScene(code);
@@ -31,9 +34,9 @@ const SCENES = {
   starter: STARTER_CODE,
   'no block': `composition "A" { ${ball} }`,
   'a block with some of it': `composition "A" {\n  ${ball}\n  controls { until: 4, jump: { geometry: "star" } /* show: "none" */ }\n}`,
-  'a decoy in words and notes': `// controls { show: "none" }\ncomposition "A" {\n  text "Sign" { text: "controls { show: 1 }" position: [0, 2, 0] }\n  controls /* these */ {\n    // moves: ["fly"]\n    moves: [\n      "jump",\n      "fly"\n    ]\n    show: /* how */ 'words'\n  }\n  ${ball}\n}`,
-  'two worlds, each its own': `composition "A" { ${ball} ${door('B')} controls { moves: ["jump"] show: "words" } }\ncomposition "B" { ${ball} controls { moves: ["fly"] until: 3 } }`,
-  'one kept in a thing, before the real one': `composition "A" { object "Box" { geometry: "cube" controls { show: "none" } } ${ball} controls { show: "both" } }`,
+  'a decoy in words and notes': `// controls { show: "none" } way "A" { @moves { fly } }\ncomposition "A" {\n  text "Sign" { text: 'way "Do" { @moves { fly } }' position: [0, 2, 0] }\n  way "Do" /* this */ {\n    // @moves { fly }\n    icon: "star"\n    @body {}\n    @moves /* these */ {\n      walk\n      // jump\n      run\n      jump: { label: "Hop" /* } */ }, crouch // last\n    }\n  }\n  controls /* these */ {\n    show: /* how */ 'shapes'\n  }\n  ${ball}\n}`,
+  'two worlds, each its own': `composition "A" { ${ball} ${door('B')} way "Hop" { @body {} @moves { walk, jump, } } controls { show: "icons" } }\ncomposition "B" { ${ball} way "Soar" { @body {} @moves { walk, fly } } controls { until: 3 } }`,
+  'a second Way, before the one they start in': `composition "A" { way "Other" { @body {} @moves { fly, jump } } way "Mine" { @body {} } start_way: "mine" ${ball} controls { show: "shapes" } }`,
   'a second world that says nothing': `composition "A" { ${ball} ${door('B')} }\ncomposition "B" { ${ball} }`,
 };
 
@@ -49,19 +52,34 @@ describe('a choice', () => {
           now = next;
         }
       // Everything but the block is as it was.
-      const rest = (text: string) => text.replace(/\n? *controls \{ moves: \[[^\]]*\] show: "\w+" until: (?:"\w+"|\d+) \}/, '').length;
+      const rest = (text: string) => text.replace(/\n? *controls \{ show: "\w+" until: (?:"\w+"|\d+) \}/, '').replace(/\n? *way "Walk around" \{ icon: "walk" @body \{\} @moves \{[^}]*\} \}/, '').length;
       if (name === 'no block' || name === 'starter') expect(rest(now.code)).toBe(code.length);
     });
   }
   it('is ticked, and pressing a move again takes it away', () => {
     const start = { code: SCENES['no block'], scene: read(SCENES['no block']).scene };
-    expect(ticks(start.scene)).toEqual(['words', 'always']);
-    const jump = chooseControl(start.code, start.scene, 'moves', 'jump');
-    expect(ticks(jump.scene)).toEqual(['jump', 'words', 'always']);
-    const ten = chooseControl(jump.code, jump.scene, 'until', '10');
+    expect(ticks(start.scene)).toEqual(['run', 'jump', 'icons', 'used']);
+    const fly = chooseControl(start.code, start.scene, 'moves', 'fly');
+    expect(fly.code).toContain('@moves { walk, run, jump, fly }');
+    expect(ticks(fly.scene)).toEqual(['run', 'jump', 'fly', 'icons', 'used']);
+    const ten = chooseControl(fly.code, fly.scene, 'until', '10');
     expect(ten.code).toContain('until: 10');
-    expect(ticks(ten.scene)).toEqual(['jump', 'words', '10']);
-    expect(ticks(chooseControl(ten.code, ten.scene, 'moves', 'jump').scene)).toEqual(['words', '10']);
+    expect(ticks(chooseControl(ten.code, ten.scene, 'moves', 'jump').scene)).toEqual(['run', 'fly', 'icons', '10']);
+  });
+  it('of what people do goes into the Way they start in, and leaves the notes and the other Ways', () => {
+    const code = SCENES['a decoy in words and notes'];
+    const less = chooseControl(code, read(code).scene, 'moves', 'jump');
+    expect(less.code).not.toContain('Hop');
+    expect(less.code).toContain('// jump');
+    const more = chooseControl(less.code, less.scene, 'moves', 'fly');
+    expect(more.code).toContain('crouch, fly // last');
+    expect(chooseControl(more.code, more.scene, 'moves', 'fly').code).toContain('crouch // last');
+    const second = SCENES['a second Way, before the one they start in'];
+    expect(chooseControl(second, read(second).scene, 'moves', 'jump').code).toContain('way "Other" { @body {} @moves { fly, jump } } way "Mine" { @moves { jump } @body {} }');
+  });
+  it('is not there where people do not walk', () => {
+    for (const way of ['@view { kind: "overview" }', '@body { of: "Ball" }', '@body {} @view { kind: "third_person" }'])
+      expect(controlChoices(read(`composition "A" { ${ball} way "W" { ${way} } }`).scene).moves).toEqual([]);
   });
   it("a scene's own number of seconds is among them", () => {
     expect(controlChoices(read(SCENES['a block with some of it']).scene).until.map(({ label }) => label)).toEqual(['Once used', 'After 10 seconds', '✓ After 4 seconds', 'Never']);
@@ -74,11 +92,12 @@ describe('a choice', () => {
   });
   it('is shown the same way in every world, but each keeps its own moves', () => {
     const code = SCENES['two worlds, each its own'];
-    const next = chooseControl(code, read(code).scene, 'show', 'both');
+    const next = chooseControl(code, read(code).scene, 'show', 'shapes');
     const moved = chooseControl(next.code, next.scene, 'moves', 'prone');
-    const { controls, children } = moved.scene as { controls: unknown; children: { type: string; controls?: unknown }[] };
-    expect(controls).toMatchObject({ moves: ['jump', 'prone'], show: 'both' });
-    expect(children.find(({ type }) => type === 'World')!.controls).toMatchObject({ moves: ['fly'], show: 'both' });
+    const { controls, ways, children } = moved.scene as { controls: unknown; ways: { moves: { name: string }[] }[]; children: { type: string; controls?: unknown; ways?: { moves: { name: string }[] }[] }[] };
+    const other = children.find(({ type }) => type === 'World')!;
+    expect([controls, other.controls]).toMatchObject([{ show: 'shapes' }, { show: 'shapes' }]);
+    expect([ways, other.ways!].map(([way]) => way.moves.map(({ name }) => name))).toEqual([['walk', 'jump', 'prone'], ['walk', 'fly']]);
   });
   it('that is not one changes nothing', () => {
     const scene = read(BEACH_CODE).scene;
@@ -88,22 +107,37 @@ describe('a choice', () => {
 });
 
 describe('controls in a scene', () => {
+  const all = (inside: string) => read(`composition "A" { ${ball} ${inside} }`).missing;
   it('all of a good block shows, and what cannot be followed is named', () => {
-    const all = (inside: string) => read(`composition "A" { ${ball} ${inside} }`).missing;
-    expect(all('controls { moves: ["jump", "crouch", "prone", "fly"] show: "both" until: 8 jump: { geometry: "star" } }')).toEqual([]);
-    expect(all('controls { moves: ["swim"] jump: { geometry: "dragon" } }')).toEqual(['"swim" in the controls', '"jump geometry" in the controls']);
-    expect(all('object "Box" { geometry: "cube" controls { show: "both" } }').join()).toMatch(/controls/);
+    expect(all('controls { show: "shapes" until: 8 jump: { geometry: "star" } }')).toEqual([]);
+    expect(all('controls { show: "none" jump: { geometry: "dragon" } }')).toEqual(['"show" in the controls', '"jump geometry" in the controls']);
+    expect(all('object "Box" { geometry: "cube" controls { show: "shapes" } }').join()).toMatch(/controls/);
+  });
+  it('all of a Way the window can do shows, and what it cannot is named', () => {
+    expect(all('way "Go" { icon: "star" @body {} @view { kind: "first_person" } @moves { walk, run, jump, crouch, prone, fly, interact } } start_way: "Go"')).toEqual([]);
+    expect(all('way "Go" { @body {} @view { kind: "first_person", also: "third_person" } @moves { walk, swim, knead: { label: "Knead", icon: "hands" } } } way "Tour" { }')).toEqual([
+      'the third person view in the Way "Go"', 'swimming in the Way "Go"', 'what "Knead" does (it has its button)', 'the Way "Tour" (only the one people start in)',
+    ]);
+    expect(all('object "Nut" { geometry: "sphere" @viewable { inside: [0, 0, 0] } } way "Be the nut" { @body { of: "Nut", control: "ride" } @view { kind: "inside" } }')).toEqual(['the inside view in the Way "Be the nut"', 'being "Nut" in the Way "Be the nut"']);
+    expect(all('way "Bad" { @view { kind: "first_person" } }')).toEqual(['Way "Bad" has a first person view but no body to see from']);
+    expect(read(`composition "A" { ${ball} ${door('B')} } composition "B" { ${ball} way "Go" { @body {} @moves { swim } } }`).missing).toEqual(['swimming in the Way "Go"']);
   });
   it('a file in it is not sent to the window', () => {
     expect(JSON.stringify(read(`composition "A" { ${ball} controls { jump: { geometry: "https://x.example/a.glb" color: "url(x.png)" } } }`).scene)).not.toMatch(/example|png/);
   });
   it('the house AI is told about it in words the language has', () => {
-    const [, block] = /(controls \{ moves.*\})/.exec(studioGuide())!;
-    expect(read(`composition "A" { ${ball} ${block} }`).missing).toEqual([]);
+    const [, way] = /(way "Walk around" \{.*\})/.exec(studioGuide())!;
+    const [, block] = /(controls \{ show.*\})/.exec(studioGuide())!;
+    const { scene, missing } = read(`composition "A" { ${ball} ${way} ${block} }`);
+    expect(missing).toEqual([]);
+    expect((scene as { ways: { moves: unknown[] }[] }).ways[0].moves).toHaveLength(WAY_MOVES.length);
   });
   it('the choices are the moves and ways the language has, and its shapes are ones the window draws', () => {
     const { moves, show } = controlChoices(null);
-    expect(moves.map(({ id }) => id)).toEqual([...CONTROL_MOVES]);
+    expect(moves.map(({ id }) => id)).toEqual(WAY_MOVES.filter((name) => name !== 'walk'));
+    for (const [name, label, icon] of MOVES) expect(LANGUAGE_MOVES[name]).toMatchObject({ label, icon });
+    expect(WALK_AROUND).toEqual(SceneWays.WALK_AROUND);
+    expect({ views: WAY_VIEWS, moves: WAY_MOVES }).toEqual(WINDOW_CAN);
     expect(show.map(({ id }) => id).sort()).toEqual([...CONTROL_SHOWS].sort());
     for (const shape of CONTROL_GEOMETRIES) expect(SHAPES).toContain(shape);
   });

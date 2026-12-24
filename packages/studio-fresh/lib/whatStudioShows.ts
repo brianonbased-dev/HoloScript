@@ -47,7 +47,7 @@ export const SKIES = [
 ];
 /** Traits with a look the window draws. Every other trait only tints the shape, or does nothing. */
 const TRAITS = new Set([
-  'glowing', 'emissive', 'transparent', 'motion_reduced', 'shadow', 'cast_shadow',
+  'glowing', 'emissive', 'transparent', 'motion_reduced', 'viewable', 'shadow', 'cast_shadow',
   // Only a box with walls: sceneFromCode.ts names the others.
   'hollow',
 ]);
@@ -311,7 +311,7 @@ export function notShown(code: string): string[] {
       if (!isLamp(word)) missing(word || key, 'the kind');
       return;
     }
-    if (NOTES.has(key)) return;
+    if (NOTES.has(key) || (key === 'start_way' && place === 'root')) return;
     if (!SETTINGS.get(place)?.has(key)) {
       missing(key, 'the setting');
       return;
@@ -451,7 +451,7 @@ export function notShown(code: string): string[] {
       else if (kind === 'spatial_group' || kind === 'group') inside('group');
       else if (kind === 'environment') inside('environment');
       // sceneFromCode.ts names what is in it that cannot be followed.
-      else if (kind === 'controls' && place === 'root' && !header.length) {
+      else if (place === 'root' && ((kind === 'controls' && !header.length) || (kind === 'way' && header[0]?.kind === 'text'))) {
         at--;
         bracket();
       } else if (kind === 'portal' && place === 'root') inside('portal');
@@ -492,6 +492,23 @@ export function notFalling(name: string): string {
 /** What is said of something a `controls` block asks for (core's SceneControlWords.ts). */
 export function notControlled(word: string): string {
   return `"${tidy(plain(word))}" in the controls`;
+}
+/** What the window can do of a Way (r3f-renderer's utils/ways.ts holds the same lists). */
+export const WAY_VIEWS: readonly string[] = ['first_person'];
+export const WAY_MOVES: readonly string[] = ['walk', 'run', 'jump', 'crouch', 'prone', 'fly', 'interact'];
+type Way = { name: string; body: { of?: string; of_any?: string; control: string } | null; view: { kind: string; also: string[] }; moves: { name: string; label: string }[] };
+/** What is said of the Ways of a world (core's SceneWays.ts): everything of them the window does not do yet. */
+export function notInWays(ways: readonly Way[], startWay: unknown): string[] {
+  return ways.flatMap(({ name, body, view, moves }) => {
+    const it = `"${tidy(name)}"`;
+    if (name !== startWay) return [`the Way ${it} (only the one people start in)`];
+    const other = body ? tidy(body.of ?? '') || (body.of_any || body.control === 'ride' ? 'something' : '') : '';
+    return [
+      ...[view.kind, ...view.also].filter((kind) => !WAY_VIEWS.includes(kind)).map((kind) => `the ${tidy(kind).replace('_', ' ')} view in the Way ${it}`),
+      ...(other ? [`being ${other === 'something' ? other : `"${other}"`} in the Way ${it}`] : []),
+      ...moves.flatMap((move) => (WAY_MOVES.includes(move.name) ? [] : move.name === 'swim' ? [`swimming in the Way ${it}`] : [`what "${tidy(move.label)}" does (it has its button)`])),
+    ];
+  });
 }
 /** What is said of a door to a world that is not there. */
 export function nowhere(name: string): string {
@@ -543,8 +560,10 @@ export function studioGuide(): string {
     '- @physics on an object that should fall when the scene opens and be pushed along when someone walks into it, or @physics(mass: 2, restitution: 0.7) where restitution is how much it bounces, 0 to 1. Only spheres roll; other shapes never tip over. Put something solid under it.',
     '- everything is solid without being told. physics: false on an object to go through it: use it for water, and for anything people should walk through',
     '- people can walk in the scene. Make it life size, 1 is one metre, with one large ground (a wide box or plane) under all of it. Put sloping sand under water so that people can wade',
-    '- what people may do besides walk, and how that is shown to them, once in a scene: controls { moves: ["jump", "crouch", "prone", "fly"] show: "both" until: "used" }',
-    '  Leave out the moves the scene has no use for. show is "words", "shapes", "both" or "none". until is "always", "used" (each goes away once it has been done) or a number of seconds. For another shape: jump: { geometry: "star" color: "#ffd166" }',
+    '- what people can do as they walk, once in a scene: way "Walk around" { icon: "walk" @body {} @view { kind: "first_person" } @moves { walk, run, jump, crouch, prone, fly, interact } }',
+    '  Give the way a name of its own that says what people do there. Leave out the moves the scene has no use for. interact is using what can be clicked. Buttons, keys, hints and help are made from it, so never write instructions on a sign.',
+    '- only if asked, how the controls look: controls { show: "shapes" until: "used" }',
+    '  show is "icons" or "shapes". until is when their words go: "always", "used" (each once it has been done) or a number of seconds. For another shape: jump: { geometry: "star" color: "#ffd166" }',
     '- visible: false to hide a thing until something shows it',
     '- a door people walk through to another world: portal "ToForest" { position: [2, 1.2, -3] rotation: [0, 0, 0] destination: "Forest" label: "To the forest" }',
     '  The world behind it is a second composition "Forest" { ... } after the end of this one, with its own ground, sky and things, and a portal back whose destination is the name of the first composition. A door is 2.4 high, so on the ground its position is 1.2 up. People come out on its +z side. Only make another world when asked for one.',

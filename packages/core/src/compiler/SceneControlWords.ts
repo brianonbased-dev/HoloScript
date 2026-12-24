@@ -1,25 +1,23 @@
 /**
- * SceneControlWords: a `controls` block, which says what visitors may do besides walk, and how
- * that is shown to them.
+ * SceneControlWords: a `controls` block, which says how what people can do is shown to them.
  *
  *   controls {
- *     moves: ["jump", "crouch", "prone", "fly"]
- *     show: "shapes"            // or "words", "both", "none"
- *     until: "used"             // or "always", or a number of seconds
+ *     show: "shapes"            // or "icons"
+ *     until: "used"             // when the words go: or "always", or a number of seconds
  *     jump: { geometry: "star" color: "#ffd166" }
  *   }
  *
- * What it does not say stays as it is without the block: walking only, in words, always. What it
- * says that cannot be followed is named in `controlsLeftOut`, never guessed at.
+ * What people can do is in the world's Ways (SceneWays.ts), not here. What this does not say is as
+ * it is without the block: icons, and words that go once each has been used. What it says that
+ * cannot be followed is named in `controlsLeftOut`, never guessed at.
  * Drawing it is up to what draws the scene (r3f-renderer's SceneControls.ts).
  * Pure, and browser-safe: no imports at run time.
  */
 import type { SceneIRNode } from './scene-ir-types';
 
-export const CONTROL_MOVES = ['jump', 'crouch', 'prone', 'fly'] as const;
-export const CONTROL_SHOWS = ['words', 'shapes', 'both', 'none'] as const;
-/** What has a shape of its own: those, walking, and going up and down while flying. */
-export const CONTROL_PARTS = ['walk', ...CONTROL_MOVES, 'up', 'down'] as const;
+export const CONTROL_SHOWS = ['icons', 'shapes'] as const;
+/** What has a shape of its own. */
+export const CONTROL_PARTS = ['walk', 'run', 'jump', 'crouch', 'prone', 'stand', 'fly', 'interact', 'up', 'down'] as const;
 /** Shapes that need nothing said but their name. */
 export const CONTROL_GEOMETRIES = [
   'cube', 'box', 'sphere', 'orb', 'cylinder', 'pyramid', 'cone', 'torus', 'ring', 'capsule',
@@ -30,7 +28,6 @@ const LONGEST = 3600;
 /** Against its usual size: never too small to hit, nor so big that it hides the scene. */
 const SIZES = [0.2, 1.5] as const;
 
-export type ControlMove = (typeof CONTROL_MOVES)[number];
 export type ControlPart = (typeof CONTROL_PARTS)[number];
 export interface ControlShapeSaid {
   geometry?: string;
@@ -40,7 +37,6 @@ export interface ControlShapeSaid {
   scale?: [number, number, number];
 }
 export interface SceneControlsSaid {
-  moves: ControlMove[];
   show: (typeof CONTROL_SHOWS)[number];
   until: 'always' | 'used' | number;
   shapes?: Partial<Record<ControlPart, ControlShapeSaid>>;
@@ -69,15 +65,10 @@ function shapeSaid(part: ControlPart, said: Record<string, unknown>, lost: strin
 /** Leaves on the scene what its `controls` block says. */
 export function settleSceneControls(root: Pick<SceneIRNode, 'controls' | 'controlsLeftOut'>, said: Record<string, unknown>): void {
   const lost: string[] = [];
-  const controls: SceneControlsSaid = { moves: [], show: 'words', until: 'always' };
+  const controls: SceneControlsSaid = { show: 'icons', until: 'used' };
   const shapes: SceneControlsSaid['shapes'] = {};
   for (const [key, value] of Object.entries(said)) {
-    if (key === 'moves') {
-      const asked = Array.isArray(value) ? value : [value];
-      controls.moves = CONTROL_MOVES.filter((move) => asked.includes(move));
-      // Walking is there without being asked for.
-      lost.push(...asked.filter((move) => move !== 'walk' && !among(CONTROL_MOVES, move)).map(String));
-    } else if (key === 'show' && among(CONTROL_SHOWS, value)) controls.show = value;
+    if (key === 'show' && among(CONTROL_SHOWS, value)) controls.show = value;
     else if (key === 'until' && (value === 'always' || value === 'used')) controls.until = value;
     else if (key === 'until' && typeof value === 'number' && value > 0 && value <= LONGEST) controls.until = value;
     else if (among(CONTROL_PARTS, key) && value && typeof value === 'object' && !Array.isArray(value)) {

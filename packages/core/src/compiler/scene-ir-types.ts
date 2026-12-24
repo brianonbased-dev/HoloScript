@@ -13,6 +13,7 @@
 import type { HSPlusDirective, VRTraitName } from '../types';
 import type { AssetMaturity } from '../traits/DraftTrait';
 import type { SceneControlsSaid } from './SceneControlWords';
+import type { SceneWay } from './SceneWays';
 import type { ScenePlaceWord } from './ScenePlaces';
 import type { SceneMoment, SceneReaction } from './SceneReactions';
 
@@ -46,6 +47,11 @@ export interface SceneIRNode {
   whenThenLeftOut?: SceneMoment[];
   /** Words for where it stands that were not followed (ScenePlaces.ts). Absent when none. */
   placeLeftOut?: ScenePlaceWord[];
+  /** On a whole scene: the Ways people may be in it, and the one they arrive in (SceneWays.ts). Absent without any. */
+  ways?: SceneWay[];
+  startWay?: string;
+  /** What is wrong with the Ways that are not among those. Absent when nothing. */
+  waysLeftOut?: string[];
   /** On a whole scene: what its `controls` block says (SceneControlWords.ts). Absent without one. */
   controls?: SceneControlsSaid;
   /** What that block says that was not followed. Absent when none. */

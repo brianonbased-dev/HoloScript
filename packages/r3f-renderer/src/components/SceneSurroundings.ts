@@ -16,9 +16,10 @@ import {
 import { useFrame, useThree } from '@react-three/fiber';
 import { Color, Fog, MathUtils, type Mesh, type Object3D, type PerspectiveCamera, type Texture } from 'three';
 import type { R3FNode } from '@holoscript/core';
+import { WALK_AROUND, type SceneWay } from '@holoscript/core/compiler/scene-render-helpers';
 import { skyNamed, skyTexture } from '../utils/skies';
 import { lookAround, type LookRules } from '../utils/lookAround';
-import { walkAround, type Act, type Hands } from '../utils/walkAround';
+import { walkAround, type Hands } from '../utils/walkAround';
 import { Doorways, comeOut } from '../utils/doors';
 import { EYES, Walker } from '../utils/walker';
 import { SceneBodies, type Walking } from './SceneBodies';
@@ -76,8 +77,10 @@ interface SceneSurroundingsProps {
   falls?: boolean;
   /** Is the visitor walking in it? */
   walk?: boolean;
-  /** What they may do besides walk. */
-  moves?: readonly Act[];
+  /** What they may do. */
+  way?: SceneWay;
+  /** Who is walking, for whoever tells them how. */
+  walking: { current: Walking | null };
   children?: ReactNode;
 }
 
@@ -91,7 +94,8 @@ export function SceneSurroundings({
   byHand = false,
   falls = false,
   walk = false,
-  moves,
+  way = WALK_AROUND,
+  walking,
   children,
 }: SceneSurroundingsProps): ReactElement {
   const scene = useThree((state) => state.scene);
@@ -141,12 +145,11 @@ export function SceneSurroundings({
     min_yaw_deg,
     max_yaw_deg,
   };
-  const walking = useRef<Walking | null>(null);
-  const movesText = (moves ?? []).join();
+  const wayText = JSON.stringify(way);
   // What they may do can change while they walk.
   useLayoutEffect(() => {
-    if (hands.current) hands.current.may = new Set(movesText.split(',') as Act[]);
-  }, [hands, movesText, walk, here]);
+    if (hands.current && here && JSON.stringify(hands.current.way) !== wayText) hands.current.way = JSON.parse(wayText) as SceneWay;
+  }, [hands, wayText, walk, here]);
   const viewText =
     view || byHand || walk ? JSON.stringify([view?.position, view?.lookAt, view?.fov, limits]) : '';
   const invalidate = useThree((state) => state.invalidate);
@@ -181,7 +184,7 @@ export function SceneSurroundings({
       // Facing what the scene looks at, level. Someone standing on it already faces the same way as before.
       const [x, z] = [target[0] - walker.feet.x, target[2] - walker.feet.z];
       const [dx, dz] = Math.hypot(x, z) > 0.5 ? [x, z] : [target[0] - from[0], target[2] - from[2]];
-      const mine = (hands.current ??= walkAround(gl.domElement, 0, 0, movesText.split(',') as Act[]));
+      const mine = (hands.current ??= walkAround(gl.domElement, way));
       mine.yaw = MathUtils.radToDeg(Math.atan2(-dx, -dz));
       mine.pitch = 0;
       walking.current = { walker, hands: mine, doorways: new Doorways() };

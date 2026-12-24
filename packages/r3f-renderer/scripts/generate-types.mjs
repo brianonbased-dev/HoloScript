@@ -51,14 +51,33 @@ export interface HoloSceneIRRendererProps {
   falls?: boolean;
   /** The visitor stands in the scene and walks, instead of looking at it from outside. */
   walk?: boolean;
-  /** What visitors may do besides walk, and how that is shown to them. */
+  /** What they may do in it, whatever the scene says. Its own Way, unless given. */
+  way?: SceneWay;
+  /** How that is shown to them. The scene's own controls block, unless given. */
   controls?: {
-    moves?: readonly ('jump' | 'crouch' | 'prone' | 'fly')[];
-    show?: 'words' | 'shapes' | 'both' | 'none';
+    show?: 'icons' | 'shapes';
     until?: 'always' | 'used' | number;
-    shapes?: Partial<Record<'walk' | 'jump' | 'crouch' | 'prone' | 'fly' | 'up' | 'down', { geometry?: string; color?: string; rotation?: [number, number, number]; scale?: [number, number, number] }>>;
+    shapes?: Partial<Record<string, { geometry?: string; color?: string; rotation?: [number, number, number]; scale?: [number, number, number] }>>;
   };
 }
+/** A Way of being in a world: what its body can do (core's SceneWays.ts). */
+export interface SceneWay {
+  name: string;
+  icon: string;
+  body: { of?: string; of_any?: string; control: 'drive' | 'ride' } | null;
+  view: { kind: 'first_person' | 'third_person' | 'overview' | 'inside' | 'free'; also: ('first_person' | 'third_person' | 'overview' | 'inside' | 'free')[] };
+  moves: { name: string; label: string; icon: string; key?: string }[];
+}
+/** The Way people are in when they walk in this world. */
+export declare function wayIn(world: { ways?: SceneWay[]; startWay?: string; [more: string]: unknown }): SceneWay;
+export interface Binding {
+  keys: string[];
+  pad: number[];
+}
+/** Every key and gamepad button for a Way: the player's own, kept on their device. */
+export declare function bindingsFor(way: SceneWay): Readonly<Record<string, Binding>>;
+export declare function rebind(way: SceneWay, action: string, to: Partial<Binding>): void;
+export declare function resetBindings(): void;
 export declare function sceneIRRenderableKind(type: string): SceneIRRenderableKind;
 export declare function renderSceneIRNode(
   node: R3FNode,

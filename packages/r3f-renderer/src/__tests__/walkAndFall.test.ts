@@ -10,11 +10,14 @@ import {
 import { bodyOf, drawnBodies } from '../utils/sceneBodies';
 import { Falling } from '../utils/falling';
 import { EYES, WIDE, Walker } from '../utils/walker';
-import { walkAround, type Act } from '../utils/walkAround';
+import { WALK_AROUND, type SceneWay } from '@holoscript/core/compiler/scene-render-helpers';
+import { walkAround } from '../utils/walkAround';
 import { liveOn } from '../components/SceneBodies';
 import { HoloHollowBoxGeometry } from '../utils/hollowBox';
 
 type Three = [number, number, number];
+/** A Way with these moves in it. */
+const wayWith = (...moves: string[]): SceneWay => ({ ...WALK_AROUND, moves: moves.map((name) => ({ name, label: name, icon: name })) });
 const FALLS = { rigidBody: { type: 'dynamic' } };
 const SHAPES = {
   box: () => new BoxGeometry(1, 1, 1),
@@ -367,8 +370,9 @@ function hand(yaw = 0) {
   const canvas = Object.assign(new EventTarget(), {
     style: { touchAction: 'pan-y' } as Record<string, string>,
     clientHeight: 400, tabIndex: -1, setPointerCapture: vi.fn(), setAttribute: vi.fn(), focus: vi.fn(),
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 400, height: 400 }),
   }) as any;
-  const hands = walkAround(canvas, yaw);
+  const hands = walkAround(canvas, WALK_AROUND, yaw);
   const send = (type: string, more: object = {}) => {
     const event = Object.assign(new Event(type, { cancelable: true }), more);
     canvas.dispatchEvent(event);
@@ -412,39 +416,69 @@ describe('the hands', () => {
 
   it('leaves the browser its own keys, and forgets what is held when the page is left', () => {
     const { send, go } = hand();
-    for (const more of [{ key: 'w', ctrlKey: true }, { key: 'Tab' }, { key: 'Escape' }, { key: 'toString' }])
+    for (const more of [{ key: 'w', ctrlKey: true }, { key: 'Tab' }, { key: 'F5' }, { key: 'toString' }])
       expect(send('keydown', more).defaultPrevented).toBe(false);
     send('keydown', { key: 'w' });
     send('blur');
     expect(go()).toEqual([0, 0]);
   });
 
-  it('a thumb pushed up walks, pushed sideways turns, further is faster, and lifting it stops', () => {
+  it('a thumb on the left walks the way it is pushed, further is faster, and lifting it stops', () => {
     const { finger, go, hands } = hand();
     finger('pointerdown', 100, 300);
-    finger('pointermove', 100, 260);
+    expect(hands.stick).toEqual({ from: [100, 300], at: [100, 300] });
+    finger('pointermove', 100, 265);
     expect(go()).toEqual([0, -1.25]);
     finger('pointermove', 100, 100);
     expect(go()).toEqual([0, -2.5]);
-    finger('pointermove', 30, 300);
-    expect(go()).toEqual([0, 0]);
-    expect(hands.yaw).toBeGreaterThan(5);
-    finger('pointerup', 30, 300);
-    const { yaw } = hands;
-    go();
-    expect(hands.yaw).toBe(yaw);
+    finger('pointermove', 300, 300);
+    expect(go()).toEqual([2.5, 0]);
+    expect(hands.yaw).toBe(0);
+    finger('pointerup', 300, 300);
+    expect([go(), hands.stick]).toEqual([[0, 0], null]);
   });
 
-  it('a second finger, or a mouse, looks without walking, and not over backwards', () => {
+  it('pushed right out for half a second it runs, until it is let back', () => {
+    const { finger, go, hands } = hand();
+    finger('pointerdown', 100, 300);
+    finger('pointermove', 100, 240);
+    go(0.4);
+    expect(hands.running).toBe(false);
+    go(0.2);
+    expect(go()).toEqual([0, -5]);
+    finger('pointermove', 100, 270);
+    go();
+    expect(hands.running).toBe(false);
+  });
+
+  it('Shift runs, standing up and on the ground', () => {
+    const { send, go, hands } = hand();
+    send('keydown', { key: 'Shift' });
+    expect(go()).toEqual([0, 0]);
+    send('keydown', { key: 'W' });
+    expect(go()).toEqual([0, -5]);
+    hands.pose = 'crouch';
+    expect(go()).toEqual([0, -2.5]);
+    hands.pose = 'stand';
+    hands.flying = true;
+    expect(go()).toEqual([0, -2.5]);
+  });
+
+  it('a finger on the right, high up, or a second one, looks without walking, and not over backwards', () => {
+    for (const [x, y] of [[300, 300], [100, 50]]) {
+      const { finger, go, hands } = hand();
+      finger('pointerdown', x, y);
+      finger('pointermove', x + 20, y + 40);
+      expect(go()).toEqual([0, 0]);
+      expect([hands.yaw, hands.pitch].map(Math.round)).toEqual([6, 12]);
+      finger('pointermove', x, 4000);
+      expect(hands.pitch).toBe(80);
+    }
     const { finger, go, hands } = hand();
     finger('pointerdown', 100, 300, 1);
-    finger('pointerdown', 300, 300, 2);
-    finger('pointermove', 320, 340, 2);
-    expect(go()).toEqual([0, 0]);
-    expect(hands.pitch).toBeCloseTo(12);
-    expect(hands.yaw).toBeCloseTo(6);
-    finger('pointermove', 320, 4000, 2);
-    expect(hands.pitch).toBe(80);
+    finger('pointerdown', 150, 300, 2);
+    finger('pointermove', 150, 340, 2);
+    expect([go(), Math.round(hands.pitch)]).toEqual([[0, 0], 12]);
   });
 
   it('a tap is a click on what is there; the end of a push is not', () => {
@@ -650,12 +684,12 @@ describe('more ways to move', () => {
     expect(under.walker.feet.y).toBeLessThan(3.9 - 1.6);
   });
 
-  function hand(...may: Act[]) {
+  function hand(...may: string[]) {
     const canvas = Object.assign(new EventTarget(), {
       style: {}, clientHeight: 400, setPointerCapture: vi.fn(), setAttribute: vi.fn(), focus: vi.fn(),
-      getBoundingClientRect: () => ({ left: 0, top: 0 }),
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 400, height: 400 }),
     }) as any;
-    const hands = walkAround(canvas, 0, 0, may);
+    const hands = walkAround(canvas, wayWith('walk', ...may));
     const send = (type: string, more: object) => {
       const event = Object.assign(new Event(type, { bubbles: true, cancelable: true }), { button: 0, pointerId: 1, pointerType: 'touch', clientX: 0, clientY: 0, repeat: false, ...more });
       canvas.dispatchEvent(event);
@@ -683,25 +717,28 @@ describe('more ways to move', () => {
     hands.flying = false;
     expect(hands.climb()).toBe(0);
   });
-  it('a finger on a button presses it, and neither walks nor clicks what is behind it', () => {
-    const { hands, send, canvas } = hand('jump', 'fly');
-    hands.buttons = [{ press: 'jump', x: 100, y: 100, reach: 30 }, { press: 'up', x: 150, y: 100, reach: 30 }];
-    let clicks = 0;
-    canvas.addEventListener('click', () => clicks++);
-    send('pointerdown', { clientX: 110, clientY: 90 });
-    send('pointermove', { clientX: 110, clientY: 0 });
-    expect([hands.asked(), Math.hypot(...hands.go(1)), hands.thumb]).toEqual([['jump'], 0, null]);
-    send('pointerup', {});
-    send('click', {});
-    expect(clicks).toBe(0);
+  it('a button on the page is pressed and let go of by its own finger', () => {
+    const { hands } = hand('jump', 'fly');
+    hands.press('jump', 'a');
+    hands.release('a');
+    expect([hands.asked(), hands.asked()]).toEqual([['jump'], []]);
     hands.flying = true;
-    send('pointerdown', { clientX: 150, clientY: 100 });
-    expect(hands.climb()).toBe(1);
-    send('pointerup', {});
+    hands.press('up', 'a');
+    hands.press('down', 'b');
+    hands.release('b');
+    expect([hands.climb(), hands.asked()]).toEqual([1, []]);
+    hands.release('a');
     expect(hands.climb()).toBe(0);
-    send('pointerdown', { clientX: 300, clientY: 300 });
-    send('pointerup', { clientX: 300, clientY: 300 });
-    send('click', {});
-    expect(clicks).toBe(1);
+  });
+  it('what is ahead is a step to jump onto, a gap to duck under, or neither', () => {
+    const ahead = (...things: Group[]) => {
+      const { walker } = visitor(...things);
+      walker.feet.z = 2;
+      return walker.ahead(0);
+    };
+    expect(ahead()).toBeNull();
+    expect(ahead(crate())).toBe('step');
+    expect(ahead(thing('box', [0, 1.4, 0], [4, 0.6, 2]))).toBe('low');
+    expect(ahead(thing('box', [0, 2, 0], [4, 4, 2]))).toBeNull();
   });
 });

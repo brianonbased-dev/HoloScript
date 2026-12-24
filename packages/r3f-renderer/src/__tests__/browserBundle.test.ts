@@ -30,10 +30,12 @@ const CORE_ALLOWED = new Set([
   'compiler/SceneMotion.ts',
   'compiler/SceneReactions.ts',
   'compiler/ScenePlaces.ts',
+  'compiler/SceneWays.ts',
   'compiler/ScaleTexture.ts',
   'math/vec3.ts',
   'traits/MaterialTrait.ts',
   'traits/ShaderTrait.ts',
+  'traits/ways/ViewsAndMoves.ts',
 ]);
 /** Engine modules it may contain: the house physics for rigid bodies. */
 const ENGINE_ALLOWED = new Set([

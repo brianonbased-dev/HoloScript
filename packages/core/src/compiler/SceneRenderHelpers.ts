@@ -6,6 +6,7 @@
  * puppeteer, onnxruntime-node and Node builtins), so a web page cannot bundle the renderer.
  * Everything here must stay browser-safe; r3f-renderer's browserBundle test pins the list.
  */
+export { WALK_AROUND, beyond, startWayOf, type SceneMove, type SceneWay } from './SceneWays';
 export {
   generateSplineGeometry,
   generateHullGeometry,

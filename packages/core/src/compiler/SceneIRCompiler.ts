@@ -4,6 +4,8 @@ import type { HoloDomainBlock, HoloEffect, HoloEventHandler, HoloValue } from '.
 import { handlersWithTemplate, readSceneReactions, settleSceneReactions, type SceneMoment, type SceneReaction } from './SceneReactions';
 import { settleScenePlaces, type ScenePlaceWord } from './ScenePlaces';
 import { settleSceneControls, type SceneControlsSaid } from './SceneControlWords';
+import { settleSceneWays } from './SceneWayWords';
+import type { SceneWay } from './SceneWays';
 import { sceneDoor } from './SceneDoors';
 import { isWorldMode, settleSceneCamera, settleWorldMode } from './SceneWorldMode';
 import { TraitCompositor } from '../traits/visual/TraitCompositor';
@@ -86,6 +88,9 @@ const sceneIRNodePool = new ASTNodePool<R3FNode>(
     delete node.whenThen;
     delete node.whenThenLeftOut;
     delete node.placeLeftOut;
+    delete node.ways;
+    delete node.startWay;
+    delete node.waysLeftOut;
     delete node.controls;
     delete node.controlsLeftOut;
   },
@@ -156,6 +161,11 @@ export interface R3FNode {
   whenThenLeftOut?: SceneMoment[];
   /** Words for where it stands that were not followed (ScenePlaces.ts). Absent when none. */
   placeLeftOut?: ScenePlaceWord[];
+  /** On a whole scene: the Ways people may be in it, and the one they arrive in (SceneWays.ts). Absent without any. */
+  ways?: SceneWay[];
+  startWay?: string;
+  /** What is wrong with the Ways that are not among those. Absent when nothing. */
+  waysLeftOut?: string[];
   /** On a whole scene: what its `controls` block says (SceneControlWords.ts). Absent without one. */
   controls?: SceneControlsSaid;
   /** What that block says that was not followed. Absent when none. */
@@ -3212,6 +3222,7 @@ export class SceneIRCompiler {
 
     this.injectHolomapPointCloud(root);
     this.injectDefaultLighting(root);
+    settleSceneWays(root, composition);
     settleSceneReactions(root);
     if (isWorldMode(composition.environment)) settleWorldMode(root);
     settleScenePlaces(root);

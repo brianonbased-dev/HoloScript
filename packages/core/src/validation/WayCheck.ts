@@ -9,6 +9,8 @@ import { normalizeTraitName } from './TraitName';
 
 export const WAY_CODE = 'HS1012';
 export interface WayFinding {
+  /** The Way it is about, when it is about one. */
+  way?: HoloWay;
   message: string;
   hint: string;
   loc?: { line: number; column: number };
@@ -52,7 +54,7 @@ export function checkWays(ast: unknown): WayFinding[] {
   const names = new Set<string>();
 
   for (const way of ways) {
-    const say = (message: string, hint: string) => found.push({ message: `Way "${way.name}" ${message}`, hint, loc: way.loc?.start });
+    const say = (message: string, hint: string) => found.push({ way, message: `Way "${way.name}" ${message}`, hint, loc: way.loc?.start });
     const same = way.name.trim().toLowerCase();
     if (!same) say('has no name.', 'Give it the name people will see, such as way "Baker" { ... }.');
     else if (names.has(same)) say('is there twice.', 'Give each Way a name of its own.');
