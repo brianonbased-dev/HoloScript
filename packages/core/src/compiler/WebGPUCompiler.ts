@@ -23,7 +23,6 @@ import type {
   HoloEnvironment,
   HoloValue,
   HoloDomainBlock,
-  HoloTemplate,
 } from '../parser/HoloCompositionTypes';
 import { CompilerBase } from './CompilerBase';
 import { resolveGeometry } from './render-modules/geometry-registry';
@@ -67,8 +66,6 @@ export class WebGPUCompiler extends CompilerBase {
   private lines: string[] = [];
   private indentLevel: number = 0;
   private objectIndex: number = 0;
-  // Resolved once per compile() so findObjProp can fall back to template defaults.
-  private templatesByName: Map<string, HoloTemplate> = new Map();
   // True when any object is a water/fluid surface — gates the animated water
   // pipeline, its WGSL, the tessellated-plane helper, and the shared time uniform.
   private hasWater: boolean = false;
@@ -115,9 +112,6 @@ export class WebGPUCompiler extends CompilerBase {
     this.objectIndex = 0;
     this.manifestObjects = [];
     this.manifestGroupOffset = [0, 0, 0];
-    this.templatesByName = new Map(
-      (composition.templates ?? []).map((t) => [t.name, t] as [string, HoloTemplate])
-    );
     // Detect water BEFORE geometry helpers / shader sources are emitted so their
     // water-only additions can be gated on it.
     this.hasWater = this.compositionHasWater(composition);
@@ -2092,17 +2086,7 @@ export class WebGPUCompiler extends CompilerBase {
   }
 
   private findObjProp(obj: HoloObjectDecl, key: string): HoloValue | undefined {
-    const own = obj.properties?.find((p) => p.key === key)?.value;
-    if (own !== undefined) return own;
-    // Fall back to the object's template ("using" clause). Templates define the
-    // defaults (mesh, material, color, radius, ...); without this an object whose
-    // geometry lives on its template resolved to nothing and fell back to a cube.
-    if (obj.template) {
-      const tpl = this.templatesByName.get(obj.template);
-      const fromTemplate = tpl?.properties?.find((p) => p.key === key)?.value;
-      if (fromTemplate !== undefined) return fromTemplate as HoloValue;
-    }
-    return undefined;
+    return obj.properties?.find((p) => p.key === key)?.value as HoloValue | undefined;
   }
 
   private extractObjectProperties(obj: HoloObjectDecl): Record<string, unknown> {

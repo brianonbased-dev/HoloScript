@@ -1,7 +1,8 @@
 import { HSPlusAST, ASTNode, HSPlusDirective, VRTraitName } from '../types';
 import type { HoloComposition, CompositionChild } from '../types/index';
 import type { HoloDomainBlock, HoloEffect, HoloEventHandler, HoloValue } from '../parser/HoloCompositionTypes';
-import { handlersWithTemplate, readSceneReactions, settleSceneReactions, type SceneMoment, type SceneReaction } from './SceneReactions';
+import { fillTemplates } from './fillTemplates';
+import { readSceneReactions, settleSceneReactions, type SceneMoment, type SceneReaction } from './SceneReactions';
 import { settleScenePlaces, type ScenePlaceWord } from './ScenePlaces';
 import { withPlacesAsLists } from './ScenePlaceSpelling';
 import { settleSceneControls, type SceneControlsSaid } from './SceneControlWords';
@@ -2134,8 +2135,12 @@ function isBehaviour(obj: Record<string, unknown>): boolean {
 /** A name for its parts together, like "street lamp": it has parts, and nothing is said of a look of its own. */
 function onlyHolds(obj: Record<string, unknown>): boolean {
   const parts = Array.isArray(obj.children) ? obj.children.filter((part) => !isBehaviour(part)) : [];
+  return parts.length > 0 && !saysItsLook(obj);
+}
+
+function saysItsLook(obj: Record<string, unknown>): boolean {
   const said = Array.isArray(obj.properties) ? (obj.properties as { key: string }[]) : [];
-  return parts.length > 0 && !said.some(({ key }) => SEEN_WORDS.has(key));
+  return said.some(({ key }) => SEEN_WORDS.has(key));
 }
 
 export class SceneIRCompiler {
@@ -3044,6 +3049,7 @@ export class SceneIRCompiler {
       const platformMixin = new PlatformConditionalCompilerMixin();
       composition = platformMixin.filterForPlatform(composition, this._platformTarget);
     }
+    composition = fillTemplates(composition);
 
     const root = sceneIRNodePool.acquire();
     root.type = 'group';
@@ -3526,45 +3532,6 @@ export class SceneIRCompiler {
     const props: Record<string, unknown> = {};
     let geometryType = 'cube';
     let sceneMaterialColor: unknown;
-
-    // Merge template traits onto the object if it uses a template
-    if (obj.template && templateMap) {
-      const tmpl = templateMap.get(obj.template as string) as Record<string, unknown> | undefined;
-      if (tmpl) {
-        // Merge template traits (object's own traits take precedence)
-        const tmplTraits = tmpl.traits as Array<Record<string, unknown>> | undefined;
-        if (tmplTraits && Array.isArray(tmplTraits)) {
-          const existingTraitNames = new Set(
-            ((obj.traits as Array<Record<string, unknown>>) || []).map(
-              (t: Record<string, unknown>) => t.name as string
-            )
-          );
-          obj.traits = [
-            ...tmplTraits.filter(
-              (t: Record<string, unknown>) => !existingTraitNames.has(t.name as string)
-            ),
-            ...((obj.traits as unknown[]) || []),
-          ];
-        }
-        // Merge template properties (object's own properties take precedence)
-        const tmplProps = tmpl.properties as Array<Record<string, unknown>> | undefined;
-        if (tmplProps && Array.isArray(tmplProps)) {
-          const existingKeys = new Set(
-            ((obj.properties as Array<Record<string, unknown>>) || []).map(
-              (p: Record<string, unknown>) => p.key as string
-            )
-          );
-          const mergedProps = tmplProps
-            .filter((p: Record<string, unknown>) => !existingKeys.has(p.key as string))
-            .map((p: Record<string, unknown>) => ({
-              type: 'ObjectProperty',
-              key: p.key,
-              value: p.value,
-            }));
-          obj.properties = [...mergedProps, ...((obj.properties as unknown[]) || [])];
-        }
-      }
-    }
 
     // Expand spread expressions in properties (for HoloComposition format)
     if (obj.properties && Array.isArray(obj.properties)) {
@@ -4115,6 +4082,8 @@ export class SceneIRCompiler {
       props.hsType = geometryType;
       if (isBehaviour(obj)) props.visible = false;
       else if (geometryType === 'cube' && onlyHolds(obj)) props.holds = true;
+      // What it is made with is not here: a gap, which the reader names, and not a box.
+      else if (obj.template && !templateMap?.has(obj.template as string) && !saysItsLook(obj)) props.visible = false;
       if (!props.args) {
         const size = typeof props.size === 'number' ? props.size : 1;
         props.args = this.getGeometryArgs(geometryType, { size });
@@ -4123,10 +4092,7 @@ export class SceneIRCompiler {
 
     const r3fNode = this.createNode(type, props, obj.name as string | undefined);
 
-    const fromTemplate = templateMap?.get(obj.template as string) as { keptHandlers?: HoloEventHandler[] } | undefined;
-    const { whenThen, leftOut } = readSceneReactions(
-      handlersWithTemplate(obj.keptHandlers as HoloEventHandler[] | undefined, fromTemplate?.keptHandlers)
-    );
+    const { whenThen, leftOut } = readSceneReactions(obj.keptHandlers as HoloEventHandler[] | undefined);
     if (whenThen.length) r3fNode.whenThen = whenThen;
     if (leftOut.length) r3fNode.whenThenLeftOut = [...new Set(leftOut)];
 

@@ -298,6 +298,7 @@ export class HoloCompositionParser {
       for (const { message, hint, loc } of settleTraitAliases(ast)) {
         this.warnings.push({ message, suggestion: hint, loc, code: TRAIT_ALIAS_CODE });
       }
+      this.warnings.push(...missingTemplateWarnings(ast));
 
       return {
         success: this.errors.length === 0,
@@ -2254,7 +2255,9 @@ export class HoloCompositionParser {
       this.skipBlockMemberSeparators();
       if (this.check('RBRACE')) break;
 
-      if (this.check('STATE') && this.peek(1).type !== 'COLON') {
+      if (this.check('OBJECT') && this.peek(1).type !== 'COLON') {
+        (template.children ??= []).push(this.parseObject());
+      } else if (this.check('STATE') && this.peek(1).type !== 'COLON') {
         template.state = this.parseState();
       } else if ((this.check('ACTION') && this.peek(1).type !== 'COLON') || this.check('ASYNC')) {
         const action = this.parseAction();
@@ -8814,6 +8817,19 @@ export function parseHolo(source: string, options?: HoloParserOptions): HoloPars
     result.warnings.push(...unknownTraitWarnings(source, result.ast, options?.knownTraits));
   }
   return result;
+}
+
+/** Objects made with a template that is not in the text. One that imports others may find it there. */
+function missingTemplateWarnings(ast: HoloComposition): HoloParseWarning[] {
+  if (ast.imports?.length) return [];
+  const known = new Set((ast.templates ?? []).map(({ name }) => name));
+  const found: HoloParseWarning[] = [];
+  JSON.stringify(ast, (_key, value) => {
+    if (value?.type === 'Object' && value.template && !known.has(value.template))
+      found.push({ message: `"${value.name}" is made with the template "${value.template}", which is not here`, loc: value.loc?.start });
+    return value;
+  });
+  return found;
 }
 
 /** At most this many HS1006 warnings per parse; the rest are counted in one summary warning. */

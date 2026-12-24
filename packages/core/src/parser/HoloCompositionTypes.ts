@@ -780,6 +780,8 @@ export interface HoloTemplate extends HoloNode {
   state?: HoloState;
   actions: HoloAction[];
   traits: HoloObjectTrait[];
+  /** The parts everything made with it has. */
+  children?: HoloObjectDecl[];
   directives?: unknown[]; // For lifecycle hooks, etc.
   /** @platform() conditional compilation constraint */
   platformConstraint?: PlatformConstraint;

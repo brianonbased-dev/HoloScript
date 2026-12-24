@@ -1,0 +1,91 @@
+/**
+ * Objects made `using` a template, with what the template gives them written in: its settings, traits,
+ * handlers and parts. Every target is given the scene like this, so none has to know of templates.
+ *
+ * What an object says itself wins, setting by setting: a new colour leaves the roughness alone.
+ * The scene that is given is not changed, and one that uses no template comes back as it is.
+ */
+import type { HoloDomainBlock, HoloObjectDecl, HoloTemplate, HoloValue } from '../parser/HoloCompositionTypes';
+import { handlersWithTemplate } from './SceneReactions';
+
+type Block = Record<string, unknown>;
+
+/** Templates can use templates, so a short text could ask for more things than there is room for. */
+export const MOST_FILLED = 20_000;
+
+function isBlock(value: unknown): value is Block {
+  return !!value && typeof value === 'object' && !Array.isArray(value) && !Object.keys(value).some((key) => key.startsWith('__'));
+}
+
+/** `own` over `base`. Another kind of thing, a sphere where there was a box, takes nothing over. */
+function over(base: unknown, own: unknown): unknown {
+  if (own === undefined) return base;
+  if (!isBlock(base) || !isBlock(own) || (own.type && base.type && own.type !== base.type)) return own;
+  return { ...base, ...Object.fromEntries(Object.entries(own).map(([key, value]) => [key, over(base[key], value)])) };
+}
+
+export function fillTemplates<T>(composition: T): T {
+  const { templates, children, domainBlocks } = (composition ?? {}) as {
+    templates?: HoloTemplate[];
+    children?: HoloTemplate[];
+    domainBlocks?: HoloDomainBlock[];
+  };
+  const list = (value: unknown) => (Array.isArray(value) ? value : []);
+  const known = new Map<string, HoloTemplate>();
+  for (const one of [...list(templates), ...list(children).filter(({ type }) => type === 'template')]) if (one.name) known.set(one.name, one);
+  if (!known.size) return composition;
+  const materials = new Map(list(domainBlocks).filter(({ keyword }) => keyword === 'material').map(({ name, properties }) => [name, properties]));
+  let filled = 0;
+
+  const fill = (obj: HoloObjectDecl, template: HoloTemplate, inside: string[]): HoloObjectDecl => {
+    const said = new Set(list(obj.properties).map(({ key }) => key));
+    const given = new Map(list(template.properties).map(({ key, value }) => [key, value]));
+    const settle = (key: string, own: unknown) => {
+      const base = given.get(key);
+      const named = key === 'material' && typeof base === 'string' && isBlock(own);
+      return over(named ? (materials.get(base) ?? { preset: base }) : base, own) as HoloValue;
+    };
+    const traits = new Map(list(obj.traits).map((trait) => [trait.name, trait]));
+    const from = new Map(list(template.traits).map((trait) => [trait.name, trait]));
+    // Copies: some targets take one part met twice for the same part.
+    const parts = [...(walk(structuredClone(list(template.children)), [...inside, template.name]) as HoloObjectDecl[]), ...list(obj.children)];
+    const keptHandlers = handlersWithTemplate(obj.keptHandlers, template.keptHandlers);
+    return {
+      ...obj,
+      // Its own come last: of two that say the same in other words, the later is followed.
+      properties: [
+        ...list(template.properties).filter(({ key }) => !said.has(key)),
+        ...list(obj.properties).map((one) => (given.has(one.key) ? { ...one, value: settle(one.key, one.value) } : one)),
+      ],
+      traits: [
+        ...list(template.traits).filter(({ name }) => !traits.has(name)),
+        ...list(obj.traits).map((trait) => (from.has(trait.name) ? { ...trait, config: over(from.get(trait.name).config, trait.config) } : trait)),
+      ],
+      ...(parts.length && { children: parts }),
+      ...(keptHandlers && { keptHandlers: [...keptHandlers] }),
+    };
+  };
+
+  /** `inside` is the templates this is a part of: one that holds itself stops there. */
+  const walk = (value: unknown, inside: string[]): unknown => {
+    if (!value || typeof value !== 'object') return value;
+    if (Array.isArray(value)) {
+      const all = value.map((one) => walk(one, inside));
+      return all.some((one, i) => one !== value[i]) ? all : value;
+    }
+    let node = value as Block;
+    if (inside.length && node.type === 'Object') filled++;
+    for (const [key, one] of Object.entries(node)) {
+      if (key === 'templates' || key === 'loc') continue;
+      const now = walk(one, inside);
+      if (now !== one) node = { ...node, [key]: now };
+    }
+    const template = typeof node.template === 'string' && Array.isArray(node.properties) ? known.get(node.template) : undefined;
+    if (!template || inside.includes(template.name) || filled >= MOST_FILLED) return node;
+    return fill(node as unknown as HoloObjectDecl, template, inside);
+  };
+  const whole = walk(composition, []) as T;
+  if (whole === composition) return composition;
+  // Its parts now stand where it is used, and nowhere else.
+  return { ...whole, templates: list(templates).map(({ children: _parts, ...one }) => one) };
+}
