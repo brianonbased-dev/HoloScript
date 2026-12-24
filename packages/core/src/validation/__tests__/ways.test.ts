@@ -76,6 +76,11 @@ describe('a broken Way is refused in plain words', () => {
     ['two Ways with one name', 'way "Tour"', 'way "baker"', /"baker" is there twice/],
     ['a body that is not in the scene', 'of: "Joe"', 'of: "Jo"', /takes over "Jo", and nothing/],
     ['a control that is not one', 'control: "ride"', 'control: "push"', /control "push"/],
+    ['a lock that is not one', 'way "Tour" {', 'way "Tour" { locked_until: "later"', /"Tour" is locked until "later", which can never happen/],
+    ['a lock on a thing that is not there', 'way "Tour" {', 'way "Tour" { locked_until: "reach:Moon"', /gets to "Moon", and nothing/],
+    ['a lock on using a thing that does nothing', 'way "Tour" {', 'way "Tour" { locked_until: "use:Joe"', /uses "Joe", which does nothing/],
+    ['a lock on a move nobody can make', 'way "Tour" {', 'way "Tour" { locked_until: "move:fly"', /does "fly", and no open Way/],
+    ['a lock on the Way people start in', 'way "Baker" {', 'way "Baker" { locked_until: "reach:StarterJar"', /"Baker" is locked, and people start in it/],
     ['a start that is not there', 'start_way: "Baker"', 'start_way: "Bakr"', /starts in the Way "Bakr"/],
   ];
   for (const [what, from, to, message] of wrong) {
@@ -88,6 +93,9 @@ describe('a broken Way is refused in plain words', () => {
     const [error] = check(BAKERY.replace('label: "Knead", ', '')).errors;
     expect(error).toMatchObject({ line: 5, code: 'HS1012' });
     expect(error.suggestion).toBeTruthy();
+  });
+  it('a lock that can be opened is fine', () => {
+    for (const lock of ['reach:StarterJar', 'move:walk', 'move:knead']) expect(said('way "Tour" {', `way "Tour" { locked_until: "${lock}"`), lock).toEqual([]);
   });
   it("the visitor's own body needs no name, and any @viewable thing can be ridden", () => {
     expect(said('@body  { of: "Joe" }', '@body {}')).toEqual([]);

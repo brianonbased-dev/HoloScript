@@ -26,6 +26,19 @@ export type ViewKind = keyof typeof VIEW_KINDS;
 export const BODY_CONTROLS = ['drive', 'ride'] as const;
 export type BodyControl = (typeof BODY_CONTROLS)[number];
 
+/** What can unlock a Way: being near a thing, using one, or making a move. */
+export const LOCK_KINDS = ['reach', 'use', 'move'] as const;
+export interface WayLock {
+  how: (typeof LOCK_KINDS)[number];
+  /** The thing's name, or the move's. */
+  what: string;
+}
+/** Reads `"reach:Shell"`. Null when it does not say one of these and a name. */
+export function readLock(said: unknown): WayLock | null {
+  const [, how, what] = /^\s*(\w+)\s*:\s*(.*\S)\s*$/.exec(typeof said === 'string' ? said : '') ?? [];
+  return (LOCK_KINDS as readonly string[]).includes(how) ? { how: how as WayLock['how'], what } : null;
+}
+
 interface Move {
   /** What people read under it. */
   label: string;

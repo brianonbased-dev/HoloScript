@@ -4,7 +4,7 @@
  * for that window to say, with `beyond`.
  * Pure, and browser-safe.
  */
-import { MOVES, isMoveName, type BodyControl, type ViewKind } from '../traits/ways/ViewsAndMoves';
+import { MOVES, isMoveName, type BodyControl, type ViewKind, type WayLock } from '../traits/ways/ViewsAndMoves';
 import type { SceneIRNode } from './scene-ir-types';
 
 export interface SceneMove {
@@ -22,6 +22,8 @@ export interface SceneWay {
   body: { of?: string; of_any?: string; control: BodyControl } | null;
   view: { kind: ViewKind; also: ViewKind[] };
   moves: SceneMove[];
+  /** Shown, and closed until this has happened. */
+  lockedUntil?: WayLock;
 }
 
 const plain = (name: 'walk' | 'run' | 'jump'): SceneMove => ({ name, label: MOVES[name].label, icon: MOVES[name].icon });
@@ -40,11 +42,10 @@ export function startWayOf(node: Pick<SceneIRNode, 'ways' | 'startWay'>): SceneW
 }
 
 /** What a window does not do, of a Way: said of each part of it, in plain words. Nothing: it can all be done. */
-export function beyond(way: SceneWay, can: { views: readonly string[]; moves: readonly string[] }): { view?: string; body?: string; moves: string[] } {
+export function beyond(way: SceneWay, can: { views: readonly string[]; moves: readonly string[] }): { view?: string; moves: string[] } {
   const strange = [way.view.kind, ...way.view.also].find((kind) => !can.views.includes(kind));
   return {
     ...(strange && { view: strange.replace('_', ' ') }),
-    ...((way.body?.of || way.body?.of_any || way.body?.control === 'ride') && { body: way.body.of ?? way.body.of_any ?? 'a thing' }),
     // The world's own moves are all shown and pressed; what they do is up to the world.
     moves: way.moves.filter(({ name }) => isMoveName(name) && !can.moves.includes(name)).map(({ name }) => name),
   };

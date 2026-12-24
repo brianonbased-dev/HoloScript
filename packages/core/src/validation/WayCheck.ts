@@ -3,7 +3,7 @@
  * can really step into, with every move named on screen. Used by the canonical validator.
  * Every message is for somebody who does not read code.
  */
-import { BODY_CONTROLS, VIEW_KINDS, isMoveName, isViewKind } from '../traits/ways/ViewsAndMoves';
+import { BODY_CONTROLS, VIEW_KINDS, isMoveName, isViewKind, readLock } from '../traits/ways/ViewsAndMoves';
 import type { HoloComposition, HoloWay } from '../parser/HoloCompositionTypes';
 import { normalizeTraitName } from './TraitName';
 
@@ -19,19 +19,22 @@ export interface WayFinding {
 interface Thing {
   name?: unknown;
   traits?: { name?: unknown }[];
+  properties?: { key?: unknown }[];
   children?: Thing[];
   objects?: Thing[];
   groups?: Thing[];
 }
-/** Every named thing in the scene, and whether it says it is @viewable. */
-function thingsIn(scene: HoloComposition): Map<string, boolean> {
-  const found = new Map<string, boolean>();
+/** Every named thing in the scene: whether it says it is @viewable, and whether it answers to a click. */
+function thingsIn(scene: HoloComposition): Map<string, { viewable: boolean; clicks: boolean }> {
+  const found = new Map<string, { viewable: boolean; clicks: boolean }>();
   const look = (list: unknown) => {
     if (!Array.isArray(list)) return;
     for (const thing of list as Thing[]) {
       if (typeof thing?.name === 'string') {
         const viewable = (thing.traits ?? []).some(({ name }) => normalizeTraitName(name) === 'viewable');
-        found.set(thing.name, viewable || !!found.get(thing.name));
+        const clicks = (thing.properties ?? []).some(({ key }) => key === 'on_click' || key === 'onClick');
+        const same = found.get(thing.name);
+        found.set(thing.name, { viewable: viewable || !!same?.viewable, clicks: clicks || !!same?.clicks });
       }
       look(thing?.children);
       look(thing?.objects);
@@ -50,7 +53,7 @@ export function checkWays(ast: unknown): WayFinding[] {
   const scene = ast as (HoloComposition & { ways?: HoloWay[]; startWay?: unknown }) | null | undefined;
   const ways = scene?.ways ?? [];
   const found: WayFinding[] = [];
-  const things = scene ? thingsIn(scene) : new Map<string, boolean>();
+  const things = scene ? thingsIn(scene) : new Map<string, { viewable: boolean; clicks: boolean }>();
   const names = new Set<string>();
 
   for (const way of ways) {
@@ -73,11 +76,22 @@ export function checkWays(ast: unknown): WayFinding[] {
       else if (VIEW_KINDS[kind].needsBody && !body) say(`has a ${kind.replace('_', ' ')} view but no body to see from.`, 'Add @body { of: "a thing in the scene" }, or @body {} for the visitor\'s own.');
     }
     if (body && (control === 'ride' || kinds.includes('inside'))) {
-      const fits = body.of_any !== undefined ? [...things.values()].some(Boolean) : things.get(String(body.of));
+      const fits = body.of_any !== undefined ? [...things.values()].some(({ viewable }) => viewable) : things.get(String(body.of))?.viewable;
       const known = body.of === undefined || things.has(String(body.of));
       if (known && !fits) {
         say(`goes inside ${body.of !== undefined ? `"${String(body.of)}"` : 'a thing'}, which has no point to see from.`, 'Add @viewable { inside: [0, 0.1, 0] } to the thing.');
       }
+    }
+
+    if (way.lockedUntil !== undefined) {
+      const lock = readLock(way.lockedUntil);
+      if (!lock) say(`is locked until "${String(way.lockedUntil)}", which can never happen.`, 'Write locked_until: "reach:Shell", "use:Bell" or "move:jump": a thing to go to, a thing to click, or a move to make.');
+      else if (lock.how === 'move') {
+        const open = ways.some((other) => other !== way && other.lockedUntil === undefined && other.moves.some(({ name }) => name === lock.what));
+        if (!open) say(`is locked until somebody does "${lock.what}", and no open Way has that move.`, `Add ${lock.what} to the @moves of a Way that is not locked.`);
+      } else if (!things.has(lock.what)) say(`is locked until somebody ${lock.how === 'use' ? 'uses' : 'gets to'} "${lock.what}", and nothing in this scene has that name.`, 'Use the name of an object in the scene.');
+      else if (lock.how === 'use' && !things.get(lock.what)!.clicks) say(`is locked until somebody uses "${lock.what}", which does nothing when it is clicked.`, 'Give it an on_click() { ... }, or write "reach:" instead of "use:".');
+      if (String(scene?.startWay ?? ways[0].name).trim().toLowerCase() === same) say('is locked, and people start in it.', 'Start in a Way that is open: start_way: "Its name".');
     }
 
     const moves = new Set<string>();

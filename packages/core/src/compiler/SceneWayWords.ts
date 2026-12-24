@@ -5,7 +5,7 @@
  * does not work; what is wrong with it is in `waysLeftOut`, in plain words.
  */
 import type { HoloComposition } from '../parser/HoloCompositionTypes';
-import { MOVES, isMoveName, type BodyControl, type ViewKind } from '../traits/ways/ViewsAndMoves';
+import { MOVES, isMoveName, readLock, type BodyControl, type ViewKind } from '../traits/ways/ViewsAndMoves';
 import { checkWays } from '../validation/WayCheck';
 import type { SceneIRNode } from './scene-ir-types';
 
@@ -18,7 +18,8 @@ export function settleSceneWays(root: Pick<SceneIRNode, 'ways' | 'startWay' | 'w
   if (wrong.length) root.waysLeftOut = wrong.map(({ message }) => message);
   const ways = (scene.ways ?? []).filter((way) => !wrong.some((one) => one.way === way));
   if (!ways.length) return;
-  root.ways = ways.map(({ name, icon, body, view, moves }) => {
+  root.ways = ways.map(({ name, icon, body, view, moves, lockedUntil }) => {
+    const lock = readLock(lockedUntil);
     const [of, ofAny] = [word(body?.of), word(body?.of_any)];
     const also = Array.isArray(view?.also) ? view.also : view?.also === undefined ? [] : [view.also];
     return {
@@ -31,6 +32,7 @@ export function settleSceneWays(root: Pick<SceneIRNode, 'ways' | 'startWay' | 'w
         const key = word(props.key);
         return { name: move, label: word(props.label) ?? own!.label, icon: word(props.icon) ?? own!.icon, ...(key && { key }) };
       }),
+      ...(lock && { lockedUntil: lock }),
     };
   });
   const start = String(scene.startWay ?? '').trim().toLowerCase();

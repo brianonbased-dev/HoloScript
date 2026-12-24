@@ -641,7 +641,8 @@ export class HoloCompositionParser {
         this.expect('COLON');
         const value = this.parseValue();
         if (key === 'icon') way.icon = value;
-        else this.error(`A way has an icon, @body, @view and @moves, not "${key}"`);
+        else if (key === 'locked_until') way.lockedUntil = value;
+        else this.error(`A way has an icon, locked_until, @body, @view and @moves, not "${key}"`);
       } else {
         this.error(`Expected icon, @body, @view or @moves, got '${this.current().value}'`);
         this.advance();

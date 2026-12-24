@@ -177,6 +177,8 @@ export interface HoloWay extends HoloNode {
   icon?: HoloValue;
   body?: Record<string, HoloValue>;
   view?: Record<string, HoloValue>;
+  /** What has to happen first: `"reach:Shell"`, `"use:Bell"` or `"move:jump"`. */
+  lockedUntil?: HoloValue;
   /** In the order written, which is the order people meet them. */
   moves: { name: string; props: Record<string, HoloValue> }[];
 }

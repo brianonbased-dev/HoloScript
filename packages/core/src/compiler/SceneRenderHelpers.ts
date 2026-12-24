@@ -7,6 +7,7 @@
  * Everything here must stay browser-safe; r3f-renderer's browserBundle test pins the list.
  */
 export { WALK_AROUND, beyond, startWayOf, type SceneMove, type SceneWay } from './SceneWays';
+export type { ViewKind, WayLock } from '../traits/ways/ViewsAndMoves';
 export {
   generateSplineGeometry,
   generateHullGeometry,

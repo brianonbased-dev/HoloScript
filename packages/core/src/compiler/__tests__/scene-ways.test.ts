@@ -42,7 +42,12 @@ describe('ways in the scene data', () => {
     expect(beyond(WALK_AROUND, { ...can, moves: ['walk', 'run', 'jump'] })).toEqual({ moves: [] });
     expect(beyond(scene(WALK).ways![0], can)).toEqual({ moves: ['crouch'] });
     expect(beyond(scene(TOUR).ways![0], can)).toEqual({ view: 'overview', moves: [] });
-    expect(beyond(scene('way "In" { @body { of: "Ball", control: "ride" } @view { kind: "inside" } }').ways![0], can)).toEqual({ view: 'inside', body: 'Ball', moves: [] });
-    expect(beyond(scene('way "As" { @body { of: "Ball" } }').ways![0], can)).toEqual({ body: 'Ball', moves: [] });
+    expect(beyond(scene('way "In" { @body { of: "Ball", control: "ride" } @view { kind: "inside" } }').ways![0], can)).toEqual({ view: 'inside', moves: [] });
+    expect(beyond(scene('way "As" { @body { of: "Ball" } }').ways![0], can)).toEqual({ moves: [] });
+  });
+  it('a locked one says what opens it', () => {
+    const [open, locked] = scene(`${WALK} way "Later" { locked_until: "reach: Ball" }`).ways!;
+    expect(open).not.toHaveProperty('lockedUntil');
+    expect(locked.lockedUntil).toEqual({ how: 'reach', what: 'Ball' });
   });
 });
