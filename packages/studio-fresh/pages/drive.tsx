@@ -1,4 +1,5 @@
 import React from 'react';
+import { ScreenTokens } from '../lib/screenTokens';
 import { NoIndex } from '../lib/NoIndex';
 import { useDriveConnected } from '../lib/useDriveConnected';
 
@@ -13,7 +14,10 @@ export function DriveConnectedScreenComponent() {
     <div className="holoscript-2d-root w-full h-full">
       <div style={{"display":"flex","flexDirection":"column","gap":"16px"}} className="fresh-root">
       
-      <style dangerouslySetInnerHTML={{ __html: `.fresh-root{max-width:760px;margin:32px auto;padding:0 16px;font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#18181b} .fresh-root h1{margin:0;font-size:32px} .fresh-status{font-size:18px;min-height:1.4em;margin:0}` }} />
+      <div data-holo-slot="ScreenTokens">
+        <ScreenTokens />
+      </div>
+<style dangerouslySetInnerHTML={{ __html: `[data-holo-slot=ScreenTokens]{display:contents} body{margin:0;background:var(--color-surface)} .fresh-root button,.fresh-root input{font-family:inherit} .fresh-root{max-width:var(--page);margin:var(--space-48) auto;padding:0 var(--space-16);font-family:system-ui,-apple-system,Segoe UI,sans-serif;font-size:var(--size-body);line-height:var(--line);color:var(--color-text)} .fresh-root :focus-visible{outline:3px solid var(--color-focus);outline-offset:2px} .fresh-root h1{margin:0;font-size:var(--size-title);line-height:var(--line)} .fresh-status{min-height:calc(var(--line)*1em);margin:0}` }} />
 <div data-holo-slot="NoIndex">
         <NoIndex />
       </div>

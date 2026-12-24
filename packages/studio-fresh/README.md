@@ -11,6 +11,8 @@ Job 1 test.
 | --- | --- |
 | `holo/build.holo` | The build screen, written in HoloScript. The only place the screen is authored. |
 | `pages/index.tsx` | **Generated** from `holo/build.holo` by the Native2D compiler. Do not edit; run `pnpm run holo`. |
+| `lib/screenTokens.ts` | The screen rulebook: every gap, text size, corner and colour a screen may use. Screens name them (`var(--space-12)`) and never type a number or a colour. |
+| `test/screen-rulebook.test.ts` | Checks that, and that whatever is pressed is tall enough (48 px under a finger, 44 under a mouse) and every edge and word stands out enough. Each check is also shown a planted fault. |
 | `lib/keepWorkspace.ts` | The visitor's scene, kept between visits in their own browser. Nothing in it can send. |
 | `lib/helpers.ts` | Who works here: the visitor's named AI helpers, the ideas they left, and the last 20 changes with the scene from before each. Same browser, nowhere else; nothing in it can send. Also the card a visitor gives their AI. |
 | `lib/whatChanged.ts` | What an idea adds, changes and removes, worked out from the two scenes and never from the helper's words. |
