@@ -17,10 +17,10 @@
  *
  * LLM (sovereign serving, P.008/P.009): resolves the warm serving box from the
  * orchestrator /serve registry exactly like Brittney's resolveFleet (scale-to-zero
- * aware) — no bespoke URL, no localhost. Env (all optional, prod defaults):
+ * aware) — no bespoke URL, no localhost. Env:
  *   FLEET_INFERENCE_KEY        bearer for the serving box's OpenAI /v1 (needed to call it)
  *   BRITTNEY_FLEET_MODEL       served model (default qwen3.5:4b)
- *   MCP_ORCHESTRATOR_URL       /serve registry host (default prod orchestrator)
+ *   MCP_ORCHESTRATOR_URL       /serve registry host (no default; or pin HOLO_SELF_IMPROVE_LLM_URL)
  *   HOLOSCRIPT_MCP_API_KEY     x-mcp-api-key for /serve/resolve (BRITTNEY_FLEET_RESOLVE_KEY wins)
  *   HOLO_SELF_IMPROVE_LLM_URL  optional explicit /v1/chat/completions override (ops pin)
  * Cold serving → BYOK Anthropic fallback (F.112 — fallback ONLY) if ANTHROPIC_API_KEY is
@@ -71,7 +71,7 @@ function buildLLMComplete(): LLMComplete {
     process.env['BRITTNEY_FLEET_ORCH_URL'] ||
     process.env['MCP_ORCHESTRATOR_URL'] ||
     process.env['ORCHESTRATOR_URL'] ||
-    'https://mcp-orchestrator-production-45f9.up.railway.app'
+    ''
   ).replace(/\/+$/, '');
   const model = process.env['BRITTNEY_FLEET_MODEL'] || FLEET_DEFAULT_MODEL;
   const bearer = process.env['FLEET_INFERENCE_KEY'] || process.env['SERVE_INFERENCE_KEY'] || '';
@@ -80,6 +80,11 @@ function buildLLMComplete(): LLMComplete {
   async function resolveChatUrl(): Promise<string> {
     if (explicitUrl) return explicitUrl;
     if (!resolveKey) throw new Error(MISSING_MCP_API_KEY_ERROR);
+    if (!orch) {
+      throw new Error(
+        'No serving registry is configured. Set MCP_ORCHESTRATOR_URL, or pin HOLO_SELF_IMPROVE_LLM_URL.'
+      );
+    }
     const r = await fetch(`${orch}/serve/resolve?model=${encodeURIComponent(model)}`, {
       headers: { 'x-mcp-api-key': resolveKey },
       signal: AbortSignal.timeout(15_000),

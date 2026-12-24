@@ -52,10 +52,11 @@ import type { EmbeddingProviderName } from '../engine/providers/EmbeddingProvide
 import type { EmbeddingRefreshReceipt } from '../engine/EmbeddingIndex';
 import type { CommunityAwareImpactReceipt } from '../engine/CodebaseGraph';
 import type { ScanPlan } from '../engine/CodebaseScanner';
-import type { ScanResult } from '../engine/types';
+import type { ScanResult, SecretRedaction } from '../engine/types';
 import { detectLanguage, getSupportedLanguages } from '../engine/adapters';
 import { auditHoloAbsorbManifest, buildHoloAbsorbManifest } from '../holoabsorb/index';
 import { absorbArgsHavePageExtract, foldObservedPageIntoAbsorbArgs } from './absorb-page-extract';
+import { resolveOrchestratorUrl } from './orchestrator-endpoint';
 import { isPremiumRow, premiumTeaser } from './premium-view';
 
 // =============================================================================
@@ -2641,8 +2642,9 @@ interface GraphRootAuthorityPin {
  * 1 (implicit, no field): before re-export import edges and .js -> .ts import
  *   resolution (claudecode/holoci-uses-absorb 4ffa25628).
  * 2: re-exports are import edges; ./x.js resolves to x.ts.
+ * 3: keys and passwords are masked before parsing (engine/secret-guard.ts).
  */
-export const GRAPH_EXTRACTOR_VERSION = 2;
+export const GRAPH_EXTRACTOR_VERSION = 3;
 
 /** The last cache refused for an older extractor, so status can say why it found none. */
 let lastOutdatedGraphCache: { cacheFile: string; found: number; required: number } | null = null;
@@ -3123,6 +3125,35 @@ function normalizeScanPolicy(policy?: GraphScanPolicy | null): GraphScanPolicy {
 
 function scanPolicyKey(policy?: GraphScanPolicy | null): string {
   return JSON.stringify(normalizeScanPolicy(policy));
+}
+
+/**
+ * Identity a half-finished scan must match to be resumed. It includes the
+ * extractor version, or a resumed scan would mix in batches extracted the old way.
+ */
+export function checkpointScanPolicyHash(
+  policy?: GraphScanPolicy | null,
+  extractorVersion: number = GRAPH_EXTRACTOR_VERSION
+): string {
+  return `extractor-v${extractorVersion}:${scanPolicyKey(policy)}`;
+}
+
+/** What the scan masked, for the caller: counts and places, never values. */
+function secretRedactionFields(scanStats?: { secretRedactions?: SecretRedaction[] }): {
+  secretRedactions?: { count: number; files: string[]; filesOmitted?: number; hint: string };
+} {
+  const redactions = scanStats?.secretRedactions ?? [];
+  if (redactions.length === 0) return {};
+  const files = [...new Set(redactions.map((redaction) => redaction.file))].sort();
+  const shown = files.slice(0, 20);
+  return {
+    secretRedactions: {
+      count: redactions.length,
+      files: shown,
+      ...(files.length > shown.length && { filesOmitted: files.length - shown.length }),
+      hint: 'Key-shaped text was masked and is not in the index. It is still in these source files: move it out and replace the key.',
+    },
+  };
 }
 
 function scanPoliciesEqual(
@@ -7410,7 +7441,7 @@ async function runFullScan(
           scanPlan: scanPlan as ScanPlan,
           targetGitCommitHash: effectiveTargetGitCommitHash,
           targetWorktreeFingerprint: effectiveTargetWorktreeFingerprint,
-          scanPolicyHash: scanPolicyKey(effectiveScanPolicy),
+          scanPolicyHash: checkpointScanPolicyHash(effectiveScanPolicy),
           maxFiles: effectiveMaxFiles,
           workspaceCandidateFiles: coverage.selectedCandidateCount ?? undefined,
           reuseLatest: true,
@@ -7656,6 +7687,7 @@ async function runFullScan(
     const result = {
       rootDir: primaryRootDir,
       stats,
+      ...secretRedactionFields(scanResult?.stats),
       embeddingPolicy,
       scanPolicy: effectiveScanPolicy,
       scanPlan: scanPlanReceipt,
@@ -7861,6 +7893,7 @@ async function runFullScan(
     result = {
       rootDir: primaryRootDir,
       stats,
+      ...secretRedactionFields(scanResult?.stats),
       graphPayload: {
         inline: false,
         stored: true,
@@ -7912,6 +7945,7 @@ async function runFullScan(
 
     result = {
       stats,
+      ...secretRedactionFields(scanResult?.stats),
       holoSource,
       interactiveScene: scene,
       embeddingPolicy,
@@ -8317,6 +8351,7 @@ async function runIncrementalPatch(
       patchDurationMs,
       rootDir,
       stats: statsOnlyGraphStats,
+      ...secretRedactionFields(rescanResult?.stats),
       embeddingPolicy,
       scanPolicy: effectiveScanPolicy,
       gitCommitHash: changes.headCommit,
@@ -8563,6 +8598,7 @@ async function runIncrementalPatch(
     patchDurationMs,
     rootDir,
     stats: graphStats,
+    ...secretRedactionFields(rescanResult?.stats),
     embeddingPolicy,
     ...(embeddingRefreshReceipt && { embeddingRefresh: embeddingRefreshReceipt }),
     ...(embeddingRefreshFallback && { embeddingRefreshFallback }),
@@ -9505,7 +9541,7 @@ async function prepareDurableRefreshCheckpoint(
     scanPlan: scanPlan as ScanPlan,
     targetGitCommitHash,
     targetWorktreeFingerprint,
-    scanPolicyHash: scanPolicyKey(plan.scanPolicy),
+    scanPolicyHash: checkpointScanPolicyHash(plan.scanPolicy),
     maxFiles: plan.maxFiles ?? plan.scanPolicy.maxFiles ?? DEFAULT_SCAN_MAX_FILES,
     workspaceCandidateFiles: coverage.selectedCandidateCount ?? undefined,
     resumeToken: plan.resumeToken,
@@ -11873,11 +11909,13 @@ async function handleResolveSymbol(args: Record<string, unknown>): Promise<unkno
   }
 
   // 2. FEDERATED: augment with cross-repo matches from the orchestrator (best-effort).
-  const orchestratorUrl =
-    process.env.MCP_ORCHESTRATOR_URL || 'https://mcp-orchestrator-production-45f9.up.railway.app';
+  const orchestratorUrl = resolveOrchestratorUrl();
   const federatedResults: Array<Record<string, unknown>> = [];
   let federatedError: string | undefined;
   try {
+    if (!orchestratorUrl) {
+      throw new Error('Federated lookup is off; set MCP_ORCHESTRATOR_URL to turn it on');
+    }
     const authHeaders = await resolveMeshAuthHeaders();
     if (!hasMeshAuthHeaders(authHeaders)) {
       throw new Error('HoloKey MCP auth unavailable');
@@ -11942,8 +11980,8 @@ export async function syncWithMesh(
     if (signal.reason instanceof Error) throw signal.reason;
     throw new Error('Mesh sync cancelled');
   }
-  const orchestratorUrl =
-    process.env.MCP_ORCHESTRATOR_URL || 'https://mcp-orchestrator-production-45f9.up.railway.app';
+  const orchestratorUrl = resolveOrchestratorUrl();
+  if (!orchestratorUrl) return;
   const workspaceId = rootDir.split(/[/\\]/).pop() || 'unknown';
 
   const symbols = graph.getAllSymbols().filter((s: any) => s.visibility === 'public');

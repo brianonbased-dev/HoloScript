@@ -21,6 +21,7 @@ import type {
   ScannedFile,
   ScanStats,
   ScanError,
+  SecretRedaction,
   SupportedLanguage,
   ImportEdge,
   WorkerParseJobResult,
@@ -33,6 +34,7 @@ import { extractFileDocComment } from './adapters/BaseAdapter';
 import { isNativeAdapter, type HoloAdapter } from './adapters/HoloAdapter';
 import { WorkerPool } from './workers/WorkerPool';
 import { serverStateDirs } from './absorb-root-policy';
+import { guardedReader, sortRedactions } from './secret-guard';
 
 const DEFAULT_EXCLUDE = [
   'node_modules',
@@ -291,7 +293,12 @@ export class CodebaseScanner {
     const maxFiles = options.maxFiles ?? DEFAULT_MAX_FILES;
     const maxFileSize = options.maxFileSize ?? DEFAULT_MAX_FILE_SIZE;
     const exclude = this.buildExcludePolicy(options);
-    const readFile = options.readFile ?? ((p: string) => fs.promises.readFile(p, 'utf-8'));
+    const secretRedactions: SecretRedaction[] = [];
+    const readFile = guardedReader(
+      options.readFile ?? ((p: string) => fs.promises.readFile(p, 'utf-8')),
+      secretRedactions,
+      (p) => path.relative(rootDir, p).replace(/\\/g, '/')
+    );
     const onProgress = options.onProgress;
 
     // 1. Collect files
@@ -539,6 +546,9 @@ export class CodebaseScanner {
       totalLoc,
       durationMs: Date.now() - startTime,
       errors,
+      ...(secretRedactions.length > 0 && {
+        secretRedactions: sortRedactions(secretRedactions),
+      }),
     };
 
     return { rootDir, rootDirs, files, stats };
@@ -620,6 +630,7 @@ export class CodebaseScanner {
     const plan = options.scanPlan ?? this.planScan(options, options.scanBatchSize);
     const files: ScannedFile[] = [];
     const errors: ScanError[] = [];
+    const secretRedactions: SecretRedaction[] = [];
     const filesByLanguage: Record<string, number> = {};
     const symbolsByType: Record<string, number> = {};
     let totalSymbols = 0;
@@ -651,6 +662,7 @@ export class CodebaseScanner {
 
       files.push(...batchResult.files);
       errors.push(...batchResult.stats.errors);
+      secretRedactions.push(...(batchResult.stats.secretRedactions ?? []));
       totalSymbols += batchResult.stats.totalSymbols;
       totalImports += batchResult.stats.totalImports;
       totalCalls += batchResult.stats.totalCalls;
@@ -683,6 +695,9 @@ export class CodebaseScanner {
       totalLoc,
       durationMs: Date.now() - startTime,
       errors,
+      ...(secretRedactions.length > 0 && {
+        secretRedactions: sortRedactions(secretRedactions),
+      }),
     };
 
     return { rootDir: plan.rootDir, rootDirs: plan.rootDirs, files, stats };
@@ -704,7 +719,12 @@ export class CodebaseScanner {
     const startTime = Date.now();
     const resolvedRootDir = path.resolve(rootDir);
     const maxFileSize = options?.maxFileSize ?? DEFAULT_MAX_FILE_SIZE;
-    const readFile = options?.readFile ?? ((p: string) => fs.promises.readFile(p, 'utf-8'));
+    const secretRedactions: SecretRedaction[] = [];
+    const readFile = guardedReader(
+      options?.readFile ?? ((p: string) => fs.promises.readFile(p, 'utf-8')),
+      secretRedactions,
+      (p) => path.relative(resolvedRootDir, p).replace(/\\/g, '/')
+    );
     const onProgress = options?.onProgress;
     const includeBuildArtifacts = options?.includeBuildArtifacts ?? false;
 
@@ -792,6 +812,9 @@ export class CodebaseScanner {
       totalLoc,
       durationMs: Date.now() - startTime,
       errors,
+      ...(secretRedactions.length > 0 && {
+        secretRedactions: sortRedactions(secretRedactions),
+      }),
     };
 
     return { rootDir: resolvedRootDir, rootDirs: [resolvedRootDir], files, stats };

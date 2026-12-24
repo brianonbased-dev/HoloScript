@@ -11,9 +11,12 @@ describe('run-self-improve /serve/resolve key order', () => {
       'ANTHROPIC_API_KEY',
       'BRITTNEY_FLEET_RESOLVE_KEY',
       'HOLOSCRIPT_MCP_API_KEY',
+      'BRITTNEY_FLEET_ORCH_URL',
+      'ORCHESTRATOR_URL',
     ]) {
       vi.stubEnv(k, '');
     }
+    vi.stubEnv('MCP_ORCHESTRATOR_URL', 'https://orchestrator.test');
     vi.stubEnv('HOLOSCRIPT_API_KEY', 'old-name-must-not-count');
   });
   afterEach(() => {
@@ -39,6 +42,17 @@ describe('run-self-improve /serve/resolve key order', () => {
     vi.stubEnv('BRITTNEY_FLEET_RESOLVE_KEY', '   ');
     vi.stubEnv('HOLOSCRIPT_MCP_API_KEY', ' mcp ');
     expect(await keyUsed()).toBe('mcp');
+  });
+
+  it('with a key but no registry address it says so and never sends the key', async () => {
+    vi.stubEnv('HOLOSCRIPT_MCP_API_KEY', 'mcp');
+    vi.stubEnv('MCP_ORCHESTRATOR_URL', '');
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(buildLLMComplete()({ system: 's', user: 'u' })).rejects.toThrow(
+      'No serving registry is configured'
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it('with neither set it throws the agreed error and never fetches', async () => {
