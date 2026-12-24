@@ -1630,6 +1630,13 @@ export interface HoloParserOptions {
    * `VR_TRAITS`-based behavior.
    */
   knownTraits?: ReadonlySet<string>;
+  /**
+   * How `parseHolo` reports a trait in no known vocabulary (HS1006). Default `'warning'`: the
+   * scene still opens (strict/ERROR_CONTRACT.md, ruling of 2026-10-07). `'error'` refuses it, for
+   * a caller that checks generated code against a closed vocabulary. Same option as the strict
+   * layer's `unknownTraits`.
+   */
+  unknownTraits?: 'warning' | 'error';
 }
 
 /**
