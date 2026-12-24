@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { createServer, request as httpRequest, type IncomingHttpHeaders } from 'node:http';
+import { Agent, createServer, request as httpRequest, type IncomingHttpHeaders } from 'node:http';
 import { connect as netConnect } from 'node:net';
 import {
   chmodSync,
@@ -239,30 +239,78 @@ interface ProxyHarness {
   stop: () => Promise<void>;
 }
 
-async function canListenOnIPv6Loopback(): Promise<boolean> {
-  const server = createServer();
-  try {
-    await new Promise<void>((resolve, reject) => {
-      server.once('error', reject);
-      server.listen(0, '::1', () => resolve());
-    });
-    return true;
-  } catch {
-    return false;
-  } finally {
-    server.close();
-  }
-}
-const hasIPv6Loopback = await canListenOnIPv6Loopback();
+/**
+ * What the bearer-auth tests below need from the machine.
+ *
+ * They start the generated proxy as a real process and call it over plain HTTP twice: from
+ * loopback, which it trusts, and from this machine's own network address, which it must treat
+ * as a stranger. So the machine needs a non-loopback IPv4 address, and an HTTP request to that
+ * address has to arrive at the process listening on it.
+ *
+ * An HTTP proxy setting used to break the second half. With NODE_USE_ENV_PROXY=1 and an
+ * HTTP_PROXY that NO_PROXY does not exempt, Node sends even these local calls to that proxy.
+ * If its port does not answer in HTTP, every test here fails with "Parse Error: Expected
+ * HTTP/, RTSP/ or ICE/", which names neither the cause nor the need. `directAgent` ignores
+ * those settings. Anything else that stops a local call is found by `missingNeed`, and the
+ * tests skip with the reason printed.
+ *
+ * The probe talks to its own small server, never to the generated proxy. A broken proxy
+ * therefore fails the tests; it cannot turn them into skips.
+ */
+const directAgent = new Agent();
 
-function lanIPv4(): string {
+function lanIPv4(): string | undefined {
   for (const entries of Object.values(networkInterfaces())) {
     for (const entry of entries ?? []) {
       if ((entry.family === 'IPv4' || entry.family === 4) && !entry.internal) return entry.address;
     }
   }
-  throw new Error('a non-loopback IPv4 is required to prove LAN auth');
+  return undefined;
 }
+
+const PROBE_BODY = 'holo-trace-test-probe';
+
+/** Why an HTTP call from this process to `callHost` does not work, or undefined when it does. */
+async function localHttpProblem(bindHost: string, callHost: string): Promise<string | undefined> {
+  const server = createServer((_req, res) => res.end(PROBE_BODY));
+  try {
+    const port = await new Promise<number>((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(0, bindHost, () => {
+        const addr = server.address();
+        resolve(typeof addr === 'object' && addr ? addr.port : 0);
+      });
+    });
+    const reply = await proxyCall(callHost, port, '/', { signal: AbortSignal.timeout(3000) });
+    if (reply.status === 200 && reply.body === PROBE_BODY) return undefined;
+    return `something other than the test's own server answered an HTTP call to ${callHost} (status ${reply.status})`;
+  } catch (err) {
+    return `an HTTP call to ${callHost} did not work (${err instanceof Error ? err.message : String(err)})`;
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
+}
+
+const lan = lanIPv4() ?? '';
+const missingNeed = lan
+  ? ((await localHttpProblem('0.0.0.0', '127.0.0.1')) ?? (await localHttpProblem('0.0.0.0', lan)))
+  : 'this machine has no non-loopback IPv4 address';
+const missingIPv6 = missingNeed ?? (await localHttpProblem('::1', '::1'));
+
+/**
+ * Print why tests are being skipped, so a skip is never silent. This writes to stderr directly
+ * because vitest hides console output from passing files when an AI agent runs it.
+ */
+function reportSkip(what: string, why: string): void {
+  process.stderr.write(
+    `[trace.test] SKIPPING ${what}: ${why}. These tests need plain HTTP from this process to ` +
+      `loopback and to the machine's own network address. See "What the bearer-auth tests below ` +
+      `need from the machine" in LlamaServerCompiler.trace.test.ts.\n`
+  );
+}
+if (missingNeed) reportSkip('every bearer-auth test', missingNeed);
+else if (missingIPv6) reportSkip('the IPv6 bearer-auth test only', missingIPv6);
 
 function freePort(): Promise<number> {
   return new Promise((resolve, reject) => {
@@ -280,11 +328,19 @@ function proxyCall(
   host: string,
   port: number,
   path: string,
-  init: { method?: string; headers?: Record<string, string>; body?: string } = {}
+  init: { method?: string; headers?: Record<string, string>; body?: string; signal?: AbortSignal } = {}
 ): Promise<{ status: number; body: string; headers: IncomingHttpHeaders }> {
   return new Promise((resolve, reject) => {
     const req = httpRequest(
-      { host, port, path, method: init.method ?? 'GET', headers: init.headers },
+      {
+        host,
+        port,
+        path,
+        method: init.method ?? 'GET',
+        headers: init.headers,
+        signal: init.signal,
+        agent: directAgent,
+      },
       (res) => {
         const chunks: Buffer[] = [];
         res.on('data', (chunk: Buffer) => chunks.push(chunk));
@@ -503,8 +559,7 @@ function assertNoSecret(...parts: string[]): void {
   expect(blob).not.toContain(SAME_LENGTH_BAD);
 }
 
-describe('generated holo-inference-proxy bearer auth', () => {
-  const lan = lanIPv4();
+describe.skipIf(missingNeed)('generated holo-inference-proxy bearer auth', () => {
   const chatBody = JSON.stringify({ messages: [{ role: 'user', content: 'ping' }] });
 
   it('allows loopback in enforce with no credentials, and still checks a LAN caller', async () => {
@@ -531,7 +586,7 @@ describe('generated holo-inference-proxy bearer auth', () => {
 
   // A host with no IPv6 stack refuses listen('::') with EAFNOSUPPORT, and some
   // containers accept '::' but have no ::1. That is the host, not the proxy.
-  it.skipIf(!hasIPv6Loopback)('allows loopback on a dual-stack :: bind, and still checks a LAN caller', async () => {
+  it.skipIf(missingIPv6)('allows loopback on a dual-stack :: bind, and still checks a LAN caller', async () => {
     const running: ProxyHarness[] = [];
     try {
       const v6 = await startProxy({ bindHost: '::', mode: 'enforce', keyName: PROXY_KEY_NAME });
