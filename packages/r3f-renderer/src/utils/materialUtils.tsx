@@ -9,6 +9,7 @@ import { MATERIAL_PRESETS } from '@holoscript/core/compiler/scene-render-helpers
 import { ProceduralGeometryComponent } from '../components/ProceduralMesh';
 import { traitMapOf } from './traitMap';
 import { outlineGeometry } from './outlineGeometry';
+import { cutShape } from './cutShape';
 import { hollowBox, hollowWalls } from './hollowBox';
 
 // =============================================================================
@@ -78,6 +79,7 @@ export function getGeometry(
   const radialSegments = num(props.radialSegments, seg);
   const planeW = num(props.width, s);
   const planeH = num(props.height, s);
+  if (props.cut) return cutShape(hsType, props);
   switch (hsType) {
     case 'sphere':
     case 'orb':

@@ -59,11 +59,13 @@ export interface DrawnBody extends SceneBody {
   mesh: Mesh;
   /** It is a part of this, which has no shape of its own and falls as one piece. */
   whole?: Object3D;
+  /** For what falls and has a shape of its own: the solid things written inside it, which go with it and bump with it. */
+  parts?: Mesh[];
 }
 
 /**
- * Everything solid now drawn under `root`. Parts of something that falls go with it and are not
- * listed on their own. Writing, lights and the sky are not things to bump into.
+ * Everything solid now drawn under `root`. Parts of something that falls go with it, and are
+ * listed with it. Writing, lights and the sky are not things to bump into.
  */
 export function drawnBodies(root: Object3D): DrawnBody[] {
   const found: DrawnBody[] = [];
@@ -78,7 +80,14 @@ export function drawnBodies(root: Object3D): DrawnBody[] {
       falls ||= body.falls;
       if (body.solid && (child as Mesh).geometry?.getAttribute('position')) found.push({ ...body, mesh: child as Mesh, ...(whole && { whole, falls: true }) });
     }
-    if (falls && !whole) return;
+    if (falls && !whole) {
+      const own = found[found.length - 1];
+      const parts: Mesh[] = (own.parts = []);
+      thing.traverseVisible((one) => {
+        if (one !== own.mesh && (one.userData.body as SceneBody | undefined)?.solid && (one as Mesh).geometry?.getAttribute('position')) parts.push(one as Mesh);
+      });
+      return;
+    }
     for (const child of thing.children) look(child, whole);
   };
   look(root);
@@ -115,24 +124,27 @@ export function unseenGround(solid: { box: Box3; falls: boolean }[]): number | n
   return solid.reduce((low, { box }) => Math.min(low, box.min.y), stays.length ? stays[0].box.min.y : 0);
 }
 
-/** The corners of each solid part of a shape, placed by `matrix`. A hollow box has one part a wall. */
+/** The corners of each solid part of a shape, placed by `matrix`. A hollow box has one part a wall, and a cut thing its own. */
 export function cornersOf(geometry: BufferGeometry, matrix: Matrix4, parts: boolean): number[][] {
   const position = geometry.getAttribute('position');
   const each = parts && geometry.type === 'BufferGeometry' && position.count % 24 === 0 && position.count <= 24 * 6 ? 24 : position.count;
+  const pieces: number[][] =
+    (parts && geometry.userData.parts) ||
+    Array.from({ length: position.count / each }, (_, piece) =>
+      Array.from({ length: each * 3 }, (_n, i) => position.getComponent(piece * each + Math.floor(i / 3), i % 3))
+    );
   const m = matrix.elements;
-  const all: number[][] = [];
-  for (let from = 0; from < position.count; from += each) {
+  return pieces.map((piece) => {
     const seen = new Set<string>();
     const corners: number[] = [];
-    for (let i = from; i < from + each; i++) {
-      const [x, y, z] = [position.getX(i), position.getY(i), position.getZ(i)];
+    for (let i = 0; i < piece.length; i += 3) {
+      const [x, y, z] = piece.slice(i, i + 3);
       const at = [0, 1, 2].map((k) => m[k] * x + m[k + 4] * y + m[k + 8] * z + m[k + 12]);
       const key = at.map((n) => n.toFixed(4)).join();
       if (seen.has(key)) continue;
       seen.add(key);
       corners.push(...at);
     }
-    all.push(corners);
-  }
-  return all;
+    return corners;
+  });
 }

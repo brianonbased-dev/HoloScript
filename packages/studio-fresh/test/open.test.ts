@@ -122,6 +122,12 @@ describe('what cannot be followed is named', () => {
     for (const solid of [BOX(''), BOX('{ wall_thickness: 0.1 }', 'sphere'), BOX('{ wall_thickness: 0.5 }'), BOX('{ wall_thickness: 0.1 open_side: "nowhere" }')])
       expect(missing(solid), solid).toEqual(['the inside of "Chest"']);
   });
+  it('a cut that cannot be made, and a word a cut does not know', () => {
+    const box = (cut: string) => missing(`object "Chest" { geometry: "cube" ${cut} }`);
+    expect(box('cut { geometry: "cylinder" radius: 0.2 height: 2 }')).toEqual([]);
+    expect(box('cut { geometry: "star" }')).toEqual(['a cut in "Chest"']);
+    expect(box('cut { geometry: "cube" scale: 0.5 sparkle: 2 }')).toEqual(['the setting "sparkle"']);
+  });
   it('a view from a distance that cannot be worked out', () => {
     const view = (target: string) => missing(`camera perspective { target: "${target}" distance_m: 2 pitch_deg: 20 } ${BOX('{ wall_thickness: 0.1 }')}`);
     expect(view('Chest')).toEqual([]);

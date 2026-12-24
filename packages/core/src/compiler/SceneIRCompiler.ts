@@ -4,6 +4,7 @@ import type { HoloDomainBlock, HoloEffect, HoloEventHandler, HoloValue } from '.
 import { fillTemplates } from './fillTemplates';
 import { readSceneReactions, settleSceneReactions, type SceneMoment, type SceneReaction } from './SceneReactions';
 import { settleScenePlaces, type ScenePlaceWord } from './ScenePlaces';
+import { readCuts } from './CutShape';
 import { withPlacesAsLists } from './ScenePlaceSpelling';
 import { settleSceneControls, type SceneControlsSaid } from './SceneControlWords';
 import { settleSceneWays } from './SceneWayWords';
@@ -90,6 +91,7 @@ const sceneIRNodePool = new ASTNodePool<R3FNode>(
     delete node.whenThen;
     delete node.whenThenLeftOut;
     delete node.placeLeftOut;
+    delete node.cutLeftOut;
     delete node.ways;
     delete node.startWay;
     delete node.waysLeftOut;
@@ -163,6 +165,8 @@ export interface R3FNode {
   whenThenLeftOut?: SceneMoment[];
   /** Words for where it stands that were not followed (ScenePlaces.ts). Absent when none. */
   placeLeftOut?: ScenePlaceWord[];
+  /** How many of its cuts could not be made (CutShape.ts). Absent when none. */
+  cutLeftOut?: number;
   /** On a whole scene: the Ways people may be in it, and the one they arrive in (SceneWays.ts). Absent without any. */
   ways?: SceneWay[];
   startWay?: string;
@@ -3532,6 +3536,7 @@ export class SceneIRCompiler {
     const props: Record<string, unknown> = {};
     let geometryType = 'cube';
     let sceneMaterialColor: unknown;
+    const cuts: Record<string, unknown>[] = [];
 
     // Expand spread expressions in properties (for HoloComposition format)
     if (obj.properties && Array.isArray(obj.properties)) {
@@ -3665,6 +3670,8 @@ export class SceneIRCompiler {
         } else if (key === 'promoteUrl' || key === 'promote_url') {
           // GLTF URL for draft→mesh promotion
           props.promoteUrl = value;
+        } else if (key === 'cut' && value && typeof value === 'object' && !Array.isArray(value)) {
+          cuts.push(this.resolveValue(value) as Record<string, unknown>);
         } else if (key === 'collisionShape' || key === 'collision_shape') {
           // Explicit collision proxy shape override
           props.collisionShape = value;
@@ -4095,6 +4102,12 @@ export class SceneIRCompiler {
     const { whenThen, leftOut } = readSceneReactions(obj.keptHandlers as HoloEventHandler[] | undefined);
     if (whenThen.length) r3fNode.whenThen = whenThen;
     if (leftOut.length) r3fNode.whenThenLeftOut = [...new Set(leftOut)];
+
+    if (cuts.length) {
+      const made = readCuts(geometryType, props, cuts);
+      if (made.cuts.length) props.cut = made.cuts;
+      if (made.left) r3fNode.cutLeftOut = made.left;
+    }
 
     // Set asset maturity from @draft trait or explicit maturity property
     if (props.draftMode) {

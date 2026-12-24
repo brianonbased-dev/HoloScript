@@ -11,7 +11,8 @@
  *
  * What it does not do: only balls roll. Anything else keeps the way up it was given, so a box
  * lands and slides but never tips over. A shape with a hole or a dent counts as filled in, except
- * a `@hollow` box that stays where it is.
+ * a `@hollow` box and a thing with a `cut`. What falls bumps with the parts written in it too,
+ * but a ball does not: it has to roll.
  */
 import { Box3, DoubleSide, MathUtils, Matrix4, Mesh, MeshBasicMaterial, Quaternion, Raycaster, Vector3, type BufferGeometry, type Object3D } from 'three';
 import { PhysicsWorldImpl, type CollisionShape, type IVector3 } from '@holoscript/engine/physics';
@@ -21,6 +22,8 @@ const STEP = 1 / 180;
 /** A tab that slept, or a slow frame, moves on by at most this much. */
 const LONGEST = 0.1;
 const GRAVITY = 9.81;
+/** How far things may rest in each other: less than can be seen, or a lid sinks into its jar. */
+const SLOP = 0.0005;
 /** Faster than this, a small thing could pass through a thin floor between two steps. */
 const FASTEST = 12;
 /** A flat shape has no thickness to land on, so it is given some, behind it. */
@@ -97,7 +100,11 @@ function shapesOf(body: DrawnBody, matrix: Matrix4) {
   if (!geometry.boundingBox) geometry.computeBoundingBox();
   const { min, max } = geometry.boundingBox!;
   const flat = max.z - min.z < 1e-6;
-  return cornersOf(geometry, matrix, !body.falls).map((corners) => {
+  const all = [body.mesh, ...(body.parts ?? [])].flatMap((mesh) => {
+    if (mesh !== body.mesh) mesh.updateWorldMatrix(true, false);
+    return cornersOf(mesh.geometry, mesh === body.mesh ? matrix : mesh.matrixWorld, true);
+  });
+  const pieces = all.map((corners) => {
     if (flat) {
       const back = new Vector3(0, 0, -1).applyQuaternion(turn).multiplyScalar(BEHIND);
       for (let i = 0, all = corners.length; i < all; i += 3)
@@ -107,6 +114,11 @@ function shapesOf(body: DrawnBody, matrix: Matrix4) {
     const vertices = corners.map((n, i) => n - middle[i % 3]);
     return { shape: { type: 'convex', vertices } as CollisionShape, middle, turn: NO_TURN, ball: 0 };
   });
+  if (!body.falls || body.whole || pieces.length === 1) return pieces;
+  // What stays can be many bodies. What falls is one, so that all of it moves together.
+  const { middle } = pieces[0];
+  const children = pieces.map(({ shape, middle: at }) => ({ shape, offset: at.map((n, k) => n - middle[k]) as Three, rotation: NO_TURN }));
+  return [{ shape: { type: 'compound', children } as CollisionShape, middle, turn: NO_TURN, ball: 0 }];
 }
 
 /** Something made of parts: how far it has come from where the scene put it, how far it can still go, and how fast it is. */
@@ -158,7 +170,7 @@ function movesItself(mesh: Object3D): boolean {
 }
 
 export class Falling {
-  private world = new PhysicsWorldImpl({ gravity: [0, -GRAVITY, 0], fixedTimestep: STEP, maxSubsteps: 1 });
+  private world = new PhysicsWorldImpl({ gravity: [0, -GRAVITY, 0], fixedTimestep: STEP, maxSubsteps: 1, contactSlop: SLOP });
   private things = new Map<Object3D, Thing>();
   private wholes = new Map<Object3D, Whole>();
   private lowest = 0;
@@ -279,7 +291,8 @@ export class Falling {
       // What falls is known by its place in the scene, not by where it has got to.
       if (falls) mesh.updateMatrix();
       const where = [...(falls ? mesh.matrix : placeOf(one)).elements];
-      const key = [mesh.geometry.uuid, falls, one.mass, one.friction, one.bounce].join();
+      const parts = (one.parts ?? []).map((part) => [part.geometry.uuid, ...part.matrix.elements].join());
+      const key = [mesh.geometry.uuid, ...parts, falls, one.mass, one.friction, one.bounce].join();
       const had = this.things.get(mesh);
       if (had?.key === key && had.where.every((n, i) => Math.abs(n - where[i]) < 1e-5)) continue;
       if (had) this.forget(had);
@@ -364,7 +377,8 @@ export class Falling {
       ball: shapes[0].ball,
       half: sizes(all).half,
       gone: false,
-      box: placed(one),
+      // With what bumps with it, so that it does not begin with its feet in the ground.
+      box: (shapes[0].ball ? [] : (one.parts ?? [])).reduce((box, mesh) => box.union(placed({ ...one, mesh, whole: holder! })), placed(one)),
     };
   }
 

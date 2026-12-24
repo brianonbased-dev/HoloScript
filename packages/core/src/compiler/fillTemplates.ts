@@ -38,8 +38,10 @@ export function fillTemplates<T>(composition: T): T {
   let filled = 0;
 
   const fill = (obj: HoloObjectDecl, template: HoloTemplate, inside: string[]): HoloObjectDecl => {
-    const said = new Set(list(obj.properties).map(({ key }) => key));
-    const given = new Map(list(template.properties).map(({ key, value }) => [key, value]));
+    // Every `cut` is one more hole: those of the template stay beside its own.
+    const once = (all: unknown) => list(all).filter(({ key }) => key !== 'cut');
+    const said = new Set(once(obj.properties).map(({ key }) => key));
+    const given = new Map(once(template.properties).map(({ key, value }) => [key, value]));
     const settle = (key: string, own: unknown) => {
       const base = given.get(key);
       const named = key === 'material' && typeof base === 'string' && isBlock(own);

@@ -34,4 +34,5 @@ export {
   type SceneChanges,
   type SceneMoment,
 } from './SceneReactions';
+export { cutThing } from './CutShape';
 export { planeLiesFlat } from './ScenePlaces';

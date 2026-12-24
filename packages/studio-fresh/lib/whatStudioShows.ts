@@ -113,7 +113,7 @@ const OWN_MATERIAL = new Set([
   'emissiveIntensity', 'emissive_intensity', 'transmission', 'thickness', 'ior', 'clearcoat',
 ]);
 
-type Place = 'own_material' | 'repeat' | 'root' | 'portal' | 'object' | 'text' | 'group' | 'light' | 'material' | 'environment' | 'camera' | 'fog';
+type Place = 'own_material' | 'repeat' | 'cut' | 'root' | 'portal' | 'object' | 'text' | 'group' | 'light' | 'material' | 'environment' | 'camera' | 'fog';
 /** The settings each kind of block may hold. */
 const SETTINGS: ReadonlyMap<Place, ReadonlySet<string>> = new Map<Place, ReadonlySet<string>>([
   ['root', new Set<string>()],
@@ -121,6 +121,8 @@ const SETTINGS: ReadonlyMap<Place, ReadonlySet<string>> = new Map<Place, Readonl
   ['text', new Set(['geometry', 'text', 'font_size', 'fontSize', 'size', 'color', ...PLACE, ...MOTION, 'visible'])],
   ['group', new Set([...PLACE, ...MOTION])],
   ['repeat', new Set(['turn', 'move'])],
+  // A shape taken out of a thing (core's CutShape.ts). sceneFromCode.ts names one that could not be.
+  ['cut', new Set(['geometry', 'size', 'radius', 'height', 'radiusTop', 'radiusBottom', 'radialSegments', ...PLACE])],
   ['light', new Set(LIGHT)],
   ['material', new Set(['preset', ...SURFACE])],
   ['own_material', OWN_MATERIAL],
@@ -459,6 +461,7 @@ export function notShown(code: string): string[] {
         bracket();
       } else if (kind === 'portal' && place === 'root') inside('portal');
       else if (kind === 'camera' && place === 'root' && (!header[0] || header[0].text === 'perspective')) inside('camera');
+      else if (kind === 'cut' && place === 'object') inside('cut');
       else if (kind === 'material' && place === 'object') inside('material');
       else if (kind === 'material' && place === 'root' && header[0]?.kind === 'text') inside('own_material');
       else if (place === 'root' && (kind === 'light' || LIGHTS.some((name) => kind === `${name}_light`))) inside('light');
@@ -487,6 +490,10 @@ export function notFollowed(moment: string, name: string): string {
 /** What is said of a hollow thing the window draws solid. */
 export function notHollow(name: string): string {
   return `the inside of ${tidy(name) ? `"${tidy(name)}"` : 'a hollow thing'}`;
+}
+/** What is said of a cut that could not be made. */
+export function notCut(name: string): string {
+  return `a cut in ${tidy(name) ? `"${tidy(name)}"` : 'a thing'}`;
 }
 /** What is said of a thing asked both to fall and to move by itself. */
 export function notFalling(name: string): string {

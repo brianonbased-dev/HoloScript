@@ -47,6 +47,8 @@ export interface SceneIRNode {
   whenThenLeftOut?: SceneMoment[];
   /** Words for where it stands that were not followed (ScenePlaces.ts). Absent when none. */
   placeLeftOut?: ScenePlaceWord[];
+  /** How many of its cuts could not be made (CutShape.ts). Absent when none. */
+  cutLeftOut?: number;
   /** On a whole scene: the Ways people may be in it, and the one they arrive in (SceneWays.ts). Absent without any. */
   ways?: SceneWay[];
   startWay?: string;

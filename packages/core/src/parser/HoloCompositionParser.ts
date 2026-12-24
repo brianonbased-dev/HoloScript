@@ -2361,6 +2361,8 @@ export class HoloCompositionParser {
           parameters,
           body: [],
         });
+      } else if (this.isCut()) {
+        template.properties.push({ ...this.parseCut(), type: 'TemplateProperty' });
       } else if (this.isPropertyName() && this.peek(1).type === 'LPAREN') {
         // method_name() { ... } — event handler / lifecycle method in template body
         const methodName = this.parsePropertyKey();
@@ -2670,6 +2672,8 @@ export class HoloCompositionParser {
         // Parse the block body — may contain sub-blocks or flat properties
         const physicsValue = this.parseValue();
         properties.push({ type: 'ObjectProperty', key, value: physicsValue });
+      } else if (this.isCut()) {
+        properties.push(this.parseCut());
       } else if (this.isPropertyName()) {
         // Handle identifier or keyword as property name
         const key = this.parsePropertyKey();
@@ -4035,6 +4039,15 @@ export class HoloCompositionParser {
    *   cube#myCube { position: [0, 1, 0] }
    *   sphere #ball { color: "red" }
    */
+  /** `cut { ... }` or `cut "name" { ... }` in a thing: a shape taken out of it (compiler/CutShape.ts). */
+  private isCut(): boolean {
+    return this.current().value === 'cut' && this.peek(this.peek(1).type === 'STRING' ? 2 : 1).type === 'LBRACE';
+  }
+  private parseCut(): HoloObjectProperty {
+    while (!this.check('LBRACE')) this.advance();
+    return { type: 'ObjectProperty', key: 'cut', value: this.parseValue() };
+  }
+
   private parsePrimitiveObject(): HoloObjectDecl {
     const primitiveType = this.current().value.toLowerCase();
     this.advance(); // consume primitive name
@@ -4091,6 +4104,8 @@ export class HoloCompositionParser {
           } else {
             this.discardOrphanTraitConfig(true);
           }
+        } else if (this.isCut()) {
+          properties.push(this.parseCut());
         } else if (this.isPropertyName()) {
           const key = this.parsePropertyKey();
           if (this.check('COLON')) {
