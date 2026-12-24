@@ -18,7 +18,7 @@ import { describe, expect, it } from 'vitest';
 import { MAX_CHANGES, MAX_HELPERS, MAX_IDEAS, TEAM_KEY, addHelper, cardFor, forgetTeam, leaveIdea, markOf, readTeam, record, refuseIdea, removeHelper } from '../lib/helpers';
 import { KEPT_KEY, forgetKept, keep, peekKept } from '../lib/keepWorkspace';
 import { readScene } from '../lib/sceneFromCode';
-import { ideaFailure } from '../lib/useHelpers';
+import { ideaFailure, saidNo } from '../lib/useHelpers';
 import { plainLine, whatChanged } from '../lib/whatChanged';
 
 const read = (file: string) => readFileSync(path.join(__dirname, '..', file), 'utf8');
@@ -85,9 +85,38 @@ describe('rule 2: no leaves everything', () => {
     const { store, id } = withHelper();
     leaveIdea(store, id, 'Blue is calmer', B, A.code, 5);
     const was = store.held.get(KEPT_KEY);
-    expect(refuseIdea(store, readTeam(store).ideas[0].id, 6)).toBe(true);
+    expect(refuseIdea(store, readTeam(store).ideas[0].id, 6)).toBe('no');
     expect(store.held.get(KEPT_KEY)).toBe(was);
     expect(readTeam(store)).toMatchObject({ ideas: [], changes: [{ who: 'Claude', what: 'Blue is calmer', answer: 'no', before: null }] });
+  });
+  it('works in a full browser too, and costs none of the ways back', () => {
+    const { store, id } = withHelper();
+    record(store, B, A, you('Changed: b'), 1);
+    leaveIdea(store, id, '', C, B.code, 5);
+    const used = [...store.held].reduce((sum, [key, value]) => sum + key.length + value.length, 0);
+    for (let spare = 0; spare < 200; spare += 20) {
+      const full = browser(used + spare);
+      for (const [key, value] of store.held) full.held.set(key, value);
+      expect(refuseIdea(full, readTeam(full).ideas[0].id, 6), `${spare} to spare`).toBe('no');
+      expect(readTeam(full).ideas).toEqual([]);
+      expect(readTeam(full).changes.at(-1)).toMatchObject({ what: 'Changed: b', before: A });
+      expect(peekKept(full)).toEqual(B);
+    }
+  });
+  it('an idea that could not be taken away still waits, and that is what is said', () => {
+    const { store, id } = withHelper();
+    leaveIdea(store, id, 'Blue is calmer', B, A.code, 5);
+    const was = [...store.held];
+    store.room = 0;
+    const [idea] = readTeam(store).ideas;
+    expect(refuseIdea(store, idea.id, 6)).toBe('still waiting');
+    expect([...store.held]).toEqual(was);
+    expect(saidNo('still waiting')).toBe("This browser couldn't save your no, so that idea is still waiting. Your scene was not changed.");
+  });
+  it('only an idea that is gone is called gone', () => {
+    const { store } = withHelper();
+    expect(refuseIdea(store, 99, 6)).toBe('gone');
+    expect([saidNo('gone'), saidNo('no')]).toEqual(['That idea is no longer waiting.', 'You said no. Your scene was not changed.']);
   });
 });
 

@@ -11,7 +11,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   TEAM_KEY, addHelper, cardFor, forgetTeam, leaveIdea, markOf, readTeam, refuseIdea, removeHelper,
-  type Change, type Helper, type NewChange, type Team,
+  type Change, type Helper, type NewChange, type NoSaid, type Team,
 } from './helpers';
 import { browserStore } from './keepWorkspace';
 import { MSG_IDEA_IN, MSG_OPEN_ERROR, MSG_WENT_BACK, openOutcomeOf, noteIn, type BuildOutcome } from './useBuild';
@@ -24,6 +24,7 @@ export const MSG_IDEA_SIGNIN = 'Please sign in to leave an idea. The idea was no
 export const MSG_IDEA_OFFLINE = "Studio can't reach its server right now. The idea was not left.";
 export const MSG_IDEA_GONE = 'That idea is no longer waiting.';
 export const MSG_SAID_NO = 'You said no. Your scene was not changed.';
+export const MSG_NO_NOT_KEPT = "This browser couldn't save your no, so that idea is still waiting. Your scene was not changed.";
 export const MSG_STALE =
   "Your scene has changed since this idea was left. Yes puts in the idea's whole scene, so look at what would be changed or removed.";
 export const MSG_CARD_COPIED = 'Card copied. Paste it to your AI.';
@@ -34,6 +35,12 @@ export function ideaFailure(httpStatus: number, said: unknown): string {
   if (httpStatus === 401) return MSG_IDEA_SIGNIN;
   const words = (typeof said === 'string' && said) || MSG_OPEN_ERROR;
   return `${words.replace('Nothing was opened.', '').trim()} The idea was not left.`;
+}
+
+/** What the visitor is told after a No. */
+export function saidNo(what: NoSaid): string {
+  if (what === 'still waiting') return MSG_NO_NOT_KEPT;
+  return what === 'gone' ? MSG_IDEA_GONE : MSG_SAID_NO;
 }
 
 /** A time as the visitor reads it: "today, 3:10 PM", or with the date. */
@@ -188,8 +195,7 @@ export function useHelpers({ code, scene, showMade, setMessage }: Around) {
   }, [showMade, setMessage, refresh]);
 
   const sayNo = useCallback((id: number) => {
-    const gone = refuseIdea(browserStore(), id, Date.now());
-    setMessage(gone ? MSG_SAID_NO : MSG_IDEA_GONE);
+    setMessage(saidNo(refuseIdea(browserStore(), id, Date.now())));
     setLookingAt(0);
     refresh();
   }, [setMessage, refresh]);
