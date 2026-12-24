@@ -16,10 +16,11 @@ import {
 import { useFrame, useThree } from '@react-three/fiber';
 import { Color, Fog, MathUtils, type Mesh, type Object3D, type PerspectiveCamera, type Texture } from 'three';
 import type { R3FNode } from '@holoscript/core';
-import { WALK_AROUND, type SceneWay } from '@holoscript/core/compiler/scene-render-helpers';
 import { skyNamed, skyTexture } from '../utils/skies';
 import { lookAround, type LookRules } from '../utils/lookAround';
 import { walkAround, type Hands } from '../utils/walkAround';
+import { Being } from '../utils/being';
+import { waysIn, type WorldWays } from '../utils/ways';
 import { Doorways, comeOut } from '../utils/doors';
 import { EYES, Walker } from '../utils/walker';
 import { SceneBodies, type Walking } from './SceneBodies';
@@ -60,6 +61,8 @@ export function remakeSurfaces(scene: Object3D): void {
 /** How much is seen at once by somebody standing in the scene, top to bottom, in degrees. */
 const WALKING_VIEW = 70;
 
+const PLAIN_WAYS = waysIn({});
+
 interface SceneSurroundingsProps {
   node: R3FNode;
   /** What holds the world this is around. */
@@ -77,8 +80,8 @@ interface SceneSurroundingsProps {
   falls?: boolean;
   /** Is the visitor walking in it? */
   walk?: boolean;
-  /** What they may do. */
-  way?: SceneWay;
+  /** What they may do, and which of it they begin with. */
+  ways?: WorldWays;
   /** Who is walking, for whoever tells them how. */
   walking: { current: Walking | null };
   children?: ReactNode;
@@ -94,7 +97,7 @@ export function SceneSurroundings({
   byHand = false,
   falls = false,
   walk = false,
-  way = WALK_AROUND,
+  ways = PLAIN_WAYS,
   walking,
   children,
 }: SceneSurroundingsProps): ReactElement {
@@ -145,11 +148,16 @@ export function SceneSurroundings({
     min_yaw_deg,
     max_yaw_deg,
   };
-  const wayText = JSON.stringify(way);
+  const waysText = JSON.stringify(ways);
+  const waysNow = useRef(waysText);
+  /** What they have earned here is kept while they are behind a door. */
+  const earned = useRef(new Set<string>());
   // What they may do can change while they walk.
   useLayoutEffect(() => {
-    if (hands.current && here && JSON.stringify(hands.current.way) !== wayText) hands.current.way = JSON.parse(wayText) as SceneWay;
-  }, [hands, wayText, walk, here]);
+    if (waysNow.current === waysText) return;
+    waysNow.current = waysText;
+    walking.current?.being.setWays(ways);
+  }, [walking, waysText]); // eslint-disable-line react-hooks/exhaustive-deps -- the text says when they changed
   const viewText =
     view || byHand || walk ? JSON.stringify([view?.position, view?.lookAt, view?.fov, limits]) : '';
   const invalidate = useThree((state) => state.invalidate);
@@ -184,10 +192,11 @@ export function SceneSurroundings({
       // Facing what the scene looks at, level. Someone standing on it already faces the same way as before.
       const [x, z] = [target[0] - walker.feet.x, target[2] - walker.feet.z];
       const [dx, dz] = Math.hypot(x, z) > 0.5 ? [x, z] : [target[0] - from[0], target[2] - from[2]];
-      const mine = (hands.current ??= walkAround(gl.domElement, way));
+      const mine = (hands.current ??= walkAround(gl.domElement, ways.start));
       mine.yaw = MathUtils.radToDeg(Math.atan2(-dx, -dz));
-      mine.pitch = 0;
-      walking.current = { walker, hands: mine, doorways: new Doorways() };
+      const being = new Being(world, mine, walker, ways, earned.current);
+      scene.add(being.figure.group);
+      walking.current = { walker, hands: mine, doorways: new Doorways(), being };
       const near = lens?.near;
       if (lens) {
         lens.fov = WALKING_VIEW;
@@ -195,6 +204,7 @@ export function SceneSurroundings({
         lens.updateProjectionMatrix();
       }
       stop = () => {
+        being.stop();
         walking.current = null;
         if (lens && near !== undefined) lens.near = near;
       };

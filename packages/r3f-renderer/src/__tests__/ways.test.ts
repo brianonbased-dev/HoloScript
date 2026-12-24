@@ -14,7 +14,7 @@ import { EDGE, SIZE, placesFor, type Insets } from '../utils/controlShapes';
 import { ControlsOverlay, type Shown } from '../utils/controlsOverlay';
 import { Walker } from '../utils/walker';
 import { walkAround, type Hand, type Hands } from '../utils/walkAround';
-import { actionOf, controlsFor, wayIn, type Control, type Pose } from '../utils/ways';
+import { actionOf, controlsFor, wayIn, wayNow, type Control, type Pose } from '../utils/ways';
 
 const move = (name: string, label: string, icon = name, key?: string) => ({ name, label, icon, ...(key && { key }) });
 /** Every move this window has, and two of the world's own. */
@@ -420,14 +420,12 @@ describe('check 10: a screen reader is told every move of the Way', () => {
   });
 });
 
-describe('the Way somebody walks in', () => {
+describe('the Way somebody arrives in', () => {
   it('is the one the world starts in, less what this window cannot do', () => {
     expect(wayIn({})).toBe(WALK_AROUND);
     expect(wayIn({ ways: [DUCK, EVERYTHING], startWay: 'Do it all' })).toBe(EVERYTHING);
     const swims = { ...DUCK, moves: [...DUCK.moves, move('swim', 'Swim')] };
-    expect(wayIn({ ways: [swims] }).moves).toEqual(DUCK.moves);
-    expect(wayIn({ ways: [{ ...DUCK, view: { kind: 'third_person', also: [] } }] })).toBe(WALK_AROUND);
-    expect(wayIn({ ways: [{ ...DUCK, body: null }] })).toBe(WALK_AROUND);
-    expect(wayIn({ ways: [{ ...DUCK, body: { of: 'Nut', control: 'ride' } }] })).toBe(WALK_AROUND);
+    expect(wayNow(wayIn({ ways: [swims] }), 'first_person').moves).toEqual(DUCK.moves);
+    expect(wayIn({ ways: [{ ...DUCK, view: { kind: 'sideways' as never, also: [] } }] })).toBe(WALK_AROUND);
   });
 });

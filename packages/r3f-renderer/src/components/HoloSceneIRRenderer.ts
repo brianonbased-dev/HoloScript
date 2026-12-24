@@ -1,7 +1,7 @@
 import { Fragment, createElement, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import type { Group } from 'three';
 import type { R3FNode } from '@holoscript/core';
-import { WALK_AROUND, readSceneMotion, type SceneWay } from '@holoscript/core/compiler/scene-render-helpers';
+import { reactingKey, readSceneMotion, type SceneWay } from '@holoscript/core/compiler/scene-render-helpers';
 import { MeshNode } from './MeshNode';
 import { ReactionsContext, useSceneReactions } from './SceneReactions';
 import { SceneControls, type ControlsLook } from './SceneControls';
@@ -11,7 +11,7 @@ import { TextSign } from './TextSign';
 import { sameWorld, worldsOf } from '../utils/doors';
 import { sceneForWindow } from '../utils/sceneForWindow';
 import type { Hands } from '../utils/walkAround';
-import { wayIn } from '../utils/ways';
+import { waysIn, type WorldWays } from '../utils/ways';
 import type { Walking } from './SceneBodies';
 
 export type SceneIRRenderableKind = 'mesh' | 'light' | 'group';
@@ -31,7 +31,7 @@ export interface HoloSceneIRRendererProps {
   falls?: boolean;
   /** The visitor stands in the scene and walks, instead of looking at it from outside (utils/walkAround.ts). */
   walk?: boolean;
-  /** What they may do in it, whatever the scene says. Its own Way, unless given (utils/ways.ts). */
+  /** What they may do in it, whatever the scene says. Its own Ways, unless given (utils/ways.ts). */
   way?: SceneWay;
   /** How that is shown to them. The scene's own `controls`, unless given. */
   controls?: ControlsLook;
@@ -73,6 +73,7 @@ export function sceneIRRenderableKind(type: string): SceneIRRenderableKind {
 }
 
 interface WorldProps extends HoloSceneIRRendererProps {
+  ways: WorldWays;
   here: boolean;
   arrival: { from: string } | null;
   hands: { current: Hands | null };
@@ -92,7 +93,21 @@ function World(props: WorldProps): ReactElement {
   const { here, arrival, hands, onDoor, leads } = props;
   const root = useRef<Group>(null);
   const walking = useRef<Walking | null>(null);
-  const { scene, pointer } = useSceneReactions(props.node);
+  const { scene, pointer: clicked } = useSceneReactions(props.node);
+  // Whoever is walking may have a Way to earn by using a thing, however they do it.
+  const pointer = useMemo(
+    () =>
+      clicked && {
+        ...clicked,
+        click(key: string) {
+          clicked.click(key);
+          const used = reactingKey(props.node, key, 'click');
+          const name = used !== null && used.split('.').reduce<R3FNode | undefined>((node, i) => (i === '' ? node : node?.children?.[Number(i)]), props.node)?.id;
+          if (name) walking.current?.being.use(name);
+        },
+      },
+    [clicked, props.node]
+  );
   const node = useMemo(() => sceneForWindow(scene), [scene]);
   // A click is looked for on everything, seen or not, so what is out of sight is taken off that list.
   useLayoutEffect(() => {
@@ -101,9 +116,9 @@ function World(props: WorldProps): ReactElement {
   const drawn = createElement(ReactionsContext.Provider, { value: here ? pointer : null }, renderSceneIRNode(node, props));
   return createElement(
     SceneSurroundings,
-    { node: props.node, root, here, arrival, hands, onDoor, byHand: props.lookAround, falls: props.falls, walk: props.walk, way: props.way, walking },
+    { node: props.node, root, here, arrival, hands, onDoor, byHand: props.lookAround, falls: props.falls, walk: props.walk, ways: props.ways, walking },
     createElement('group', { ref: root, visible: here }, drawn),
-    here && (props.lookAround || props.walk) ? createElement(SceneControls, { node: scene, root, walking: !!props.walk, hands, walker: walking, way: props.way ?? WALK_AROUND, look: props.controls, leads, use: (key: string) => pointer?.click(key) }) : null
+    here && (props.lookAround || props.walk) ? createElement(SceneControls, { node: scene, root, walking: !!props.walk, hands, walker: walking, ways: props.ways, look: props.controls, leads, use: (key: string) => pointer?.click(key) }) : null
   );
 }
 
@@ -143,10 +158,10 @@ export function HoloSceneIRRenderer(props: HoloSceneIRRendererProps): ReactEleme
 
   // A world that says nothing of its own is as the first one: the same hands work everywhere.
   const controlsOf = (world: R3FNode) => props.controls ?? world.controls ?? worlds[0].controls;
-  const wayOf = (world: R3FNode) => props.way ?? wayIn(world.ways ? world : worlds[0]);
+  const waysOf = (world: R3FNode): WorldWays => (props.way ? { ways: [], start: props.way } : waysIn(world, worlds[0]));
   const drawn = worlds.map((node, i) =>
     been.current.has(i)
-      ? createElement(World, { ...props, controls: controlsOf(node), way: wayOf(node), key: i, node, here: i === at, arrival: visit.arrival, hands, onDoor, leads })
+      ? createElement(World, { ...props, controls: controlsOf(node), ways: waysOf(node), key: i, node, here: i === at, arrival: visit.arrival, hands, onDoor, leads })
       : null
   );
   return createElement(Fragment, null, ...drawn);

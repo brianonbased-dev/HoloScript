@@ -47,7 +47,7 @@ export class Walker {
   /** Where the feet are. */
   readonly feet = new Vector3();
   /** Where the eyes are above the ground; follows the feet up a stair smoothly. */
-  eyes = EYES;
+  eyes: number;
   pose: Pose = 'stand';
   flying = false;
   /** Off the ground because they jumped or stopped flying. */
@@ -61,6 +61,11 @@ export class Walker {
   private bottom = 0;
   private groundless = true;
   private ray = new Raycaster();
+
+  /** `size` is how tall they are against a person: whoever is a gull has a gull's step and jump. */
+  constructor(readonly size = 1) {
+    this.eyes = EYES * size;
+  }
 
   /** Look again at what is drawn. Things that fall are not walls: Falling.push() deals with them. */
   see(root: Object3D): void {
@@ -99,9 +104,9 @@ export class Walker {
     this.falling = 0;
     this.airborne = this.flying = false;
     this.pose = 'stand';
-    this.eyes = EYES;
+    this.eyes = EYES * this.size;
     for (const [x, z] of places)
-      for (const y of this.groundless ? [this.bottom] : this.grounds(x, z, Math.max(from[1], to[1] + TALL)))
+      for (const y of this.groundless ? [this.bottom] : this.grounds(x, z, Math.max(from[1], to[1] + TALL * this.size)))
         if (this.fits(x, y, z) && !this.inside(x, y, z)) {
           this.feet.set(x, y, z);
           return;
@@ -117,11 +122,16 @@ export class Walker {
 
   /** How tall they are now. */
   get tall(): number {
-    return POSES[this.pose].tall;
+    return POSES[this.pose].tall * this.size;
+  }
+  /** What they step up without jumping. */
+  private get stair(): number {
+    return POSES[this.pose].stair * this.size;
   }
   /** How fast they go now, against walking upright. */
   get speed(): number {
-    return this.flying ? FLYING : POSES[this.pose].pace;
+    const pace = this.flying ? FLYING : POSES[this.pose].pace;
+    return this.size === 1 ? pace : pace * Math.min(1.5, Math.max(0.4, Math.sqrt(this.size)));
   }
 
   /** Lie down, crouch or stand. Says no where there is no room for it. */
@@ -140,7 +150,7 @@ export class Walker {
     const { feet } = this;
     if (this.airborne || this.flying) return null;
     const way = new Vector3(-Math.sin((yaw * Math.PI) / 180), 0, -Math.cos((yaw * Math.PI) / 180));
-    const hits = (up: number) => this.first(new Vector3(feet.x, feet.y + up, feet.z), way, AHEAD) !== null;
+    const hits = (up: number) => this.first(new Vector3(feet.x, feet.y + up * this.size, feet.z), way, AHEAD * this.size) !== null;
     // Open at the knees and closed at the head, then low. Closed at the knees and open above, then a step.
     if (this.pose === 'stand' && !hits(0.45) && (hits(TALL - 0.1) || hits(1.2) || hits(0.8))) return 'low';
     return hits(STAIR + 0.05) && !hits(JUMP + 0.05) && !hits(TALL) ? 'step' : null;
@@ -150,7 +160,7 @@ export class Walker {
   jump(): boolean {
     if (this.airborne || this.flying || this.pose === 'prone') return false;
     this.airborne = true;
-    this.falling = -Math.sqrt(2 * GRAVITY * JUMP);
+    this.falling = -Math.sqrt(2 * GRAVITY * JUMP * this.size);
     return true;
   }
 
@@ -169,7 +179,7 @@ export class Walker {
     const { feet } = this;
     const ground = this.ground(feet.x, feet.z, feet.y);
     if (metres > 0) {
-      const room = this.first(new Vector3(feet.x, feet.y + STAIR, feet.z), UP, this.tall - STAIR + metres);
+      const room = this.first(new Vector3(feet.x, feet.y + this.stair, feet.z), UP, this.tall - this.stair + metres);
       if (room === null && (ground === null || feet.y + metres - ground <= HIGHEST)) feet.y += metres;
       return;
     }
@@ -184,7 +194,7 @@ export class Walker {
     const ground = this.ground(this.feet.x, this.feet.z, this.feet.y);
     const before = this.feet.y;
     // The eyes catch up with a stair, or with lying down, instead of jumping.
-    const level = this.tall - (TALL - EYES);
+    const level = this.tall - (TALL - EYES) * this.size;
     const catchUp = () => (this.eyes = level + (this.eyes - level) * Math.exp(-12 * seconds));
     if (this.flying) return void catchUp();
     if (this.falling < 0) {
@@ -192,12 +202,12 @@ export class Walker {
       const rising = Math.min(seconds, -this.falling / GRAVITY);
       const up = -this.falling * rising - (GRAVITY * rising * rising) / 2;
       this.falling = rising < seconds ? 0 : this.falling + GRAVITY * seconds;
-      const room = this.first(new Vector3(this.feet.x, before + POSES[this.pose].stair, this.feet.z), UP, this.tall - POSES[this.pose].stair + up);
+      const room = this.first(new Vector3(this.feet.x, before + this.stair, this.feet.z), UP, this.tall - this.stair + up);
       if (room === null) this.feet.y += up;
       else this.falling = 0;
       return void catchUp();
     }
-    if (ground === null || ground >= before - (this.airborne ? 0 : STAIR)) {
+    if (ground === null || ground >= before - (this.airborne ? 0 : STAIR * this.size)) {
       this.feet.y = ground ?? before;
       this.falling = 0;
       this.airborne = false;
@@ -208,6 +218,11 @@ export class Walker {
     catchUp();
     this.falling += GRAVITY * seconds;
     this.feet.y = Math.max(ground, before - this.falling * seconds);
+  }
+
+  /** How far there is nothing in the way, from a point, up to `far` metres. For whoever looks from behind them. */
+  clear(from: Vector3, way: Vector3, far: number): number {
+    return this.first(from, way, far) ?? far;
   }
 
   private pace(x: number, z: number): void {
@@ -228,7 +243,7 @@ export class Walker {
       if (Math.hypot(to.x - feet.x, to.z - feet.z) > PACE * 1.5) continue;
       const ground = this.ground(to.x, to.z, feet.y);
       if (ground === null) continue;
-      if (!stuck && !this.fits(to.x, this.airborne || this.flying ? Math.max(ground, feet.y) : Math.max(ground, feet.y - STAIR), to.z)) continue;
+      if (!stuck && !this.fits(to.x, this.airborne || this.flying ? Math.max(ground, feet.y) : Math.max(ground, feet.y - STAIR * this.size), to.z)) continue;
       feet.x = to.x;
       feet.z = to.z;
       if (ground > feet.y) {
@@ -243,7 +258,7 @@ export class Walker {
   private felt(x: number, y: number, z: number, way: Vector3, far: number): number | null {
     let nearest: number | null = null;
     for (const up of POSES[this.pose].felt) {
-      const hit = this.first(new Vector3(x, y + up, z), way, far);
+      const hit = this.first(new Vector3(x, y + up * this.size, z), way, far);
       if (hit !== null && (nearest === null || hit < nearest)) nearest = hit;
     }
     return nearest;
@@ -254,9 +269,9 @@ export class Walker {
     let deepest = 1e-4;
     let back: Vector3 | null = null;
     for (const way of ROUND) {
-      const hit = this.felt(at.x, y, at.z, way, WIDE);
-      if (hit === null || WIDE - hit <= deepest) continue;
-      deepest = WIDE - hit;
+      const hit = this.felt(at.x, y, at.z, way, WIDE * this.size);
+      if (hit === null || WIDE * this.size - hit <= deepest) continue;
+      deepest = WIDE * this.size - hit;
       back = at.clone().addScaledVector(way, -deepest);
     }
     return back;
@@ -264,13 +279,13 @@ export class Walker {
 
   /** Is there room for a body here, nearly as wide as it is? */
   private fits(x: number, y: number, z: number): boolean {
-    if (ROUND.some((way) => this.felt(x, y, z, way, WIDE * 0.9) !== null)) return false;
-    return this.first(new Vector3(x, y + POSES[this.pose].stair, z), UP, this.tall - POSES[this.pose].stair) === null;
+    if (ROUND.some((way) => this.felt(x, y, z, way, WIDE * 0.9 * this.size) !== null)) return false;
+    return this.first(new Vector3(x, y + this.stair, z), UP, this.tall - this.stair) === null;
   }
 
   /** Is this place in the middle of something solid? Then the first way out of it, going up, is its top. */
   private inside(x: number, y: number, z: number): boolean {
-    this.ray.set(new Vector3(x, y + STAIR + 0.01, z), UP);
+    this.ray.set(new Vector3(x, y + (STAIR + 0.01) * this.size, z), UP);
     this.ray.far = Infinity;
     const met = new Set<Object3D>();
     const over = this.solids.filter((_, i) => {
@@ -289,7 +304,7 @@ export class Walker {
 
   /** The ground to stand on here, no more than a stair above `feet`. Null where there is none. */
   private ground(x: number, z: number, feet: number): number | null {
-    const from = feet + POSES[this.pose].stair;
+    const from = feet + this.stair;
     let best: number | null = null;
     // A crack between two boards is not the end of the floor.
     for (const [dx, dz] of [[0, 0], [0.12, 0], [-0.12, 0], [0, 0.12], [0, -0.12]]) {

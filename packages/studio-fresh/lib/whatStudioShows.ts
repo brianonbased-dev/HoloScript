@@ -494,18 +494,15 @@ export function notControlled(word: string): string {
   return `"${tidy(plain(word))}" in the controls`;
 }
 /** What the window can do of a Way (r3f-renderer's utils/ways.ts holds the same lists). */
-export const WAY_VIEWS: readonly string[] = ['first_person'];
+export const WAY_VIEWS: readonly string[] = ['first_person', 'third_person', 'overview', 'inside', 'free'];
 export const WAY_MOVES: readonly string[] = ['walk', 'run', 'jump', 'crouch', 'prone', 'fly', 'interact'];
-type Way = { name: string; body: { of?: string; of_any?: string; control: string } | null; view: { kind: string; also: string[] }; moves: { name: string; label: string }[] };
+type Way = { name: string; view: { kind: string; also: string[] }; moves: { name: string; label: string }[] };
 /** What is said of the Ways of a world (core's SceneWays.ts): everything of them the window does not do yet. */
-export function notInWays(ways: readonly Way[], startWay: unknown): string[] {
-  return ways.flatMap(({ name, body, view, moves }) => {
+export function notInWays(ways: readonly Way[]): string[] {
+  return ways.flatMap(({ name, view, moves }) => {
     const it = `"${tidy(name)}"`;
-    if (name !== startWay) return [`the Way ${it} (only the one people start in)`];
-    const other = body ? tidy(body.of ?? '') || (body.of_any || body.control === 'ride' ? 'something' : '') : '';
     return [
       ...[view.kind, ...view.also].filter((kind) => !WAY_VIEWS.includes(kind)).map((kind) => `the ${tidy(kind).replace('_', ' ')} view in the Way ${it}`),
-      ...(other ? [`being ${other === 'something' ? other : `"${other}"`} in the Way ${it}`] : []),
       ...moves.flatMap((move) => (WAY_MOVES.includes(move.name) ? [] : move.name === 'swim' ? [`swimming in the Way ${it}`] : [`what "${tidy(move.label)}" does (it has its button)`])),
     ];
   });

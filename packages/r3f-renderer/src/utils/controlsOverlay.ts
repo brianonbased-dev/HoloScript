@@ -7,6 +7,7 @@
  */
 import { SIZE, placesFor, type Box, type Insets } from './controlShapes';
 import { iconOf } from './icons';
+import { WAYS_CSS } from './waysMenu';
 import type { Hand, Hands } from './walkAround';
 import { REACH } from './walkAround';
 
@@ -79,7 +80,7 @@ const CSS = `
 [data-help-list] div{display:flex;gap:12px;align-items:center;min-height:32px}
 [data-aim]{position:absolute;left:50%;top:50%;width:8px;height:8px;margin:-4px;box-sizing:border-box;border-radius:50%;background:#fff;border:1px solid #18181b}
 @media (prefers-reduced-motion:reduce){.now{animation:none;outline:3px solid #fff;outline-offset:3px}}
-`;
+${WAYS_CSS}`;
 
 export class ControlsOverlay {
   readonly root = document.createElement('div');
@@ -118,7 +119,7 @@ export class ControlsOverlay {
   }
 
   /** What the phone keeps for itself. */
-  private insets(): Insets {
+  insets(): Insets {
     const { paddingTop, paddingRight, paddingBottom, paddingLeft } = (this.probe ??= this.makeProbe());
     return { top: parseFloat(paddingTop) || 0, right: parseFloat(paddingRight) || 0, bottom: parseFloat(paddingBottom) || 0, left: parseFloat(paddingLeft) || 0 };
   }

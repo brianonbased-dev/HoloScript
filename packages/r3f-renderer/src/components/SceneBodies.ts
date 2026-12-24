@@ -5,7 +5,8 @@
 import { useEffect, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import type { RefObject } from 'react';
-import type { Object3D, PerspectiveCamera } from 'three';
+import type { Camera, Object3D, PerspectiveCamera } from 'three';
+import type { Being } from '../utils/being';
 import { Falling } from '../utils/falling';
 import { Doorways } from '../utils/doors';
 import { WIDE, Walker } from '../utils/walker';
@@ -42,16 +43,34 @@ function act(walker: Walker, hands: Hands): void {
   rest.forEach((what) => hands.leave(what));
 }
 
+/** They steer no body: they look, and what they push moves the view. */
+function watch(being: Being, hands: Hands, time: number): void {
+  for (const what of hands.asked()) if (!['jump', 'fly', 'stance'].includes(what)) hands.leave(what);
+  const climb = hands.climb();
+  if (climb) did(hands, climb > 0 ? 'up' : 'down', time * 2);
+  hands.go(time);
+  being.drift(hands.push, climb, time);
+}
+
 /** One moment: things fall, the visitor walks, and each gets out of the other's way. */
 export function liveOn(
   root: Object3D,
   seconds: number,
   falling: Falling | null,
-  walking: { walker: Walker; hands: Hands; camera: PerspectiveCamera | Object3D } | null
+  walking: { walker: Walker; hands: Hands; camera: PerspectiveCamera | Object3D; being?: Being } | null
 ): void {
   const time = Math.min(seconds, LONGEST);
   if (walking) {
-    const { walker, hands, camera } = walking;
+    const { hands, camera, being } = walking;
+    const walker = being ? being.mover : walking.walker;
+    // Whoever they are, what is solid is looked at: the view from behind keeps out of the walls.
+    if (being && walker !== being.own) being.own.see(root);
+    if (!walker) {
+      watch(being!, hands, time);
+      falling?.update(root, time);
+      being!.see(camera as Camera, time);
+      return;
+    }
     walker.see(root);
     act(walker, hands);
     hands.flying = walker.flying;
@@ -66,8 +85,13 @@ export function liveOn(
     walker.walk(way[0] * time, way[1] * time);
     walker.settle(time);
     if (falling) {
-      const back = falling.push(walker.feet.toArray(), walker.tall, WIDE, way);
+      const back = falling.push(walker.feet.toArray(), walker.tall, WIDE * walker.size, way);
       if (back[0] || back[1]) walker.walk(...back);
+    }
+    if (being) {
+      being.carry();
+      falling?.update(root, time);
+      return being.see(camera as Camera, time);
     }
     camera.position.set(walker.feet.x, walker.feet.y + walker.eyes, walker.feet.z);
     camera.rotation.set((hands.pitch * Math.PI) / 180, (hands.yaw * Math.PI) / 180, 0, 'YXZ');
@@ -79,9 +103,12 @@ export function liveOn(
 const BEFORE_CONTROLS = -1;
 
 export interface Walking {
+  /** Their own body. */
   walker: Walker;
   hands: Hands;
   doorways: Doorways;
+  /** Whose body they are in, and where they see it from. */
+  being: Being;
 }
 
 interface SceneBodiesProps {
@@ -110,7 +137,9 @@ export function SceneBodies({ root, here, falls, walking, onDoor }: SceneBodiesP
     const world = root.current;
     if (!world || !here || !(falls || walking.current)) return;
     liveOn(world, seconds, falling.current, walking.current && { ...walking.current, camera });
-    const to = walking.current?.doorways.through(world, walking.current.walker.feet);
+    // Somebody goes through a door on their own feet, or on those of the thing they steer.
+    const mover = walking.current?.being.mover;
+    const to = mover && walking.current?.doorways.through(world, mover.feet);
     if (to) {
       walking.current?.hands.done.set('door', 1);
       onDoor?.(to);

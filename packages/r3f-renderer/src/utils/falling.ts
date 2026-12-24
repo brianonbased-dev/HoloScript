@@ -36,6 +36,8 @@ interface Thing {
   /** For what falls: the group that holds it, where it began, and how it has turned since. */
   holder: Object3D | null;
   began: Matrix4;
+  /** How far from its place in the scene it was then: somebody who was it may have left it elsewhere. */
+  set: Matrix4;
   from: Vector3;
   turn: Quaternion;
   /** The radius of a ball, else 0. */
@@ -154,7 +156,8 @@ export class Falling {
 
   private forget(thing: Thing): void {
     for (const id of thing.ids) this.world.removeBody(id);
-    if (!thing.holder) return;
+    // Somebody is it now, or was, and it stays where they have it.
+    if (!thing.holder || thing.holder.userData.driven) return;
     thing.holder.position.set(0, 0, 0);
     thing.holder.quaternion.identity();
     thing.holder.scale.setScalar(1);
@@ -220,6 +223,7 @@ export class Falling {
       body: one,
       holder,
       began: holder?.parent ? holder.parent.matrixWorld.clone() : new Matrix4(),
+      set: holder ? (holder.updateMatrix(), holder.matrix.clone()) : new Matrix4(),
       from: new Vector3(...shapes[0].middle),
       turn: new Quaternion(),
       ball: shapes[0].ball,
@@ -283,7 +287,7 @@ export class Falling {
       .multiply(new Matrix4().makeTranslation(-thing.from.x, -thing.from.y, -thing.from.z));
     const { holder } = thing;
     const before = holder.position.clone();
-    thing.began.clone().invert().multiply(moved).multiply(thing.began).decompose(holder.position, holder.quaternion, holder.scale);
+    thing.began.clone().invert().multiply(moved).multiply(thing.began).multiply(thing.set).decompose(holder.position, holder.quaternion, holder.scale);
     holder.updateMatrixWorld(true);
     return before.distanceToSquared(holder.position) > 1e-10;
   }

@@ -17,6 +17,9 @@ const BY_HAND: Record<Hand, { walk: string; look: string; run: string }> = {
   keys: { walk: '', look: 'Click, then move the mouse', run: 'Hold' },
   pad: { walk: 'Left stick', look: 'Right stick', run: 'Press' },
 };
+const CLOSER: Record<Hand, string> = { touch: 'Pinch', keys: 'Turn the wheel, or press + and −', pad: 'Left stick' };
+/** With nobody to walk, a finger looks wherever it is. */
+const lookBy = (hand: Hand, walks: boolean) => (hand === 'touch' && !walks ? 'Drag' : BY_HAND[hand].look);
 export interface Told {
   hand: Hand;
   bindings: Bindings;
@@ -55,16 +58,23 @@ export interface Now extends Told {
   /** What answers to them, near enough to reach. */
   reach: string | null;
   door: string | null;
+  /** Are there Ways to choose from, and is there a way back to themselves? */
+  ways?: boolean;
+  away?: boolean;
+  /** Can the view come nearer, with nobody to walk? */
+  zooms?: boolean;
 }
 /** Nobody has done anything for this long: they are told how to walk again. */
 export const IDLE = 8;
 /** What is not called for by what is in front of them is told after so many metres. */
-const AFTER: Readonly<Record<string, number>> = { run: 6, jump: 12, fly: 15, stance: 18, up: 0, down: 0 };
+const AFTER: Readonly<Record<string, number>> = { run: 6, jump: 12, fly: 15, stance: 18, view: 4, up: 0, down: 0 };
 const AFTER_OWN = 10;
+const AFTER_WAYS = 3;
 
 /** The one thing to tell them now: moving first, then looking, then each other move once it is useful. */
 export function hintNow(now: Now): Hint | null {
   const { controls, learned, hand, reach, ahead, walked } = now;
+  const press = (action: string, word: string) => `Press ${hand === 'touch' ? word : nameOf(now.bindings, action, hand, now.pad)}`;
   const tell = (control: Control | undefined): Hint | null => {
     if (!control) return null;
     const how = howTo(control, now);
@@ -79,12 +89,15 @@ export function hintNow(now: Now): Hint | null {
   if (now.idle >= IDLE && find('walk')) return tell(find('walk'));
   if (fresh('walk')) return tell(fresh('walk'));
   if (!learned.has('look') && !now.taken) {
-    return { id: 'look', icon: 'look', text: hand === 'keys' ? 'Click to look around. Esc lets go of the mouse.' : `${BY_HAND[hand].look}: Look around` };
+    return { id: 'look', icon: 'look', text: hand === 'keys' ? 'Click to look around. Esc lets go of the mouse.' : `${lookBy(hand, !!find('walk'))}: Look around` };
   }
+  if (now.away && !learned.has('home')) return { id: 'home', icon: 'home', text: hand === 'touch' ? 'Press Back: be yourself again' : `${press('home', 'Back')}: Back to yourself` };
+  if (now.zooms && !learned.has('closer')) return { id: 'closer', icon: 'look', text: `${CLOSER[hand]}: Come closer` };
   if (reach && fresh('interact')) return tell(fresh('interact'));
   if (ahead === 'step' && fresh('jump')) return tell(fresh('jump'));
   if (ahead === 'low' && fresh('stance')) return tell(fresh('stance'));
   if (now.door) return { id: 'door', icon: 'door', text: `Walk through the door: ${now.door}` };
+  if (now.ways && !learned.has('ways') && walked >= AFTER_WAYS) return { id: 'ways', icon: 'ways', text: `${press('ways', 'Ways')}: Be something else` };
   const due = controls.find(({ id }) => id !== 'walk' && id !== 'interact' && !learned.has(id) && walked >= (Object.prototype.hasOwnProperty.call(AFTER, id) ? AFTER[id] : AFTER_OWN));
   return tell(due);
 }
@@ -103,28 +116,32 @@ type Row = { id: string; icon: string; label: string; how: string };
 function movesOf(way: SceneWay, control: Control, told: Told): Row[] {
   const how = howTo(control, told);
   if (control.id === 'interact') return [{ id: control.id, icon: control.icon, label: control.label, how: `Near a thing: ${how.toLowerCase().slice(0, 1)}${how.slice(1)}` }];
-  if (control.moves.length < 2) return [{ id: control.id, icon: control.icon, label: control.label, how }];
+  if (control.moves.length < 2) return [{ id: control.id, icon: control.icon, label: control.says ?? control.label, how }];
   return control.moves.flatMap((name, i) => way.moves.filter((move) => move.name === name).map(({ icon, label }) => ({ id: name, icon, label, how: i ? `${how} twice` : how })));
 }
 
 /** The help list: everything, with how to do it. */
-export function helpRows(way: SceneWay, controls: Control[], told: Told): Row[] {
+export function helpRows(way: SceneWay, controls: Control[], told: Told & Pick<Now, 'ways' | 'away' | 'zooms'>): Row[] {
   const { hand, bindings, pad } = told;
   const rows = controls.flatMap((one) => movesOf(way, one, told));
   const at = rows.findIndex(({ id }) => id === 'walk') + 1;
-  rows.splice(at, 0, { id: 'look', icon: 'look', label: 'Look around', how: BY_HAND[hand].look });
+  rows.splice(at, 0, { id: 'look', icon: 'look', label: 'Look around', how: lookBy(hand, at > 0) });
   if (hand === 'keys') rows.splice(at + 1, 0, { id: 'turn', icon: 'look', label: 'Turn', how: `Press ${nameOf(bindings, 'turn_left', hand)} ${nameOf(bindings, 'turn_right', hand)}` });
+  if (told.zooms) rows.splice(at + 1, 0, { id: 'closer', icon: 'look', label: 'Come closer', how: CLOSER[hand] });
+  const press = (action: string, word: string) => `Press ${hand === 'touch' ? word : nameOf(bindings, action, hand, pad)}`;
+  if (told.ways) rows.push({ id: 'ways', icon: 'ways', label: 'Choose a Way', how: press('ways', 'Ways') });
+  if (told.away) rows.push({ id: 'home', icon: 'home', label: 'Back to yourself', how: press('home', 'Back') });
   if (hand !== 'touch') rows.push({ id: 'stop', icon: 'stop', label: 'Stop walking', how: `Press ${nameOf(bindings, 'stop', hand, pad)}` });
   return rows;
 }
 
 /** What a screen reader says of the scene: every move of the Way, and its keys. */
-export function describeWay(way: SceneWay, controls: Control[], bindings: Bindings): string {
+export function describeWay(way: SceneWay, controls: Control[], bindings: Bindings, { ways, away }: Pick<Now, 'ways' | 'away'> = {}): string {
   const told: Told = { hand: 'keys', bindings };
   const all = controls.flatMap((one) => movesOf(way, one, told)).map(({ label, how }) => `${label}: ${how.replace(/^[A-Z]/, (first) => first.toLowerCase())}.`);
   const [left, right, help, stop] = ['turn_left', 'turn_right', 'help', 'stop'].map((action) => nameOf(bindings, action, 'keys'));
   const arrows = bindings.forward.keys.includes('arrowup') ? ' The up and down arrows walk too.' : '';
-  return `3D scene. ${way.name}. ${all.join(' ')}${arrows} Turn: press ${left} or ${right}. Help: press ${help}. Stop: press ${stop}.`;
+  return `3D scene. ${way.name}. ${all.join(' ')}${arrows} Turn: press ${left} or ${right}.${ways ? ` Ways: press ${nameOf(bindings, 'ways', 'keys')}.` : ''}${away ? ` Back to yourself: press ${nameOf(bindings, 'home', 'keys')}.` : ''} Help: press ${help}. Stop: press ${stop}.`;
 }
 
 /** For somebody who looks at the scene from outside: read as "Pinch" to "come closer". */

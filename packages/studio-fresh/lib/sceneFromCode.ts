@@ -193,7 +193,7 @@ export function leftOut(node: unknown, depth = 0): string[] {
     ...(Array.isArray(placeLeftOut) ? placeLeftOut.map((word) => notPlaced(String(word), name, props ?? {})) : []),
     ...(Array.isArray(controlsLeftOut) ? controlsLeftOut.map((word) => notControlled(String(word))) : []),
     ...(Array.isArray(waysLeftOut) ? waysLeftOut.map((one) => String(one).replace(/\.$/, '')) : []),
-    ...(Array.isArray(ways) ? notInWays(ways as Parameters<typeof notInWays>[0], startWay) : []),
+    ...(Array.isArray(ways) ? notInWays(ways as Parameters<typeof notInWays>[0]) : []),
     ...(type === 'mesh' && said.hollow !== undefined && !drawnHollow(said) ? [notHollow(name)] : []),
     ...(type === 'mesh' && weight === 'dynamic' && MOTIONS.includes(String(said.animate).toLowerCase()) ? [notFalling(name)] : []),
     ...(type === 'Camera' && aimed && !(said.position && said.lookAt) ? [notAimed(said.target)] : []),

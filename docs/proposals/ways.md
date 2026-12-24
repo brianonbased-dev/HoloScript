@@ -1,6 +1,6 @@
 # Ways: how a world says who you can be in it
 
-Status: approved by Joseph on 24 December 2026, phases 0 and 1 of "HoloScript controls design". Both are built on a draft branch; nobody has yet tried phase 1 with their own hands. Not cleared by a reviewer who is not Claude.
+Status: approved by Joseph on 24 December 2026, phases 0, 1 and 2 of "HoloScript controls design". They are built on a draft branch; nobody has yet tried phases 1 and 2 with their own hands. Not cleared by a reviewer who is not Claude.
 
 A **Way** is one designed way of being in a world: which body you take over, how you see, and what you can do. A world lists its own. The window draws every control, hint and the help from that list, so none is written by hand.
 
@@ -20,6 +20,11 @@ composition "Joe's Bread" {
     @body { of: "StarterJar", control: "ride" }
     @view { kind: "inside" }
   }
+  way "Look over it" {
+    icon: "over"
+    locked_until: "reach:StarterJar"
+    @view { kind: "overview", also: ["free"] }
+  }
   start_way: "Baker"
 }
 ```
@@ -27,13 +32,14 @@ composition "Joe's Bread" {
 - `@body { of, of_any, control }`: `of` names a thing; without it, it is the visitor's own body. `control` is `"drive"` (default) or `"ride"`, which only sees from it.
 - `@view { kind, also }`: `first_person`, `third_person`, `overview`, `inside`, `free`.
 - `@moves { ... }`: `walk run jump crouch prone fly swim interact`, or the world's own, which must give a label and an icon.
+- `locked_until`: `"reach:Thing"` (get to it), `"use:Thing"` (click it) or `"move:jump"` (do that move). Until then the Way is shown, greyed, with why. Without it a Way is open from the start.
 - The scene never says which key or button does a move. That belongs to the person playing.
 
 The words live in one list, `packages/core/src/traits/ways/ViewsAndMoves.ts`.
 
 ## What is refused (`HS1012`)
 
-A move with no label or icon; the same move twice; a view that is not one; a first or third person view with no body; a ride into a thing with no `@viewable` point; a body that is not in the scene; two Ways of one name; a `start_way` that is not there. Each error says what is wrong and what to write.
+A move with no label or icon; the same move twice; a view that is not one; a first or third person view with no body; a ride into a thing with no `@viewable` point; a body that is not in the scene; two Ways of one name; a `start_way` that is not there; a start Way that is locked; a lock that can never open (no such thing, a thing that cannot be used, a move no open Way has). Each error says what is wrong and what to write.
 
 ## What the window makes of it (phase 1)
 
@@ -44,6 +50,20 @@ A move with no label or icon; the same move twice; a view that is not one; a fir
 - One hint at a time: walking, looking, then each other move when it is of use. Help lists everything.
 - Keys belong to the player (`r3f-renderer/src/utils/bindings.ts`): kept on their device, and named as they are now in every hint, keycap and the help. `key: "k"` on a world's own move is a wish.
 - What of a Way the window cannot do, Studio names on the page.
+
+## Several Ways (phase 2)
+
+- **The Ways square**, top left, is there when a world has more than one Way, and has the world's Ways and no other. Up to four are in a ring round it; with more, `More` opens the list.
+- **One press steps into a Way.** For a thing or a spot of one's own choosing: drag the Way there, or press `Pick a place`, the Way, and the place. Both end the same. Only what the Way fits lights up. A finger resting on a thing shows the Ways that fit it.
+- **Back** is beside the square whenever people are anybody else: one press, Backspace, Esc or a gamepad's right shoulder button, and they are themselves where they stood.
+- **Views.** The view goes over in 0.4 s, or at once for people who asked their device for less motion. From behind, no wall comes between. `overview` looks from as near as shows every thing; `free` flies anywhere. A button, V, or a gamepad's left shoulder button goes to the next view of the Way.
+- **Steering a thing** walks it at its own size. It stays where it is left until the scene is opened again. **Riding** one sees from it, wherever it falls or rolls.
+- The visitor has a plain figure, seen by themselves from behind or from another body.
+- A Way asking for what the window cannot do is greyed with why, and named on Studio's page.
+- A world behind a door has its own Ways, or else those of the first world that need no thing in it.
+- Keys: Q opens the square, numbers pick. Gamepad: the top face button opens it.
+
+The parts, in `r3f-renderer/src/utils`: `being.ts` (who they are, and what they see from), `waysMenu.ts` (the square), `lighting.ts` (what lights up), `figure.ts`.
 
 ## Cleaned up on the way
 
@@ -57,8 +77,9 @@ A move with no label or icon; the same move twice; a view that is not one; a fir
 - A world's own move has its button, key and hint, and tells the page it was pressed (`scene-move`). Nothing in a scene can answer it yet.
 - No page yet to change keys, sizes or sides (phase 3); `rebind` is there for it.
 - Swimming.
-- Several Ways, riding, flying in from another body, third person and overview views (phase 2).
-- Locked Ways, `locked_until` (phase 2).
+- What was earned is forgotten when the page is reloaded.
+- A thing that is steered slides; it has no steps or wings of its own. The visitor's figure walks with straight arms and legs that swing, and cannot be chosen.
+- Things that are animated and steered at once were only tried by a program.
 - "Add a Way" in Studio, house AI writing Ways, agents reading them (phase 3).
 - No other target (Unity, Unreal, WebXR) writes Ways.
 - Only `.holo` files can say `way`.

@@ -78,8 +78,18 @@ describe('a choice', () => {
     expect(chooseControl(second, read(second).scene, 'moves', 'jump').code).toContain('way "Other" { @body {} @moves { fly, jump } } way "Mine" { @moves { jump } @body {} }');
   });
   it('is not there where people do not walk', () => {
-    for (const way of ['@view { kind: "overview" }', '@body { of: "Ball" }', '@body {} @view { kind: "third_person" }'])
+    for (const way of ['@view { kind: "overview" }', '@body { of: "Ball" }'])
       expect(controlChoices(read(`composition "A" { ${ball} way "W" { ${way} } }`).scene).moves).toEqual([]);
+  });
+  it('of a move, where people are seen from behind, leaves how they are seen, the other Ways and their locks', () => {
+    const code = `composition "A" { ${ball} way "W" { @body {} @view { kind: "third_person", also: ["first_person"] } @moves { walk } } way "Later" { locked_until: "reach:Ball" @view { kind: "overview" } } }`;
+    const before = read(code).scene as { ways: { moves: { name: string }[] }[] };
+    const { code: next } = chooseControl(code, before, 'moves', 'jump');
+    const after = read(next).scene as typeof before;
+    expect(after.ways[0].moves.map(({ name }) => name)).toEqual(['walk', 'jump']);
+    expect({ ...after.ways[0], moves: [] }).toEqual({ ...before.ways[0], moves: [] });
+    expect(after.ways[1]).toEqual(before.ways[1]);
+    expect(after.ways[1]).toMatchObject({ lockedUntil: { how: 'reach', what: 'Ball' } });
   });
   it("a scene's own number of seconds is among them", () => {
     expect(controlChoices(read(SCENES['a block with some of it']).scene).until.map(({ label }) => label)).toEqual(['Once used', 'After 10 seconds', '✓ After 4 seconds', 'Never']);
@@ -116,9 +126,10 @@ describe('controls in a scene', () => {
   it('all of a Way the window can do shows, and what it cannot is named', () => {
     expect(all('way "Go" { icon: "star" @body {} @view { kind: "first_person" } @moves { walk, run, jump, crouch, prone, fly, interact } } start_way: "Go"')).toEqual([]);
     expect(all('way "Go" { @body {} @view { kind: "first_person", also: "third_person" } @moves { walk, swim, knead: { label: "Knead", icon: "hands" } } } way "Tour" { }')).toEqual([
-      'the third person view in the Way "Go"', 'swimming in the Way "Go"', 'what "Knead" does (it has its button)', 'the Way "Tour" (only the one people start in)',
+      'swimming in the Way "Go"', 'what "Knead" does (it has its button)',
     ]);
-    expect(all('object "Nut" { geometry: "sphere" @viewable { inside: [0, 0, 0] } } way "Be the nut" { @body { of: "Nut", control: "ride" } @view { kind: "inside" } }')).toEqual(['the inside view in the Way "Be the nut"', 'being "Nut" in the Way "Be the nut"']);
+    expect(all('object "Nut" { geometry: "sphere" @viewable { inside: [0, 0, 0] } } way "Be the nut" { @body { of: "Nut", control: "ride" } @view { kind: "inside" } }')).toEqual([]);
+    expect(all('way "Go" { @body {} @moves { walk } } way "Later" { locked_until: "move:walk" @view { kind: "overview", also: ["free"] } @moves { swim } }')).toEqual(['swimming in the Way "Later"']);
     expect(all('way "Bad" { @view { kind: "first_person" } }')).toEqual(['Way "Bad" has a first person view but no body to see from']);
     expect(read(`composition "A" { ${ball} ${door('B')} } composition "B" { ${ball} way "Go" { @body {} @moves { swim } } }`).missing).toEqual(['swimming in the Way "Go"']);
   });

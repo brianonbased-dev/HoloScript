@@ -172,8 +172,9 @@ text, so a door cannot yet lead to somebody else's; a door cannot be locked, or 
 was moved is not kept for the next visit; you cannot see the other world through the doorway.
 
 What remains: only balls roll, so a box lands and slides but never tips over; a shape with a hole in it
-counts as filled in for things that fall on it, though not for people; no running, sitting or
-picking up; nobody else is there; no headset.
+counts as filled in for things that fall on it, though not for people; no sitting or
+picking up; nobody else is there; no headset. What people can do and be is in
+`docs/proposals/ways.md`.
 
 ## Not done yet
 

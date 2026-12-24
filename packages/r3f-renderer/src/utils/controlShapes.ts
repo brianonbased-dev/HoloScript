@@ -26,6 +26,7 @@ export const SHAPES: Readonly<Record<string, ControlShape>> = {
   fly: { geometry: 'diamond', color: '#c77dff' },
   interact: { geometry: 'ring', color: '#ff9f1c' },
   up: { geometry: 'cone', color: '#c77dff' },
+  view: { geometry: 'torus', color: '#ffffff' },
   down: { geometry: 'cone', color: '#c77dff', rotation: [0, 0, 180] },
 };
 /** For a move of the world's own. */

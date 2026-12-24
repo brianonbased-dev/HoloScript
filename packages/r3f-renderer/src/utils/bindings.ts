@@ -28,12 +28,16 @@ const DEFAULTS: Bindings = {
   stance: { keys: ['c'], pad: [1] },
   fly: { keys: ['f'], pad: [12] },
   interact: { keys: ['e'], pad: [2] },
+  /** The next view of the Way they are in, the list of Ways, and back to themselves. */
+  view: { keys: ['v'], pad: [4] },
+  ways: { keys: ['q'], pad: [3] },
+  home: { keys: ['backspace'], pad: [5] },
   help: { keys: ['h', '?'], pad: [9] },
   stop: { keys: ['escape'], pad: [8] },
 };
-/** For a world's own moves, nearest to W A S D first. Q and Backspace are kept for changing Ways. */
-const SPARE_KEYS = ['r', 'g', 'v', 'x', 'z', 't', 'b', 'y', 'n', 'm', 'j', 'k', 'l', 'u', 'i', 'o', 'p'];
-const SPARE_PAD = [13, 14, 15, 4, 6, 7, 11];
+/** For a world's own moves, nearest to W A S D first. */
+const SPARE_KEYS = ['r', 'g', 'x', 'z', 't', 'b', 'y', 'n', 'm', 'j', 'k', 'l', 'u', 'i', 'o', 'p'];
+const SPARE_PAD = [13, 14, 15, 6, 7, 11];
 
 const KEPT = 'holoscript.controls';
 type Own = Record<string, Partial<Binding>>;
@@ -129,7 +133,7 @@ export function resetBindings(): void {
 }
 
 const KEY_NAMES: Readonly<Record<string, string>> = {
-  ' ': 'Space', arrowup: '↑', arrowdown: '↓', arrowleft: '←', arrowright: '→', escape: 'Esc', shift: 'Shift', control: 'Ctrl', enter: 'Enter', backspace: '⌫', tab: 'Tab',
+  ' ': 'Space', arrowup: '↑', arrowdown: '↓', arrowleft: '←', arrowright: '→', escape: 'Esc', shift: 'Shift', control: 'Ctrl', enter: 'Enter', backspace: 'Bksp', tab: 'Tab',
 };
 const keyName = (key: string) => (has(KEY_NAMES, key) ? KEY_NAMES[key] : key.length === 1 ? key.toUpperCase() : key[0].toUpperCase() + key.slice(1));
 

@@ -7,20 +7,22 @@ import { createElement, useEffect, useMemo, useRef, type ReactElement, type RefO
 import { useFrame, useThree } from '@react-three/fiber';
 import type { Object3D } from 'three';
 import type { R3FNode } from '@holoscript/core';
-import { reactingKey, type SceneWay } from '@holoscript/core/compiler/scene-render-helpers';
+import { reactingKey } from '@holoscript/core/compiler/scene-render-helpers';
+import { readable, type Being } from '../utils/being';
 import { nameOf, padKind } from '../utils/bindings';
 import { answersInView, describeWay, doorAhead, helpRows, hintNow, lookingWords, wordsGone, type Answer, type Until } from '../utils/controls';
 import type { ControlShape } from '../utils/controlShapes';
 import { ControlsOverlay } from '../utils/controlsOverlay';
-import type { Walker } from '../utils/walker';
 import type { Hand, Hands } from '../utils/walkAround';
-import { actionOf, controlsFor } from '../utils/ways';
+import { WaysMenu } from '../utils/waysMenu';
+import { actionOf, controlsFor, type WorldWays } from '../utils/ways';
 import { SceneShapes } from './SceneShapes';
 
 /** How often it looks again, in seconds. */
 const EVERY = 0.2;
 /** How long the Way's name is up, in seconds. */
 const NAMED = 2;
+const UNLOCKED = 4;
 /** How far they can reach, in metres. */
 const REACHES = 3.5;
 /** A window lower than this has no room for words. */
@@ -44,8 +46,6 @@ export function answering(root: R3FNode): Map<string, Answer> {
   look(root, '', '');
   return found;
 }
-/** "BeachBall" and "beach_ball" as people read them. */
-const readable = (name: string) => name.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ').replace(/\s*\d+$/, '').trim().toLowerCase();
 
 /** How a scene shows what can be done in it. */
 export interface ControlsLook {
@@ -80,8 +80,8 @@ interface SceneControlsProps {
   root: RefObject<Object3D | null>;
   walking: boolean;
   hands: { current: Hands | null };
-  walker: { current: { walker: Walker } | null };
-  way: SceneWay;
+  walker: { current: { being: Being } | null };
+  ways: WorldWays;
   look?: ControlsLook;
   /** Is there a world of this name to go to? */
   leads: (to: string) => boolean;
@@ -143,14 +143,19 @@ function LookingWords({ node, root }: SceneControlsProps): null {
   return null;
 }
 
-function WalkingControls({ node, root, hands, walker, way, look = {}, leads, use }: SceneControlsProps): ReactElement | null {
+function WalkingControls({ node, root, hands, walker, ways, look = {}, leads, use }: SceneControlsProps): ReactElement | null {
   const { show = 'icons', until = 'used' } = look;
   const canvas = useThree((state) => state.gl.domElement);
   const setEvents = useThree((state) => state.setEvents);
   const compute = useThree((state) => state.events.compute);
   const answers = useMemo(() => answering(node), [node]);
   const overlay = useRef<ControlsOverlay | null>(null);
-  const named = useRef('');
+  const menu = useRef<WaysMenu | null>(null);
+  const scene = useThree((state) => state.scene);
+  const eyes = useThree((state) => state.camera);
+  /** Which time they stepped into a Way this was drawn for, and a Way that has just opened. */
+  const entered = useRef(-1);
+  const opened = useRef<{ name: string; left: number } | null>(null);
   const waited = useRef(EVERY);
   const since = useRef(0);
   const walked = useRef(0);
@@ -179,18 +184,32 @@ function WalkingControls({ node, root, hands, walker, way, look = {}, leads, use
   doUse.current = use;
 
   /** The controls on the page for these hands. The hands are there only after this has been drawn once. */
-  const pageFor = (mine: Hands): ControlsOverlay => {
-    if (overlay.current?.hands === mine && named.current === way.name) return overlay.current;
-    overlay.current?.remove();
-    named.current = way.name;
-    learned.current = learnedBefore();
-    since.current = walked.current = turned.current = 0;
-    before.current = null;
-    waited.current = EVERY;
-    return (overlay.current = new ControlsOverlay(canvas, mine, () => doHelp.current()));
+  const pageFor = (mine: Hands, being: Being): ControlsOverlay => {
+    if (overlay.current?.hands !== mine) {
+      menu.current?.remove();
+      menu.current = null;
+      overlay.current?.remove();
+      overlay.current = new ControlsOverlay(canvas, mine, () => doHelp.current());
+      entered.current = -1;
+    }
+    if (menu.current?.being !== being) {
+      menu.current?.remove();
+      menu.current = new WaysMenu(overlay.current.root, canvas, being, () => eyes, scene);
+      entered.current = -1;
+    }
+    if (entered.current !== being.entered) {
+      entered.current = being.entered;
+      learned.current = learnedBefore();
+      since.current = walked.current = turned.current = 0;
+      before.current = null;
+      waited.current = EVERY;
+    }
+    return overlay.current;
   };
   useEffect(
     () => () => {
+      menu.current?.remove();
+      menu.current = null;
       overlay.current?.remove();
       overlay.current = null;
     },
@@ -218,12 +237,16 @@ function WalkingControls({ node, root, hands, walker, way, look = {}, leads, use
 
   useFrame(({ camera }, seconds) => {
     const mine = hands.current;
-    if (!mine || !root.current) return;
-    const page = pageFor(mine);
+    const being = walker.current?.being;
+    if (!mine || !being || !root.current) return;
+    const page = pageFor(mine, being);
+    const square = menu.current!;
     page.follow();
+    square.follow(camera);
     waited.current += seconds;
     since.current += seconds;
     for (const what of mine.asked()) {
+      if (square.ask(what)) continue;
       if (what === 'help') askHelp();
       else if (what === 'stop') canvas.dispatchEvent(new CustomEvent('scene-stop', { bubbles: true }));
       else if (what === 'interact' && reach.current) {
@@ -235,18 +258,21 @@ function WalkingControls({ node, root, hands, walker, way, look = {}, leads, use
         mine.done.set(what, (mine.done.get(what) ?? 0) + 1);
       }
     }
-    if (waited.current < EVERY) return;
+    const open = opened.current;
+    if (open && (open.left -= seconds) <= 0) opened.current = null;
+    if (waited.current < EVERY && !square.stale) return;
     waited.current = 0;
+    for (const { name } of being.unlock()) opened.current = { name, left: UNLOCKED };
 
     // What they have done, from how they have moved.
     const at = { x: camera.position.x, z: camera.position.z, yaw: mine.yaw, pitch: mine.pitch };
     if (before.current) {
       const far = Math.hypot(at.x - before.current.x, at.z - before.current.z);
-      if (far < 2) walked.current += far; // coming out of a door is not a walk
+      if (far < 2 && being.mover) walked.current += far; // coming out of a door is not a walk, nor is being carried
       turned.current += Math.abs(at.yaw - before.current.yaw) + Math.abs(at.pitch - before.current.pitch);
     }
     before.current = at;
-    if (walked.current > 1) mine.done.set('walk', Math.max(2, mine.done.get('walk') ?? 0));
+    if (walked.current > 1 && being.mover) mine.done.set('walk', Math.max(2, mine.done.get('walk') ?? 0));
     if (turned.current > 25) mine.done.set('look', 2);
     const fresh = [...mine.done].flatMap(([what, times]) => (times >= 1 && !learned.current.has(what) ? [what] : []));
     if (fresh.length && !help.current) {
@@ -255,8 +281,10 @@ function WalkingControls({ node, root, hands, walker, way, look = {}, leads, use
     }
 
     const { hand, flying, pose, bindings } = mine;
-    const controls = controlsFor(mine.way, { flying, pose });
-    const standing = controlsFor(mine.way, { flying: false, pose: 'stand' });
+    const { next, away } = being;
+    const controls = controlsFor(mine.way, { flying, pose, next });
+    const standing = controlsFor(mine.way, { flying: being.view === 'free', pose: 'stand', next });
+    const choice = { ways: square.many, away, zooms: being.view === 'overview' && !being.mover };
     const answer = answersInView(root.current, camera, true, answers);
     const near = answer && answer.by === 'click' && answer.far <= REACHES ? answer : null;
     reach.current = near?.key ?? null;
@@ -264,21 +292,22 @@ function WalkingControls({ node, root, hands, walker, way, look = {}, leads, use
     const pad = padKind(mine.pad);
     const told = { hand, bindings, pad };
     const uses = controls.some(({ id }) => id === 'interact');
-    const hint = hintNow({
+    const hint = square.open ? null : hintNow({
       ...told,
+      ...choice,
       controls,
       learned: learned.current,
       idle: mine.idle,
       focused: document.activeElement === canvas || page.root.contains(document.activeElement),
       taken: mine.taken,
       walked: walked.current,
-      ahead: walker.current?.walker.ahead(mine.yaw) ?? null,
+      ahead: being.mover?.ahead(mine.yaw) ?? null,
       reach: thing,
       door: doorAhead(root.current, camera, leads),
     });
     page.draw({
       hand,
-      name: since.current < NAMED && !help.current ? mine.way.name : null,
+      name: help.current ? null : opened.current ? `You can now: ${opened.current.name}` : since.current < NAMED ? mine.way.name : null,
       controls: controls.map(({ id, label, icon, part, moves }) => ({
         id,
         part,
@@ -291,17 +320,18 @@ function WalkingControls({ node, root, hands, walker, way, look = {}, leads, use
       })),
       // One thing is said at a time.
       hint: canvas.clientHeight < LOWEST || help.current ? null : hint,
-      help: help.current ? helpRows(mine.way, flying ? controls : standing, told) : null,
+      help: help.current ? helpRows(mine.way, flying ? controls : standing, { ...told, ...choice }) : null,
       shapes: show === 'shapes',
-      aim: mine.taken,
-      aside: answer && !hint && !help.current && !(uses && near) && !learned.current.has('react') ? `${hand === 'touch' ? 'Tap' : 'Click'}: ${readable(answer.name) || 'this'}` : null,
+      aim: mine.taken && !square.open,
+      aside: answer && !hint && !help.current && !square.open && !(uses && near) && !learned.current.has('react') ? `${hand === 'touch' ? 'Tap' : 'Click'}: ${readable(answer.name) || 'this'}` : null,
     });
-    const said = describeWay(mine.way, standing, bindings);
+    square.draw({ hand, pad, insets: page.insets() });
+    const said = describeWay(mine.way, standing, bindings, choice);
     if (canvas.getAttribute('aria-label') !== said) canvas.setAttribute('aria-label', said);
   });
 
   if (show !== 'shapes') return null;
-  return createElement(SceneShapes, { faces: () => overlay.current?.faces ?? [], own: way.moves.map(({ name }) => name), shapes: look.shapes });
+  return createElement(SceneShapes, { faces: () => overlay.current?.faces ?? [], own: [...new Set([ways.start, ...ways.ways].flatMap(({ moves }) => moves.map(({ name }) => name)))], shapes: look.shapes });
 }
 
 /** Crouching and lying down share a button, whose words stay until each has been done. */

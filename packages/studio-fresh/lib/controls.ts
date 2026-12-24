@@ -42,7 +42,7 @@ function wayOf(scene: unknown): Way | null {
   if (!ways?.length) return waysLeftOut ? null : WALK_AROUND;
   const way = ways.find(({ name }) => name === startWay);
   const { body } = way ?? { body: null };
-  return way && body && !body.of && !body.of_any && body.control === 'drive' && way.view.kind === 'first_person' ? way : null;
+  return way && body && !body.of && !body.of_any && body.control === 'drive' && (way.view.kind === 'first_person' || way.view.kind === 'third_person') ? way : null;
 }
 
 function lookOf(scene: unknown): Look {

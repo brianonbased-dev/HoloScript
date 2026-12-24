@@ -12,8 +12,22 @@ export const BEACH_CODE = `composition "Beach" {
   way "Walk the beach" {
     icon: "walk"
     @body {}
-    @view { kind: "first_person" }
+    @view { kind: "first_person", also: ["third_person"] }
     @moves { walk, run, jump, crouch, prone, fly, interact }
+  }
+  way "Be the coconut" {
+    icon: "coconut"
+    @body { of: "Coconut", control: "ride" }
+    @view { kind: "inside", also: ["third_person"] }
+  }
+  way "Look over it" { icon: "over" @view { kind: "overview", also: ["free"] } }
+  /* Earned by finding the shell. */
+  way "Be the crab" {
+    icon: "crab"
+    locked_until: "reach:Shell"
+    @body { of: "Crab" }
+    @view { kind: "third_person", also: ["first_person"] }
+    @moves { walk, run, jump }
   }
   environment { skybox: "day" ambient_light: 0.7 shadows: true }
   camera "perspective" { position: [0.4, 1.7, 7] look_at: [1.4, 1.2, -2] }
@@ -42,9 +56,9 @@ export const BEACH_CODE = `composition "Beach" {
   object "Leaves33" { geometry: "sphere" position: [6.7, 3.85, 4.8] scale: [1.7, 0.7, 1.7] color: "#3cb371" }
 
   /* These fall when the beach opens. Walk into them and they roll away. */
-  object "Coconut" { geometry: "sphere" position: [2.1, 3.1, 1.6] scale: 0.32 color: "#654321" @physics(mass: 1.5, restitution: 0.3) }
-  object "Coconut2" { geometry: "sphere" position: [-3.7, 4.1, 0] scale: 0.32 color: "#654321" @physics(mass: 1.5, restitution: 0.3) }
-  object "BeachBall" { geometry: "sphere" position: [0.6, 2.6, 2.2] scale: 0.55 color: "#e63946" @physics(mass: 0.3, restitution: 0.75) }
+  object "Coconut" { geometry: "sphere" position: [2.1, 3.1, 1.6] scale: 0.32 color: "#654321" @viewable @physics(mass: 1.5, restitution: 0.3) }
+  object "Coconut2" { geometry: "sphere" position: [-3.7, 4.1, 0] scale: 0.32 color: "#654321" @viewable @physics(mass: 1.5, restitution: 0.3) }
+  object "BeachBall" { geometry: "sphere" position: [0.6, 2.6, 2.2] scale: 0.55 color: "#e63946" @viewable @physics(mass: 0.3, restitution: 0.75) }
 
   object "Pole" { geometry: "cylinder" position: [-2, 1.15, 0.5] scale: [0.08, 2.3, 0.08] color: "#ffffff" }
   /* Click the umbrella to change its colour. */
@@ -61,6 +75,17 @@ export const BEACH_CODE = `composition "Beach" {
   object "Roof" { geometry: "cube" position: [4.1, 0.75, 3.4] scale: [2, 0.2, 1.2] color: "#5c677d" }
   portal "ToForest" { position: [2, 1.2, -2.5] destination: "Forest" label: "To the forest" }
   object "Shell" { geometry: "sphere" position: [1.6, 0.06, 3.4] scale: [0.3, 0.16, 0.3] color: "#ffd9d0" }
+  spatial_group "Crab" {
+    position: [2.2, 0, 4.7]
+    rotation: [0, -30, 0]
+    object "Back" { geometry: "sphere" position: [0, 0.12, 0] scale: [0.36, 0.16, 0.26] color: "#e4572e" }
+    object "LeftEye" { geometry: "sphere" position: [-0.06, 0.23, 0.08] scale: 0.05 color: "#1d1d1f" }
+    object "RightEye" { geometry: "sphere" position: [0.06, 0.23, 0.08] scale: 0.05 color: "#1d1d1f" }
+    object "LeftClaw" { geometry: "sphere" position: [-0.2, 0.1, 0.16] scale: [0.12, 0.08, 0.14] color: "#c8431f" }
+    object "RightClaw" { geometry: "sphere" position: [0.2, 0.1, 0.16] scale: [0.12, 0.08, 0.14] color: "#c8431f" }
+    object "LeftLegs" { geometry: "cube" position: [-0.2, 0.04, -0.02] rotation: [0, 0, 25] scale: [0.14, 0.03, 0.2] color: "#c8431f" }
+    object "RightLegs" { geometry: "cube" position: [0.2, 0.04, -0.02] rotation: [0, 0, -25] scale: [0.14, 0.03, 0.2] color: "#c8431f" }
+  }
 }
 
 composition "Forest" {
@@ -140,11 +165,11 @@ export const BEACH_SCENE: unknown = {"type":"group","props":{},"id":"Beach","chi
 {"type":"mesh","props":{"position":[5.8,3.85,4.1],"scale":[1.7,0.7,1.7],"color":"#3cb371","hsType":"sphere","args":[0.5,32,32]},"id":"Leaves32","children":[],"traits":{},"directives":[]},
 {"type":"mesh","props":{"position":[6.7,3.85,4.8],"scale":[1.7,0.7,1.7],"color":"#3cb371","hsType":"sphere","args":[0.5,32,32]},"id":"Leaves33","children":[],"traits":{},"directives":[]},
 {"type":"mesh","props":{"position":[2.1,3.1,1.6],"scale":[0.32,0.32,0.32],"color":"#654321","rigidBody":{"mass":1.5,"restitution":0.3,"type":"dynamic"},"collider":
-{"type":"auto"},"materialProps":{"roughness":0.5},"hsType":"sphere","args":[0.5,32,32]},"id":"Coconut","children":[],"traits":{},"directives":[]},
+{"type":"auto"},"viewable":{},"__unrecognizedTraits":["viewable"],"materialProps":{"roughness":0.5},"hsType":"sphere","args":[0.5,32,32]},"id":"Coconut","children":[],"traits":{},"directives":[]},
 {"type":"mesh","props":{"position":[-3.7,4.1,0],"scale":[0.32,0.32,0.32],"color":"#654321","rigidBody":{"mass":1.5,"restitution":0.3,"type":"dynamic"},"collider":
-{"type":"auto"},"materialProps":{"roughness":0.5},"hsType":"sphere","args":[0.5,32,32]},"id":"Coconut2","children":[],"traits":{},"directives":[]},
+{"type":"auto"},"viewable":{},"__unrecognizedTraits":["viewable"],"materialProps":{"roughness":0.5},"hsType":"sphere","args":[0.5,32,32]},"id":"Coconut2","children":[],"traits":{},"directives":[]},
 {"type":"mesh","props":{"position":[0.6,2.6,2.2],"scale":[0.55,0.55,0.55],"color":"#e63946","rigidBody":{"mass":0.3,"restitution":0.75,"type":"dynamic"},"collider":
-{"type":"auto"},"materialProps":{"roughness":0.5},"hsType":"sphere","args":[0.5,32,32]},"id":"BeachBall","children":[],"traits":{},"directives":[]},
+{"type":"auto"},"viewable":{},"__unrecognizedTraits":["viewable"],"materialProps":{"roughness":0.5},"hsType":"sphere","args":[0.5,32,32]},"id":"BeachBall","children":[],"traits":{},"directives":[]},
 {"type":"mesh","props":{"position":[-2,1.15,0.5],"scale":[0.08,2.3,0.08],"color":"#ffffff","hsType":"cylinder","args":[0.5,0.5,1,32]},"id":"Pole","children":[],"traits":{},"directives":[]},
 {"type":"mesh","props":{"position":[-2,2.5,0.5],"scale":[2.6,0.7,2.6],"color":"#ff6b6b","on_click":
 {"type":"EventHandler","parameters":[],"body":[]},"hsType":"cone","args":[0.5,0,1,4]},"id":"Umbrella","children":[],"traits":{},"directives":[],"whenThen":[{"on":"click","then":[{"of":"this","look":"color","to":{"ask":{"of":"this","look":"color","is":"#ff6b6b"},"yes":{"is":"#ffd166"},"no":{"is":"#ff6b6b"}}}]}]},
@@ -156,6 +181,14 @@ export const BEACH_SCENE: unknown = {"type":"group","props":{},"id":"Beach","chi
 {"type":"mesh","props":{"position":[4.9,0.325,3.4],"scale":[0.2,0.65,1.2],"color":"#7d8597","hsType":"cube","args":[1,1,1]},"id":"RoofRight","children":[],"traits":{},"directives":[]},
 {"type":"mesh","props":{"position":[4.1,0.75,3.4],"scale":[2,0.2,1.2],"color":"#5c677d","hsType":"cube","args":[1,1,1]},"id":"Roof","children":[],"traits":{},"directives":[]},
 {"type":"mesh","props":{"position":[1.6,0.06,3.4],"scale":[0.3,0.16,0.3],"color":"#ffd9d0","hsType":"sphere","args":[0.5,32,32]},"id":"Shell","children":[],"traits":{},"directives":[]},
+{"type":"group","props":{"position":[2.2,0,4.7],"rotation":[0,-30,0]},"id":"Crab","children":[
+{"type":"mesh","props":{"position":[0,0.12,0],"scale":[0.36,0.16,0.26],"color":"#e4572e","hsType":"sphere","args":[0.5,32,32]},"id":"Back","children":[],"traits":{},"directives":[]},
+{"type":"mesh","props":{"position":[-0.06,0.23,0.08],"scale":[0.05,0.05,0.05],"color":"#1d1d1f","hsType":"sphere","args":[0.5,32,32]},"id":"LeftEye","children":[],"traits":{},"directives":[]},
+{"type":"mesh","props":{"position":[0.06,0.23,0.08],"scale":[0.05,0.05,0.05],"color":"#1d1d1f","hsType":"sphere","args":[0.5,32,32]},"id":"RightEye","children":[],"traits":{},"directives":[]},
+{"type":"mesh","props":{"position":[-0.2,0.1,0.16],"scale":[0.12,0.08,0.14],"color":"#c8431f","hsType":"sphere","args":[0.5,32,32]},"id":"LeftClaw","children":[],"traits":{},"directives":[]},
+{"type":"mesh","props":{"position":[0.2,0.1,0.16],"scale":[0.12,0.08,0.14],"color":"#c8431f","hsType":"sphere","args":[0.5,32,32]},"id":"RightClaw","children":[],"traits":{},"directives":[]},
+{"type":"mesh","props":{"position":[-0.2,0.04,-0.02],"rotation":[0,0,25],"scale":[0.14,0.03,0.2],"color":"#c8431f","hsType":"cube","args":[1,1,1]},"id":"LeftLegs","children":[],"traits":{},"directives":[]},
+{"type":"mesh","props":{"position":[0.2,0.04,-0.02],"rotation":[0,0,-25],"scale":[0.14,0.03,0.2],"color":"#c8431f","hsType":"cube","args":[1,1,1]},"id":"RightLegs","children":[],"traits":{},"directives":[]}],"traits":{},"directives":[]},
 {"type":"Camera","props":{"position":[0.4,1.7,7],"lookAt":[1.4,1.2,-2],"cameraType":"perspective"},"id":"__camera","children":[],"traits":{},"directives":[]},
 {"type":"group","id":"ToForest","props":{"position":[2,1.2,-2.5],"userData":{"door":{"to":"Forest","width":1.3,"bottom":-1.2,"top":1.05}}},"children":[
 {"type":"mesh","props":{"hsType":"cube","args":[1,1,1],"position":[-0.725,-0.075,0],"scale":[0.15,2.25,0.2],"color":"#6b4f3a"},"children":[],"traits":{},"directives":[]},
@@ -213,4 +246,4 @@ export const BEACH_SCENE: unknown = {"type":"group","props":{},"id":"Beach","chi
 {"type":"mesh","props":{"hsType":"cube","args":[1,1,1],"position":[0,1.125,0],"scale":[1.6,0.15,0.2],"color":"#6b4f3a"},"children":[],"traits":{},"directives":[]},
 {"type":"mesh","props":{"hsType":"cube","args":[1,1,1],"position":[0,-0.075,0],"scale":[1.3,2.25,0.02],"color":"#ffe9b0","materialProps":{"emissive":"#ffe9b0","emissiveIntensity":0.6,"opacity":0.6,"transparent":true},"physics":false,"castShadow":false,"receiveShadow":false},"children":[],"traits":{},"directives":[]},
 {"type":"Text","props":{"text":"To the beach","position":[0,1.5,0.02],"rotation":[0,0,0],"fontSize":0.26,"color":"#ffffff","oneSided":true},"children":[],"traits":{},"directives":[]},
-{"type":"Text","props":{"text":"To the beach","position":[0,1.5,-0.02],"rotation":[0,180,0],"fontSize":0.26,"color":"#ffffff","oneSided":true},"children":[],"traits":{},"directives":[]}],"traits":{},"directives":[]}]}],"traits":{},"directives":[],"ways":[{"name":"Walk the beach","icon":"walk","body":{"control":"drive"},"view":{"kind":"first_person","also":[]},"moves":[{"name":"walk","label":"Walk","icon":"walk"},{"name":"run","label":"Run","icon":"run"},{"name":"jump","label":"Jump","icon":"jump"},{"name":"crouch","label":"Crouch","icon":"crouch"},{"name":"prone","label":"Lie down","icon":"prone"},{"name":"fly","label":"Fly","icon":"fly"},{"name":"interact","label":"Use","icon":"hand"}]}],"startWay":"Walk the beach"};
+{"type":"Text","props":{"text":"To the beach","position":[0,1.5,-0.02],"rotation":[0,180,0],"fontSize":0.26,"color":"#ffffff","oneSided":true},"children":[],"traits":{},"directives":[]}],"traits":{},"directives":[]}]}],"traits":{},"directives":[],"ways":[{"name":"Walk the beach","icon":"walk","body":{"control":"drive"},"view":{"kind":"first_person","also":["third_person"]},"moves":[{"name":"walk","label":"Walk","icon":"walk"},{"name":"run","label":"Run","icon":"run"},{"name":"jump","label":"Jump","icon":"jump"},{"name":"crouch","label":"Crouch","icon":"crouch"},{"name":"prone","label":"Lie down","icon":"prone"},{"name":"fly","label":"Fly","icon":"fly"},{"name":"interact","label":"Use","icon":"hand"}]},{"name":"Be the coconut","icon":"coconut","body":{"of":"Coconut","control":"ride"},"view":{"kind":"inside","also":["third_person"]},"moves":[]},{"name":"Look over it","icon":"over","body":null,"view":{"kind":"overview","also":["free"]},"moves":[]},{"name":"Be the crab","icon":"crab","body":{"of":"Crab","control":"drive"},"view":{"kind":"third_person","also":["first_person"]},"moves":[{"name":"walk","label":"Walk","icon":"walk"},{"name":"run","label":"Run","icon":"run"},{"name":"jump","label":"Jump","icon":"jump"}],"lockedUntil":{"how":"reach","what":"Shell"}}],"startWay":"Walk the beach"};

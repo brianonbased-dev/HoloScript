@@ -66,7 +66,8 @@ export interface DrawnBody extends SceneBody {
 export function drawnBodies(root: Object3D): DrawnBody[] {
   const found: DrawnBody[] = [];
   const look = (thing: Object3D) => {
-    if (!thing.visible) return;
+    // Somebody is it (being.ts): it goes where they go, and is not in its own way.
+    if (!thing.visible || thing.userData.driven) return;
     let falls = false;
     for (const child of thing.children) {
       const body = child.userData.body as SceneBody | undefined;

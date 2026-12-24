@@ -54,6 +54,7 @@ describe('the ready-made beach', () => {
       if (node.type === 'group') {
         const { position = [0, 0, 0], rotation = [0, 0, 0], userData } = node.props as { position?: Three; rotation?: Three; userData?: object };
         const group = new Group();
+        group.name = String(node.id ?? '');
         group.position.set(...position);
         group.rotation.set(...rotation);
         Object.assign(group.userData, userData);
@@ -66,7 +67,8 @@ describe('the ready-made beach', () => {
       mesh.position.set(...(props.position ?? [0, 0, 0]));
       mesh.rotation.set(...(props.rotation ?? [0, 0, 0]));
       mesh.scale.set(...(props.scale ?? [1, 1, 1]));
-      mesh.userData.body = bodyOf(node.props);
+      const { sceneKey, viewable } = node.props as { sceneKey?: string; viewable?: object };
+      Object.assign(mesh.userData, { nodeId: node.id, sceneKey, viewable, body: bodyOf(node.props) });
       parent.add(new Group().add(mesh));
       named.set(String(node.id), mesh);
     };

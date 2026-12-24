@@ -62,6 +62,17 @@ export interface Hands {
   release(by: unknown): void;
   /** Up is 1, down is -1. */
   climb(): number;
+  /** What else can be asked for now, beside the moves: `ways`, `view`, `home`. */
+  more: readonly string[];
+  /** A list is open, so a gamepad picks from it: `menu:1`, `menu:-1`, `menu:ok`, `menu:no`. While it covers the scene, nobody walks. */
+  menu: 'covers' | 'beside' | null;
+  /** Does pinching, or the wheel, bring the view nearer? And how much it has since this was last set to 1. */
+  zooms: boolean;
+  zoom: number;
+  /** How far on and to the side they are pushing, from -1 to 1 each, whether or not anybody walks. */
+  readonly push: readonly [on: number, side: number];
+  /** A tap or a click goes here instead of to what is there, while this is set. */
+  pick: ((x: number, y: number) => void) | null;
   /** Which way they face, in degrees: 0 is into the screen, more is to the left. */
   yaw: number;
   /** How far up they look, in degrees. */
@@ -97,8 +108,8 @@ export function walkAround(canvas: HTMLElement, way: SceneWay, yaw = 0, pitch = 
   const keysOf = (action: string) => hands.bindings[action]?.keys ?? [];
   const holds = (action: string) => keysOf(action).some((key) => held.has(key)) || (hands.bindings[action]?.pad ?? []).some((button) => padHeld.has(button));
   /** Everything one press can ask for, in this Way. */
-  const asks = () => ['jump', 'stance', 'fly', 'help', 'stop', ...mine.moves.map(({ name }) => name)].filter(
-    (action, i, all) => all.indexOf(action) === i && (action === 'help' || action === 'stop' || (action === 'stance' ? may('crouch') || may('prone') : may(action) && hands.bindings[action]) && action !== 'run')
+  const asks = () => ['jump', 'stance', 'fly', 'help', 'stop', ...hands.more, ...mine.moves.map(({ name }) => name)].filter(
+    (action, i, all) => all.indexOf(action) === i && (action === 'help' || action === 'stop' || hands.more.includes(action) || (action === 'stance' ? may('crouch') || may('prone') : may(action) && hands.bindings[action]) && action !== 'run')
   );
   const ask = (what: string) => {
     if (hands.flying && (what === 'jump' || what === 'stance' || what === 'up' || what === 'down')) return;
@@ -142,6 +153,12 @@ export function walkAround(canvas: HTMLElement, way: SceneWay, yaw = 0, pitch = 
       const inside = ([x, y]: [number, number]): [number, number] => [x - left, y - top];
       return { from: inside(thumb.from), at: inside(thumb.at) };
     },
+    more: [],
+    menu: null,
+    zooms: false,
+    zoom: 1,
+    push: [0, 0],
+    pick: null,
     done: new Map(),
     idle: 0,
     asked() {
@@ -192,7 +209,13 @@ export function walkAround(canvas: HTMLElement, way: SceneWay, yaw = 0, pitch = 
           uses('pad');
           hands.pad = pad.id;
         }
-        for (const action of asks()) if (fresh.some((button) => hands.bindings[action].pad.includes(button))) ask(action);
+        if (hands.menu) {
+          const to = Number(fresh.some((one) => one === 13 || one === 15)) - Number(fresh.some((one) => one === 12 || one === 14));
+          if (to) ask(`menu:${to}`);
+          if (fresh.includes(0)) ask('menu:ok');
+          if (fresh.includes(1)) ask('menu:no');
+          if (fresh.some((button) => hands.bindings.ways.pad.includes(button))) ask('ways');
+        } else for (const action of asks()) if (fresh.some((button) => hands.bindings[action].pad.includes(button))) ask(action);
         if (fresh.some((button) => hands.bindings.run.pad.includes(button))) padRuns = !padRuns;
         side += axes[0] ?? 0;
         on -= axes[1] ?? 0;
@@ -200,6 +223,8 @@ export function walkAround(canvas: HTMLElement, way: SceneWay, yaw = 0, pitch = 
         hands.pitch = MathUtils.clamp(hands.pitch - (axes[3] ?? 0) * PAD_TURN * 0.6 * seconds, -HIGHEST, HIGHEST);
       } else padHeld = new Set();
       hands.yaw += turn * TURN * seconds;
+      if (hands.menu === 'covers') [on, side] = [0, 0];
+      Object.assign(hands, { push: [on, side] });
       if (!may('walk')) [on, side] = [0, 0];
       const push = Math.hypot(on, side);
       if (!push) padRuns = false;
@@ -255,7 +280,11 @@ export function walkAround(canvas: HTMLElement, way: SceneWay, yaw = 0, pitch = 
           dragged = true;
           canvas.setPointerCapture(event.pointerId);
         }
-        if (!press.walks) look(press.at[0] - at[0], press.at[1] - at[1], LOOK / (canvas.clientHeight || 400));
+        const others = [...down.values()].filter((one) => one !== press && !one.walks);
+        if (hands.zooms && !press.walks && others.length) {
+          const apart = (to: [number, number]) => Math.hypot(to[0] - others[0].at[0], to[1] - others[0].at[1]);
+          if (apart(press.at) > 0) hands.zoom *= apart(at) / apart(press.at);
+        } else if (!press.walks) look(press.at[0] - at[0], press.at[1] - at[1], LOOK / (canvas.clientHeight || 400));
         press.at = at;
       },
     ],
@@ -264,6 +293,11 @@ export function walkAround(canvas: HTMLElement, way: SceneWay, yaw = 0, pitch = 
       'click',
       (event: MouseEvent) => {
         if (dragged) return event.stopImmediatePropagation();
+        if (hands.pick) {
+          event.stopImmediatePropagation();
+          const { left, top, width, height } = canvas.getBoundingClientRect();
+          return taken() ? hands.pick(width / 2, height / 2) : hands.pick(event.clientX - left, event.clientY - top);
+        }
         if (hands.hand !== 'keys' || taken() || !canvas.requestPointerLock) return;
         // A page inside another page may not be allowed to take it. Then dragging looks round.
         Promise.resolve(canvas.requestPointerLock() as Promise<void> | void).catch(() => undefined);
@@ -276,6 +310,12 @@ export function walkAround(canvas: HTMLElement, way: SceneWay, yaw = 0, pitch = 
         if (event.ctrlKey || event.metaKey || event.altKey) return;
         const action = asks().find((one) => keysOf(one).includes(key));
         const moves = ['forward', 'back', 'left', 'right', 'turn_left', 'turn_right', 'run'].some((one) => keysOf(one).includes(key));
+        const closer = hands.zooms && !action ? { '+': 1.2, '=': 1.2, '-': 1 / 1.2, _: 1 / 1.2 }[key] : undefined;
+        if (closer) {
+          uses('keys');
+          hands.zoom *= closer;
+          return event.preventDefault();
+        }
         const climbs = hands.flying && ['jump', 'stance'].some((one) => keysOf(one).includes(key));
         if (!action && !moves && !climbs) return;
         uses('keys');
@@ -283,6 +323,14 @@ export function walkAround(canvas: HTMLElement, way: SceneWay, yaw = 0, pitch = 
         if (action && !event.repeat && !held.has(key)) ask(action);
         held.add(key);
         event.preventDefault();
+      },
+    ],
+    [
+      'wheel',
+      (event: WheelEvent) => {
+        if (!hands.zooms) return;
+        event.preventDefault();
+        hands.zoom *= Math.exp(MathUtils.clamp(-event.deltaY, -100, 100) / 500);
       },
     ],
     ['keyup', (event: KeyboardEvent) => void held.delete(event.key.toLowerCase())],

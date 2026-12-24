@@ -84,7 +84,8 @@ export function useSceneMotion(
   }, [kind, holderRef]);
 
   useFrame((_state, delta) => {
-    if (!motion || !holderRef.current) return;
+    // Whoever is it moves it.
+    if (!motion || !holderRef.current || holderRef.current.userData.driven) return;
     time.current += Math.min(delta, LONGEST_FRAME_SECONDS) * motion.speed;
     placeSceneMotion(holderRef.current, motion, time.current, props?.position);
   });
