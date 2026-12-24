@@ -1,5 +1,6 @@
 /**
- * A ready-made world to walk in: a beach, made of shapes and colours only. No file, no address.
+ * Two ready-made worlds to walk in: a beach, and a forest behind its door, made of shapes and
+ * colours only. No file, no address.
  * One press opens it as the visitor's own scene, standing in it, with no sign-in and no request.
  *
  * BEACH_SCENE is what readScene() makes of BEACH_CODE, kept here for the same reason as the
@@ -45,7 +46,61 @@ export const BEACH_CODE = `composition "Beach" {
   }
   object "ChairSeat" { geometry: "cube" position: [-2.2, 0.3, 1.3] scale: [0.8, 0.1, 1.6] color: "#4a90e2" }
   object "ChairBack" { geometry: "cube" position: [-2.2, 0.68, 0.5] rotation: [-25, 0, 0] scale: [0.8, 0.8, 0.1] color: "#4a90e2" }
+  portal "ToForest" { position: [2, 1.2, -2.5] destination: "Forest" label: "To the forest" }
   object "Shell" { geometry: "sphere" position: [1.6, 0.06, 3.4] scale: [0.3, 0.16, 0.3] color: "#ffd9d0" }
+}
+
+composition "Forest" {
+  environment { skybox: "morning" ambient_light: 0.6 shadows: true fog: { color: "#c9d9c2", near: 14, far: 42 } }
+  camera "perspective" { position: [4, 2.2, 10] look_at: [0, 1.4, -2] }
+  object "Sun" { type: "directional_light" intensity: 1.5 color: "#fff1d0" position: [-7, 12, 5] }
+
+  object "Ground" { geometry: "cube" position: [0, -0.25, 0] scale: [50, 0.5, 50] color: "#6b8e3f" }
+  object "Path" { geometry: "cube" position: [0, 0.005, -1] scale: [1.6, 0.02, 15] color: "#a98a5c" }
+
+  portal "ToBeach" { position: [0, 1.2, 7] rotation: [0, 180, 0] destination: "Beach" label: "To the beach" color: "#ffe9b0" }
+
+  template "Trunk" { geometry: "cylinder" color: "#6b4423" }
+  template "Pine" { geometry: "cone" color: "#2f6b3a" }
+  object "Trunk1" using "Trunk" { position: [3, 1, 2] scale: [0.5, 2, 0.5] }
+  object "Pine1" using "Pine" { position: [3, 3.2, 2] scale: [2.8, 3, 2.8] }
+  object "Top1" using "Pine" { position: [3, 4.7, 2] scale: [2, 2.4, 2] }
+  object "Trunk2" using "Trunk" { position: [-3.2, 1, 0.5] scale: [0.6, 2, 0.6] }
+  object "Pine2" using "Pine" { position: [-3.2, 3.4, 0.5] scale: [3.2, 3.4, 3.2] }
+  object "Top2" using "Pine" { position: [-3.2, 5.1, 0.5] scale: [2.2, 2.6, 2.2] }
+  object "Trunk3" using "Trunk" { position: [3.6, 1, -4] scale: [0.6, 2, 0.6] }
+  object "Pine3" using "Pine" { position: [3.6, 3.6, -4] scale: [3.4, 3.8, 3.4] color: "#3b7d47" }
+  object "Trunk4" using "Trunk" { position: [-3.4, 1, -5] scale: [0.5, 2, 0.5] }
+  object "Pine4" using "Pine" { position: [-3.4, 3.3, -5] scale: [2.8, 3.2, 2.8] color: "#3b7d47" }
+  object "Trunk5" using "Trunk" { position: [-7, 1, -2] scale: [0.7, 2, 0.7] }
+  object "Pine5" using "Pine" { position: [-7, 4, -2] scale: [4, 4.6, 4] }
+  object "Trunk6" using "Trunk" { position: [7.5, 1, -1] scale: [0.7, 2, 0.7] }
+  object "Pine6" using "Pine" { position: [7.5, 4, -1] scale: [4, 4.6, 4] }
+  object "Trunk7" using "Trunk" { position: [1.4, 1, -11] scale: [0.7, 2, 0.7] }
+  object "Pine7" using "Pine" { position: [1.4, 4, -11] scale: [4, 4.6, 4] color: "#28592f" }
+  object "Trunk8" using "Trunk" { position: [-7, 1, -10] scale: [0.7, 2, 0.7] }
+  object "Pine8" using "Pine" { position: [-7, 4, -10] scale: [4, 4.6, 4] color: "#28592f" }
+
+  object "Trunk9" using "Trunk" { position: [-4, 1, 13] scale: [0.7, 2, 0.7] }
+  object "Pine9" using "Pine" { position: [-4, 4, 13] scale: [4, 4.6, 4] color: "#3b7d47" }
+  object "Trunk10" using "Trunk" { position: [3.5, 1, 14] scale: [0.7, 2, 0.7] }
+  object "Pine10" using "Pine" { position: [3.5, 4, 14] scale: [4, 4.6, 4] }
+
+  /* Click a mushroom and it lights up. */
+  object "Stem1" { geometry: "cylinder" position: [1.5, 0.14, 1.6] scale: [0.12, 0.28, 0.12] color: "#f3ead8" }
+  object "Mushroom1" { geometry: "sphere" position: [1.5, 0.32, 1.6] scale: [0.42, 0.26, 0.42] color: "#c8372d"
+    on_click() { this.emissive = this.emissive == "#ff8a5c" ? "#000000" : "#ff8a5c" }
+  }
+  object "Stem2" { geometry: "cylinder" position: [-1.4, 0.18, -1.2] scale: [0.14, 0.36, 0.14] color: "#f3ead8" }
+  object "Mushroom2" { geometry: "sphere" position: [-1.4, 0.42, -1.2] scale: [0.54, 0.32, 0.54] color: "#c8372d"
+    on_click() { this.emissive = this.emissive == "#ff8a5c" ? "#000000" : "#ff8a5c" }
+  }
+  object "Log" { geometry: "cylinder" position: [-1.9, 0.25, 2.6] rotation: [0, 30, 90] scale: [0.5, 1.8, 0.5] color: "#7a5230" }
+
+  /* These fall when you arrive. */
+  object "Pinecone1" { geometry: "sphere" position: [1.9, 3, -0.6] scale: 0.26 color: "#8a5a34" @physics(mass: 0.4, restitution: 0.2) }
+  object "Pinecone2" { geometry: "sphere" position: [-1.2, 3.4, 0.8] scale: 0.24 color: "#8a5a34" @physics(mass: 0.4, restitution: 0.2) }
+  object "Boulder" { geometry: "sphere" position: [0.7, 0.45, -3.6] scale: 0.8 color: "#8d9490" @physics(mass: 12) }
 }`;
 
 export const BEACH_SCENE: unknown = {"type":"group","props":{},"id":"Beach","children":[
@@ -83,4 +138,61 @@ export const BEACH_SCENE: unknown = {"type":"group","props":{},"id":"Beach","chi
 {"type":"mesh","props":{"position":[-2.2,0.3,1.3],"scale":[0.8,0.1,1.6],"color":"#4a90e2","hsType":"cube","args":[1,1,1]},"id":"ChairSeat","children":[],"traits":{},"directives":[]},
 {"type":"mesh","props":{"position":[-2.2,0.68,0.5],"rotation":[-25,0,0],"scale":[0.8,0.8,0.1],"color":"#4a90e2","hsType":"cube","args":[1,1,1]},"id":"ChairBack","children":[],"traits":{},"directives":[]},
 {"type":"mesh","props":{"position":[1.6,0.06,3.4],"scale":[0.3,0.16,0.3],"color":"#ffd9d0","hsType":"sphere","args":[0.5,32,32]},"id":"Shell","children":[],"traits":{},"directives":[]},
-{"type":"Camera","props":{"position":[0.4,1.7,7],"lookAt":[1.4,1.2,-2],"cameraType":"perspective"},"id":"__camera","children":[],"traits":{},"directives":[]}],"traits":{},"directives":[]};
+{"type":"Camera","props":{"position":[0.4,1.7,7],"lookAt":[1.4,1.2,-2],"cameraType":"perspective"},"id":"__camera","children":[],"traits":{},"directives":[]},
+{"type":"group","id":"ToForest","props":{"position":[2,1.2,-2.5],"userData":{"door":{"to":"Forest","width":1.3,"bottom":-1.2,"top":1.05}}},"children":[
+{"type":"mesh","props":{"hsType":"cube","args":[1,1,1],"position":[-0.725,-0.075,0],"scale":[0.15,2.25,0.2],"color":"#6b4f3a"},"children":[],"traits":{},"directives":[]},
+{"type":"mesh","props":{"hsType":"cube","args":[1,1,1],"position":[0.725,-0.075,0],"scale":[0.15,2.25,0.2],"color":"#6b4f3a"},"children":[],"traits":{},"directives":[]},
+{"type":"mesh","props":{"hsType":"cube","args":[1,1,1],"position":[0,1.125,0],"scale":[1.6,0.15,0.2],"color":"#6b4f3a"},"children":[],"traits":{},"directives":[]},
+{"type":"mesh","props":{"hsType":"cube","args":[1,1,1],"position":[0,-0.075,0],"scale":[1.3,2.25,0.02],"color":"#8fd3ff","materialProps":{"emissive":"#8fd3ff","emissiveIntensity":0.6,"opacity":0.6,"transparent":true},"physics":false,"castShadow":false,"receiveShadow":false},"children":[],"traits":{},"directives":[]},
+{"type":"Text","props":{"text":"To the forest","position":[0,1.5,0.02],"rotation":[0,0,0],"fontSize":0.26,"color":"#ffffff","oneSided":true},"children":[],"traits":{},"directives":[]},
+{"type":"Text","props":{"text":"To the forest","position":[0,1.5,-0.02],"rotation":[0,180,0],"fontSize":0.26,"color":"#ffffff","oneSided":true},"children":[],"traits":{},"directives":[]}],"traits":{},"directives":[]},
+{"type":"World","id":"Forest","props":{},"children":[
+{"type":"Environment","props":{"background":true,"preset":"morning","shadows":true},"children":[],"traits":{},"directives":[]},
+{"type":"ambientLight","props":{"intensity":0.6},"children":[],"traits":{},"directives":[]},
+{"type":"fog","props":{"attach":"fog","color":"#c9d9c2","near":14,"far":42},"children":[],"traits":{},"directives":[]},
+{"type":"directionalLight","props":{"intensity":1.5,"color":"#fff1d0","position":[-7,12,5],"castShadow":true},"id":"Sun","children":[],"traits":{},"directives":[]},
+{"type":"mesh","props":{"position":[0,-0.25,0],"scale":[50,0.5,50],"color":"#6b8e3f","hsType":"cube","args":[1,1,1]},"id":"Ground","children":[],"traits":{},"directives":[]},
+{"type":"mesh","props":{"position":[0,0.005,-1],"scale":[1.6,0.02,15],"color":"#a98a5c","hsType":"cube","args":[1,1,1]},"id":"Path","children":[],"traits":{},"directives":[]},
+{"type":"mesh","props":{"color":"#6b4423","position":[3,1,2],"scale":[0.5,2,0.5],"hsType":"cylinder","args":[0.5,0.5,1,32]},"id":"Trunk1","children":[],"traits":{},"directives":[]},
+{"type":"mesh","props":{"color":"#2f6b3a","position":[3,3.2,2],"scale":[2.8,3,2.8],"hsType":"cone","args":[0.5,0,1,4]},"id":"Pine1","children":[],"traits":{},"directives":[]},
+{"type":"mesh","props":{"color":"#2f6b3a","position":[3,4.7,2],"scale":[2,2.4,2],"hsType":"cone","args":[0.5,0,1,4]},"id":"Top1","children":[],"traits":{},"directives":[]},
+{"type":"mesh","props":{"color":"#6b4423","position":[-3.2,1,0.5],"scale":[0.6,2,0.6],"hsType":"cylinder","args":[0.5,0.5,1,32]},"id":"Trunk2","children":[],"traits":{},"directives":[]},
+{"type":"mesh","props":{"color":"#2f6b3a","position":[-3.2,3.4,0.5],"scale":[3.2,3.4,3.2],"hsType":"cone","args":[0.5,0,1,4]},"id":"Pine2","children":[],"traits":{},"directives":[]},
+{"type":"mesh","props":{"color":"#2f6b3a","position":[-3.2,5.1,0.5],"scale":[2.2,2.6,2.2],"hsType":"cone","args":[0.5,0,1,4]},"id":"Top2","children":[],"traits":{},"directives":[]},
+{"type":"mesh","props":{"color":"#6b4423","position":[3.6,1,-4],"scale":[0.6,2,0.6],"hsType":"cylinder","args":[0.5,0.5,1,32]},"id":"Trunk3","children":[],"traits":{},"directives":[]},
+{"type":"mesh","props":{"position":[3.6,3.6,-4],"scale":[3.4,3.8,3.4],"color":"#3b7d47","hsType":"cone","args":[0.5,0,1,4]},"id":"Pine3","children":[],"traits":{},"directives":[]},
+{"type":"mesh","props":{"color":"#6b4423","position":[-3.4,1,-5],"scale":[0.5,2,0.5],"hsType":"cylinder","args":[0.5,0.5,1,32]},"id":"Trunk4","children":[],"traits":{},"directives":[]},
+{"type":"mesh","props":{"position":[-3.4,3.3,-5],"scale":[2.8,3.2,2.8],"color":"#3b7d47","hsType":"cone","args":[0.5,0,1,4]},"id":"Pine4","children":[],"traits":{},"directives":[]},
+{"type":"mesh","props":{"color":"#6b4423","position":[-7,1,-2],"scale":[0.7,2,0.7],"hsType":"cylinder","args":[0.5,0.5,1,32]},"id":"Trunk5","children":[],"traits":{},"directives":[]},
+{"type":"mesh","props":{"color":"#2f6b3a","position":[-7,4,-2],"scale":[4,4.6,4],"hsType":"cone","args":[0.5,0,1,4]},"id":"Pine5","children":[],"traits":{},"directives":[]},
+{"type":"mesh","props":{"color":"#6b4423","position":[7.5,1,-1],"scale":[0.7,2,0.7],"hsType":"cylinder","args":[0.5,0.5,1,32]},"id":"Trunk6","children":[],"traits":{},"directives":[]},
+{"type":"mesh","props":{"color":"#2f6b3a","position":[7.5,4,-1],"scale":[4,4.6,4],"hsType":"cone","args":[0.5,0,1,4]},"id":"Pine6","children":[],"traits":{},"directives":[]},
+{"type":"mesh","props":{"color":"#6b4423","position":[1.4,1,-11],"scale":[0.7,2,0.7],"hsType":"cylinder","args":[0.5,0.5,1,32]},"id":"Trunk7","children":[],"traits":{},"directives":[]},
+{"type":"mesh","props":{"position":[1.4,4,-11],"scale":[4,4.6,4],"color":"#28592f","hsType":"cone","args":[0.5,0,1,4]},"id":"Pine7","children":[],"traits":{},"directives":[]},
+{"type":"mesh","props":{"color":"#6b4423","position":[-7,1,-10],"scale":[0.7,2,0.7],"hsType":"cylinder","args":[0.5,0.5,1,32]},"id":"Trunk8","children":[],"traits":{},"directives":[]},
+{"type":"mesh","props":{"position":[-7,4,-10],"scale":[4,4.6,4],"color":"#28592f","hsType":"cone","args":[0.5,0,1,4]},"id":"Pine8","children":[],"traits":{},"directives":[]},
+{"type":"mesh","props":{"color":"#6b4423","position":[-4,1,13],"scale":[0.7,2,0.7],"hsType":"cylinder","args":[0.5,0.5,1,32]},"id":"Trunk9","children":[],"traits":{},"directives":[]},
+{"type":"mesh","props":{"position":[-4,4,13],"scale":[4,4.6,4],"color":"#3b7d47","hsType":"cone","args":[0.5,0,1,4]},"id":"Pine9","children":[],"traits":{},"directives":[]},
+{"type":"mesh","props":{"color":"#6b4423","position":[3.5,1,14],"scale":[0.7,2,0.7],"hsType":"cylinder","args":[0.5,0.5,1,32]},"id":"Trunk10","children":[],"traits":{},"directives":[]},
+{"type":"mesh","props":{"color":"#2f6b3a","position":[3.5,4,14],"scale":[4,4.6,4],"hsType":"cone","args":[0.5,0,1,4]},"id":"Pine10","children":[],"traits":{},"directives":[]},
+{"type":"mesh","props":{"position":[1.5,0.14,1.6],"scale":[0.12,0.28,0.12],"color":"#f3ead8","hsType":"cylinder","args":[0.5,0.5,1,32]},"id":"Stem1","children":[],"traits":{},"directives":[]},
+{"type":"mesh","props":{"position":[1.5,0.32,1.6],"scale":[0.42,0.26,0.42],"color":"#c8372d","on_click":
+{"type":"EventHandler","parameters":[],"body":[]},"hsType":"sphere","args":[0.5,32,32]},"id":"Mushroom1","children":[],"traits":{},"directives":[],"whenThen":[{"on":"click","then":[{"of":"this","look":"emissive","to":{"ask":{"of":"this","look":"emissive","is":"#ff8a5c"},"yes":{"is":"#000000"},"no":{"is":"#ff8a5c"}}}]}]},
+{"type":"mesh","props":{"position":[-1.4,0.18,-1.2],"scale":[0.14,0.36,0.14],"color":"#f3ead8","hsType":"cylinder","args":[0.5,0.5,1,32]},"id":"Stem2","children":[],"traits":{},"directives":[]},
+{"type":"mesh","props":{"position":[-1.4,0.42,-1.2],"scale":[0.54,0.32,0.54],"color":"#c8372d","on_click":
+{"type":"EventHandler","parameters":[],"body":[]},"hsType":"sphere","args":[0.5,32,32]},"id":"Mushroom2","children":[],"traits":{},"directives":[],"whenThen":[{"on":"click","then":[{"of":"this","look":"emissive","to":{"ask":{"of":"this","look":"emissive","is":"#ff8a5c"},"yes":{"is":"#000000"},"no":{"is":"#ff8a5c"}}}]}]},
+{"type":"mesh","props":{"position":[-1.9,0.25,2.6],"rotation":[0,30,90],"scale":[0.5,1.8,0.5],"color":"#7a5230","hsType":"cylinder","args":[0.5,0.5,1,32]},"id":"Log","children":[],"traits":{},"directives":[]},
+{"type":"mesh","props":{"position":[1.9,3,-0.6],"scale":[0.26,0.26,0.26],"color":"#8a5a34","rigidBody":{"mass":0.4,"restitution":0.2,"type":"dynamic"},"collider":
+{"type":"auto"},"materialProps":{"roughness":0.5},"hsType":"sphere","args":[0.5,32,32]},"id":"Pinecone1","children":[],"traits":{},"directives":[]},
+{"type":"mesh","props":{"position":[-1.2,3.4,0.8],"scale":[0.24,0.24,0.24],"color":"#8a5a34","rigidBody":{"mass":0.4,"restitution":0.2,"type":"dynamic"},"collider":
+{"type":"auto"},"materialProps":{"roughness":0.5},"hsType":"sphere","args":[0.5,32,32]},"id":"Pinecone2","children":[],"traits":{},"directives":[]},
+{"type":"mesh","props":{"position":[0.7,0.45,-3.6],"scale":[0.8,0.8,0.8],"color":"#8d9490","rigidBody":{"mass":12,"type":"dynamic"},"collider":
+{"type":"auto"},"materialProps":{"roughness":0.5},"hsType":"sphere","args":[0.5,32,32]},"id":"Boulder","children":[],"traits":{},"directives":[]},
+{"type":"Camera","props":{"position":[4,2.2,10],"lookAt":[0,1.4,-2],"cameraType":"perspective"},"id":"__camera","children":[],"traits":{},"directives":[]},
+{"type":"group","id":"ToBeach","props":{"position":[0,1.2,7],"rotation":[0,180,0],"userData":{"door":{"to":"Beach","width":1.3,"bottom":-1.2,"top":1.05}}},"children":[
+{"type":"mesh","props":{"hsType":"cube","args":[1,1,1],"position":[-0.725,-0.075,0],"scale":[0.15,2.25,0.2],"color":"#6b4f3a"},"children":[],"traits":{},"directives":[]},
+{"type":"mesh","props":{"hsType":"cube","args":[1,1,1],"position":[0.725,-0.075,0],"scale":[0.15,2.25,0.2],"color":"#6b4f3a"},"children":[],"traits":{},"directives":[]},
+{"type":"mesh","props":{"hsType":"cube","args":[1,1,1],"position":[0,1.125,0],"scale":[1.6,0.15,0.2],"color":"#6b4f3a"},"children":[],"traits":{},"directives":[]},
+{"type":"mesh","props":{"hsType":"cube","args":[1,1,1],"position":[0,-0.075,0],"scale":[1.3,2.25,0.02],"color":"#ffe9b0","materialProps":{"emissive":"#ffe9b0","emissiveIntensity":0.6,"opacity":0.6,"transparent":true},"physics":false,"castShadow":false,"receiveShadow":false},"children":[],"traits":{},"directives":[]},
+{"type":"Text","props":{"text":"To the beach","position":[0,1.5,0.02],"rotation":[0,0,0],"fontSize":0.26,"color":"#ffffff","oneSided":true},"children":[],"traits":{},"directives":[]},
+{"type":"Text","props":{"text":"To the beach","position":[0,1.5,-0.02],"rotation":[0,180,0],"fontSize":0.26,"color":"#ffffff","oneSided":true},"children":[],"traits":{},"directives":[]}],"traits":{},"directives":[]}]}],"traits":{},"directives":[]};

@@ -4,16 +4,18 @@
  *   1. It opens with no request and no sign-in, as the visitor's own scene.
  *   2. The window shows all of it: its data is what Studio reads from its text, nothing missing.
  *   3. In it, put together as the window does: you stand on the sand, a palm stops you, the
- *      coconuts land, and you can walk down into the water.
+ *      coconuts land, you can walk down into the water, and its door leads to the forest and back.
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { BoxGeometry, ConeGeometry, CylinderGeometry, Group, Mesh, Scene, SphereGeometry, Vector3 } from 'three';
+import { BoxGeometry, ConeGeometry, CylinderGeometry, Group, Mesh, Scene, SphereGeometry, Vector3, type Object3D } from 'three';
+import type { R3FNode } from '@holoscript/core';
 
 import { sceneForWindow } from '../../r3f-renderer/src/utils/sceneForWindow';
 import { bodyOf } from '../../r3f-renderer/src/utils/sceneBodies';
 import { Falling } from '../../r3f-renderer/src/utils/falling';
+import { Doorways, comeOut, worldsOf } from '../../r3f-renderer/src/utils/doors';
 import { EYES, Walker } from '../../r3f-renderer/src/utils/walker';
 import { BEACH_CODE, BEACH_SCENE } from '../lib/beach';
 import { readScene } from '../lib/sceneFromCode';
@@ -39,7 +41,7 @@ describe('the ready-made beach', () => {
   });
 
   /** The beach as the window draws it: MeshNode's holder and mesh for each thing. */
-  function beach() {
+  function beach(at = 0) {
     const root = new Scene();
     const named = new Map<string, Mesh>();
     const shapes: Record<string, () => Mesh> = {
@@ -48,17 +50,27 @@ describe('the ready-made beach', () => {
       cylinder: () => new Mesh(new CylinderGeometry(0.5, 0.5, 1, 32)),
       cone: () => new Mesh(new ConeGeometry(0.5, 1, 32)),
     };
-    for (const node of sceneForWindow(BEACH_SCENE as never).children ?? []) {
-      if (node.type !== 'mesh') continue;
+    const drawIn = (parent: Object3D, node: R3FNode) => {
+      if (node.type === 'group') {
+        const { position = [0, 0, 0], rotation = [0, 0, 0], userData } = node.props as { position?: Three; rotation?: Three; userData?: object };
+        const group = new Group();
+        group.position.set(...position);
+        group.rotation.set(...rotation);
+        Object.assign(group.userData, userData);
+        parent.add(group);
+        for (const child of node.children ?? []) drawIn(group, child);
+      }
+      if (node.type !== 'mesh') return;
       const props = node.props as { hsType: string; position?: Three; rotation?: Three; scale?: Three };
       const mesh = (shapes[props.hsType] ?? shapes.cube)();
       mesh.position.set(...(props.position ?? [0, 0, 0]));
       mesh.rotation.set(...(props.rotation ?? [0, 0, 0]));
       mesh.scale.set(...(props.scale ?? [1, 1, 1]));
       mesh.userData.body = bodyOf(node.props);
-      root.add(new Group().add(mesh));
+      parent.add(new Group().add(mesh));
       named.set(String(node.id), mesh);
-    }
+    };
+    for (const node of sceneForWindow(worldsOf(BEACH_SCENE as never)[at]).children ?? []) drawIn(root, node);
     root.updateMatrixWorld(true);
     return { root, where: (name: string) => named.get(name)!.getWorldPosition(new Vector3()) };
   }
@@ -116,5 +128,28 @@ describe('the ready-made beach', () => {
     expect(walker.feet.z).toBeLessThan(-14);
     expect(heights.at(-1)).toBeLessThan(-0.8);
     heights.forEach((y, i) => i && expect(Math.abs(y - heights[i - 1])).toBeLessThan(0.1));
+  });
+
+  it('its door leads to the forest, whose door leads back, and there is room to come out of both', () => {
+    let from = 'Beach';
+    for (const [at, to] of [[0, 'Forest'], [1, 'Beach']] as const) {
+      const { root } = beach(at);
+      const walker = new Walker();
+      walker.see(root);
+      const out = comeOut(root, to)!;
+      walker.start([out.at.x, out.at.y + EYES, out.at.z], out.towards.toArray());
+      expect(walker.feet.y).toBeCloseTo(0, 1);
+      const away = out.towards.clone().sub(out.at).normalize();
+      go(walker, away.x, away.z, 1);
+      expect(walker.feet.distanceTo(out.at)).toBeGreaterThan(0.9);
+      const doorways = new Doorways();
+      let gone: string | null = null;
+      for (let i = 0; i < 80 && !gone; i++) {
+        go(walker, -away.x, -away.z, 0.04);
+        gone = doorways.through(root, walker.feet);
+      }
+      expect([from, gone]).toEqual([from, to]);
+      from = to;
+    }
   });
 });

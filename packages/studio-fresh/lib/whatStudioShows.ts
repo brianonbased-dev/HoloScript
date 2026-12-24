@@ -113,7 +113,7 @@ const OWN_MATERIAL = new Set([
   'emissiveIntensity', 'emissive_intensity', 'transmission', 'thickness', 'ior', 'clearcoat',
 ]);
 
-type Place = 'own_material' | 'root' | 'object' | 'text' | 'group' | 'light' | 'material' | 'environment' | 'camera' | 'fog';
+type Place = 'own_material' | 'root' | 'portal' | 'object' | 'text' | 'group' | 'light' | 'material' | 'environment' | 'camera' | 'fog';
 /** The settings each kind of block may hold. */
 const SETTINGS: ReadonlyMap<Place, ReadonlySet<string>> = new Map<Place, ReadonlySet<string>>([
   ['root', new Set<string>()],
@@ -123,6 +123,8 @@ const SETTINGS: ReadonlyMap<Place, ReadonlySet<string>> = new Map<Place, Readonl
   ['light', new Set(LIGHT)],
   ['material', new Set(['preset', ...SURFACE])],
   ['own_material', OWN_MATERIAL],
+  // A door (core's SceneDoors.ts). sceneFromCode.ts names one that leads nowhere.
+  ['portal', new Set([...PLACE, 'destination', 'label', 'color'])],
   ['environment', new Set(['ambient_light', 'skybox', 'preset', 'fog', 'render_mode', 'shadows'])],
   ['camera', new Set([...AIM, ...LOOK, 'position', 'look_at', 'lookAt', 'fov', 'field_of_view'])],
   ['fog', new Set(['color', 'near', 'far'])],
@@ -448,6 +450,7 @@ export function notShown(code: string): string[] {
       else if (kind === 'object' || kind === 'template') inside('object', true);
       else if (kind === 'spatial_group' || kind === 'group') inside('group');
       else if (kind === 'environment') inside('environment');
+      else if (kind === 'portal' && place === 'root') inside('portal');
       else if (kind === 'camera' && place === 'root' && (!header[0] || header[0].text === 'perspective')) inside('camera');
       else if (kind === 'material' && place === 'object') inside('material');
       else if (kind === 'material' && place === 'root' && header[0]?.kind === 'text') inside('own_material');
@@ -481,6 +484,10 @@ export function notHollow(name: string): string {
 /** What is said of a thing asked both to fall and to move by itself. */
 export function notFalling(name: string): string {
   return `falling for ${tidy(name) ? `"${tidy(name)}"` : 'a thing'}, which has a movement of its own`;
+}
+/** What is said of a door to a world that is not there. */
+export function nowhere(name: string): string {
+  return `where ${tidy(name) ? `the door "${tidy(name)}"` : 'a door'} leads (there is no world of that name)`;
 }
 /** What is said of a view that could not be worked out. */
 export function notAimed(target: unknown): string {
@@ -529,6 +536,8 @@ export function studioGuide(): string {
     '- everything is solid without being told. physics: false on an object to go through it: use it for water, and for anything people should walk through',
     '- people can walk in the scene. Make it life size, 1 is one metre, with one large ground (a wide box or plane) under all of it. Put sloping sand under water so that people can wade',
     '- visible: false to hide a thing until something shows it',
+    '- a door people walk through to another world: portal "ToForest" { position: [2, 1.2, -3] rotation: [0, 0, 0] destination: "Forest" label: "To the forest" }',
+    '  The world behind it is a second composition "Forest" { ... } after the end of this one, with its own ground, sky and things, and a portal back whose destination is the name of the first composition. A door is 2.4 high, so on the ground its position is 1.2 up. People come out on its +z side. Only make another world when asked for one.',
     '- what a thing does when clicked or pointed at, inside that object:',
     '  on_click() { this.color = "#2255cc" }',
     '  on_click() { this.color = this.color == "#cc3333" ? "#2255cc" : "#cc3333" }',

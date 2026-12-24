@@ -4,7 +4,8 @@
  * Studio never opens a file, so a scene that says `import { Lid } from "./lids.holo"` can only be
  * shown whole when that file's text is pasted after it. The first composition is the scene. From
  * the ones after it come only the templates and materials it imports by name, and what those need.
- * What the other files show by themselves is left behind.
+ * What the other files show by themselves is left behind, unless a door in the scene leads there:
+ * then it is another world of this one (worlds.ts).
  *
  * A name that is not there, or that two files give a different meaning, is not guessed at: its
  * import stays in the text, and the page names it (whatStudioShows.ts). Text this cannot follow is
@@ -21,7 +22,8 @@ interface Import {
   names: string[];
   from: string;
 }
-interface Composition {
+export interface Composition {
+  name: string;
   /** Just after its opening bracket, and just after its closing one. */
   open: number;
   end: number;
@@ -34,7 +36,7 @@ const IMPORT = /import\s*\{([^{}]*)\}\s*from\s*("[^"\n]*"|'[^'\n]*')[ \t]*;?/y;
 const isNote = (piece: string) => piece.startsWith('//') || piece.startsWith('/*');
 const isQuoted = (piece: string) => piece.startsWith('"') || piece.startsWith("'");
 
-function outline(text: string): { imports: Import[]; compositions: Composition[] } | null {
+export function outline(text: string): { imports: Import[]; compositions: Composition[] } | null {
   const imports: Import[] = [];
   const compositions: Composition[] = [];
   let depth = 0;
@@ -51,7 +53,8 @@ function outline(text: string): { imports: Import[]; compositions: Composition[]
       const [kind] = said;
       if (depth === 0) {
         if (kind?.piece !== 'composition') return null;
-        now = { open: start + 1, end: 0, parts: [] };
+        const called = said.at(1)?.piece ?? '';
+        now = { name: isQuoted(called) ? called.slice(1, -1) : called, open: start + 1, end: 0, parts: [] };
       }
       const words = said.map((one) => one.piece);
       const from = Math.max(words.lastIndexOf('template'), words.lastIndexOf('material'));
@@ -83,6 +86,16 @@ function outline(text: string): { imports: Import[]; compositions: Composition[]
     } else said.push({ piece, start });
   }
   return depth === 0 ? { imports, compositions } : null;
+}
+
+/** Does anything in this text say `destination: "name"`? */
+function leadsTo(text: string, name: string): boolean {
+  const said = [...text.matchAll(PIECE)].map(([piece]) => piece).filter((piece) => !isNote(piece));
+  return said.some((piece, i) => said.at(i - 1) === 'destination' && isQuoted(piece) && sameName(piece.slice(1, -1), name));
+}
+/** Names of worlds are the same however they are capitalised (r3f-renderer's doors.ts holds the same rule). */
+export function sameName(a: string, b: string): boolean {
+  return a.trim().toLowerCase() === b.trim().toLowerCase();
 }
 
 /** The scene with its parts put in it, or the text as it was when there is nothing to gather. */
@@ -119,5 +132,7 @@ export function gatherParts(text: string): string {
   }
   head += text.slice(at, scene.open);
   const parts = [...taken.values()].map((said) => `\n  ${said}`).join('');
-  return `${head}${parts}${text.slice(scene.open, scene.end)}\n`;
+  const behindDoors = read.compositions.slice(1).filter(({ name }) => name && leadsTo(text, name));
+  const worlds = behindDoors.map(({ name, open, end }) => `\ncomposition "${name}" {${text.slice(open, end)}\n`);
+  return `${head}${parts}${text.slice(scene.open, scene.end)}\n${worlds.join('')}`;
 }

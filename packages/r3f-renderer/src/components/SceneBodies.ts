@@ -4,8 +4,10 @@
  */
 import { useEffect, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
+import type { RefObject } from 'react';
 import type { Object3D, PerspectiveCamera } from 'three';
 import { Falling } from '../utils/falling';
+import { Doorways } from '../utils/doors';
 import { TALL, WIDE, Walker } from '../utils/walker';
 import type { Hands } from '../utils/walkAround';
 
@@ -39,10 +41,21 @@ export function liveOn(
 export interface Walking {
   walker: Walker;
   hands: Hands;
+  doorways: Doorways;
 }
 
-export function SceneBodies({ falls, walking }: { falls: boolean; walking: { current: Walking | null } }): null {
-  const scene = useThree((state) => state.scene);
+interface SceneBodiesProps {
+  /** What holds the world. Only what is in it is felt and moved. */
+  root: RefObject<Object3D | null>;
+  /** Is the visitor in this world? In one they have left, everything stays as it was. */
+  here: boolean;
+  falls: boolean;
+  walking: { current: Walking | null };
+  /** They went through a door, to the world of this name. */
+  onDoor?: (to: string) => void;
+}
+
+export function SceneBodies({ root, here, falls, walking, onDoor }: SceneBodiesProps): null {
   const camera = useThree((state) => state.camera);
   const falling = useRef<Falling | null>(null);
   useEffect(() => {
@@ -54,8 +67,11 @@ export function SceneBodies({ falls, walking }: { falls: boolean; walking: { cur
     };
   }, [falls]);
   useFrame((_state, seconds) => {
-    if (falls || walking.current)
-      liveOn(scene, seconds, falling.current, walking.current && { ...walking.current, camera });
+    const world = root.current;
+    if (!world || !here || !(falls || walking.current)) return;
+    liveOn(world, seconds, falling.current, walking.current && { ...walking.current, camera });
+    const to = walking.current?.doorways.through(world, walking.current.walker.feet);
+    if (to) onDoor?.(to);
   });
   return null;
 }

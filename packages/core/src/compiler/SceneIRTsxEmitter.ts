@@ -75,7 +75,7 @@ const WINDOW_CAMERA_KEYS = ['position', 'fov', 'near', 'far'] as const;
  * A live 3D window. `windowRoot` is a compiled window composition: its camera goes on the canvas
  * and its other nodes (lights) are baked as a frame the window always draws. The scene itself is
  * NOT baked: it is the component's `scene` prop, so a scene that arrives while the page is open
- * (sent as text, see toPlainSceneIR) can be shown. The visitor may turn it by hand. Imports the renderer from its web-page entry.
+ * (sent as text, see toPlainSceneIR) can be shown. A new `visit` number starts it afresh. The visitor may turn it by hand. Imports the renderer from its web-page entry.
  */
 export function emitSceneWindowTsx(
   windowRoot: R3FNode,
@@ -110,12 +110,12 @@ export function emitSceneWindowTsx(
     '',
     `const ${frameConstName} = ${json(withoutCameras(windowRoot))} as unknown as HoloSceneIRRendererProps['node'];`,
     '',
-    `export function ${componentName}({ scene, walk }: { scene?: unknown; walk?: boolean }) {`,
+    `export function ${componentName}({ scene, walk, visit }: { scene?: unknown; walk?: boolean; visit?: number }) {`,
     '  return (',
     `    ${canvasOpen}`,
     background,
     `      <HoloSceneIRRenderer node={${frameConstName}} />`,
-    "      {scene ? <HoloSceneIRRenderer node={scene as HoloSceneIRRendererProps['node']} lookAround falls walk={walk} /> : null}",
+    "      {scene ? <HoloSceneIRRenderer key={visit} node={scene as HoloSceneIRRendererProps['node']} lookAround falls walk={walk} /> : null}",
     '    </Canvas>',
     '  );',
     '}',

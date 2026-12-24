@@ -3,7 +3,7 @@
  * a font from another site; this fetches nothing.
  */
 import { createElement, useContext, useLayoutEffect, useMemo, type ReactElement } from 'react';
-import { CanvasTexture, DoubleSide, SRGBColorSpace } from 'three';
+import { CanvasTexture, DoubleSide, FrontSide, SRGBColorSpace } from 'three';
 import { ReactionsContext } from './SceneReactions';
 
 /** Longer writing is cut, with a mark to show it. */
@@ -67,7 +67,7 @@ export function TextSign({ props, reacts = false }: { props: Record<string, unkn
       map: sign.texture,
       transparent: true,
       toneMapped: false,
-      side: DoubleSide,
+      side: props.oneSided ? FrontSide : DoubleSide,
       depthWrite: false,
     })
   );

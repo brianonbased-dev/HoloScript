@@ -24,7 +24,7 @@ composition "BuildScreen" {
   }
 
   object "Root" {
-    @hook { name: "useBuild", import: "../lib/useBuild", returns: "status, message, code, scene, view, signin, home, build, change, openScene, openStarter, openBeach, walk, standing, startWalking, stopWalking, back, saved, keptMessage, askingStartOver, openSaved, askStartOver, dontStartOver, startOver, single, canStartOver, helpers, addHelper, removeHelper, showCard, copyCard, startIdea, dropIdea, leaveIdea, lookAt, stopLooking, sayYes, sayNo, goBack" }
+    @hook { name: "useBuild", import: "../lib/useBuild", returns: "status, message, code, scene, view, signin, home, build, change, openScene, openStarter, openBeach, visit, walk, standing, startWalking, stopWalking, back, saved, keptMessage, askingStartOver, openSaved, askStartOver, dontStartOver, startOver, single, canStartOver, helpers, addHelper, removeHelper, showCard, copyCard, startIdea, dropIdea, leaveIdea, lookAt, stopLooking, sayYes, sayNo, goBack" }
     @layout { flex: "column", gap: "16px" }
     @theme { className: "fresh-root" }
 
@@ -43,7 +43,7 @@ composition "BuildScreen" {
     }
     object "SceneWindow" {
       @when { state: "single", eq: "scene" }
-      @slot { name: "SceneWindow", import: "../lib/SceneWindow", bind: "scene, walk" }
+      @slot { name: "SceneWindow", import: "../lib/SceneWindow", bind: "scene, walk, visit" }
     }
     object "WalkButton" {
       @when { state: "standing", eq: "looking" }

@@ -1,4 +1,5 @@
-import { createElement, useMemo, type ReactElement } from 'react';
+import { Fragment, createElement, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from 'react';
+import type { Group } from 'three';
 import type { R3FNode } from '@holoscript/core';
 import { readSceneMotion } from '@holoscript/core/compiler/scene-render-helpers';
 import { MeshNode } from './MeshNode';
@@ -6,7 +7,9 @@ import { ReactionsContext, useSceneReactions } from './SceneReactions';
 import { SceneMotionGroup } from './SceneMotionGroup';
 import { SceneSurroundings } from './SceneSurroundings';
 import { TextSign } from './TextSign';
+import { sameWorld, worldsOf } from '../utils/doors';
 import { sceneForWindow } from '../utils/sceneForWindow';
+import type { Hands } from '../utils/walkAround';
 
 export type SceneIRRenderableKind = 'mesh' | 'light' | 'group';
 
@@ -62,11 +65,77 @@ export function sceneIRRenderableKind(type: string): SceneIRRenderableKind {
   return 'group';
 }
 
-export function HoloSceneIRRenderer(props: HoloSceneIRRendererProps): ReactElement {
+interface WorldProps extends HoloSceneIRRendererProps {
+  here: boolean;
+  arrival: { from: string } | null;
+  hands: { current: Hands | null };
+  onDoor: (to: string) => void;
+}
+
+interface Visit {
+  /** The scene's own name. */
+  of: string | undefined;
+  here: string | null;
+  arrival: { from: string } | null;
+}
+
+/** One world. Out of sight it stays as the visitor left it: nothing in it moves, is felt or can be clicked. */
+function World(props: WorldProps): ReactElement {
+  const { here, arrival, hands, onDoor } = props;
+  const root = useRef<Group>(null);
   const { scene, pointer } = useSceneReactions(props.node);
   const node = useMemo(() => sceneForWindow(scene), [scene]);
-  const drawn = createElement(ReactionsContext.Provider, { value: pointer }, renderSceneIRNode(node, props));
-  return createElement(SceneSurroundings, { node: props.node, byHand: props.lookAround, falls: props.falls, walk: props.walk }, drawn);
+  // A click is looked for on everything, seen or not, so what is out of sight is taken off that list.
+  useLayoutEffect(() => {
+    root.current?.traverse(({ layers }) => (here ? layers.enable(0) : layers.disableAll()));
+  }, [here, node]);
+  const drawn = createElement(ReactionsContext.Provider, { value: here ? pointer : null }, renderSceneIRNode(node, props));
+  return createElement(
+    SceneSurroundings,
+    { node: props.node, root, here, arrival, hands, onDoor, byHand: props.lookAround, falls: props.falls, walk: props.walk },
+    createElement('group', { ref: root, visible: here }, drawn)
+  );
+}
+
+export function HoloSceneIRRenderer(props: HoloSceneIRRendererProps): ReactElement {
+  const worlds = useMemo(() => worldsOf(props.node), [props.node]);
+  // Which world the visitor is in, by name; null is the first. The ones they have been to stay as they left them.
+  const of = props.node.id;
+  const [seen, setVisit] = useState<Visit>({ of, here: null, arrival: null });
+  const visit: Visit = seen.of === of ? seen : { of, here: null, arrival: null }; // another scene starts at its first
+  const found = visit.here === null ? 0 : worlds.findIndex((world) => sameWorld(world.id, visit.here!));
+  const at = Math.max(found, 0);
+  const been = useRef(new Set<number>());
+  if (found < 0 || seen.of !== of || worlds.length === 1) been.current.clear();
+  been.current.add(at);
+
+  const onDoor = useCallback(
+    (to: string) => {
+      const next = worlds.find((world) => sameWorld(world.id, to));
+      if (next) setVisit({ of, here: next === worlds[0] ? null : next.id!, arrival: { from: worlds[at].id ?? '' } });
+    },
+    [worlds, at, of]
+  );
+  // Another scene, or one the world they were in was taken out of.
+  useEffect(() => {
+    if (found < 0 || seen.of !== of) setVisit({ of, here: null, arrival: null });
+  }, [found, seen, of]);
+  // Someone who stopped walking starts again where the scene is looked at from, not at the door.
+  const hands = useRef<Hands | null>(null);
+  useLayoutEffect(() => {
+    if (!props.walk) setVisit((was) => (was.arrival ? { ...was, arrival: null } : was));
+    return () => {
+      hands.current?.stop();
+      hands.current = null;
+    };
+  }, [props.walk]);
+
+  const drawn = worlds.map((node, i) =>
+    been.current.has(i)
+      ? createElement(World, { ...props, key: i, node, here: i === at, arrival: visit.arrival, hands, onDoor })
+      : null
+  );
+  return createElement(Fragment, null, ...drawn);
 }
 
 export function renderSceneIRNode(
@@ -86,7 +155,7 @@ export function renderSceneIRNode(
       onSelect: options.onSelect,
       onRemove: options.onRemove,
       onRef: options.onRef,
-      isSelected: options.selectedId === node.id,
+      isSelected: node.id !== undefined && options.selectedId === node.id,
       isBreakMode: options.isBreakMode,
       draftMode: options.draftMode,
       draftColor: options.draftColor,

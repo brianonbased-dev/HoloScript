@@ -11,14 +11,16 @@ import {
   useRef,
   type ReactElement,
   type ReactNode,
+  type RefObject,
 } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Color, Fog, MathUtils, type Mesh, type Object3D, type PerspectiveCamera, type Texture } from 'three';
 import type { R3FNode } from '@holoscript/core';
 import { skyNamed, skyTexture } from '../utils/skies';
 import { lookAround, type LookRules } from '../utils/lookAround';
-import { walkAround } from '../utils/walkAround';
-import { Walker } from '../utils/walker';
+import { walkAround, type Hands } from '../utils/walkAround';
+import { Doorways, comeOut } from '../utils/doors';
+import { EYES, Walker } from '../utils/walker';
 import { SceneBodies, type Walking } from './SceneBodies';
 import { anyShadow, findNode } from '../utils/sceneForWindow';
 
@@ -59,6 +61,15 @@ const WALKING_VIEW = 70;
 
 interface SceneSurroundingsProps {
   node: R3FNode;
+  /** What holds the world this is around. */
+  root: RefObject<Object3D | null>;
+  /** Is the visitor in this world? A scene can hold several, with doors between them. */
+  here?: boolean;
+  /** The world they just came from, through a door. A new one each time. */
+  arrival?: { from: string } | null;
+  /** The hands that walk, kept while a visitor goes from one world to the next. */
+  hands: { current: Hands | null };
+  onDoor?: (to: string) => void;
   /** May the visitor turn the view by hand? */
   byHand?: boolean;
   /** Do things with `@physics` fall? */
@@ -70,6 +81,11 @@ interface SceneSurroundingsProps {
 
 export function SceneSurroundings({
   node,
+  root,
+  here = true,
+  arrival = null,
+  hands,
+  onDoor,
   byHand = false,
   falls = false,
   walk = false,
@@ -96,7 +112,7 @@ export function SceneSurroundings({
   const fog = fogs[fogs.length - 1]?.props;
   const fogText = fog ? JSON.stringify([fog.color, fog.near, fog.far]) : '';
   useLayoutEffect(() => {
-    if (!fogText && !sky && !plain) return undefined;
+    if (!here || (!fogText && !sky && !plain)) return undefined;
     const before = { background: scene.background, fog: scene.fog };
     if (fogText) {
       const [color, near, far] = JSON.parse(fogText) as [string, number, number];
@@ -109,7 +125,7 @@ export function SceneSurroundings({
       scene.background = before.background;
       scene.fog = before.fog;
     };
-  }, [scene, sky, plain, texture, fogText]);
+  }, [scene, sky, plain, texture, fogText, here]);
 
   const view = findNode(node, 'Camera')?.props;
   const { min_distance_m, max_distance_m, min_pitch_deg, max_pitch_deg, min_yaw_deg, max_yaw_deg } =
@@ -128,7 +144,7 @@ export function SceneSurroundings({
   const invalidate = useThree((state) => state.invalidate);
   // A changed scene with the same view keeps the visitor's own turn of it.
   useLayoutEffect(() => {
-    if (!viewText) return undefined;
+    if (!viewText || !here) return undefined;
     const [from, to, fov, rules] = JSON.parse(viewText) as [unknown, unknown, unknown, LookRules];
     const lens = (camera as PerspectiveCamera).isPerspectiveCamera
       ? (camera as PerspectiveCamera)
@@ -140,22 +156,27 @@ export function SceneSurroundings({
     };
     const place = point(from);
     if (place) camera.position.set(...place);
-    const target = point(to) ?? [0, 0, 0];
-    camera.lookAt(...target);
+    const looksAt = point(to) ?? [0, 0, 0];
+    camera.lookAt(...looksAt);
     if (lens && typeof fov === 'number' && fov > 0 && fov < 180) lens.fov = fov;
     lens?.updateProjectionMatrix();
     let stop: (() => void) | undefined;
     if (walk) {
       const walker = new Walker();
+      const world = root.current ?? scene;
       scene.updateMatrixWorld(true);
-      walker.see(scene);
-      const from = camera.position.toArray();
+      walker.see(world);
+      const out = arrival && comeOut(world, arrival.from);
+      const from = out ? out.at.setY(out.at.y + EYES).toArray() : camera.position.toArray();
+      const target = out ? out.towards.toArray() : looksAt;
       walker.start(from, target);
       // Facing what the scene looks at, level. Someone standing on it already faces the same way as before.
       const [x, z] = [target[0] - walker.feet.x, target[2] - walker.feet.z];
       const [dx, dz] = Math.hypot(x, z) > 0.5 ? [x, z] : [target[0] - from[0], target[2] - from[2]];
-      const hands = walkAround(gl.domElement, MathUtils.radToDeg(Math.atan2(-dx, -dz)));
-      walking.current = { walker, hands };
+      const mine = (hands.current ??= walkAround(gl.domElement));
+      mine.yaw = MathUtils.radToDeg(Math.atan2(-dx, -dz));
+      mine.pitch = 0;
+      walking.current = { walker, hands: mine, doorways: new Doorways() };
       const near = lens?.near;
       if (lens) {
         lens.fov = WALKING_VIEW;
@@ -163,11 +184,10 @@ export function SceneSurroundings({
         lens.updateProjectionMatrix();
       }
       stop = () => {
-        hands.stop();
         walking.current = null;
         if (lens && near !== undefined) lens.near = near;
       };
-    } else if (byHand) stop = lookAround(gl.domElement, camera, target, rules, invalidate);
+    } else if (byHand) stop = lookAround(gl.domElement, camera, looksAt, rules, invalidate);
     return () => {
       stop?.();
       camera.position.copy(before.position);
@@ -175,9 +195,9 @@ export function SceneSurroundings({
       if (lens && before.fov !== undefined) lens.fov = before.fov;
       lens?.updateProjectionMatrix();
     };
-  }, [camera, gl, scene, invalidate, byHand, walk, viewText]);
+  }, [camera, gl, scene, root, hands, invalidate, byHand, walk, viewText, here, walk ? arrival : null]);
 
-  const shadows = anyShadow(node);
+  const shadows = anyShadow(node) && here;
   const switchedOn = useRef(false);
   const switchOn = () => {
     if (!shadows || gl.shadowMap.enabled) return;
@@ -201,6 +221,6 @@ export function SceneSurroundings({
     SurroundingsContext.Provider,
     { value: roomTexture ?? texture },
     children,
-    falls || walk ? createElement(SceneBodies, { falls, walking }) : null
+    falls || walk ? createElement(SceneBodies, { root, here, falls, walking, onDoor }) : null
   );
 }

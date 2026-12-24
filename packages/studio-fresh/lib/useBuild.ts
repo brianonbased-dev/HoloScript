@@ -224,7 +224,8 @@ export function useBuild() {
     setKept('');
   }, [show]);
 
-  // Counts the times a visitor went to a ready-made world: they arrive standing in it (useWalk.ts).
+  // Counts the times a visitor went to a ready-made world: they arrive standing in it (useWalk.ts),
+  // and it starts afresh, from its first world (the window's `visit`).
   const [arrived, setArrived] = useState(0);
   /** A ready-made world, opened as the visitor's own. Like the starter it needs no sign-in and no request. */
   const openBeach = useCallback(() => {
@@ -390,7 +391,7 @@ export function useBuild() {
   const canStartOver = saved || helpers.anything;
   const walking = useWalk(single, arrived);
   return {
-    status, message, code, scene, view, signin, home, build, change, openScene, openStarter, openBeach, ...walking,
+    status, message, code, scene, view, signin, home, build, change, openScene, openStarter, openBeach, visit: arrived, ...walking,
     single, canStartOver, helpers: helpers.shown, addHelper: helpers.add, removeHelper: helpers.remove, showCard: helpers.showCard,
     startIdea: helpers.startIdea, dropIdea: helpers.dropIdea, leaveIdea: helpers.leave, lookAt: helpers.look, stopLooking: helpers.stopLooking,
     sayYes: helpers.sayYes, sayNo: helpers.sayNo, goBack: helpers.goBack, copyCard: helpers.copyCard,

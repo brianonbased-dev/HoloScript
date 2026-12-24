@@ -58,12 +58,12 @@ const SceneWindowFrameIR = {
   "directives": []
 } as unknown as HoloSceneIRRendererProps['node'];
 
-export function SceneWindow({ scene, walk }: { scene?: unknown; walk?: boolean }) {
+export function SceneWindow({ scene, walk, visit }: { scene?: unknown; walk?: boolean; visit?: number }) {
   return (
     <Canvas camera={{"position":[0,2.5,6],"fov":50}}>
       <color attach="background" args={["#f4f4f5"]} />
       <HoloSceneIRRenderer node={SceneWindowFrameIR} />
-      {scene ? <HoloSceneIRRenderer node={scene as HoloSceneIRRendererProps['node']} lookAround falls walk={walk} /> : null}
+      {scene ? <HoloSceneIRRenderer key={visit} node={scene as HoloSceneIRRendererProps['node']} lookAround falls walk={walk} /> : null}
     </Canvas>
   );
 }

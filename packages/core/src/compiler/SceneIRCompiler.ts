@@ -3,6 +3,7 @@ import type { HoloComposition, CompositionChild } from '../types/index';
 import type { HoloDomainBlock, HoloEffect, HoloEventHandler, HoloValue } from '../parser/HoloCompositionTypes';
 import { handlersWithTemplate, readSceneReactions, settleSceneReactions, type SceneMoment, type SceneReaction } from './SceneReactions';
 import { settleScenePlaces, type ScenePlaceWord } from './ScenePlaces';
+import { sceneDoor } from './SceneDoors';
 import { isWorldMode, settleSceneCamera, settleWorldMode } from './SceneWorldMode';
 import { TraitCompositor } from '../traits/visual/TraitCompositor';
 import { ProvenanceSemiring, type ProvenanceContext } from './traits/ProvenanceSemiring';
@@ -3181,6 +3182,11 @@ export class SceneIRCompiler {
     >;
     for (const block of domainBlocks) {
       const kw = (block.keyword ?? '').toLowerCase();
+      if (kw === 'portal') {
+        const id = block.name ? escapeStringValue(block.name, 'JSX') : undefined;
+        root.children!.push(sceneDoor(id, (block.properties ?? {}) as Record<string, unknown>));
+        continue;
+      }
       const isProcedural =
         block.domain === 'procedural' ||
         kw === 'scatter' ||
