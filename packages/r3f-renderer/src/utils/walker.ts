@@ -7,7 +7,7 @@
  * cannot be seen, at its lowest point.
  */
 import { Box3, DoubleSide, Mesh, MeshBasicMaterial, Raycaster, Vector3, type Object3D } from 'three';
-import { drawnBodies } from './sceneBodies';
+import { drawnBodies, placed, unseenGround } from './sceneBodies';
 
 /** In metres. */
 export const EYES = 1.6;
@@ -31,8 +31,6 @@ const FLYING = 2;
 const AHEAD = 1.6;
 const HIGHEST = 30;
 const ROUND = Array.from({ length: 16 }, (_, i) => new Vector3(Math.cos((i * Math.PI) / 8), 0, Math.sin((i * Math.PI) / 8)));
-/** Something this wide both ways is a ground. */
-const GROUND = 2;
 const DOWN = new Vector3(0, -1, 0);
 const UP = new Vector3(0, 1, 0);
 const GRAVITY = 9.81;
@@ -69,8 +67,8 @@ export class Walker {
 
   /** Look again at what is drawn. Things that fall are not walls: Falling.push() deals with them. */
   see(root: Object3D): void {
-    const box = new Box3();
-    this.solids = drawnBodies(root)
+    const drawn = drawnBodies(root);
+    this.solids = drawn
       .filter((body) => !body.falls)
       .map(({ mesh }) => {
         mesh.updateWorldMatrix(true, false);
@@ -82,12 +80,14 @@ export class Walker {
       });
     this.reach = this.solids.map((solid) => {
       if (!solid.geometry.boundingBox) solid.geometry.computeBoundingBox();
-      const reach = solid.geometry.boundingBox!.clone().applyMatrix4(solid.matrixWorld);
-      box.union(reach);
-      return reach;
+      return solid.geometry.boundingBox!.clone().applyMatrix4(solid.matrixWorld);
     });
-    this.bottom = box.isEmpty() ? 0 : box.min.y;
-    this.groundless = !this.reach.some(({ min, max }) => max.x - min.x >= GROUND && max.z - min.z >= GROUND);
+    const ground = unseenGround([
+      ...this.reach.map((box) => ({ box, falls: false })),
+      ...drawn.filter(({ falls }) => falls).map((body) => ({ box: placed(body), falls: true })),
+    ]);
+    this.groundless = ground !== null;
+    this.bottom = ground ?? Math.min(...this.reach.map(({ min }) => min.y));
   }
 
   /**

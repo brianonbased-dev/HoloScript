@@ -3,13 +3,15 @@
  * pushed. The house physics (@holoscript/engine) works out where they go; this reads the shapes
  * from what is drawn and moves the drawn things to match. The scene is never written to.
  *
+ * In a scene with no ground they land on the unseen one the visitor walks on (sceneBodies.ts).
+ *
  * What it does not do: only balls roll. Anything else keeps the way up it was given, so a box
  * lands and slides but never tips over. A shape with a hole or a dent counts as filled in, except
  * a `@hollow` box that stays where it is.
  */
-import { MathUtils, Matrix4, Quaternion, Vector3, type BufferGeometry, type Object3D } from 'three';
+import { type Box3, MathUtils, Matrix4, Quaternion, Vector3, type BufferGeometry, type Object3D } from 'three';
 import { PhysicsWorldImpl, type CollisionShape, type IVector3 } from '@holoscript/engine/physics';
-import { cornersOf, drawnBodies, type DrawnBody } from './sceneBodies';
+import { cornersOf, drawnBodies, placed, unseenGround, type DrawnBody } from './sceneBodies';
 
 const STEP = 1 / 180;
 /** A tab that slept, or a slow frame, moves on by at most this much. */
@@ -19,12 +21,15 @@ const GRAVITY = 9.81;
 const FASTEST = 12;
 /** A flat shape has no thickness to land on, so it is given some, behind it. */
 const BEHIND = 0.2;
+/** The unseen ground goes this far past everything in the scene. */
+const BEYOND = 100;
 /** What falls out of the scene is let go of here, below the lowest thing in it. */
 const GONE = 50;
 /** How quickly a rolling ball slows down on its own, in metres a second each second. */
 const ROLLING = 0.35;
 
 type Three = [number, number, number];
+const UNSEEN = 'unseen ground';
 const NO_TURN: [number, number, number, number] = [0, 0, 0, 1];
 
 interface Thing {
@@ -45,6 +50,8 @@ interface Thing {
   /** Half its width and height, to be pushed by. */
   half: Three;
   gone: boolean;
+  /** The box it fitted in where the scene put it. */
+  box: Box3;
 }
 
 function near(...numbers: number[]): boolean {
@@ -96,10 +103,19 @@ function shapesOf(body: DrawnBody, matrix: Matrix4) {
   });
 }
 
+function movesItself(mesh: Object3D): boolean {
+  for (let one: Object3D | null = mesh; one; one = one.parent) if (one.userData.moves || one.userData.bounces) return true;
+  return false;
+}
+
 export class Falling {
   private world = new PhysicsWorldImpl({ gravity: [0, -GRAVITY, 0], fixedTimestep: STEP, maxSubsteps: 1 });
   private things = new Map<Object3D, Thing>();
   private lowest = 0;
+  /** How high the unseen ground is, if the scene needs one. */
+  private ground: number | null = null;
+  /** How far it goes each way from the middle. */
+  private wide = 0;
   private spare = 0;
   private count = 0;
 
@@ -152,6 +168,7 @@ export class Falling {
   stop(): void {
     for (const thing of this.things.values()) this.forget(thing);
     this.things.clear();
+    this.lay(null);
   }
 
   private forget(thing: Thing): void {
@@ -168,6 +185,8 @@ export class Falling {
   private meet(drawn: DrawnBody[]): void {
     const here = new Set<Object3D>();
     let changed = false;
+    /** Nothing but things that move by themselves has changed. */
+    let same = true;
     if (!drawn.some((one) => one.falls)) {
       this.stop();
       return;
@@ -184,6 +203,7 @@ export class Falling {
       const had = this.things.get(mesh);
       if (had?.key === key && had.where.every((n, i) => Math.abs(n - where[i]) < 1e-5)) continue;
       if (had) this.forget(had);
+      if (!had || !movesItself(mesh)) same = false;
       this.things.set(mesh, this.make(one, holder, key));
       changed = true;
     }
@@ -192,12 +212,34 @@ export class Falling {
       this.forget(thing);
       this.things.delete(mesh);
       changed = true;
+      same = false;
     }
     if (!changed) return;
+    const ground = unseenGround([...this.things.values()].map(({ box, holder }) => ({ box, falls: !!holder })));
+    // The ground does not bob up and down with a thing that does.
+    this.lay(same && ground !== null && this.ground !== null ? Math.min(ground, this.ground) : ground);
     const floors = [...this.things.values()].filter((thing) => !thing.holder);
     this.lowest = Math.min(...[...this.things.values()].map((t) => t.from.y - t.half[1]), ...floors.map((t) => t.from.y));
     // Nothing sleeps through the floor being taken away.
     for (const { ids } of this.falling) this.world.setLinearVelocity(ids[0], this.world.getBody(ids[0])!.linearVelocity as IVector3);
+  }
+
+  /** Put the unseen ground at this height, or take it away. */
+  private lay(height: number | null): void {
+    const far = [...this.things.values()].flatMap(({ box: { min, max } }) => [min.x, min.z, max.x, max.z].map(Math.abs));
+    const wide = Math.max(0, ...far) + BEYOND;
+    if (height === this.ground && (height === null || wide <= this.wide)) return;
+    if (this.ground !== null) this.world.removeBody(UNSEEN);
+    this.ground = height;
+    this.wide = wide;
+    if (height === null) return;
+    this.world.createBody({
+      id: UNSEEN,
+      type: 'static',
+      shape: { type: 'box', halfExtents: [wide, 1, wide] },
+      transform: { position: [0, height - 1, 0], rotation: NO_TURN },
+      material: { friction: 0.5, restitution: 1 },
+    });
   }
 
   private make(one: DrawnBody, holder: Object3D | null, key: string): Thing {
@@ -229,6 +271,7 @@ export class Falling {
       ball: shapes[0].ball,
       half: sizes(all).half,
       gone: false,
+      box: placed(one),
     };
   }
 

@@ -8,7 +8,7 @@
  * same scene always opens the same way. A camera the scene places itself is never touched.
  */
 import { BackSide, Box3, MathUtils, Matrix4, Raycaster, Vector3, type Material, type Mesh, type Object3D } from 'three';
-import type { SceneBody } from './sceneBodies';
+import { unseenGround, type SceneBody } from './sceneBodies';
 
 export type Three = [number, number, number];
 export interface View {
@@ -52,6 +52,8 @@ const falls = ({ mesh }: Thing) => !!(mesh.userData.body as SceneBody | undefine
 
 /** What bounces is seen to the top of it, and what falls to where it lands: on whatever is under its middle. */
 function withItsWay(things: Thing[]): Thing[] {
+  const solid = things.filter(({ mesh }) => (mesh.userData.body as SceneBody | undefined)?.solid);
+  const unseen = unseenGround(solid.map((thing) => ({ box: thing.box, falls: falls(thing) })));
   return things.map((thing) => {
     const { box, middle, mesh } = thing;
     let to = mesh.userData.bounces ? BOUNCE : 0;
@@ -66,7 +68,8 @@ function withItsWay(things: Thing[]): Thing[] {
           other.box.min.z <= middle.z &&
           middle.z <= other.box.max.z
       );
-      if (under.length) to = Math.min(0, Math.max(...under.map((other) => other.box.max.y)) - box.min.y);
+      const land = Math.max(unseen ?? -Infinity, ...under.map((other) => other.box.max.y));
+      if (Number.isFinite(land)) to = Math.min(0, land - box.min.y);
     }
     if (!to) return thing;
     const there = thing.corners.map((corner) => corner.clone().setY(corner.y + to));
