@@ -9,7 +9,7 @@
  * MeshNode writes the answer on each mesh it draws; Falling and Walker read it from there, so what
  * they bump into is what is on the screen.
  */
-import { Matrix4, Mesh, type BufferGeometry, type Object3D } from 'three';
+import { Box3, Matrix4, Mesh, type BufferGeometry, type Object3D } from 'three';
 import { readSceneMotion } from '@holoscript/core/compiler/scene-render-helpers';
 
 export interface SceneBody {
@@ -80,6 +80,33 @@ export function drawnBodies(root: Object3D): DrawnBody[] {
   };
   look(root);
   return found;
+}
+
+/** The box a solid thing fits in. What falls is measured where the scene puts it, not where it has got to. */
+export function placed({ mesh, falls }: DrawnBody): Box3 {
+  mesh.updateWorldMatrix(true, false);
+  const matrix = mesh.matrixWorld.clone();
+  if (falls && mesh.parent) {
+    mesh.updateMatrix();
+    matrix.copy(mesh.matrix);
+    if (mesh.parent.parent) matrix.premultiply(mesh.parent.parent.matrixWorld);
+  }
+  if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+  return mesh.geometry.boundingBox!.clone().applyMatrix4(matrix);
+}
+
+/** Something that stays and is this wide both ways is a ground. */
+const GROUND = 2;
+
+/**
+ * A scene with nothing to stand on is given a ground that cannot be seen, and this is how high it
+ * is: level with the foot of the lowest thing, and at 0 if everything falls and starts higher up.
+ * Null when the scene has a ground of its own, and then its edge is an edge.
+ */
+export function unseenGround(solid: { box: Box3; falls: boolean }[]): number | null {
+  const stays = solid.filter(({ falls }) => !falls);
+  if (stays.some(({ box: { min, max } }) => max.x - min.x >= GROUND && max.z - min.z >= GROUND)) return null;
+  return solid.reduce((low, { box }) => Math.min(low, box.min.y), stays.length ? stays[0].box.min.y : 0);
 }
 
 /** The corners of each solid part of a shape, placed by `matrix`. A hollow box has one part a wall. */
