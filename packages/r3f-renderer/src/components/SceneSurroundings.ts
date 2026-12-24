@@ -178,7 +178,7 @@ export function SceneSurroundings({
     // A change keeps the view it is seen from, for as long as everything is in it.
     const same = opening?.of === node.id && showsAll(mainThings(thingsIn(root.current), new Vector3(...first.position)), opening!.view, lens);
     if (same) return;
-    const found = openingView(root.current, first, lens, { lookAt, furthest: max_distance_m });
+    const found = openingView(root.current, first, lens, { lookAt, furthest: max_distance_m, nearest: min_distance_m });
     setOpening(found && { of: node.id, view: found });
   }, [camera, root, node, looks, here, size.width, size.height]); // the rest is read from the node
   const opens = looks ? opening?.view : undefined;

@@ -3,6 +3,7 @@
  * scene, and most fit it: those are left as they are. When something would be cut off or out of
  * sight, the view goes back until everything is in the picture, from the same side; or from higher
  * up, where that shows more. It never settles for showing less than the page's own place does.
+ * Things as small as a jar are looked at from close by.
  *
  * It measures where the scene puts things, not where a movement or a fall has taken them, so the
  * same scene always opens the same way. A camera the scene places itself is never touched.
@@ -47,6 +48,8 @@ const STRAY = 6;
 const SPECK = 0.01;
 /** Where all of a scene is that small, like the joints of a skeleton, it is dots, down to this share. */
 const DOT = 0.003;
+/** When all there is to see would fill the picture from this share of the way, it is small, and the view comes close. */
+const SMALL = 0.25;
 /** Most things looked for one by one, to see whether something is in front of them. */
 const LOOKED_FOR = 60;
 
@@ -192,7 +195,7 @@ function seenFrom(things: Thing[], view: View, lens: Lens, solid: Mesh[], speck:
 }
 
 /** Back from `lookAt` along `way` until every corner is in the picture. */
-function backUntilAllIn(things: Thing[], lookAt: Vector3, way: Vector3, lens: Lens, furthest: number): View {
+function backUntilAllIn(things: Thing[], lookAt: Vector3, way: Vector3, lens: Lens, furthest: number, nearest = 0): View {
   const side = new Vector3().crossVectors(new Vector3(0, 1, 0), way).normalize();
   const up = new Vector3().crossVectors(way, side);
   const half = Math.tan(MathUtils.degToRad(lens.fov / 2)) * FILLS;
@@ -203,18 +206,19 @@ function backUntilAllIn(things: Thing[], lookAt: Vector3, way: Vector3, lens: Le
       back = Math.max(back, to.dot(way) + Math.max(Math.abs(to.dot(side)) / lens.aspect, Math.abs(to.dot(up))) / half);
     }
   const tidy = (v: Vector3) => v.toArray().map((n) => Math.round(n * 1000) / 1000 + 0) as Three;
-  return { position: tidy(lookAt.clone().addScaledVector(way, Math.min(back, furthest))), lookAt: tidy(lookAt) };
+  return { position: tidy(lookAt.clone().addScaledVector(way, Math.min(Math.max(back, nearest), furthest))), lookAt: tidy(lookAt) };
 }
 
 /**
  * Where to look from, or null to stay where the page looks from (`first`).
- * `said` is what the scene does say of its view: what it looks at, and the furthest away it may be.
+ * `said` is what the scene does say of its view: what it looks at, and the furthest away and the nearest it may be.
  */
-export function openingView(root: Object3D, first: View, lens: Lens, said: { lookAt?: Three | null; furthest?: unknown } = {}): View | null {
+export function openingView(root: Object3D, first: View, lens: Lens, said: { lookAt?: Three | null; furthest?: unknown; nearest?: unknown } = {}): View | null {
   const things = thingsIn(root);
   const eye = new Vector3(...first.position);
   const main = mainThings(things, eye);
-  if (!main.length || showsAll(main, first, lens)) return null;
+  if (!main.length) return null;
+  const fits = showsAll(main, first, lens);
 
   const way = eye.clone().sub(new Vector3(...first.lookAt)).normalize();
   if (!(way.lengthSq() > 0) || Math.abs(way.y) > 0.99) return null;
@@ -223,6 +227,13 @@ export function openingView(root: Object3D, first: View, lens: Lens, said: { loo
   const higher = level.multiplyScalar(Math.cos(up)).setY(Math.sin(up));
   const furthest = typeof said.furthest === 'number' && said.furthest > 0 ? said.furthest : Infinity;
 
+  if (fits) {
+    const box = boxOf(main);
+    const middle = said.lookAt ? new Vector3(...said.lookAt) : box.getCenter(new Vector3());
+    const least = Math.max(Number(said.nearest) || 0, box.getSize(new Vector3()).length() + 2 * lens.near);
+    const close = backUntilAllIn(main, middle, way, lens, furthest, least);
+    return middle.distanceTo(new Vector3(...close.position)) < SMALL * middle.distanceTo(eye) ? close : null;
+  }
   root.updateWorldMatrix(true, true);
   const solid = things.map(({ mesh }) => mesh).filter((mesh) => !(mesh.material as Material)?.transparent);
   const step = Math.max(1, main.length / LOOKED_FOR);

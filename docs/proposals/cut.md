@@ -29,6 +29,5 @@ object "Jar" {
 
 ## Not done
 - Other exporters do not know `cut` yet: they give the thing whole.
-- A scene of small things opens with them small: the opening view steps back to fit a scene in, and never closer.
 - Glass is not drawn together, so every glass thing in a `repeat` is a drawing step of its own.
 - No rounded edges, no cut that is itself cut, no picture on a cut surface.

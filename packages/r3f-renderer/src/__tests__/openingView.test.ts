@@ -42,6 +42,30 @@ describe('where a scene opens', () => {
       expect(openingView(sceneOf(), PAGE, lens)).toBeNull();
     }
   });
+  it('comes close to what is small, from the same side, and keeps all of it in the picture', () => {
+    const jar = (at: Three) => sceneOf(thing(at, [0.11, 0.15, 0.11]), thing([0, -0.02, 0], [1.2, 0.04, 0.6]));
+    for (const lens of [LAPTOP, PHONE])
+      for (const at of [[0, 0.075, 0], [0.4, 0.075, 0.2]] as Three[]) {
+        const view = openingView(jar(at), PAGE, lens)!;
+        expect(whole(view, lens, at, [0.11, 0.15, 0.11])).toBe(true);
+        const [up, on] = [view.position[1] - view.lookAt[1], view.position[2] - view.lookAt[2]];
+        expect(up / on).toBeCloseTo(2.5 / 6, 1);
+        expect(Math.hypot(up, on)).toBeLessThan(0.5);
+      }
+  });
+  it('comes close to a row of small things too', () => {
+    const row = sceneOf(...[-0.35, -0.21, -0.07, 0.07, 0.21, 0.35].map((x) => thing([x, 0.075, 0], [0.11, 0.15, 0.11])), thing([0, -0.02, 0], [1.6, 0.04, 0.6]));
+    for (const lens of [LAPTOP, PHONE]) expect(new Vector3(...openingView(row, PAGE, lens)!.position).length()).toBeLessThan(1.7);
+  });
+  it('comes no closer than the lens can see or the scene allows, and stays when a small thing is not alone', () => {
+    const bead = sceneOf(thing([0, 0, 0], [0.01, 0.01, 0.01]));
+    const from = (said = {}) => new Vector3(...openingView(bead, PAGE, LAPTOP, said)!.position).length();
+    expect(from()).toBeGreaterThan(0.2);
+    expect(from({ nearest: 0.7 })).toBeCloseTo(0.7, 2);
+    expect(openingView(sceneOf(thing([0, 0, 0], [0.1, 0.1, 0.1]), thing([1, 0.5, 0])), PAGE, LAPTOP)).toBeNull();
+    // Dropped from high up, it is seen all the way down.
+    expect(openingView(sceneOf(thing([0, 2, 0], [0.1, 0.1, 0.1], { falls: true })), PAGE, LAPTOP)).toBeNull();
+  });
   it('goes back, from the same side, until things out of sight are in it', () => {
     const places: Three[] = [[-12, 1, 0], [0, 1, 0], [14, 3, -4]];
     for (const lens of [LAPTOP, PHONE]) {
