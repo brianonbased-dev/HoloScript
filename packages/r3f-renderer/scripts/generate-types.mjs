@@ -51,6 +51,13 @@ export interface HoloSceneIRRendererProps {
   falls?: boolean;
   /** The visitor stands in the scene and walks, instead of looking at it from outside. */
   walk?: boolean;
+  /** What visitors may do besides walk, and how that is shown to them. */
+  controls?: {
+    moves?: readonly ('jump' | 'crouch' | 'prone' | 'fly')[];
+    show?: 'words' | 'shapes' | 'both' | 'none';
+    until?: 'always' | 'used' | number;
+    shapes?: Partial<Record<'walk' | 'jump' | 'crouch' | 'prone' | 'fly' | 'up' | 'down', { geometry?: string; color?: string; rotation?: [number, number, number]; scale?: [number, number, number] }>>;
+  };
 }
 export declare function sceneIRRenderableKind(type: string): SceneIRRenderableKind;
 export declare function renderSceneIRNode(

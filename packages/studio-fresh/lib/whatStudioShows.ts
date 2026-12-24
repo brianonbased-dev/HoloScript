@@ -450,7 +450,11 @@ export function notShown(code: string): string[] {
       else if (kind === 'object' || kind === 'template') inside('object', true);
       else if (kind === 'spatial_group' || kind === 'group') inside('group');
       else if (kind === 'environment') inside('environment');
-      else if (kind === 'portal' && place === 'root') inside('portal');
+      // sceneFromCode.ts names what is in it that cannot be followed.
+      else if (kind === 'controls' && place === 'root' && !header.length) {
+        at--;
+        bracket();
+      } else if (kind === 'portal' && place === 'root') inside('portal');
       else if (kind === 'camera' && place === 'root' && (!header[0] || header[0].text === 'perspective')) inside('camera');
       else if (kind === 'material' && place === 'object') inside('material');
       else if (kind === 'material' && place === 'root' && header[0]?.kind === 'text') inside('own_material');
@@ -484,6 +488,10 @@ export function notHollow(name: string): string {
 /** What is said of a thing asked both to fall and to move by itself. */
 export function notFalling(name: string): string {
   return `falling for ${tidy(name) ? `"${tidy(name)}"` : 'a thing'}, which has a movement of its own`;
+}
+/** What is said of something a `controls` block asks for (core's SceneControlWords.ts). */
+export function notControlled(word: string): string {
+  return `"${tidy(plain(word))}" in the controls`;
 }
 /** What is said of a door to a world that is not there. */
 export function nowhere(name: string): string {
@@ -535,6 +543,8 @@ export function studioGuide(): string {
     '- @physics on an object that should fall when the scene opens and be pushed along when someone walks into it, or @physics(mass: 2, restitution: 0.7) where restitution is how much it bounces, 0 to 1. Only spheres roll; other shapes never tip over. Put something solid under it.',
     '- everything is solid without being told. physics: false on an object to go through it: use it for water, and for anything people should walk through',
     '- people can walk in the scene. Make it life size, 1 is one metre, with one large ground (a wide box or plane) under all of it. Put sloping sand under water so that people can wade',
+    '- what people may do besides walk, and how that is shown to them, once in a scene: controls { moves: ["jump", "crouch", "prone", "fly"] show: "both" until: "used" }',
+    '  Leave out the moves the scene has no use for. show is "words", "shapes", "both" or "none". until is "always", "used" (each goes away once it has been done) or a number of seconds. For another shape: jump: { geometry: "star" color: "#ffd166" }',
     '- visible: false to hide a thing until something shows it',
     '- a door people walk through to another world: portal "ToForest" { position: [2, 1.2, -3] rotation: [0, 0, 0] destination: "Forest" label: "To the forest" }',
     '  The world behind it is a second composition "Forest" { ... } after the end of this one, with its own ground, sky and things, and a portal back whose destination is the name of the first composition. A door is 2.4 high, so on the ground its position is 1.2 up. People come out on its +z side. Only make another world when asked for one.',

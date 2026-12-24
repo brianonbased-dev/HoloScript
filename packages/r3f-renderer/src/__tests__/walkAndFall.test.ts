@@ -10,7 +10,7 @@ import {
 import { bodyOf, drawnBodies } from '../utils/sceneBodies';
 import { Falling } from '../utils/falling';
 import { EYES, WIDE, Walker } from '../utils/walker';
-import { walkAround } from '../utils/walkAround';
+import { walkAround, type Act } from '../utils/walkAround';
 import { liveOn } from '../components/SceneBodies';
 import { HoloHollowBoxGeometry } from '../utils/hollowBox';
 
@@ -524,5 +524,184 @@ describe('all of it at once', () => {
     const before = walker.feet.z;
     liveOn(root, 10, falling, { walker, hands, camera });
     expect(before - walker.feet.z).toBeCloseTo(0.25);
+  });
+});
+
+describe('more ways to move', () => {
+  /** A low roof you cannot crouch under, and a crate no stair is as high as. */
+  const roof = () => thing('box', [0, 0.8, 0], [4, 0.3, 1.2]);
+  const crate = () => thing('box', [0, 0.4, 0], [2, 0.8, 2]);
+  function visitor(...things: Group[]) {
+    const root = world(sand(), ...things);
+    root.updateMatrixWorld(true);
+    const walker = new Walker();
+    walker.see(root);
+    walker.start([0, 3, 4], [0, 1, 0]);
+    let highest = 0;
+    const on = (seconds: number, z = 0, up = 0) => {
+      for (let i = 0; i < seconds * 60; i++) {
+        if (up) walker.climb(up / 60);
+        walker.walk(0, z / 60);
+        walker.settle(1 / 60);
+        highest = Math.max(highest, walker.feet.y);
+      }
+    };
+    return { walker, on, high: () => highest };
+  }
+
+  it('a jump is a metre high, comes down again, and starts only from the ground', () => {
+    const { walker, on, high } = visitor();
+    expect(walker.jump()).toBe(true);
+    on(0.2);
+    expect(walker.jump()).toBe(false);
+    on(1.5);
+    expect(high()).toBeGreaterThan(0.9);
+    expect(high()).toBeLessThan(1.1);
+    expect(walker.feet.y).toBeCloseTo(0);
+    expect(walker.jump()).toBe(true);
+  });
+  it('a jump is as high on a slow phone as on a fast one', () => {
+    for (const each of [1 / 120, 1 / 30, 1 / 12, 1 / 10]) {
+      const { walker } = visitor();
+      walker.jump();
+      let highest = 0;
+      for (let t = 0; t < 1; t += each) {
+        walker.settle(each);
+        highest = Math.max(highest, walker.feet.y);
+      }
+      expect(highest).toBeCloseTo(1, 1);
+    }
+  });
+  it('a crate stops them until they jump onto it', () => {
+    const { walker, on } = visitor(crate());
+    on(3, -2);
+    expect(walker.feet.z).toBeGreaterThan(1.25);
+    walker.jump();
+    on(1, -2);
+    expect(walker.feet.y).toBeCloseTo(0.8);
+  });
+  it('a roof stops a jump', () => {
+    const { walker, on, high } = visitor(thing('box', [0, 2.1, 4], [4, 0.2, 4]));
+    walker.feet.set(0, 0, 4);
+    walker.jump();
+    on(1);
+    expect(high()).toBeLessThan(0.31);
+    expect(walker.feet.y).toBeCloseTo(0);
+  });
+  it('under the low roof there is room lying down, not standing or crouching, and none to get up', () => {
+    const far = (pose: 'stand' | 'crouch' | 'prone') => {
+      const { walker, on } = visitor(roof());
+      walker.take(pose);
+      on(5, -2);
+      return walker.feet.z;
+    };
+    expect(far('stand')).toBeGreaterThan(0.8);
+    expect(far('crouch')).toBeGreaterThan(0.8);
+    expect(far('prone')).toBeLessThan(-0.8);
+    const { walker, on } = visitor(roof());
+    walker.take('prone');
+    on(2, -2);
+    expect(walker.take('stand')).toBe(false);
+    expect(walker.fly(true)).toBe(false);
+    expect(walker.jump()).toBe(false);
+    expect(walker.pose).toBe('prone');
+    on(2, -2);
+    expect(walker.take('stand')).toBe(true);
+  });
+  it('the eyes come down with them, smoothly', () => {
+    const { walker, on } = visitor();
+    walker.take('prone');
+    on(0.05);
+    expect(walker.eyes).toBeGreaterThan(0.6);
+    on(1);
+    expect(walker.eyes).toBeCloseTo(0.4, 1);
+    walker.take('stand');
+    on(1);
+    expect(walker.eyes).toBeCloseTo(EYES, 1);
+  });
+  it('flying stays up, goes over things, and ends on the ground or when they stop', () => {
+    const { walker, on } = visitor(crate());
+    walker.fly(true);
+    on(1, 0, 3);
+    const up = walker.feet.y;
+    expect(up).toBeCloseTo(3, 1);
+    on(2, -3);
+    expect(walker.feet.y).toBeCloseTo(up);
+    expect(walker.feet.z).toBeLessThan(-1.5);
+    on(2, 0, -3);
+    expect([walker.flying, Math.round(walker.feet.y * 100)]).toEqual([false, 0]);
+    walker.fly(true);
+    on(1, 0, 2);
+    walker.fly(false);
+    on(0.3);
+    expect(walker.feet.y).toBeGreaterThan(1);
+    on(1.5);
+    expect(walker.feet.y).toBeCloseTo(0);
+  });
+  it('flying goes no higher than the sky allows, nor through a roof', () => {
+    const open = visitor();
+    open.walker.fly(true);
+    open.on(20, 0, 3);
+    expect(open.walker.feet.y).toBeLessThanOrEqual(30);
+    expect(open.walker.feet.y).toBeGreaterThan(29);
+    const under = visitor(thing('box', [0, 4, 4], [4, 0.2, 4]));
+    under.walker.fly(true);
+    under.on(5, 0, 3);
+    expect(under.walker.feet.y).toBeLessThan(3.9 - 1.6);
+  });
+
+  function hand(...may: Act[]) {
+    const canvas = Object.assign(new EventTarget(), {
+      style: {}, clientHeight: 400, setPointerCapture: vi.fn(), setAttribute: vi.fn(), focus: vi.fn(),
+      getBoundingClientRect: () => ({ left: 0, top: 0 }),
+    }) as any;
+    const hands = walkAround(canvas, 0, 0, may);
+    const send = (type: string, more: object) => {
+      const event = Object.assign(new Event(type, { bubbles: true, cancelable: true }), { button: 0, pointerId: 1, pointerType: 'touch', clientX: 0, clientY: 0, repeat: false, ...more });
+      canvas.dispatchEvent(event);
+      return event;
+    };
+    return { hands, send, canvas };
+  }
+  it('keys ask only for what the scene allows, once for each press', () => {
+    const { hands, send } = hand('jump');
+    expect(send('keydown', { key: ' ' }).defaultPrevented).toBe(true);
+    send('keydown', { key: ' ', repeat: true });
+    send('keydown', { key: ' ' });
+    expect(send('keydown', { key: 'f' }).defaultPrevented).toBe(false);
+    expect(hands.asked()).toEqual(['jump']);
+    expect(hands.asked()).toEqual([]);
+  });
+  it('flying, Space and C go up and down for as long as they are held', () => {
+    const { hands, send } = hand('fly', 'jump');
+    hands.flying = true;
+    send('keydown', { key: ' ' });
+    expect([hands.climb(), hands.asked()]).toEqual([1, []]);
+    send('keyup', { key: ' ' });
+    send('keydown', { key: 'c' });
+    expect(hands.climb()).toBe(-1);
+    hands.flying = false;
+    expect(hands.climb()).toBe(0);
+  });
+  it('a finger on a button presses it, and neither walks nor clicks what is behind it', () => {
+    const { hands, send, canvas } = hand('jump', 'fly');
+    hands.buttons = [{ press: 'jump', x: 100, y: 100, reach: 30 }, { press: 'up', x: 150, y: 100, reach: 30 }];
+    let clicks = 0;
+    canvas.addEventListener('click', () => clicks++);
+    send('pointerdown', { clientX: 110, clientY: 90 });
+    send('pointermove', { clientX: 110, clientY: 0 });
+    expect([hands.asked(), Math.hypot(...hands.go(1)), hands.thumb]).toEqual([['jump'], 0, null]);
+    send('pointerup', {});
+    send('click', {});
+    expect(clicks).toBe(0);
+    hands.flying = true;
+    send('pointerdown', { clientX: 150, clientY: 100 });
+    expect(hands.climb()).toBe(1);
+    send('pointerup', {});
+    expect(hands.climb()).toBe(0);
+    send('pointerdown', { clientX: 300, clientY: 300 });
+    send('pointerup', { clientX: 300, clientY: 300 });
+    send('click', {});
+    expect(clicks).toBe(1);
   });
 });

@@ -18,7 +18,7 @@ export function signLines(text: unknown): string[] {
   return kept.trim() ? kept.split(/\\n|\n/) : [];
 }
 
-function drawSign(lines: string[], color: string): { texture: CanvasTexture; aspect: number } | null {
+export function drawSign(lines: string[], color: string): { texture: CanvasTexture; aspect: number } | null {
   const sheet = typeof document === 'undefined' ? null : document.createElement('canvas');
   const pen = sheet?.getContext('2d');
   if (!sheet || !pen || !lines.length) return null;

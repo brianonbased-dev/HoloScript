@@ -6,6 +6,7 @@
  */
 import { Raycaster, Vector3, type Camera, type Mesh, type Object3D } from 'three';
 import { doorsIn } from './doors';
+import type { Act, Pressable } from './walkAround';
 
 export interface Moment {
   /** The hand in use: a finger on the screen, or a mouse and keyboard. */
@@ -17,36 +18,72 @@ export interface Moment {
   reacts: 'click' | 'hover' | null;
   /** The world behind the door in front of them. */
   door: string | null;
+  /** What the scene allows besides walking, and how they are now. */
+  may?: ReadonlySet<Act>;
+  flying?: boolean;
+  pose?: 'stand' | 'crouch' | 'prone';
 }
 /** Read as one sentence: "Push up" to "walk". */
 export interface Control {
+  id: string;
   how: string;
   does: string;
+  /** Pressed on the words themselves, where there is no key to press. */
+  press?: Pressable;
 }
 
-const MOVES: Record<Moment['hand'], { looking: [string, string][]; walking: [string, string][]; click: string; hover: string }> = {
+/** How each thing is done, by hand. `needs` the keyboard: not said while the scene does not have it. */
+type Way = [id: string, how: string, does: string, needs?: 'keyboard'];
+const MOVES: Record<Moment['hand'], { looking: Way[]; walking: Way[]; click: string; hover: string }> = {
   touch: {
-    looking: [['Drag sideways', 'turn the view'], ['Pinch', 'come closer']],
-    walking: [['Push up', 'walk'], ['Push sideways', 'turn'], ['Second finger', 'look around']],
+    looking: [['turn', 'Drag sideways', 'turn the view'], ['closer', 'Pinch', 'come closer']],
+    walking: [['walk', 'Push up', 'walk'], ['turn', 'Push sideways', 'turn'], ['look', 'Second finger', 'look around']],
     click: 'Tap',
     hover: 'Hold',
   },
   keys: {
-    looking: [['Drag', 'turn the view'], ['+ and −', 'come closer, go back']],
-    walking: [['↑ ↓', 'walk'], ['← →', 'turn'], ['Drag', 'look around'], ['Esc', 'stop walking']],
+    looking: [['turn', 'Drag', 'turn the view'], ['closer', '+ and −', 'come closer, go back', 'keyboard']],
+    walking: [['walk', '↑ ↓', 'walk', 'keyboard'], ['turn', '← →', 'turn', 'keyboard'], ['look', 'Drag', 'look around'], ['stop', 'Esc', 'stop walking']],
     click: 'Click',
     hover: 'Point',
   },
 };
-const NEEDS_KEYBOARD = /^[+↑←]/;
+const ACT_KEY: Record<Pressable, string> = { jump: 'Space', crouch: 'C', prone: 'X', fly: 'F', up: 'Space', down: 'C' };
 
-export function controlsNow({ hand, walking, focused, reacts, door }: Moment): Control[] {
+function acts({ may, flying = false, pose = 'stand' }: Moment): [Pressable, string][] {
+  if (!may) return [];
+  if (flying) return may.has('fly') ? [['up', 'go up'], ['down', 'go down'], ['fly', 'stop flying']] : [];
+  const list: [Pressable, string][] = [];
+  if (may.has('jump') && pose !== 'prone') list.push(['jump', 'jump']);
+  if (may.has('crouch')) list.push(['crouch', pose === 'crouch' ? 'stand up' : 'crouch']);
+  if (may.has('prone')) list.push(['prone', pose === 'prone' ? 'stand up' : 'lie down']);
+  if (may.has('fly')) list.push(['fly', 'fly']);
+  return list;
+}
+
+export function controlsNow(now: Moment): Control[] {
+  const { hand, walking, focused, reacts, door } = now;
   const words = MOVES[hand];
-  const list = words[walking ? 'walking' : 'looking'].filter(([how]) => focused || !NEEDS_KEYBOARD.test(how));
-  if (hand === 'keys' && !focused) list.push(['Click the scene', walking ? 'walk with the keys' : 'use the keys']);
-  if (reacts) list.push([words[reacts], 'change something here']);
-  if (walking && door) list.push(['Go through the door', door]);
-  return list.map(([how, does]) => ({ how, does }));
+  const list: Control[] = words[walking ? 'walking' : 'looking']
+    .filter(([, , , needs]) => focused || !needs)
+    .map(([id, how, does]) => ({ id, how, does }));
+  if (hand === 'keys' && !focused) list.push({ id: 'keys', how: 'Click the scene', does: walking ? 'walk with the keys' : 'use the keys' });
+  if (walking && (hand === 'touch' || focused))
+    for (const [press, does] of acts(now)) list.push(hand === 'keys' ? { id: press, how: ACT_KEY[press], does } : { id: press, how: 'Press here', does, press });
+  if (reacts) list.push({ id: 'react', how: words[reacts], does: 'change something here' });
+  if (walking && door) list.push({ id: 'door', how: 'Go through the door', does: door });
+  return list;
+}
+
+/** How long it stays: always, until each thing has been used, or for so many seconds. */
+export type Until = 'always' | 'used' | number;
+
+/** What is still to be said, of what could be said now. Leaving is said for as long as anything else is. */
+export function stillSaid(list: Control[], until: Until, used: ReadonlySet<string>, seconds: number): Control[] {
+  if (until === 'always') return list;
+  if (typeof until === 'number') return seconds < until ? list : list.filter(({ press }) => press);
+  const left = list.filter(({ id, press }) => press || !used.has(id));
+  return left.every(({ id }) => id === 'stop') ? [] : left;
 }
 
 /** The farthest a door or a thing is spoken of to somebody walking, in metres. */

@@ -8,11 +8,23 @@ import type { RefObject } from 'react';
 import type { Object3D, PerspectiveCamera } from 'three';
 import { Falling } from '../utils/falling';
 import { Doorways } from '../utils/doors';
-import { TALL, WIDE, Walker } from '../utils/walker';
-import type { Hands } from '../utils/walkAround';
+import { WIDE, Walker } from '../utils/walker';
+import type { Act, Hands } from '../utils/walkAround';
 
 /** A slow frame walks no further than this, so nobody is flung across the scene. */
 const LONGEST = 0.1;
+/** Up or down while flying, in metres a second. */
+const CLIMBS = 3;
+
+/** Does what was asked for, and says so to whoever tells them how. */
+function act(walker: Walker, hands: Hands, what: Act): void {
+  if (!hands.may.has(what)) return;
+  let did: boolean;
+  if (what === 'jump') did = walker.jump();
+  else if (what === 'fly') did = walker.fly(!walker.flying);
+  else did = !walker.flying && walker.take(walker.pose === what ? 'stand' : what);
+  if (did) hands.done.add(what);
+}
 
 /** One moment: things fall, the visitor walks, and each gets out of the other's way. */
 export function liveOn(
@@ -25,11 +37,19 @@ export function liveOn(
   if (walking) {
     const { walker, hands, camera } = walking;
     walker.see(root);
-    const way = hands.go(time);
+    for (const what of hands.asked()) act(walker, hands, what);
+    hands.flying = walker.flying;
+    hands.pose = walker.pose;
+    const climb = hands.climb();
+    if (climb) {
+      walker.climb(climb * CLIMBS * time);
+      hands.done.add(climb > 0 ? 'up' : 'down');
+    }
+    const way = hands.go(time).map((speed) => speed * walker.speed) as [number, number];
     walker.walk(way[0] * time, way[1] * time);
     walker.settle(time);
     if (falling) {
-      const back = falling.push(walker.feet.toArray(), TALL, WIDE, way);
+      const back = falling.push(walker.feet.toArray(), walker.tall, WIDE, way);
       if (back[0] || back[1]) walker.walk(...back);
     }
     camera.position.set(walker.feet.x, walker.feet.y + walker.eyes, walker.feet.z);
@@ -37,6 +57,9 @@ export function liveOn(
   }
   falling?.update(root, time);
 }
+
+/** Before what is drawn on the glass (SceneControls), so that it never lags behind the eyes. */
+const BEFORE_CONTROLS = -1;
 
 export interface Walking {
   walker: Walker;
@@ -71,7 +94,10 @@ export function SceneBodies({ root, here, falls, walking, onDoor }: SceneBodiesP
     if (!world || !here || !(falls || walking.current)) return;
     liveOn(world, seconds, falling.current, walking.current && { ...walking.current, camera });
     const to = walking.current?.doorways.through(world, walking.current.walker.feet);
-    if (to) onDoor?.(to);
-  });
+    if (to) {
+      walking.current?.hands.done.add('door');
+      onDoor?.(to);
+    }
+  }, BEFORE_CONTROLS);
   return null;
 }

@@ -24,13 +24,13 @@ composition "BuildScreen" {
   }
 
   object "Root" {
-    @hook { name: "useBuild", import: "../lib/useBuild", returns: "status, message, code, scene, view, signin, home, build, change, openScene, openStarter, openBeach, visit, walk, standing, startWalking, stopWalking, back, saved, keptMessage, askingStartOver, openSaved, askStartOver, dontStartOver, startOver, single, canStartOver, helpers, addHelper, removeHelper, showCard, copyCard, startIdea, dropIdea, leaveIdea, lookAt, stopLooking, sayYes, sayNo, goBack" }
+    @hook { name: "useBuild", import: "../lib/useBuild", returns: "status, message, code, scene, view, signin, home, build, change, openScene, openStarter, openBeach, visit, walk, standing, startWalking, stopWalking, controls, setControl, back, saved, keptMessage, askingStartOver, openSaved, askStartOver, dontStartOver, startOver, single, canStartOver, helpers, addHelper, removeHelper, showCard, copyCard, startIdea, dropIdea, leaveIdea, lookAt, stopLooking, sayYes, sayNo, goBack" }
     @layout { flex: "column", gap: "16px" }
     @theme { className: "fresh-root" }
 
     object "Styles" {
       @theme { tag: "style" }
-      @text { content: ".fresh-root{max-width:760px;margin:48px auto;padding:0 16px;font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#18181b} .fresh-root h1{margin:0;font-size:40px} .fresh-hint{font-size:18px;color:#52525b} .fresh-input{font-size:18px;padding:12px 14px;border:1px solid #a1a1aa;border-radius:10px} .fresh-paste{min-height:120px;resize:vertical;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:16px} .fresh-button{align-self:flex-start;font-size:18px;padding:12px 28px;border:none;border-radius:10px;background:#2563eb;color:#fff;cursor:pointer} .fresh-status{font-size:18px;min-height:1.4em;margin:0} .fresh-scene-label{font-size:16px;color:#52525b;margin:8px 0 0} .fresh-idea{display:flex;flex-direction:column;gap:12px;border:1px solid #a1a1aa;border-radius:10px;padding:16px} .fresh-idea .fresh-button,.fresh-idea .fresh-small,.fresh-people .fresh-row .fresh-small{align-self:auto} .fresh-waiting{background:#eff6ff;border-color:#2563eb} .fresh-waiting .fresh-small{align-self:flex-start!important} .fresh-two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px 10px} .fresh-one [data-holo-slot=SceneWindow]{height:300px} @media (max-width:600px){.fresh-one [data-holo-slot=SceneWindow]{height:130px}} .fresh-quote{margin:0;font-size:18px;overflow-wrap:anywhere;border-left:4px solid #a1a1aa;padding-left:12px} .fresh-warning{margin:0;font-size:16px;color:#7c2d12;background:#fff7ed;border-radius:8px;padding:10px 12px} .fresh-buttons{display:flex;flex-wrap:wrap;gap:10px;align-items:center} .fresh-people{display:flex;flex-direction:column;gap:12px;border-top:1px solid #d4d4d8;padding-top:16px;margin-top:12px} .fresh-name{flex:1 1 100%;font-size:18px;font-weight:600;margin:0;overflow-wrap:anywhere} .fresh-look{font-size:14px;color:#52525b;margin:0} [data-holo-slot=SceneWindow]{height:420px;border-radius:10px;overflow:hidden;background:#f4f4f5} .fresh-link{font-size:18px;color:#2563eb} .fresh-share{display:flex;flex-direction:column;gap:12px} .fresh-note{font-size:16px;color:#3f3f46;margin:0} .fresh-ask{display:flex;flex-wrap:wrap;gap:12px;align-items:center;border:1px solid #a1a1aa;border-radius:10px;padding:16px} .fresh-ask .fresh-button,.fresh-ask .fresh-small,.fresh-row .fresh-small{align-self:auto} .fresh-ask-text{flex:1 1 100%;font-size:18px;margin:0} .fresh-links-title{font-size:20px;font-weight:600;margin:8px 0 0} .fresh-row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;border-top:1px solid #d4d4d8;padding:12px 0} .fresh-address{flex:1 1 100%;font-size:16px;margin:0;overflow-wrap:anywhere} .fresh-made{flex:1 1 auto;font-size:14px;color:#52525b;margin:0} .fresh-small{align-self:flex-start;font-size:16px;padding:10px 18px;border:1px solid #a1a1aa;border-radius:10px;background:#fff;color:#18181b;cursor:pointer} .fresh-scene{white-space:pre-wrap;overflow-wrap:anywhere;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px;background:#f4f4f5;border-radius:10px;padding:14px;margin:0}" }
+      @text { content: ".fresh-root{max-width:760px;margin:48px auto;padding:0 16px;font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#18181b} .fresh-root h1{margin:0;font-size:40px} .fresh-hint{font-size:18px;color:#52525b} .fresh-input{font-size:18px;padding:12px 14px;border:1px solid #a1a1aa;border-radius:10px} .fresh-paste{min-height:120px;resize:vertical;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:16px} .fresh-button{align-self:flex-start;font-size:18px;padding:12px 28px;border:none;border-radius:10px;background:#2563eb;color:#fff;cursor:pointer} .fresh-status{font-size:18px;min-height:1.4em;margin:0} .fresh-scene-label{font-size:16px;color:#52525b;margin:8px 0 0} .fresh-idea{display:flex;flex-direction:column;gap:12px;border:1px solid #a1a1aa;border-radius:10px;padding:16px} .fresh-idea .fresh-button,.fresh-idea .fresh-small,.fresh-people .fresh-row .fresh-small{align-self:auto} .fresh-waiting{background:#eff6ff;border-color:#2563eb} .fresh-waiting .fresh-small{align-self:flex-start!important} .fresh-two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px 10px} .fresh-one [data-holo-slot=SceneWindow]{height:300px} @media (max-width:600px){.fresh-one [data-holo-slot=SceneWindow]{height:130px}} .fresh-quote{margin:0;font-size:18px;overflow-wrap:anywhere;border-left:4px solid #a1a1aa;padding-left:12px} .fresh-warning{margin:0;font-size:16px;color:#7c2d12;background:#fff7ed;border-radius:8px;padding:10px 12px} .fresh-buttons{display:flex;flex-wrap:wrap;gap:10px;align-items:center} .fresh-people{display:flex;flex-direction:column;gap:12px;border-top:1px solid #d4d4d8;padding-top:16px;margin-top:12px} .fresh-name{flex:1 1 100%;font-size:18px;font-weight:600;margin:0;overflow-wrap:anywhere} .fresh-choice-label{flex:1 1 100%;font-size:16px;margin:0} .fresh-controls{display:flex;flex-direction:column;gap:14px} .fresh-controls .fresh-small{align-self:auto} .fresh-look{font-size:14px;color:#52525b;margin:0} [data-holo-slot=SceneWindow]{height:420px;border-radius:10px;overflow:hidden;background:#f4f4f5} .fresh-link{font-size:18px;color:#2563eb} .fresh-share{display:flex;flex-direction:column;gap:12px} .fresh-note{font-size:16px;color:#3f3f46;margin:0} .fresh-ask{display:flex;flex-wrap:wrap;gap:12px;align-items:center;border:1px solid #a1a1aa;border-radius:10px;padding:16px} .fresh-ask .fresh-button,.fresh-ask .fresh-small,.fresh-row .fresh-small{align-self:auto} .fresh-ask-text{flex:1 1 100%;font-size:18px;margin:0} .fresh-links-title{font-size:20px;font-weight:600;margin:8px 0 0} .fresh-row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;border-top:1px solid #d4d4d8;padding:12px 0} .fresh-address{flex:1 1 100%;font-size:16px;margin:0;overflow-wrap:anywhere} .fresh-made{flex:1 1 auto;font-size:14px;color:#52525b;margin:0} .fresh-small{align-self:flex-start;font-size:16px;padding:10px 18px;border:1px solid #a1a1aa;border-radius:10px;background:#fff;color:#18181b;cursor:pointer} .fresh-scene{white-space:pre-wrap;overflow-wrap:anywhere;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px;background:#f4f4f5;border-radius:10px;padding:14px;margin:0}" }
     }
     object "Title" {
       @hook { name: "useSharing", import: "../lib/useShare", returns: "driveOn, driveReady, driveAsking, driveListed, driveLinks, driveMessage, askDrive, dontDrive, showDrive, shareToDrive, copyDrive, deleteFromDrive, sharing, keeps, shareReady, asking, made, newLink, listed, links, shareMessage, askToShare, dontShare, shareScene, deleteLink, copyLink" }
@@ -56,6 +56,59 @@ composition "BuildScreen" {
       @button { content: "Stop walking", type: "button" }
       @event { on: "click", handler: "stopWalking()" }
       @theme { className: "fresh-small" }
+    }
+    // What visitors may do in this scene, and how that is shown to them (lib/controls.ts).
+    object "Controls" {
+      @when { state: "standing", eq: "walking" }
+      @theme { className: "fresh-controls" }
+      object "Moves" {
+        @theme { className: "fresh-buttons", attributes: "{\"role\":\"group\",\"aria-label\":\"People in this scene can also\"}" }
+        object "MovesLabel" {
+          @text { variant: "body", content: "People in this scene can also" }
+          @theme { className: "fresh-choice-label" }
+        }
+        object "MovesChoice" {
+          @each { state: "controls", path: "moves", as: "item" }
+          object "MovesButton" {
+            @button { type: "button" }
+            @bind { state: "item", path: "label", fallback: "" }
+            @event { on: "click", handler: "setControl('moves', item.id)" }
+            @theme { className: "fresh-small" }
+          }
+        }
+      }
+      object "Show" {
+        @theme { className: "fresh-buttons", attributes: "{\"role\":\"group\",\"aria-label\":\"Show the controls as\"}" }
+        object "ShowLabel" {
+          @text { variant: "body", content: "Show the controls as" }
+          @theme { className: "fresh-choice-label" }
+        }
+        object "ShowChoice" {
+          @each { state: "controls", path: "show", as: "item" }
+          object "ShowButton" {
+            @button { type: "button" }
+            @bind { state: "item", path: "label", fallback: "" }
+            @event { on: "click", handler: "setControl('show', item.id)" }
+            @theme { className: "fresh-small" }
+          }
+        }
+      }
+      object "Until" {
+        @theme { className: "fresh-buttons", attributes: "{\"role\":\"group\",\"aria-label\":\"They go away\"}" }
+        object "UntilLabel" {
+          @text { variant: "body", content: "They go away" }
+          @theme { className: "fresh-choice-label" }
+        }
+        object "UntilChoice" {
+          @each { state: "controls", path: "until", as: "item" }
+          object "UntilButton" {
+            @button { type: "button" }
+            @bind { state: "item", path: "label", fallback: "" }
+            @event { on: "click", handler: "setControl('until', item.id)" }
+            @theme { className: "fresh-small" }
+          }
+        }
+      }
     }
     object "Compare" {
       @when { state: "helpers", path: "looking", eq: "yes" }

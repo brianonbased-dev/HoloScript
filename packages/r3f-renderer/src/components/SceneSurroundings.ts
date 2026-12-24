@@ -18,7 +18,7 @@ import { Color, Fog, MathUtils, type Mesh, type Object3D, type PerspectiveCamera
 import type { R3FNode } from '@holoscript/core';
 import { skyNamed, skyTexture } from '../utils/skies';
 import { lookAround, type LookRules } from '../utils/lookAround';
-import { walkAround, type Hands } from '../utils/walkAround';
+import { walkAround, type Act, type Hands } from '../utils/walkAround';
 import { Doorways, comeOut } from '../utils/doors';
 import { EYES, Walker } from '../utils/walker';
 import { SceneBodies, type Walking } from './SceneBodies';
@@ -76,6 +76,8 @@ interface SceneSurroundingsProps {
   falls?: boolean;
   /** Is the visitor walking in it? */
   walk?: boolean;
+  /** What they may do besides walk. */
+  moves?: readonly Act[];
   children?: ReactNode;
 }
 
@@ -89,6 +91,7 @@ export function SceneSurroundings({
   byHand = false,
   falls = false,
   walk = false,
+  moves,
   children,
 }: SceneSurroundingsProps): ReactElement {
   const scene = useThree((state) => state.scene);
@@ -139,6 +142,11 @@ export function SceneSurroundings({
     max_yaw_deg,
   };
   const walking = useRef<Walking | null>(null);
+  const movesText = (moves ?? []).join();
+  // What they may do can change while they walk.
+  useLayoutEffect(() => {
+    if (hands.current) hands.current.may = new Set(movesText.split(',') as Act[]);
+  }, [hands, movesText, walk, here]);
   const viewText =
     view || byHand || walk ? JSON.stringify([view?.position, view?.lookAt, view?.fov, limits]) : '';
   const invalidate = useThree((state) => state.invalidate);
@@ -173,7 +181,7 @@ export function SceneSurroundings({
       // Facing what the scene looks at, level. Someone standing on it already faces the same way as before.
       const [x, z] = [target[0] - walker.feet.x, target[2] - walker.feet.z];
       const [dx, dz] = Math.hypot(x, z) > 0.5 ? [x, z] : [target[0] - from[0], target[2] - from[2]];
-      const mine = (hands.current ??= walkAround(gl.domElement));
+      const mine = (hands.current ??= walkAround(gl.domElement, 0, 0, movesText.split(',') as Act[]));
       mine.yaw = MathUtils.radToDeg(Math.atan2(-dx, -dz));
       mine.pitch = 0;
       walking.current = { walker, hands: mine, doorways: new Doorways() };
@@ -195,7 +203,7 @@ export function SceneSurroundings({
       if (lens && before.fov !== undefined) lens.fov = before.fov;
       lens?.updateProjectionMatrix();
     };
-  }, [camera, gl, scene, root, hands, invalidate, byHand, walk, viewText, here, walk ? arrival : null]);
+  }, [camera, gl, scene, root, hands, invalidate, byHand, walk, viewText, here, walk ? arrival : null]); // eslint-disable-line react-hooks/exhaustive-deps -- what they may do is kept up to date above
 
   const shadows = anyShadow(node) && here;
   const switchedOn = useRef(false);

@@ -14,8 +14,20 @@ export const EYES = 1.6;
 export const TALL = 1.7;
 export const WIDE = 0.3;
 const STAIR = 0.35;
-/** Where the body is felt for, from just above a stair to the head. */
-const FELT_AT = [STAIR + 0.01, 0.75, 1.15, TALL - 0.1];
+export type Pose = 'stand' | 'crouch' | 'prone';
+/**
+ * How tall they are in each, what they step up without jumping, how fast they go against walking,
+ * and where the body is felt for, from just above that step to the head.
+ */
+const POSES: Record<Pose, { tall: number; stair: number; pace: number; felt: number[] }> = {
+  stand: { tall: TALL, stair: STAIR, pace: 1, felt: [STAIR + 0.01, 0.75, 1.15, TALL - 0.1] },
+  crouch: { tall: 1.1, stair: STAIR, pace: 0.5, felt: [STAIR + 0.01, 0.7, 1] },
+  prone: { tall: 0.5, stair: 0.15, pace: 0.25, felt: [0.16, 0.4] },
+};
+/** How high a jump takes the feet, how fast flying goes against walking, and how high it may go above the ground. */
+const JUMP = 1;
+const FLYING = 2;
+const HIGHEST = 30;
 const ROUND = Array.from({ length: 16 }, (_, i) => new Vector3(Math.cos((i * Math.PI) / 8), 0, Math.sin((i * Math.PI) / 8)));
 /** Something this wide both ways is a ground. */
 const GROUND = 2;
@@ -34,6 +46,11 @@ export class Walker {
   readonly feet = new Vector3();
   /** Where the eyes are above the ground; follows the feet up a stair smoothly. */
   eyes = EYES;
+  pose: Pose = 'stand';
+  flying = false;
+  /** Off the ground because they jumped or stopped flying. */
+  private airborne = false;
+  /** Downwards, in metres a second. */
   private falling = 0;
   private solids: Mesh[] = [];
   private feelers = new WeakMap<Mesh, Mesh>();
@@ -78,6 +95,8 @@ export class Walker {
     for (let out = 0.5; out <= 20; out += out < 5 ? 0.5 : 2.5)
       for (const { x, z } of ROUND) places.push([to[0] + x * out, to[2] + z * out]);
     this.falling = 0;
+    this.airborne = this.flying = false;
+    this.pose = 'stand';
     this.eyes = EYES;
     for (const [x, z] of places)
       for (const y of this.groundless ? [this.bottom] : this.grounds(x, z, Math.max(from[1], to[1] + TALL)))
@@ -94,18 +113,86 @@ export class Walker {
     for (let i = 0; i < paces; i++) this.pace(x / paces, z / paces);
   }
 
+  /** How tall they are now. */
+  get tall(): number {
+    return POSES[this.pose].tall;
+  }
+  /** How fast they go now, against walking upright. */
+  get speed(): number {
+    return this.flying ? FLYING : POSES[this.pose].pace;
+  }
+
+  /** Lie down, crouch or stand. Says no where there is no room for it. */
+  take(pose: Pose): boolean {
+    const before = this.pose;
+    this.pose = pose;
+    if (POSES[pose].tall > POSES[before].tall && !this.fits(this.feet.x, this.feet.y, this.feet.z)) {
+      this.pose = before;
+      return false;
+    }
+    return true;
+  }
+
+  /** Jump, from the ground and not from lying down. */
+  jump(): boolean {
+    if (this.airborne || this.flying || this.pose === 'prone') return false;
+    this.airborne = true;
+    this.falling = -Math.sqrt(2 * GRAVITY * JUMP);
+    return true;
+  }
+
+  /** Take off, or stop flying and come down. Says no where there is no room to stand up for it. */
+  fly(on: boolean): boolean {
+    if (on && !this.take('stand')) return false;
+    this.flying = on;
+    this.airborne = !on;
+    this.falling = 0;
+    return true;
+  }
+
+  /** Go up or down, flying. Coming down to the ground ends the flight. */
+  climb(metres: number): void {
+    if (!this.flying || !metres) return;
+    const { feet } = this;
+    const ground = this.ground(feet.x, feet.z, feet.y);
+    if (metres > 0) {
+      const room = this.first(new Vector3(feet.x, feet.y + STAIR, feet.z), UP, this.tall - STAIR + metres);
+      if (room === null && (ground === null || feet.y + metres - ground <= HIGHEST)) feet.y += metres;
+      return;
+    }
+    feet.y += metres;
+    if (ground === null || feet.y > ground) return;
+    feet.y = ground;
+    this.flying = false;
+  }
+
   /** Come down to the ground, or up with it, over `seconds`. */
   settle(seconds: number): void {
     const ground = this.ground(this.feet.x, this.feet.z, this.feet.y);
     const before = this.feet.y;
-    if (ground === null || ground >= before - STAIR) {
+    // The eyes catch up with a stair, or with lying down, instead of jumping.
+    const level = this.tall - (TALL - EYES);
+    const catchUp = () => (this.eyes = level + (this.eyes - level) * Math.exp(-12 * seconds));
+    if (this.flying) return void catchUp();
+    if (this.falling < 0) {
+      // As far as they really go in that time, so that a slow phone jumps no higher than a fast one.
+      const rising = Math.min(seconds, -this.falling / GRAVITY);
+      const up = -this.falling * rising - (GRAVITY * rising * rising) / 2;
+      this.falling = rising < seconds ? 0 : this.falling + GRAVITY * seconds;
+      const room = this.first(new Vector3(this.feet.x, before + POSES[this.pose].stair, this.feet.z), UP, this.tall - POSES[this.pose].stair + up);
+      if (room === null) this.feet.y += up;
+      else this.falling = 0;
+      return void catchUp();
+    }
+    if (ground === null || ground >= before - (this.airborne ? 0 : STAIR)) {
       this.feet.y = ground ?? before;
       this.falling = 0;
-      // The eyes catch up with a stair instead of jumping.
-      const eyes = this.eyes + before - this.feet.y;
-      this.eyes = EYES + (eyes - EYES) * Math.exp(-12 * seconds);
+      this.airborne = false;
+      this.eyes += before - this.feet.y;
+      catchUp();
       return;
     }
+    catchUp();
     this.falling += GRAVITY * seconds;
     this.feet.y = Math.max(ground, before - this.falling * seconds);
   }
@@ -128,7 +215,7 @@ export class Walker {
       if (Math.hypot(to.x - feet.x, to.z - feet.z) > PACE * 1.5) continue;
       const ground = this.ground(to.x, to.z, feet.y);
       if (ground === null) continue;
-      if (!stuck && !this.fits(to.x, Math.max(ground, feet.y - STAIR), to.z)) continue;
+      if (!stuck && !this.fits(to.x, this.airborne || this.flying ? Math.max(ground, feet.y) : Math.max(ground, feet.y - STAIR), to.z)) continue;
       feet.x = to.x;
       feet.z = to.z;
       if (ground > feet.y) {
@@ -142,7 +229,7 @@ export class Walker {
   /** How far to the first solid thing that way at any height of the body, within `far`. Null: clear. */
   private felt(x: number, y: number, z: number, way: Vector3, far: number): number | null {
     let nearest: number | null = null;
-    for (const up of FELT_AT) {
+    for (const up of POSES[this.pose].felt) {
       const hit = this.first(new Vector3(x, y + up, z), way, far);
       if (hit !== null && (nearest === null || hit < nearest)) nearest = hit;
     }
@@ -165,7 +252,7 @@ export class Walker {
   /** Is there room for a body here, nearly as wide as it is? */
   private fits(x: number, y: number, z: number): boolean {
     if (ROUND.some((way) => this.felt(x, y, z, way, WIDE * 0.9) !== null)) return false;
-    return this.first(new Vector3(x, y + STAIR, z), UP, TALL - STAIR) === null;
+    return this.first(new Vector3(x, y + POSES[this.pose].stair, z), UP, this.tall - POSES[this.pose].stair) === null;
   }
 
   /** Is this place in the middle of something solid? Then the first way out of it, going up, is its top. */
@@ -189,7 +276,7 @@ export class Walker {
 
   /** The ground to stand on here, no more than a stair above `feet`. Null where there is none. */
   private ground(x: number, z: number, feet: number): number | null {
-    const from = feet + STAIR;
+    const from = feet + POSES[this.pose].stair;
     let best: number | null = null;
     // A crack between two boards is not the end of the floor.
     for (const [dx, dz] of [[0, 0], [0.12, 0], [-0.12, 0], [0, 0.12], [0, -0.12]]) {

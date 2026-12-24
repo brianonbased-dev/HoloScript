@@ -35,8 +35,9 @@
  * rule matches one value: `view` is "scene" while there is a scene to show, and `signin`
  * is "yes" when the sign-in link should show, and `home` when the way back to the starter should.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { KEPT_KEY, browserStore, forgetKept, isSceneData, openKept, peekKept, settled, type Workspace } from './keepWorkspace';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { KEPT_KEY, browserStore, forgetKept, isSceneData, keep, openKept, peekKept, settled, type Workspace } from './keepWorkspace';
+import { chooseControl, controlChoices } from './controls';
 import { record, type NewChange } from './helpers';
 import { useHelpers } from './useHelpers';
 import { useWalk } from './useWalk';
@@ -73,6 +74,7 @@ export const MSG_CHANGE_OFFLINE = "Studio can't reach its server right now. Your
 export const MSG_CHANGE_SIGNIN = 'Please sign in again. Your scene was not changed.';
 
 export const MSG_BEACH = 'This is a beach to walk on. It is yours now: say what to change in it.';
+export const MSG_CONTROLS = 'The controls are changed.';
 export const MSG_OPEN_EMPTY = 'Paste a scene written in HoloScript first. Nothing was opened.';
 export const MSG_OPENING = 'Opening your scene…';
 export const MSG_OPENED = 'Your scene is open.';
@@ -98,7 +100,7 @@ function saidMissing(missing: unknown): string {
 
 /** What a message adds about things the window does not show, to say again on the next visit. */
 export function noteIn(message: string): string {
-  return [MSG_BUILT, MSG_CHANGED, MSG_OPENED, MSG_BEACH, MSG_IDEA_IN, MSG_WENT_BACK].reduce((left, said) => left.replace(said, ''), message);
+  return [MSG_BUILT, MSG_CHANGED, MSG_OPENED, MSG_BEACH, MSG_IDEA_IN, MSG_WENT_BACK, MSG_CONTROLS].reduce((left, said) => left.replace(said, ''), message);
 }
 
 /** What the server's answer means on screen: a built scene only with both its text and its data. */
@@ -234,6 +236,22 @@ export function useBuild() {
     showMade(beach, { who: 'You', what: 'Opened the beach' });
     setArrived((times) => times + 1);
   }, [showMade]);
+
+  /**
+   * Another way of showing the controls, or another thing visitors may do (controls.ts). It is kept
+   * like any scene, but is not one of the changes to go back from: pressing again undoes it.
+   */
+  const setControl = useCallback((kind: string, id: string) => {
+    const made = chooseControl(code, scene, kind, id);
+    if (made.code === code) return;
+    latest.current++;
+    const workspace = { ...made, note: now.current.note };
+    now.current = workspace;
+    const kept = keep(browserStore(), workspace);
+    show({ status: 'built', message: MSG_CONTROLS + workspace.note, ...made });
+    setKept(kept ? 'yes' : 'no');
+    if (kept) setSaved('yes');
+  }, [code, scene, show]);
 
   const openSaved = useCallback(() => {
     const workspace = peekKept(browserStore());
@@ -390,8 +408,9 @@ export function useBuild() {
   const single = view && !helpers.looking ? 'scene' : '';
   const canStartOver = saved || helpers.anything;
   const walking = useWalk(single, arrived);
+  const controls = useMemo(() => controlChoices(scene), [scene]);
   return {
-    status, message, code, scene, view, signin, home, build, change, openScene, openStarter, openBeach, visit: arrived, ...walking,
+    status, message, code, scene, view, signin, home, build, change, openScene, openStarter, openBeach, visit: arrived, ...walking, controls, setControl,
     single, canStartOver, helpers: helpers.shown, addHelper: helpers.add, removeHelper: helpers.remove, showCard: helpers.showCard,
     startIdea: helpers.startIdea, dropIdea: helpers.dropIdea, leaveIdea: helpers.leave, lookAt: helpers.look, stopLooking: helpers.stopLooking,
     sayYes: helpers.sayYes, sayNo: helpers.sayNo, goBack: helpers.goBack, copyCard: helpers.copyCard,

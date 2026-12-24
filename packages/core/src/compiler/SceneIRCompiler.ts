@@ -3,6 +3,7 @@ import type { HoloComposition, CompositionChild } from '../types/index';
 import type { HoloDomainBlock, HoloEffect, HoloEventHandler, HoloValue } from '../parser/HoloCompositionTypes';
 import { handlersWithTemplate, readSceneReactions, settleSceneReactions, type SceneMoment, type SceneReaction } from './SceneReactions';
 import { settleScenePlaces, type ScenePlaceWord } from './ScenePlaces';
+import { settleSceneControls, type SceneControlsSaid } from './SceneControlWords';
 import { sceneDoor } from './SceneDoors';
 import { isWorldMode, settleSceneCamera, settleWorldMode } from './SceneWorldMode';
 import { TraitCompositor } from '../traits/visual/TraitCompositor';
@@ -85,6 +86,8 @@ const sceneIRNodePool = new ASTNodePool<R3FNode>(
     delete node.whenThen;
     delete node.whenThenLeftOut;
     delete node.placeLeftOut;
+    delete node.controls;
+    delete node.controlsLeftOut;
   },
   0 // Was 20000 — demand-allocate instead of pre-allocating
 );
@@ -153,6 +156,10 @@ export interface R3FNode {
   whenThenLeftOut?: SceneMoment[];
   /** Words for where it stands that were not followed (ScenePlaces.ts). Absent when none. */
   placeLeftOut?: ScenePlaceWord[];
+  /** On a whole scene: what its `controls` block says (SceneControlWords.ts). Absent without one. */
+  controls?: SceneControlsSaid;
+  /** What that block says that was not followed. Absent when none. */
+  controlsLeftOut?: string[];
 }
 
 /**
@@ -3185,6 +3192,10 @@ export class SceneIRCompiler {
       if (kw === 'portal') {
         const id = block.name ? escapeStringValue(block.name, 'JSX') : undefined;
         root.children!.push(sceneDoor(id, (block.properties ?? {}) as Record<string, unknown>));
+        continue;
+      }
+      if (kw === 'controls') {
+        settleSceneControls(root, (block.properties ?? {}) as Record<string, unknown>);
         continue;
       }
       const isProcedural =

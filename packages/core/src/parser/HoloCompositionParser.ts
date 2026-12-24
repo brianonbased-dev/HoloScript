@@ -637,6 +637,14 @@ export class HoloCompositionParser {
       const block = this.parseDomainBlock();
       if (!block.traits.includes('nft')) block.traits.push('nft');
       composition.domainBlocks!.push(block);
+    } else if (
+      !fileLevel &&
+      this.check('IDENTIFIER') &&
+      this.current().value === 'controls' &&
+      this.peek(1).type === 'LBRACE'
+    ) {
+      // What visitors may do in this scene, and how that is shown (SceneControlWords.ts).
+      composition.domainBlocks!.push(this.parseDomainBlock());
     } else if (this.check('IMPORT')) {
       composition.imports.push(this.parseImport());
     } else if (this.check('THEME')) {

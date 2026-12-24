@@ -4,7 +4,7 @@ import type { R3FNode } from '@holoscript/core';
 import { readSceneMotion } from '@holoscript/core/compiler/scene-render-helpers';
 import { MeshNode } from './MeshNode';
 import { ReactionsContext, useSceneReactions } from './SceneReactions';
-import { SceneControls } from './SceneControls';
+import { SceneControls, type ControlsLook } from './SceneControls';
 import { SceneMotionGroup } from './SceneMotionGroup';
 import { SceneSurroundings } from './SceneSurroundings';
 import { TextSign } from './TextSign';
@@ -29,6 +29,8 @@ export interface HoloSceneIRRendererProps {
   falls?: boolean;
   /** The visitor stands in the scene and walks, instead of looking at it from outside (utils/walkAround.ts). */
   walk?: boolean;
+  /** What visitors may do besides walk, and how that is shown to them. The scene's own `controls`, unless given. */
+  controls?: ControlsLook;
 }
 
 const LIGHT_NODE_TYPES = new Set([
@@ -94,9 +96,9 @@ function World(props: WorldProps): ReactElement {
   const drawn = createElement(ReactionsContext.Provider, { value: here ? pointer : null }, renderSceneIRNode(node, props));
   return createElement(
     SceneSurroundings,
-    { node: props.node, root, here, arrival, hands, onDoor, byHand: props.lookAround, falls: props.falls, walk: props.walk },
+    { node: props.node, root, here, arrival, hands, onDoor, byHand: props.lookAround, falls: props.falls, walk: props.walk, moves: props.controls?.moves },
     createElement('group', { ref: root, visible: here }, drawn),
-    here && (props.lookAround || props.walk) ? createElement(SceneControls, { node: scene, root, walking: !!props.walk, leads }) : null
+    here && (props.lookAround || props.walk) ? createElement(SceneControls, { node: scene, root, walking: !!props.walk, hands, look: props.controls, leads }) : null
   );
 }
 
@@ -134,9 +136,11 @@ export function HoloSceneIRRenderer(props: HoloSceneIRRendererProps): ReactEleme
     };
   }, [props.walk]);
 
+  // A world that says nothing of its own is as the first one: the same hands work everywhere.
+  const controlsOf = (world: R3FNode) => props.controls ?? world.controls ?? worlds[0].controls;
   const drawn = worlds.map((node, i) =>
     been.current.has(i)
-      ? createElement(World, { ...props, key: i, node, here: i === at, arrival: visit.arrival, hands, onDoor, leads })
+      ? createElement(World, { ...props, controls: controlsOf(node), key: i, node, here: i === at, arrival: visit.arrival, hands, onDoor, leads })
       : null
   );
   return createElement(Fragment, null, ...drawn);
