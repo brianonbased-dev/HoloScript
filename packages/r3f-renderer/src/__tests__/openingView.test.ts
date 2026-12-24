@@ -120,6 +120,14 @@ describe('where a scene opens', () => {
     const beads = [-900, -300, 300, 900].map((x) => thing([x, 0, 0], [0.5, 0.5, 0.5]));
     expect(openingView(sceneOf(thing([0, 0, 0]), thing([1, 0, 0]), ...beads), PAGE, { ...LAPTOP, far: 1e5 })).toBeNull();
   });
+  it('shows a scene of nothing but dots, like the joints of a skeleton', () => {
+    const joints = ([[0, 0, 0], [0, 200, 0], [0, 300, 0], [-100, 250, 0], [100, 250, 0]] as Three[]).map((at) => thing(at));
+    const view = openingView(sceneOf(...joints), PAGE, PHONE)!;
+    expect(view).not.toBeNull();
+    expect(whole(view, PHONE, [0, 300, 0])).toBe(true);
+    expect(whole(view, PHONE, [0, 0, 0])).toBe(true);
+  });
+
   it('is not fooled by a sky or a shell around it all', () => {
     const shell = thing([0, 0, 0], [1, 1, 1], { geometry: new SphereGeometry(100) });
     expect(openingView(sceneOf(thing([0, 0, 0]), shell), PAGE, LAPTOP)).toBeNull();

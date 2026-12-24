@@ -7,6 +7,7 @@ import { Box3, BoxGeometry, Group, Mesh, MeshBasicMaterial, Scene, SphereGeometr
 import { bodyOf } from '../utils/sceneBodies';
 import { Falling } from '../utils/falling';
 import { openingView, thingsIn } from '../utils/openingView';
+import { thingsIn as thingsForAgents } from '../utils/being';
 import { Walker } from '../utils/walker';
 
 type Three = [number, number, number];
@@ -95,6 +96,11 @@ describe('something made of parts', () => {
     };
     expect(walk(3)).toBeGreaterThan(0.2);
     expect(walk(0)).toBeCloseTo(-3, 1);
+  });
+  it('is one thing to an agent, by its own name', () => {
+    const it = lamp([0, 0.3, 0]);
+    it.userData.sceneKey = '0';
+    expect(thingsForAgents(world(it)).map(({ name, falls }) => [name, falls])).toEqual([['whole', true]]);
   });
   it('the opening view has it where it lands', () => {
     const root = world(lamp([0, 5, 0]));

@@ -45,6 +45,8 @@ const BROAD = 1.6;
 const STRAY = 6;
 /** Smaller than this share of the window's height, a thing is there but nobody would see it. */
 const SPECK = 0.01;
+/** Where all of a scene is that small, like the joints of a skeleton, it is dots, down to this share. */
+const DOT = 0.003;
 /** Most things looked for one by one, to see whether something is in front of them. */
 const LOOKED_FOR = 60;
 
@@ -157,18 +159,22 @@ export function showsAll(things: Thing[], view: View, lens: Lens): boolean {
   );
 }
 
+/** How much of the window's height it takes up from there. */
+const share = ({ box, middle }: Thing, eye: Vector3, lens: Lens) =>
+  box.getSize(new Vector3()).length() / (2 * Math.tan(MathUtils.degToRad(lens.fov / 2)) * eye.distanceTo(middle));
+
 /**
  * How many of these can be made out from there: not a speck, and with some of it in the picture and
  * nothing solid in front. The middle alone would not do: a rock's may be under the ground.
  */
-function seenFrom(things: Thing[], view: View, lens: Lens, solid: Mesh[]): number {
+function seenFrom(things: Thing[], view: View, lens: Lens, solid: Mesh[], speck: number): number {
   const at = through(view, lens);
   const eye = new Vector3(...view.position);
   const ray = new Raycaster();
   ray.near = lens.near; // what is nearer than this is not drawn, so it hides nothing
-  const half = Math.tan(MathUtils.degToRad(lens.fov / 2));
-  return things.filter(({ mesh, box, middle }) => {
-    if (box.getSize(new Vector3()).length() / (2 * half * eye.distanceTo(middle)) < SPECK) return false;
+  return things.filter((thing) => {
+    const { mesh, box, middle } = thing;
+    if (share(thing, eye, lens) < speck) return false;
     const { min, max } = box;
     const [x, y, z] = middle.toArray();
     const spots = [[x, y, z], [x, max.y, z], [x, y, max.z], [min.x, y, z], [max.x, y, z], [x, (y + max.y) / 2, max.z]];
@@ -220,15 +226,18 @@ export function openingView(root: Object3D, first: View, lens: Lens, said: { loo
   const solid = things.map(({ mesh }) => mesh).filter((mesh) => !(mesh.material as Material)?.transparent);
   const step = Math.max(1, main.length / LOOKED_FOR);
   const some = Array.from({ length: Math.min(main.length, LOOKED_FOR) }, (_, i) => main[Math.floor(i * step)]);
-  let best: View | null = null;
-  let most = seenFrom(some, first, lens, solid);
   const near = withoutStrays(main);
+  const whole = backUntilAllIn(near, boxOf(near).getCenter(new Vector3()), way, lens, furthest);
+  const allDots = near.every((thing) => share(thing, new Vector3(...whole.position), lens) < SPECK);
+  const speck = allDots ? DOT : SPECK;
+  let best: View | null = null;
+  let most = seenFrom(some, first, lens, solid, speck);
   // All of it if that can be, and else all but what is far off.
   for (const fitted of near.length < main.length && !showsAll(near, first, lens) ? [main, near] : [main]) {
     const lookAt = said.lookAt ? new Vector3(...said.lookAt) : boxOf(fitted).getCenter(new Vector3());
     for (const from of [way, higher]) {
       const view = backUntilAllIn(fitted, lookAt, from, lens, furthest);
-      const seen = seenFrom(some, view, lens, solid);
+      const seen = seenFrom(some, view, lens, solid, speck);
       if (seen > most || (!best && seen === most)) [best, most] = [view, seen];
     }
   }

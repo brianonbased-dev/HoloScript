@@ -163,7 +163,21 @@ describe('scene renderer motions', () => {
     const page = await open();
     await page.show(thing('P', { animate: 'bounce' }, [thing('C', { position: [2, 3, 3] })]));
     page.run(0.5);
-    near(page.where('C').at, [2, 4, 3]);
+    // C is placed from P, which is at [2, 1, 3] and one up by now.
+    near(page.where('C').at, [4, 5, 6]);
+  });
+
+  it('parts turn with what they belong to', async () => {
+    const page = await open();
+    await page.show(thing('P', { rotation: [0, 90, 0] }, [thing('C', { position: [1, 0, 0] })]));
+    near(page.where('C').at, [2, 1, 2]);
+  });
+
+  it('a name for its parts is not drawn, and they are', async () => {
+    const page = await open();
+    await page.show(thing('Lamp', { holds: true }, [thing('Post', { position: [0, 1, 0] })]));
+    expect(() => page.where('Lamp')).toThrow('no Lamp');
+    near(page.where('Post').at, [2, 2, 3]);
   });
 
   it('a whole group moves about its own place', async () => {

@@ -201,20 +201,20 @@ composition "VR Meeting Room" {
 
     object "Carafe" {
       geometry: "cylinder"
-      position: [0, 1.15, -0.35]
+      position: [0, 0.75, -0.35]
       scale: [0.5, 0.6, 0.5]
       color: "#20242b"
       material: { metalness: 0.85, roughness: 0.2 }
     }
     object "CupA" {
       geometry: "cylinder"
-      position: [0, 1.1, 0.15]
+      position: [0, 0.59, 0.15]
       scale: [0.28, 0.28, 0.28]
       color: "#e8e2d6"
     }
     object "CupB" {
       geometry: "cylinder"
-      position: [0, 1.1, 0.45]
+      position: [0, 0.59, 0.45]
       scale: [0.28, 0.28, 0.28]
       color: "#e8e2d6"
     }
