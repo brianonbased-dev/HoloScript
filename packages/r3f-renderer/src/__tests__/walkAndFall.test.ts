@@ -470,15 +470,15 @@ describe('the hands', () => {
       finger('pointerdown', x, y);
       finger('pointermove', x + 20, y + 40);
       expect(go()).toEqual([0, 0]);
-      expect([hands.yaw, hands.pitch].map(Math.round)).toEqual([6, 12]);
+      expect([hands.yaw, hands.pitch].map(Math.round)).toEqual([-6, -12]);
       finger('pointermove', x, 4000);
-      expect(hands.pitch).toBe(80);
+      expect(hands.pitch).toBe(-80);
     }
     const { finger, go, hands } = hand();
     finger('pointerdown', 100, 300, 1);
     finger('pointerdown', 150, 300, 2);
     finger('pointermove', 150, 340, 2);
-    expect([go(), Math.round(hands.pitch)]).toEqual([[0, 0], 12]);
+    expect([go(), Math.round(hands.pitch)]).toEqual([[0, 0], -12]);
   });
 
   it('a tap is a click on what is there; the end of a push is not', () => {

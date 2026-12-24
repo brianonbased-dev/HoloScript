@@ -239,7 +239,7 @@ export function walkAround(canvas: HTMLElement, way: SceneWay, yaw = 0, pitch = 
           hands.pitch = MathUtils.clamp(hands.pitch + y * degrees, -HIGHEST, HIGHEST);
           hands.idle = 0;
         };
-        // Taken, the view goes the way the mouse goes. Dragged, the world goes with the hand.
+        // Taken or dragged, the view goes the way the hand goes: right looks right, up looks up.
         if (taken()) {
           const jump = settling || Math.abs(event.movementX) > canvas.clientWidth / 2;
           settling = false;
@@ -255,7 +255,7 @@ export function walkAround(canvas: HTMLElement, way: SceneWay, yaw = 0, pitch = 
           dragged = true;
           canvas.setPointerCapture(event.pointerId);
         }
-        if (!press.walks) look(at[0] - press.at[0], at[1] - press.at[1], LOOK / (canvas.clientHeight || 400));
+        if (!press.walks) look(press.at[0] - at[0], press.at[1] - at[1], LOOK / (canvas.clientHeight || 400));
         press.at = at;
       },
     ],
