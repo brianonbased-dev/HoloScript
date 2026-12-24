@@ -188,15 +188,19 @@ export function leaveIdea(store: Store, helperId: number, why: unknown, made: Wo
   return { ok: false, message: 'This browser has no room for that idea. The idea was not left.' };
 }
 
-/** A No: the idea goes, and the list says so. The scene is not touched. */
-export function refuseIdea(store: Store, id: number, at: number): boolean {
+export type NoSaid = 'no' | 'gone' | 'still waiting';
+/**
+ * A No: the idea goes, and the list says so. The scene is not touched. The idea takes more room than
+ * the line in the list, so this fits in a full browser, unless the browser keeps nothing at all.
+ */
+export function refuseIdea(store: Store, id: number, at: number): NoSaid {
   const team = readTeam(store);
   const idea = team.ideas.find((one) => one.id === id);
-  if (!idea) return true;
+  if (!idea) return 'gone';
   const helper = team.helpers.find((one) => one.id === idea.helper);
   team.ideas = team.ideas.filter((one) => one !== idea);
   team.changes = [{ id: team.next++, who: helper?.name ?? '', what: idea.why || 'An idea', answer: 'no' as const, at, before: null }, ...team.changes].slice(0, MAX_CHANGES);
-  return write(store, team);
+  return write(store, team) ? 'no' : 'still waiting';
 }
 
 export function forgetTeam(store: Store): void {

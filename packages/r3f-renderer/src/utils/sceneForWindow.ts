@@ -7,6 +7,9 @@
  *   cones    round, unless the scene says how many sides
  *   shadows  things that ask to cast one do, and then everything catches them; a scene whose
  *            environment asks for them (or refuses them) speaks for all that do not say
+ *   places   one that is not three numbers is left out: three.js throws on it, and the page goes with it
+ *   kinds    a material's own `type`, and a shadow asked of a light that casts none, are left out: three.js
+ *            has its own use for the one and trips on the other, and then nothing in the scene is drawn
  *   hidden   `visible: false` takes a thing and its parts out, so nothing unseen can be clicked
  *   keys     each thing carries its place in the tree, for SceneReactions
  *
@@ -20,6 +23,8 @@ type Props = Record<string, unknown>;
 const COMPILER_GROUND = '__ground';
 const FLAT = [-Math.PI / 2, 0, 0];
 const ROUND = 32;
+/** The lights that three.js can cast a shadow from. */
+const CASTS = ['directionalLight', 'pointLight', 'spotLight'];
 
 function numbers(value: unknown): number[] | null {
   return Array.isArray(value) && value.every((n) => typeof n === 'number' && Number.isFinite(n))
@@ -71,6 +76,8 @@ function meshProps(node: R3FNode, shadows: boolean, all: boolean): Props {
     }
   }
   if (props.hsType === 'cone' && typeof props.radialSegments !== 'number') props.radialSegments = ROUND;
+  const material = props.materialProps as Props | undefined;
+  if (material && 'type' in material) props.materialProps = Object.fromEntries(Object.entries(material).filter(([word]) => word !== 'type'));
   if (shadows) {
     const receive = firstTrue(props.receive_shadows, props.receiveShadows, props.receiveShadow);
     props.sceneShadow = { cast: castsShadow(node) ?? all, receive: receive ?? true };
@@ -78,15 +85,28 @@ function meshProps(node: R3FNode, shadows: boolean, all: boolean): Props {
   return props;
 }
 
-export function sceneForWindow(node: R3FNode, shadows = anyShadow(node), key = '', all = sceneShadows(node) ?? false): R3FNode {
+/** Can the window put a thing here, turn it so, or make it this size? One number is a size. */
+function usable(word: string, value: unknown): boolean {
+  return value === undefined || numbers(value)?.length === 3 || (word === 'scale' && Number.isFinite(value));
+}
+
+/** The node without a place, turn or size the window cannot use. Studio names each (its sceneFromCode.ts). */
+function placeable(node: R3FNode): R3FNode {
+  const odd = ['position', 'rotation', 'scale'].filter((word) => !usable(word, node.props?.[word]));
+  if (!odd.length) return node;
+  return { ...node, props: Object.fromEntries(Object.entries(node.props).filter(([word]) => !odd.includes(word))) };
+}
+
+export function sceneForWindow(said: R3FNode, shadows = anyShadow(said), key = '', all = sceneShadows(said) ?? false): R3FNode {
+  const node = placeable(said);
   let props = node.props ?? {};
   if (node.type === 'mesh') props = meshProps(node, shadows, all);
   else if (node.type === 'group' || node.type === 'Text') {
     const turn = numbers(props.rotation);
     if (turn?.length === 3) props = { ...props, rotation: turn.map((n) => (n * Math.PI) / 180) };
   } else if (/Light$/.test(node.type) && props.castShadow) {
-    // Without this, a lit side is speckled with its own shadow.
-    props = { 'shadow-normalBias': 0.03, ...props };
+    // Without the bias, a lit side is speckled with its own shadow.
+    props = CASTS.includes(node.type) ? { 'shadow-normalBias': 0.03, ...props } : { ...props, castShadow: false };
   }
   if (node.type === 'mesh' || node.type === 'Text') props = { ...props, sceneKey: key };
   const children = node.children

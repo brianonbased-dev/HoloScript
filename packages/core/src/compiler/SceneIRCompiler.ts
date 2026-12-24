@@ -3,6 +3,7 @@ import type { HoloComposition, CompositionChild } from '../types/index';
 import type { HoloDomainBlock, HoloEffect, HoloEventHandler, HoloValue } from '../parser/HoloCompositionTypes';
 import { handlersWithTemplate, readSceneReactions, settleSceneReactions, type SceneMoment, type SceneReaction } from './SceneReactions';
 import { settleScenePlaces, type ScenePlaceWord } from './ScenePlaces';
+import { withPlacesAsLists } from './ScenePlaceSpelling';
 import { settleSceneControls, type SceneControlsSaid } from './SceneControlWords';
 import { settleSceneWays } from './SceneWayWords';
 import type { SceneWay } from './SceneWays';
@@ -2409,6 +2410,7 @@ export class SceneIRCompiler {
   public compile(ast: HSPlusAST, agentToken?: string, outputPath?: string): R3FNode {
     this.validateCompilerAccess(agentToken, outputPath);
 
+    ast = withPlacesAsLists(ast);
     const root = this.compileNode(ast.root as ASTNode);
 
     if (this.hasPostProcessing(root)) {
@@ -2986,6 +2988,8 @@ export class SceneIRCompiler {
     outputPath?: string
   ): R3FNode {
     this.validateCompilerAccess(agentToken, outputPath);
+
+    composition = withPlacesAsLists(composition);
 
     // A `group "X" { ... }` block sits on composition.domainBlocks, which nothing
     // below reads except for procedural blocks, so the objects inside one were
