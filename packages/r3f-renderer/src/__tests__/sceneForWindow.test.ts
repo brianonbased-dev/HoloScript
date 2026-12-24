@@ -34,6 +34,23 @@ describe('angles', () => {
   });
 });
 
+describe('parts', () => {
+  it('stand once from their owner, also in a scene of real sizes', () => {
+    const lamp = 'object "Lamp" { position: [2, 0, 0] rotation: [0, 90, 0] object "Bulb" { geometry: "sphere" position: [0, 3, 0] } }';
+    for (const mode of ['', 'environment { render_mode: "world" }']) {
+      const { ast } = parseHolo(`composition "T" { ${mode} ${lamp} }`);
+      const way = (node: R3FNode): R3FNode[] => {
+        if (node.id === 'Bulb') return [node];
+        const on = (node.children ?? []).map(way).find((found) => found.length) ?? [];
+        return on.length ? [node, ...on] : [];
+      };
+      const path = way(sceneForWindow(toPlainSceneIR(new SceneIRCompiler({}).compileComposition(ast!)) as R3FNode));
+      expect(path.map(({ props }) => props.position).filter(Boolean), mode).toEqual([[2, 0, 0], [0, 3, 0]]);
+      expect(path.filter(({ props }) => props.rotation), mode).toHaveLength(1);
+    }
+  });
+});
+
 describe('planes', () => {
   it('lies flat when nothing says otherwise, as wide and deep as written', () => {
     const get = read(`${thing('A', 'plane')}\n${thing('B', 'plane', 'scale: [20, 1, 10]')}\n${thing('C', 'plane', 'scale: 6')}`);

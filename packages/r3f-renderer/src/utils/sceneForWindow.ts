@@ -97,6 +97,12 @@ function placeable(node: R3FNode): R3FNode {
   return { ...node, props: Object.fromEntries(Object.entries(node.props).filter(([word]) => !odd.includes(word))) };
 }
 
+/** In a scene of real sizes (core's SceneWorldMode) parts come in a group at their owner's place. MeshNode puts them there too. */
+function withoutPlaceOf({ type, props }: R3FNode, part: R3FNode): R3FNode {
+  const place = (of: Props) => JSON.stringify([of?.position, of?.rotation]);
+  return type === 'mesh' && part.type === 'group' && !part.id && place(part.props) === place(props) ? { ...part, props: {} } : part;
+}
+
 export function sceneForWindow(said: R3FNode, shadows = anyShadow(said), key = '', all = sceneShadows(said) ?? false): R3FNode {
   const node = placeable(said);
   let props = node.props ?? {};
@@ -110,7 +116,7 @@ export function sceneForWindow(said: R3FNode, shadows = anyShadow(said), key = '
   }
   if (node.type === 'mesh' || node.type === 'Text') props = { ...props, sceneKey: key };
   const children = node.children
-    ?.map((child, i) => sceneForWindow(child, shadows, key ? `${key}.${i}` : `${i}`, all))
+    ?.map((child, i) => sceneForWindow(withoutPlaceOf(said, child), shadows, key ? `${key}.${i}` : `${i}`, all))
     .filter((child) => child.props.visible !== false);
   return { ...node, props, children };
 }

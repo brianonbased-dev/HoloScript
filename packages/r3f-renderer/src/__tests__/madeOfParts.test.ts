@@ -137,10 +137,13 @@ describe('something made of parts', () => {
     it.userData.sceneKey = '0';
     expect(thingsForAgents(world(it)).map(({ name, falls }) => [name, falls])).toEqual([['whole', true]]);
   });
-  it('the opening view has it where it lands', () => {
+  it('the opening view has it where it lands, on a ground that is drawn or not', () => {
+    const lowest = (root: Scene) => Math.min(...thingsIn(root).filter(({ whole }) => whole).map(({ box }) => box.min.y));
     const root = world(lamp([0, 5, 0]));
-    root.updateMatrixWorld(true);
-    expect(Math.min(...thingsIn(root).map(({ box }) => box.min.y))).toBeCloseTo(0, 5);
+    const onFloor = world(thing([0, 0.5, 0], [9, 1, 9]), lamp([0, 5, 0]));
+    for (const one of [root, onFloor]) one.updateMatrixWorld(true);
+    expect(lowest(root)).toBeCloseTo(0, 5);
+    expect(lowest(onFloor)).toBeCloseTo(1, 5);
     expect(openingView(root, { position: [0, 2, 5], lookAt: [0, 0, 0] }, { fov: 50, aspect: 0.5, near: 0.1, far: 1000 })).not.toBeNull();
   });
 });

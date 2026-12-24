@@ -58,14 +58,15 @@ const falls = ({ mesh, whole }: Thing) => !!whole || !!(mesh.userData.body as Sc
 function withItsWay(things: Thing[]): Thing[] {
   const solid = things.filter(({ mesh }) => (mesh.userData.body as SceneBody | undefined)?.solid);
   const unseen = unseenGround(solid.map((thing) => ({ box: thing.box, falls: falls(thing) })));
-  const foot = new Map<Object3D, number>();
-  for (const { whole, box } of things) if (whole) foot.set(whole, Math.min(foot.get(whole) ?? Infinity, box.min.y));
+  // What is made of parts goes down as one: its lowest part is the first to be stopped.
+  const wholes = new Map<Object3D, Box3>();
+  for (const { whole, box } of things) if (whole) wholes.set(whole, box.clone().union(wholes.get(whole) ?? box));
   return things.map((thing) => {
-    const { box, middle, mesh } = thing;
+    const { mesh } = thing;
     let to = mesh.userData.bounces ? BOUNCE : 0;
-    // What is made of parts goes down as one, until its foot is on the ground.
-    if (thing.whole) to = unseen === null ? 0 : Math.min(0, unseen - foot.get(thing.whole)!);
-    else if (falls(thing)) {
+    if (falls(thing)) {
+      const box = wholes.get(thing.whole!) ?? thing.box;
+      const middle = box.getCenter(new Vector3());
       const under = things.filter(
         (other) =>
           other !== thing &&
@@ -81,7 +82,7 @@ function withItsWay(things: Thing[]): Thing[] {
     }
     if (!to) return thing;
     const there = thing.corners.map((corner) => corner.clone().setY(corner.y + to));
-    return { ...thing, corners: [...thing.corners, ...there], box: box.clone().union(new Box3().setFromPoints(there)) };
+    return { ...thing, corners: [...thing.corners, ...there], box: thing.box.clone().union(new Box3().setFromPoints(there)) };
   });
 }
 
