@@ -79,13 +79,7 @@ export class HybridLexicalIndex {
 
   /** How well a text covers the question's words, 0 to 1; rare words count for more. */
   passageScorer(queryText: string): (text: string) => number {
-    const weights = this.bodyWeights(queryText);
-    return (text) => {
-      const words = new Set(bodyTokens(text));
-      let score = 0;
-      for (const [word, weight] of weights) if (words.has(word)) score += weight;
-      return score;
-    };
+    return coverageScorer(this.bodyWeights(queryText));
   }
 
   /**
@@ -237,6 +231,43 @@ function weighWords(
   const rarity = words.map((word) => Math.log(1 + total / (1 + countWith(word))));
   const sum = rarity.reduce((all, value) => all + value, 0);
   return new Map(words.map((word, i) => [word, sum > 0 ? rarity[i] / sum : 0]));
+}
+
+/**
+ * Scores the lines of one file. Rarity is counted among those lines, so a word the
+ * file repeats everywhere does not decide which lines show; words of its own path
+ * and symbol count for nothing, because the result already names them.
+ */
+export function scoreLines(queryText: string, lines: string[], known: string): number[] {
+  const wanted = weighWords(queryText, () => 0, 1);
+  const skip = new Set(bodyTokens(known).map(wordRoot));
+  const roots = new Set([...wanted.keys()].map(wordRoot).filter((root) => !skip.has(root)));
+  const found = lines.map((line) => {
+    const words = new Set(bodyTokens(line).map(wordRoot));
+    return [...roots].filter((root) => words.has(root));
+  });
+  const counts = new Map<string, number>();
+  for (const words of found)
+    for (const word of words) counts.set(word, (counts.get(word) ?? 0) + 1);
+  return found.map((words) =>
+    words.reduce((sum, word) => sum + Math.log(1 + lines.length / (counts.get(word) ?? 1)), 0)
+  );
+}
+
+/** "minting" and "mint", "retries" and "retry": enough to match, not a dictionary. */
+function wordRoot(word: string): string {
+  if (word.length < 5) return word;
+  const root = word.replace(/(?:ations?|ings?|ies|ied|ed|er|es|s|e|y)$/, '');
+  return root.length < 3 ? word : root.replace(/([b-df-hj-np-tv-z])\1$/, '$1');
+}
+
+function coverageScorer(weights: Map<string, number>): (text: string) => number {
+  return (text) => {
+    const words = new Set(bodyTokens(text));
+    let score = 0;
+    for (const [word, weight] of weights) if (words.has(word)) score += weight;
+    return score;
+  };
 }
 
 function ownWords(symbol: ExternalSymbolDefinition): Set<string> {

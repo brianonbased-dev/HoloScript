@@ -11,6 +11,7 @@
 
 import { Tool } from '@modelcontextprotocol/sdk/types.js';
 import type { SearchResult } from '../engine/EmbeddingIndex';
+import { matchingLines } from '../engine/code-lines';
 import type { SymbolSearchIndex } from '../engine/SearchIndex';
 import { GraphRAGEngine, type EnrichedResult, type LLMProvider } from '../engine/GraphRAGEngine';
 import {
@@ -681,6 +682,7 @@ async function handleSemanticSearch(args: Record<string, unknown>): Promise<unkn
         : index.searchHybrid
           ? await index.searchHybrid(query, topK)
           : await index.search(query, topK);
+    await addCodeLines(results, query);
 
     return {
       query,
@@ -705,6 +707,23 @@ async function handleSemanticSearch(args: Record<string, unknown>): Promise<unkn
   }
 }
 
+/** Gives the best hit of each code file the lines that match the question. */
+async function addCodeLines(results: SearchResult[], query: string): Promise<void> {
+  const rootDir = cachedGraphRAGRootDir;
+  if (!rootDir) return;
+  const seen = new Set<string>();
+  await Promise.all(
+    results.map(async (hit) => {
+      if (hit.excerpt || seen.has(hit.file)) return;
+      seen.add(hit.file);
+      const [best, ...more] = await matchingLines(rootDir, hit.file, query, hit.symbol.name);
+      if (!best) return;
+      hit.excerpt = best;
+      if (more.length > 0) hit.moreLines = more;
+    })
+  );
+}
+
 /** One result, holding only what helps the reader; empty fields are left out. */
 function describeHit(r: SearchResult, includeScores: boolean): Record<string, unknown> {
   const { symbol, excerpt } = r;
@@ -720,6 +739,7 @@ function describeHit(r: SearchResult, includeScores: boolean): Record<string, un
           ...(symbol.signature && { signature: symbol.signature }),
           ...(doc && { docComment: doc }),
         }),
+    ...(r.moreLines && { moreLines: r.moreLines }),
     ...(r.alsoIn && {
       alsoIn: r.alsoIn.slice(0, 5),
       ...(r.alsoIn.length > 5 && { alsoInOmitted: r.alsoIn.length - 5 }),

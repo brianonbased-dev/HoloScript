@@ -161,6 +161,8 @@ export interface SearchResult {
   matchKind?: HybridMatchKind;
   /** For a text passage: the lines that best match the question */
   excerpt?: TextChunk;
+  /** For code: further lines of the same file that match the question */
+  moreLines?: TextChunk[];
   /** For a text passage: other files that hold the very same passage */
   alsoIn?: string[];
 }
