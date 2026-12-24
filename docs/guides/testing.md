@@ -78,6 +78,26 @@ holoscript test my-scene.hs
 
 These assertions evaluate against live runtime state, not in an external harness.
 
+## What the Test Commands Run
+
+Two commands above start a script rather than Vitest itself.
+
+**`pnpm test`** runs `scripts/run-root-tests.mjs`. It builds any workspace package that has
+no built output, then runs each package's own `test` script, one after another. It stops at
+the first package that fails, so a later package may not have run at all.
+
+**`pnpm --filter @holoscript/core test`** runs `packages/core/run-vitest.mjs`. Core's suite is
+too large for one Vitest process, so this runner works in stages:
+
+1. **Build check:** it stops with exit 2, before any test starts, if a package core's tests
+   need is not built, and prints the command that builds it.
+2. **Pass 1:** the timing-sensitive files, one at a time.
+3. **Pass 2:** every other file, in four parts that run one after another.
+
+Each stage prints its own summary, so read all of them: the last one is not the whole result.
+The exit code covers every stage. To run one file, name it, which skips the stages:
+`pnpm --filter @holoscript/core test src/__tests__/GhostRunner.test.ts`.
+
 ## Test Categories
 
 | Category           | Location                         | What It Tests                      |
