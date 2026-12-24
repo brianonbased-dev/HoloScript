@@ -99,6 +99,12 @@ describe('placed things touch, whatever their shape, turn and size', () => {
       expect(Math.abs(b.min.y - t.max.y)).toBeLessThan(CLOSE);
       expect(b.getCenter(new THREE.Vector3()).setY(0).distanceTo(new THREE.Vector3(1, 0, 3))).toBeLessThan(CLOSE);
     });
+  for (const mode of ['', 'environment { render_mode: "world" }'])
+    it(`each repeated thing has its own parts by it ${mode}`, () => {
+      const s = boxes(`${mode}\nrepeat 4 { turn: 90 move: [0, 1, 0] object "A" { geometry: "box" position: [5, 0, 0]\n ${thing('Hand', 'box', 'position: [1, 0, 0] scale: 0.2')} } }`);
+      const middle = (id: string) => s.of(id).getCenter(new THREE.Vector3());
+      [[6, 0, 0], [0, 1, -6], [-6, 2, 0], [0, 3, 6]].forEach((at, i) => expect(middle(`Hand ${i + 1}`).distanceTo(new THREE.Vector3(...at))).toBeLessThan(CLOSE));
+    });
   it('inside turned groups, and with parts', () => {
     const s = boxes(
       `spatial_group "G" { position: [1, 0, 2] rotation: [10, 40, -15] scale: [1.5, 1, 0.7]\n ${thing('T', 'heart', 'rotation: [20, 0, 0]')} }\n` +
