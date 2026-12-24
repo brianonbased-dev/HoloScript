@@ -36,6 +36,7 @@ import { WorkerPool } from './workers/WorkerPool';
 import { serverStateDirs } from './absorb-root-policy';
 import { guardedReader, sortRedactions } from './secret-guard';
 import { chunkText } from './text-chunks';
+import { distinctWords } from './HybridRetrieval';
 
 const DEFAULT_EXCLUDE = [
   'node_modules',
@@ -205,6 +206,25 @@ interface CollectedFiles {
   selectionMode: Exclude<NonNullable<ScanPlan['selectionMode']>, 'mixed'>;
 }
 
+/** Keeps the distinct words of every code file that is read; text files keep passages instead. */
+function rememberWords(
+  readFile: (filePath: string) => Promise<string>,
+  words: Map<string, string>
+): (filePath: string) => Promise<string> {
+  return async (filePath) => {
+    const content = await readFile(filePath);
+    if (getAdapterForFile(filePath)) words.set(path.resolve(filePath), distinctWords(content));
+    return content;
+  };
+}
+
+function addWords(files: ScannedFile[], rootDir: string, words: Map<string, string>): void {
+  for (const file of files) {
+    const own = words.get(path.resolve(rootDir, file.path));
+    if (own && !file.textChunks) file.words = own;
+  }
+}
+
 function yieldToEventLoop(): Promise<void> {
   return new Promise((resolve) => setImmediate(resolve));
 }
@@ -295,10 +315,14 @@ export class CodebaseScanner {
     const maxFileSize = options.maxFileSize ?? DEFAULT_MAX_FILE_SIZE;
     const exclude = this.buildExcludePolicy(options);
     const secretRedactions: SecretRedaction[] = [];
-    const readFile = guardedReader(
-      options.readFile ?? ((p: string) => fs.promises.readFile(p, 'utf-8')),
-      secretRedactions,
-      (p) => path.relative(rootDir, p).replace(/\\/g, '/')
+    const words = new Map<string, string>();
+    const readFile = rememberWords(
+      guardedReader(
+        options.readFile ?? ((p: string) => fs.promises.readFile(p, 'utf-8')),
+        secretRedactions,
+        (p) => path.relative(rootDir, p).replace(/\\/g, '/')
+      ),
+      words
     );
     const onProgress = options.onProgress;
 
@@ -553,6 +577,7 @@ export class CodebaseScanner {
       }),
     };
 
+    addWords(files, rootDir, words);
     return { rootDir, rootDirs, files, stats };
   }
 
@@ -722,10 +747,14 @@ export class CodebaseScanner {
     const resolvedRootDir = path.resolve(rootDir);
     const maxFileSize = options?.maxFileSize ?? DEFAULT_MAX_FILE_SIZE;
     const secretRedactions: SecretRedaction[] = [];
-    const readFile = guardedReader(
-      options?.readFile ?? ((p: string) => fs.promises.readFile(p, 'utf-8')),
-      secretRedactions,
-      (p) => path.relative(resolvedRootDir, p).replace(/\\/g, '/')
+    const words = new Map<string, string>();
+    const readFile = rememberWords(
+      guardedReader(
+        options?.readFile ?? ((p: string) => fs.promises.readFile(p, 'utf-8')),
+        secretRedactions,
+        (p) => path.relative(resolvedRootDir, p).replace(/\\/g, '/')
+      ),
+      words
     );
     const onProgress = options?.onProgress;
     const includeBuildArtifacts = options?.includeBuildArtifacts ?? false;
@@ -819,6 +848,7 @@ export class CodebaseScanner {
       }),
     };
 
+    addWords(files, resolvedRootDir, words);
     return { rootDir: resolvedRootDir, rootDirs: [resolvedRootDir], files, stats };
   }
 

@@ -675,14 +675,16 @@ async function handleSemanticSearch(args: Record<string, unknown>): Promise<unkn
     let weak = 0;
     const options = { includeWeak, onWeak: (count: number) => (weak = count) };
     const { index } = resolvedIndex;
-    const results = index.searchHybridWithFilters
+    const hits: SearchResult[] = index.searchHybridWithFilters
       ? await index.searchHybridWithFilters(query, topK, hasFilters ? filters : undefined, options)
       : hasFilters
         ? await index.searchWithFilters(query, topK, filters)
         : index.searchHybrid
           ? await index.searchHybrid(query, topK)
           : await index.search(query, topK);
-    await addCodeLines(results, query);
+    await addCodeLines(hits, query);
+    // A code file as a whole is only worth a place for the lines it can show.
+    const results = hits.filter((hit) => !hit.symbol.words || hit.excerpt || hit.exactMatch);
 
     return {
       query,

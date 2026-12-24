@@ -325,6 +325,11 @@ const DEFAULT_GRAPH_TEXT_TERMS: Record<GraphTextTerm, boolean> = {
 // EMBEDDING INDEX
 // =============================================================================
 
+/** Whole code files are entries too, but they are not counted as symbols. */
+function isSymbol(symbol: ExternalSymbolDefinition): boolean {
+  return !symbol.words;
+}
+
 export class EmbeddingIndex {
   private entries: IndexedSymbol[] = [];
   private lexicalIndex?: HybridLexicalIndex;
@@ -423,7 +428,7 @@ export class EmbeddingIndex {
     onProgress?: (batchNum: number, totalBatches: number, symbolsProcessed: number) => void
   ): Promise<EmbeddingRefreshReceipt> {
     const previousEntries = this.entries;
-    const previousSymbols = previousEntries.length;
+    const previousSymbols = this.size;
     // Exact embedding texts are overwhelmingly unique. Keep the common case as
     // one map value and allocate an array only for a real text collision.
     const reusableByText = new Map<string, IndexedSymbol | IndexedSymbol[]>();
@@ -463,7 +468,7 @@ export class EmbeddingIndex {
             text,
             embedding: reused.embedding,
           };
-          reusedSymbols += 1;
+          if (isSymbol(batchSymbols[index])) reusedSymbols += 1;
         } else {
           pendingTexts.push(text);
           pendingIndexes.push(index);
@@ -479,13 +484,13 @@ export class EmbeddingIndex {
         }
         for (let index = 0; index < embeddings.length; index++) {
           const batchIndex = pendingIndexes[index];
+          if (isSymbol(batchSymbols[batchIndex])) embeddedSymbols += 1;
           batchEntries[batchIndex] = {
             symbol: batchSymbols[batchIndex],
             text: pendingTexts[index],
             embedding: new Float32Array(embeddings[index]),
           };
         }
-        embeddedSymbols += embeddings.length;
       }
 
       nextEntries.push(...(batchEntries as IndexedSymbol[]));
@@ -507,19 +512,18 @@ export class EmbeddingIndex {
       }
     }
 
+    const totalSymbols = symbols.filter(isSymbol).length;
     this.entries = nextEntries;
     this.lexicalIndex = undefined;
     return {
       kind: 'EmbeddingRefreshReceipt',
       previousSymbols,
-      totalSymbols: symbols.length,
+      totalSymbols,
       reusedSymbols,
       embeddedSymbols,
       retiredSymbols: Math.max(0, previousSymbols - reusedSymbols),
       reuseRatio:
-        symbols.length === 0
-          ? 1
-          : Math.round((reusedSymbols / symbols.length) * 1_000_000) / 1_000_000,
+        totalSymbols === 0 ? 1 : Math.round((reusedSymbols / totalSymbols) * 1_000_000) / 1_000_000,
       batchCount: totalBatches,
     };
   }
@@ -781,7 +785,12 @@ export class EmbeddingIndex {
       };
       scored.push({
         idx: i,
-        score: fuseHybridScore(vectorScore, lexical.score, lexical.exactMatch, Boolean(sym.text)),
+        score: fuseHybridScore(
+          vectorScore,
+          lexical.score,
+          lexical.exactMatch,
+          Boolean(sym.text ?? sym.words)
+        ),
         vectorScore,
         lexicalScore: lexical.score,
         exactMatch: lexical.exactMatch,
@@ -855,7 +864,7 @@ export class EmbeddingIndex {
 
   /** Number of indexed symbols */
   get size(): number {
-    return this.entries.length;
+    return this.entries.filter(({ symbol }) => isSymbol(symbol)).length;
   }
 
   // ── Serialization ──────────────────────────────────────────────────────
@@ -1021,8 +1030,8 @@ export class EmbeddingIndex {
 
     const fileNodes: ExternalSymbolDefinition[] = [];
     for (const filePath of graph.getFilePaths()) {
-      if (graph.getSymbolsInFile(filePath).length > 0) continue;
       const file = graph.getFile(filePath);
+      if (!file?.words && graph.getSymbolsInFile(filePath).length > 0) continue;
       const basename = filePath.replace(/\\/g, '/').split('/').pop() ?? filePath;
       const fileNode: ExternalSymbolDefinition = {
         name: basename,
@@ -1036,6 +1045,7 @@ export class EmbeddingIndex {
         signature: `file ${filePath}`,
         docComment: file?.docComment,
         lineCount: file?.loc,
+        ...(file?.words && { words: file.words }),
       };
       if (file?.textChunks?.length) {
         for (const { line, text } of file.textChunks) fileNodes.push({ ...fileNode, line, text });
@@ -1213,6 +1223,8 @@ export class EmbeddingIndex {
 
     for (const item of scored) {
       if (selectedIndexes.has(item.idx)) continue;
+      // A code file as a whole adds nothing once something in it is listed.
+      if (this.entries[item.idx].symbol.words) continue;
       selected.push(item);
       if (selected.length >= topK) return selected;
     }

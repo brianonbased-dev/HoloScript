@@ -39,9 +39,11 @@ export class HybridLexicalIndex {
   private readonly stemPostings = new Map<string, number[]>();
   private readonly pathPostings = new Map<string, number[]>();
   private readonly exactPhrases = new Map<string, number[]>();
-  /** Words inside text passages, by entry. */
+  /** Words inside text passages and code files, by entry. */
   private readonly bodyPostings = new Map<string, number[]>();
   private passageCount = 0;
+  /** How many distinct words each code file holds, by entry. */
+  private readonly wordCounts = new Map<number, number>();
   /** How many entries hold each word in their own text: name, path, signature, comment, passage. */
   private readonly entriesWithWord = new Map<string, number>();
   private readonly entryCount: number;
@@ -70,6 +72,12 @@ export class HybridLexicalIndex {
       addPhrase(this.exactPhrases, stemTokens, index);
       for (const word of ownWords(symbol))
         this.entriesWithWord.set(word, (this.entriesWithWord.get(word) ?? 0) + 1);
+      if (symbol.words) {
+        const words = symbol.words.split(' ');
+        this.passageCount += 1;
+        this.wordCounts.set(index, words.length);
+        addPostings(this.bodyPostings, words, index);
+      }
       if (symbol.text) {
         this.passageCount += 1;
         addPostings(this.bodyPostings, uniqueTokens(bodyTokens(symbol.text)), index);
@@ -159,7 +167,9 @@ export class HybridLexicalIndex {
         0.65 * (stemMatched / stemCount) + 0.25 * (pathMatched / queryCount) + 0.1 * exactIntent;
       const titleScore = Math.min(1, Math.max(nameScore, fileScore));
       // Either kind of evidence is enough, and both together beat one alone.
-      const bodyScore = bodyScores.get(index) ?? 0;
+      // A long file holds many words by chance, so the same match there says less.
+      const longFile = 1 + (this.wordCounts.get(index) ?? 0) / LONG_FILE_WORDS;
+      const bodyScore = (bodyScores.get(index) ?? 0) / longFile;
       const score = roundScore(titleScore + (1 - titleScore) * bodyScore);
       scores.set(index, {
         score,
@@ -198,6 +208,10 @@ export class HybridLexicalIndex {
 }
 
 const MAX_JUDGED_WORDS = 8;
+/** With this many distinct words, a match in a code file counts half. */
+const LONG_FILE_WORDS = 1000;
+/** Longer ones are hashes and encoded data. */
+const MAX_WORD_CHARS = 40;
 
 /** How far matching words can lift a result above its vector score. */
 const NAME_LIFT = 0.45;
@@ -243,6 +257,9 @@ export function scoreLines(queryText: string, lines: string[], known: string): n
   const skip = new Set(bodyTokens(known).map(wordRoot));
   const roots = new Set([...wanted.keys()].map(wordRoot).filter((root) => !skip.has(root)));
   const found = lines.map((line) => {
+    // Splitting a line into words is the slow part, and most lines hold none of them.
+    const lower = line.toLowerCase();
+    if (![...roots].some((root) => lower.includes(root))) return [];
     const words = new Set(bodyTokens(line).map(wordRoot));
     return [...roots].filter((root) => words.has(root));
   });
@@ -261,6 +278,13 @@ function wordRoot(word: string): string {
   return root.length < 3 ? word : root.replace(/([b-df-hj-np-tv-z])\1$/, '$1');
 }
 
+/** What a code file is about, kept small: each word once, without its place. */
+export function distinctWords(text: string): string {
+  return uniqueTokens(bodyTokens(text))
+    .filter((word) => word.length <= MAX_WORD_CHARS && !/^\d+$/.test(word))
+    .join(' ');
+}
+
 function coverageScorer(weights: Map<string, number>): (text: string) => number {
   return (text) => {
     const words = new Set(bodyTokens(text));
@@ -271,10 +295,9 @@ function coverageScorer(weights: Map<string, number>): (text: string) => number 
 }
 
 function ownWords(symbol: ExternalSymbolDefinition): Set<string> {
-  const { owner, name, filePath, signature, docComment, text } = symbol;
-  return new Set(
-    bodyTokens([owner, name, filePath, signature, docComment, text].filter(Boolean).join(' '))
-  );
+  const { owner, name, filePath, signature, docComment, text, words } = symbol;
+  const own = [owner, name, filePath, signature, docComment, text].filter(Boolean).join(' ');
+  return new Set([...bodyTokens(own), ...(words?.split(' ') ?? [])]);
 }
 
 const QUERY_STOP_WORDS = new Set([

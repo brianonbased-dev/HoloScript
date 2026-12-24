@@ -80,6 +80,8 @@ export interface ExternalSymbolDefinition extends Omit<SymbolDefinition, 'type'>
   lineCount?: number;
   /** For passages of an unparsed text file: the passage itself, starting at `line` */
   text?: string;
+  /** For a code file: its distinct words, separated by spaces */
+  words?: string;
 }
 
 /** A passage of a text file, starting at a 1-based line. */
@@ -357,6 +359,8 @@ export interface ScannedFile {
   docComment?: string;
   /** Contents of a file no parser covers, with secrets already masked */
   textChunks?: TextChunk[];
+  /** The distinct words of a code file, masked, so search can find it by what is inside */
+  words?: string;
   /** The file was too long, so textChunks stops before its end */
   textCutShort?: true;
 }
