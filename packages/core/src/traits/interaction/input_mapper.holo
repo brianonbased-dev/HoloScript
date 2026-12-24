@@ -1,7 +1,7 @@
 @trait {
   name: "@input_mapper",
   category: "interaction",
-  description: "Device-agnostic input remapping layer. Maps raw controller/keyboard/gamepad inputs to semantic actions, enabling rebinding and multi-device support. Authored from InputMapperTrait.ts.",
+  description: "Older name for @input_map: the parsers load it as that and warn (HS1013, validation/TraitAliases.ts). Device-agnostic input remapping layer. Maps raw controller/keyboard/gamepad inputs to semantic actions, enabling rebinding and multi-device support. Authored from InputMapperTrait.ts.",
   props: {
     profile: enum("keyboard_mouse" | "gamepad" | "xr_hands" | "touch" | "holoscript") = "holoscript",
     bindings: list<{ action: string, key: string, modifier: string }> = [],

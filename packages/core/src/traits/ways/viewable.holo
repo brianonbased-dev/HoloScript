@@ -1,0 +1,9 @@
+@trait {
+  name: "@viewable",
+  category: "ways",
+  description: "A thing people can see from inside of. inside is the point their eyes sit at, in metres from its middle.",
+  props: {
+    inside: list<number> = [0, 0, 0]
+  },
+  behaviors: []
+}

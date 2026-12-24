@@ -5,6 +5,7 @@ import {
   type AgentBrainSourceHeader,
 } from '../parser/HoloScriptPlusParser';
 import { checkLikeness, LIKENESS_CODE, type ConsentRules } from './LikenessCheck';
+import { WAY_CODE, checkWays } from './WayCheck';
 import { findUnknownTraits, isKnownTrait, UNKNOWN_TRAIT_CODE } from './KnownTraits';
 
 export type CanonicalSourceSurface = 'holo' | 'hsplus' | 'hs';
@@ -331,6 +332,14 @@ function validateHolo(
     const errors = [
       ...normalizeDiagnosticList(result.errors, 'error'),
       ...likenessDiagnostics(source, result.ast, consentRules),
+      ...checkWays(result.ast).map(({ message, hint, loc }) => ({
+        severity: 'error' as const,
+        code: WAY_CODE,
+        message,
+        line: loc?.line,
+        column: loc?.column,
+        suggestion: hint,
+      })),
     ];
     const warnings = [
       ...normalizeDiagnosticList(result.warnings, 'warning'),

@@ -1,0 +1,10 @@
+@trait {
+  name: "@view",
+  category: "ways",
+  description: "How a Way is seen. first_person and third_person need a body, inside needs a @viewable thing. also lists views people may switch to. Checked by validation/WayCheck.ts.",
+  props: {
+    kind: enum("first_person" | "third_person" | "overview" | "inside" | "free") = "first_person",
+    also: list<string> = []
+  },
+  behaviors: []
+}

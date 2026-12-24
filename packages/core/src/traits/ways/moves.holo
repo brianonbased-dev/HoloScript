@@ -1,0 +1,12 @@
+@trait {
+  name: "@moves",
+  category: "ways",
+  description: "What a body can do in a Way: words from traits/ways/ViewsAndMoves.ts (walk, run, jump, crouch, prone, fly, swim, interact), or the world's own with a label and an icon. Checked by validation/WayCheck.ts.",
+  props: {
+    label: string,
+    icon: string,
+    kind: enum("press" | "hold_or_toggle") = "press",
+    key: string
+  },
+  behaviors: []
+}

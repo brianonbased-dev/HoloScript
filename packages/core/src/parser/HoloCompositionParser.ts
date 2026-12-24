@@ -134,7 +134,9 @@ import type {
   HoloTopic,
   HoloChannel,
   HoloConnection,
+  HoloWay,
 } from './HoloCompositionTypes';
+import { TRAIT_ALIAS_CODE, settleTraitAliases } from '../validation/TraitAliases';
 import { parsePipeline as parsePipelineSource } from './PipelineParser';
 import { TypoDetector } from './TypoDetector';
 import { ErrorRecovery } from './ErrorRecovery';
@@ -292,6 +294,9 @@ export class HoloCompositionParser {
       } else {
         // Parse as implicit composition (no wrapper)
         ast = this.parseImplicitComposition();
+      }
+      for (const { message, hint, loc } of settleTraitAliases(ast)) {
+        this.warnings.push({ message, suggestion: hint, loc, code: TRAIT_ALIAS_CODE });
       }
 
       return {
@@ -611,6 +616,68 @@ export class HoloCompositionParser {
     return composition;
   }
 
+  /** `way "Baker" { icon: "chef"  @body { ... }  @view { ... }  @moves { walk, knead: { ... } } }` */
+  private parseWay(): HoloWay {
+    const start = this.currentLocation();
+    this.advance();
+    const way: HoloWay = { type: 'Way', name: this.expectString(), moves: [] };
+    this.pushContext(`way "${way.name}"`);
+    this.skipNewlines();
+    this.expect('LBRACE');
+    this.skipBlockMemberSeparators();
+    while (!this.check('RBRACE') && !this.isAtEnd()) {
+      if (this.match('AT')) {
+        const name = this.parseTraitName();
+        this.skipNewlines();
+        if (name === 'body') way.body = this.parseOptionalTraitConfig();
+        else if (name === 'view') way.view = this.parseOptionalTraitConfig();
+        else if (name === 'moves') way.moves = this.parseMoves();
+        else {
+          if (name) this.error(`A way has @body, @view and @moves, not @${name}`);
+          this.parseOptionalTraitConfig();
+        }
+      } else if (this.isPropertyAssignmentStart()) {
+        const key = this.parsePropertyKey();
+        this.expect('COLON');
+        const value = this.parseValue();
+        if (key === 'icon') way.icon = value;
+        else this.error(`A way has an icon, @body, @view and @moves, not "${key}"`);
+      } else {
+        this.error(`Expected icon, @body, @view or @moves, got '${this.current().value}'`);
+        this.advance();
+      }
+      this.skipBlockMemberSeparators();
+    }
+    this.expect('RBRACE');
+    this.popContext();
+    way.loc = { start, end: this.currentLocation() };
+    return way;
+  }
+
+  /** `{ walk, run, knead: { label: "Knead" } }`: a bare word is a move the language has. */
+  private parseMoves(): HoloWay['moves'] {
+    const moves: HoloWay['moves'] = [];
+    this.expect('LBRACE');
+    this.skipBlockMemberSeparators();
+    while (!this.check('RBRACE') && !this.isAtEnd()) {
+      if (!this.isPropertyName()) {
+        this.error(`Expected the name of a move, got '${this.current().value}'`);
+        this.advance();
+      } else {
+        const name = this.advance().value;
+        let props: Record<string, HoloValue> = {};
+        if (this.match('COLON')) {
+          if (this.check('LBRACE')) props = this.parseBlockTraitConfig();
+          else this.error(`Write ${name}: { label: "...", icon: "..." }`);
+        }
+        moves.push({ name, props });
+      }
+      this.skipBlockMemberSeparators();
+    }
+    this.expect('RBRACE');
+    return moves;
+  }
+
   /**
    * Parse one member of a composition body. Returns false, consuming nothing,
    * when the current token starts no known member. Both a `composition { }`
@@ -619,7 +686,17 @@ export class HoloCompositionParser {
    * the list and silently dropped `ui`, `zone`, `action`, `if`, `for`, and more.
    */
   private parseCompositionMember(composition: HoloComposition, fileLevel = false): boolean {
-    if (this.peek(1).type === 'COLON' && (this.isPropertyName() || this.check('METADATA_BLOCK'))) {
+    if (this.check('IDENTIFIER') && this.current().value === 'way' && this.peek(1).type === 'STRING') {
+      (composition.ways ??= []).push(this.parseWay());
+    } else if (
+      this.check('IDENTIFIER') &&
+      this.current().value === 'start_way' &&
+      this.peek(1).type === 'COLON'
+    ) {
+      this.advance();
+      this.advance();
+      composition.startWay = this.expectString();
+    } else if (this.peek(1).type === 'COLON' && (this.isPropertyName() || this.check('METADATA_BLOCK'))) {
       const key = this.advance().value;
       this.advance(); // consume ':'
       const value = !this.check('RBRACE') && !this.isAtEnd() ? this.parseValue() : null;
@@ -3860,7 +3937,9 @@ export class HoloCompositionParser {
 
   private parsePropertyKey(): string {
     const parts: string[] = [];
-    parts.push(this.isPropertyName() ? this.advance().value : this.expectIdentifier());
+    // `of: "Joe"`: a word the grammar keeps, and a name wherever a colon follows it.
+    const named = this.isPropertyName() || (this.check('OF') && this.peek(1).type === 'COLON');
+    parts.push(named ? this.advance().value : this.expectIdentifier());
 
     while (this.match('DOT')) {
       if (!this.isPropertyName()) {

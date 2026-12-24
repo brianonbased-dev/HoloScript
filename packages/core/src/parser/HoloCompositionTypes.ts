@@ -151,6 +151,10 @@ export interface HoloComposition extends HoloNode {
   waypointSets?: HoloWaypoints[];
   constraints?: HoloConstraintBlock[];
   terrains?: HoloTerrainBlock[];
+  /** The Ways a visitor may be in this world (validation/WayCheck.ts says which are whole). */
+  ways?: HoloWay[];
+  /** `start_way: "Baker"`: the Way people arrive in. The first one, without it. */
+  startWay?: string;
   // Domain-specific blocks (v4.1 — March 2026)
   domainBlocks?: HoloDomainBlock[];
   // Norm lifecycle blocks (v4.5 — March 2026, CRSEC model)
@@ -164,6 +168,17 @@ export interface HoloComposition extends HoloNode {
   channels?: HoloChannel[];
   /** Declarative natural-language graph connections (v6.4) */
   connections?: HoloConnection[];
+}
+
+/** One designed way of being in a world: `way "Baker" { icon @body {} @view {} @moves {} }`. */
+export interface HoloWay extends HoloNode {
+  type: 'Way';
+  name: string;
+  icon?: HoloValue;
+  body?: Record<string, HoloValue>;
+  view?: Record<string, HoloValue>;
+  /** In the order written, which is the order people meet them. */
+  moves: { name: string; props: Record<string, HoloValue> }[];
 }
 
 // =============================================================================
@@ -1233,6 +1248,7 @@ export interface HoloParseError {
 
 export interface HoloParseWarning {
   message: string;
+  suggestion?: string;
   loc?: SourceLocation;
   code?: string;
 }
