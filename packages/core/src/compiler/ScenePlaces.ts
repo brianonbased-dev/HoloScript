@@ -30,9 +30,9 @@ interface Box {
 }
 interface Thing {
   node: SceneIRNode;
-  /** The groups it is in, outermost first. */
-  groups: SceneIRNode[];
-  /** Everything it is in: groups, and the things it is written inside. */
+  /** Everything it is in, outermost first: groups, and the things it is written inside. */
+  around: SceneIRNode[];
+  /** The same, to look in. */
   within: Set<SceneIRNode>;
 }
 
@@ -229,28 +229,43 @@ function asks(props: Record<string, unknown>) {
 export function settleScenePlaces(root: SceneIRNode): void {
   const names = new Map<string, Thing[]>();
   const asking = new Map<SceneIRNode, Thing>();
-  const collect = (node: SceneIRNode, groups: SceneIRNode[], within: Set<SceneIRNode>) => {
-    const thing: Thing = { node, groups, within };
+  /** World mode's groups (SceneWorldMode): each stands where the thing it is in stands, and adds nothing to that. */
+  const seats = new Set<SceneIRNode>();
+  const collect = (node: SceneIRNode, around: SceneIRNode[]) => {
+    const thing: Thing = { node, around, within: new Set(around) };
     if (node.id && node !== root) {
       const same = names.get(node.id.trim());
       if (same) same.push(thing);
       else names.set(node.id.trim(), [thing]);
     }
     if (node.type === 'mesh' && asks(node.props).words.length) asking.set(node, thing);
-    if (!node.children?.length) return;
-    // The window draws the parts of a thing beside it: only a group moves what is in it.
-    const inner = node.type === 'mesh' ? groups : [...groups, node];
-    const around = new Set(within).add(node);
-    for (const child of node.children) collect(child, inner, around);
+    const sameSpot = ({ props }: SceneIRNode) => JSON.stringify([props.position, props.rotation]) === JSON.stringify([node.props.position, node.props.rotation]);
+    for (const child of node.children ?? []) {
+      if (node.type === 'mesh' && child.type === 'group' && !child.id && sameSpot(child)) seats.add(child);
+      collect(child, [...around, node]);
+    }
   };
   if (!someoneAsks(root)) return;
-  collect(root, [], new Set());
+  collect(root, []);
+  /** The one of this name that is nearest: in the same thing or group, or else in what that is in. */
+  const nearest = (name: string, { around }: Thing): Thing | undefined => {
+    const all = names.get(name) ?? [];
+    if (all.length < 2) return all[0];
+    for (let i = around.length - 1; i >= 0; i--) {
+      const near = all.filter(({ node, within }) => within.has(around[i]) || node === around[i]);
+      if (near.length) return near.length === 1 ? near[0] : undefined;
+    }
+    return undefined;
+  };
 
   let measured = 0;
-  const frameAt = (groups: SceneIRNode[]): Frame | null => {
+  /** Where a thing or a group puts what is in it. The size of a thing is its own. */
+  const holds = (node: SceneIRNode) =>
+    seats.has(node) ? EVERYWHERE : frameOf(node.type === 'mesh' ? { position: node.props.position, rotation: node.props.rotation } : node.props);
+  const frameAt = (around: SceneIRNode[]): Frame | null => {
     let frame: Frame | null = EVERYWHERE;
-    for (const group of groups) {
-      const own = frameOf(group.props);
+    for (const one of around) {
+      const own = holds(one);
       frame = own && frame && inside(frame, own);
     }
     return frame;
@@ -262,9 +277,10 @@ export function settleScenePlaces(root: SceneIRNode): void {
       if (node !== thing.node && !also && asking.has(node)) return true;
       if (/Light$/.test(node.type) || (node.type === 'Text' && node !== thing.node)) return true;
       if (++measured > MAX_MEASURED || (node.type !== 'mesh' && node.type !== 'group')) return false;
-      const own = frameOf(node.props);
-      if (!own) return false;
+      const [own, held] = [frameOf(node.props), holds(node)];
+      if (!own || !held) return false;
       const whole = inside(frame, own);
+      const inner = inside(frame, held);
       if (node.type === 'mesh') {
         const outside = outsideOf(node.props);
         if (!outside) return false;
@@ -278,19 +294,17 @@ export function settleScenePlaces(root: SceneIRNode): void {
         });
       }
       return (node.children ?? []).every((child) =>
-        node.type === 'mesh' && child.type !== 'mesh' && child.type !== 'group' ? true : add(child, node.type === 'mesh' ? frame : whole)
+        node.type === 'mesh' && child.type !== 'mesh' && child.type !== 'group' ? true : add(child, inner)
       );
     };
-    const frame = frameAt(thing.groups);
+    const frame = frameAt(thing.around);
     return frame && add(thing.node, frame) && [...box.min, ...box.max].every(isNumber) ? box : null;
   };
-  /** Moves a thing, and the parts of it that have no place of their own. */
+  /** Moves a thing. Its parts are placed from it, so they go along. */
   const shift = (node: SceneIRNode, by: Three) => {
     const from = three(node.props.position, [0, 0, 0]);
     if (from) node.props.position = from.map((n, i) => Math.round((n + by[i]) * 1e6) / 1e6 + 0);
-    for (const child of node.children ?? []) {
-      if ((child.type === 'mesh' || child.type === 'group') && !asking.has(child)) shift(child, by);
-    }
+    for (const child of node.children ?? []) if (seats.has(child)) child.props.position = node.props.position;
   };
 
   const done = new Set<SceneIRNode>();
@@ -301,26 +315,25 @@ export function settleScenePlaces(root: SceneIRNode): void {
     const { node } = thing;
     const { words, on, by, side, wrong } = asks(node.props);
     if (wrong) return words;
-    const find = (name: string | null) => (name === null ? undefined : names.get(name));
-    const found = [find(on), find(by)];
-    if ((on && found[0]?.length !== 1) || (by && found[1]?.length !== 1)) return words;
-    const boxes = found.map((things) => {
-      const other = things?.[0];
-      if (!other) return undefined;
+    const found = [on, by].map((name) => (name === null ? undefined : nearest(name, thing)));
+    if ((on && !found[0]) || (by && !found[1])) return words;
+    // What it is in must be in its own place first.
+    for (const outer of thing.around) settle(outer);
+    for (const other of found) {
+      if (!other) continue;
       const mine = thing.within.has(other.node);
       // What it stands by must be in its own place first.
       settle(other.node);
       for (const outer of other.within) settle(outer);
       const also = other.node.type === 'group' && !mine;
       if (also) for (const [node, { within }] of asking) if (within.has(other.node)) settle(node);
-      return other;
-    });
+    }
     if (circular.has(node)) return words;
     const measure = (other: Thing | undefined) =>
       other && boxOf(other, other.node.type === 'group' && !thing.within.has(other.node));
-    const [under, beside] = [measure(boxes[0]), measure(boxes[1])];
+    const [under, beside] = [measure(found[0]), measure(found[1])];
     const own = boxOf(thing, false);
-    const frame = frameAt(thing.groups);
+    const frame = frameAt(thing.around);
     if (!own || !frame || under === null || beside === null) return words;
 
     const middle = (box: Box, i: number) => (box.min[i] + box.max[i]) / 2;

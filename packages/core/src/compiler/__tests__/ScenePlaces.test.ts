@@ -13,11 +13,17 @@ function read(body: string) {
   expect(parsed.errors ?? []).toEqual([]);
   const root = toPlainSceneIR(new SceneIRCompiler({}).compileComposition(parsed.ast!)) as unknown as R3FNode;
   const all: R3FNode[] = [];
-  const walk = (n: R3FNode) => (all.push(n), (n.children ?? []).forEach(walk));
+  /** Parts are placed from what they belong to. Nothing here that has parts is turned. */
+  const owner = new Map<R3FNode, R3FNode>();
+  const walk = (n: R3FNode) => (all.push(n), (n.children ?? []).forEach((c) => (n.type === 'mesh' && owner.set(c, n), walk(c))));
   walk(root);
+  const inScene = (n: R3FNode): number[] | undefined => {
+    const [own, from] = [n.props.position as number[] | undefined, owner.get(n)];
+    return own && from ? own.map((x, i) => x + (inScene(from)?.[i] ?? 0)) : own;
+  };
   const get = (id: string) => all.find((n) => n.id === id)!;
   return {
-    at: (id: string) => get(id).props.position as number[] | undefined,
+    at: (id: string) => inScene(get(id)),
     left: (id: string) => (get(id) as { placeLeftOut?: string[] }).placeLeftOut,
   };
 }
@@ -100,7 +106,7 @@ describe('groups and parts', () => {
     near(s.at('A'), [1.5, 0.625, 0]);
   });
   it('carries the parts written inside a thing along with it', () => {
-    const s = read(`${thing('Rug', 'position: [3, 0.1, 0] scale: [4, 0.2, 4]')}\nobject "Desk" { geometry: "box" position: [0, 1, 0] scale: [1, 0.2, 1]\n ${thing('Leg', 'position: [0, 0.45, 0] scale: [0.1, 0.9, 0.1]')}\n on_top_of: ["x"] }`.replace('on_top_of: ["x"]', 'next_to: "Rug"'));
+    const s = read(`${thing('Rug', 'position: [3, 0.1, 0] scale: [4, 0.2, 4]')}\nobject "Desk" { geometry: "box" position: [0, 1, 0] scale: [1, 0.2, 1]\n ${thing('Leg', 'position: [0, -0.55, 0] scale: [0.1, 0.9, 0.1]')}\n on_top_of: ["x"] }`.replace('on_top_of: ["x"]', 'next_to: "Rug"'));
     near(s.at('Desk'), [5.6, 1, 0]);
     near(s.at('Leg'), [5.6, 0.45, 0]);
   });
@@ -114,9 +120,16 @@ describe('groups and parts', () => {
     }
   });
   it('a part with a place of its own does not go along', () => {
-    const desk = `object "Desk" { geometry: "box" next_to: "Table"\n ${thing('Cup', 'on_top_of: "Rug" scale: 0.2 position: [-5, 0, 0]')} }`;
+    const desk = `object "Desk" { geometry: "box" next_to: "Table"\n ${thing('Cup', 'on_top_of: "Rug" scale: 0.2 position: [-8.6, 0, 0]')} }`;
     const rug = thing('Rug', 'position: [-5, 0, 0] scale: [1, 0.2, 1]');
     for (const first of ['', thing('Early', 'on_top_of: "Cup"')]) near(read(`${first}\n${TABLE}\n${rug}\n${desk}`).at('Cup'), [-5, 0.2, 0]);
+  });
+  it('means the nearest of two with the same name, as when one design is used twice', () => {
+    const table = (x: number) => `object "Set ${x}" { geometry: "box" scale: 0.1 position: [${x}, 0, 0]\n ${thing('Top', `position: [0, ${x}, 0]`)}\n ${thing(`Cup ${x}`, 'on_top_of: "Top"')} }`;
+    const s = read(`${table(2)}\n${table(6)}\n${thing('Far', 'on_top_of: "Top"')}`);
+    near(s.at('Cup 2'), [2, 3, 0]);
+    near(s.at('Cup 6'), [6, 7, 0]);
+    expect(s.left('Far'), 'from outside there are two').toEqual(['on_top_of']);
   });
   it('stands a thing on the one it is written inside', () => {
     const s = read(`object "Table" { geometry: "box" position: [2, 0.5, 0]\n ${thing('Cup', 'on_top_of: "Table" scale: 0.2')}\n ${thing('Pot', 'on_top_of: "Table" next_to: "Cup" scale: 0.2')} }`);

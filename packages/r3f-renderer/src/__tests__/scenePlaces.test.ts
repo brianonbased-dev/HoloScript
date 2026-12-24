@@ -45,8 +45,9 @@ function boxes(body: string) {
         for (const n of names) found.set(n, (found.get(n) ?? new THREE.Box3()).expandByPoint(v));
       }
     }
-    // MeshNode draws the parts of a thing beside it, not inside its place and size.
-    for (const child of node.children ?? []) walk(child, node.type === 'mesh' ? frame : own, names);
+    // MeshNode places the parts of a thing from it, turned with it. The size of a thing is its own.
+    const holds = frame.clone().multiply(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(...(p.partsTurn ?? [0, 0, 0]))).setPosition(...((p.position ?? [0, 0, 0]) as [number, number, number])));
+    for (const child of node.children ?? []) walk(child, node.type === 'mesh' ? holds : own, names);
   };
   walk(sceneForWindow(plain), new THREE.Matrix4(), []);
   return { of: (id: string) => found.get(id)!, left };
@@ -84,6 +85,20 @@ describe('placed things touch, whatever their shape, turn and size', () => {
       }
     });
   }
+  for (const mode of ['', 'environment { render_mode: "world" }'])
+    it(`when they have parts, or are one, of a thing that is turned ${mode}`, () => {
+      const base = thing('T', 'box', 'position: [1, 2, 3]');
+      const part = thing('Foot', 'box', 'position: [0.2, -1, 0] scale: 0.2');
+      const with_parts = boxes(`${mode}\n${base}\nobject "A" { geometry: "sphere" rotation: [0, 40, 20] on_top_of: "T"\n ${part} }`);
+      expect(with_parts.left).toEqual([]);
+      expect(Math.abs(with_parts.of('A').min.y - with_parts.of('T').max.y)).toBeLessThan(CLOSE);
+      expect(with_parts.of('A').max.y - with_parts.of('A').min.y, 'the foot is still where it was on it').toBeGreaterThan(1.4);
+      const is_part = boxes(`${mode}\n${base}\nobject "Owner" { geometry: "box" position: [4, 1, 0] rotation: [0, 90, 0] scale: 3\n ${thing('B', 'box', 'on_top_of: "T"')} }`);
+      expect(is_part.left).toEqual([]);
+      const [b, t] = [is_part.of('B'), is_part.of('T')];
+      expect(Math.abs(b.min.y - t.max.y)).toBeLessThan(CLOSE);
+      expect(b.getCenter(new THREE.Vector3()).setY(0).distanceTo(new THREE.Vector3(1, 0, 3))).toBeLessThan(CLOSE);
+    });
   it('inside turned groups, and with parts', () => {
     const s = boxes(
       `spatial_group "G" { position: [1, 0, 2] rotation: [10, 40, -15] scale: [1.5, 1, 0.7]\n ${thing('T', 'heart', 'rotation: [20, 0, 0]')} }\n` +
