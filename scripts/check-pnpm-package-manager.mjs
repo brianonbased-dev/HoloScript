@@ -98,7 +98,9 @@ const bareVersion = skipProbes ? null : commandVersion('pnpm', ['--version'], ro
 
 if (!corepackVersion) {
   fail(
-    'corepack pnpm --version did not resolve. Repair Corepack before running HoloScript scripts.'
+    'corepack pnpm --version did not resolve. If `corepack --version` fails, run ' +
+      '`npm install -g corepack` (Node.js 25+ no longer ships it). Then run `corepack enable` ' +
+      'and try again.'
   );
 }
 
