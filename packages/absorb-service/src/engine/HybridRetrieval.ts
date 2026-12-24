@@ -42,10 +42,14 @@ export class HybridLexicalIndex {
   /** Words inside text passages, by entry. */
   private readonly bodyPostings = new Map<string, number[]>();
   private passageCount = 0;
+  /** How many entries hold each word in their own text: name, path, signature, comment, passage. */
+  private readonly entriesWithWord = new Map<string, number>();
+  private readonly entryCount: number;
   private readonly nameTokenCounts: Uint16Array;
   private readonly stemTokenCounts: Uint16Array;
 
   constructor(entries: HybridLexicalEntry[]) {
+    this.entryCount = entries.length;
     this.nameTokenCounts = new Uint16Array(entries.length);
     this.stemTokenCounts = new Uint16Array(entries.length);
 
@@ -64,6 +68,8 @@ export class HybridLexicalIndex {
       addPostings(this.pathPostings, pathTokens, index);
       addPhrase(this.exactPhrases, nameTokens, index);
       addPhrase(this.exactPhrases, stemTokens, index);
+      for (const word of ownWords(symbol))
+        this.entriesWithWord.set(word, (this.entriesWithWord.get(word) ?? 0) + 1);
       if (symbol.text) {
         this.passageCount += 1;
         addPostings(this.bodyPostings, uniqueTokens(bodyTokens(symbol.text)), index);
@@ -82,17 +88,35 @@ export class HybridLexicalIndex {
     };
   }
 
+  /**
+   * How much of the question a result really speaks to, 0 to 1. Rare words count
+   * for more, and a word found nowhere in the project counts most: it is the
+   * sign that the project does not hold the answer.
+   *
+   * Null for a question that cannot be judged this way: in a long one even the
+   * right result shares only a word or two.
+   */
+  relevanceScorer(queryText: string): ((symbol: ExternalSymbolDefinition) => number) | null {
+    const weights = weighWords(
+      queryText,
+      (word) => this.entriesWithWord.get(word) ?? 0,
+      this.entryCount
+    );
+    if (weights.size === 0 || weights.size > MAX_JUDGED_WORDS) return null;
+    return (symbol) => {
+      const own = ownWords(symbol);
+      let score = 0;
+      for (const [word, weight] of weights) if (own.has(word)) score += weight;
+      return score;
+    };
+  }
+
   private bodyWeights(queryText: string): Map<string, number> {
-    const words = uniqueTokens(
-      bodyTokens(queryText).filter(
-        (word) => !QUERY_STOP_WORDS.has(word) && !QUESTION_WORDS.has(word)
-      )
+    return weighWords(
+      queryText,
+      (word) => this.bodyPostings.get(word)?.length ?? 0,
+      this.passageCount
     );
-    const rarity = words.map((word) =>
-      Math.log(1 + this.passageCount / (1 + (this.bodyPostings.get(word)?.length ?? 0)))
-    );
-    const total = rarity.reduce((sum, value) => sum + value, 0);
-    return new Map(words.map((word, i) => [word, total > 0 ? rarity[i] / total : 0]));
   }
 
   private collectBodyScores(queryText: string): Map<number, number> {
@@ -179,6 +203,8 @@ export class HybridLexicalIndex {
   }
 }
 
+const MAX_JUDGED_WORDS = 8;
+
 /** How far matching words can lift a result above its vector score. */
 const NAME_LIFT = 0.45;
 /** Higher: in a passage the words are the content, not only a label. */
@@ -196,6 +222,27 @@ const QUESTION_WORDS = new Set(
 function bodyTokens(text: string): string[] {
   return tokenize(text).map((word) =>
     word.length > 3 && word.endsWith('s') && !word.endsWith('ss') ? word.slice(0, -1) : word
+  );
+}
+
+/** The question's words, each with its share of the question's meaning; shares add up to 1. */
+function weighWords(
+  queryText: string,
+  countWith: (word: string) => number,
+  total: number
+): Map<string, number> {
+  const words = uniqueTokens(
+    bodyTokens(queryText).filter((word) => !QUERY_STOP_WORDS.has(word) && !QUESTION_WORDS.has(word))
+  );
+  const rarity = words.map((word) => Math.log(1 + total / (1 + countWith(word))));
+  const sum = rarity.reduce((all, value) => all + value, 0);
+  return new Map(words.map((word, i) => [word, sum > 0 ? rarity[i] / sum : 0]));
+}
+
+function ownWords(symbol: ExternalSymbolDefinition): Set<string> {
+  const { owner, name, filePath, signature, docComment, text } = symbol;
+  return new Set(
+    bodyTokens([owner, name, filePath, signature, docComment, text].filter(Boolean).join(' '))
   );
 }
 

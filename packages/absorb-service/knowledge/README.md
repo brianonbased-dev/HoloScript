@@ -16,11 +16,12 @@ python3 <knowledge-home>/tools/secret_scan.py packages/absorb-service/knowledge/
 
 This repository is public. Put nothing private here: no keys, indexes, customer data or personal facts.
 
-| Entry                                        | Class  | In one line                                             |
-| -------------------------------------------- | ------ | ------------------------------------------------------- |
-| [HABS.W.01](w-mask-at-the-read.md)           | LOCK   | Mask keys where files are read, not where results leave |
-| [HABS.W.02](w-extraction-status.md)          | DATE   | What stands between HoloAbsorb and its own repository   |
-| [HABS.G.01](g-no-default-server.md)          | LOCK   | A default server address is an upload nobody agreed to  |
-| [HABS.G.02](g-old-saves-carry-old-faults.md) | LOCK   | Fixing the scanner does not fix what it already saved   |
-| [HABS.G.03](g-file-path-label-mismatch.md)   | EXPIRE | Vectors ignore file paths until one label is fixed      |
-| [HABS.G.06](g-words-pick-the-passage.md)     | EXPIRE | In text files, matching words must pick the passage     |
+| Entry                                            | Class  | In one line                                                   |
+| ------------------------------------------------ | ------ | ------------------------------------------------------------- |
+| [HABS.W.01](w-mask-at-the-read.md)               | LOCK   | Mask keys where files are read, not where results leave       |
+| [HABS.W.02](w-extraction-status.md)              | DATE   | What stands between HoloAbsorb and its own repository         |
+| [HABS.G.01](g-no-default-server.md)              | LOCK   | A default server address is an upload nobody agreed to        |
+| [HABS.G.02](g-old-saves-carry-old-faults.md)     | LOCK   | Fixing the scanner does not fix what it already saved         |
+| [HABS.G.03](g-file-path-label-mismatch.md)       | EXPIRE | Vectors ignore file paths until one label is fixed            |
+| [HABS.G.06](g-words-pick-the-passage.md)         | EXPIRE | In text files, matching words must pick the passage           |
+| [HABS.G.07](g-long-questions-share-few-words.md) | EXPIRE | Only short questions can be judged "not found" by their words |

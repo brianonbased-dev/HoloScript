@@ -42,6 +42,10 @@ it('answers from notes, follows edits, masks keys and names files cut short', as
   fs.writeFileSync(path.join(repo, 'pay.ts'), 'export function pay() {}\n');
   fs.writeFileSync(path.join(repo, 'dump.csv'), 'one,two,three,four\n'.repeat(5000));
   save('nine');
+  fs.mkdirSync(path.join(repo, 'old'));
+  fs.copyFileSync(path.join(repo, 'refunds.md'), path.join(repo, 'old/refunds.md'));
+  git('add', '.');
+  git('commit', '-q', '-m', 'copy');
   resetCodebaseToolStateForTests();
   Object.assign(process.env, {
     HOLOSCRIPT_CACHE_DIR: tmp('holoabsorb-text-cache-'),
@@ -57,26 +61,48 @@ it('answers from notes, follows edits, masks keys and names files cut short', as
       force,
       outputFormat: 'graph',
     })) as Record<string, unknown>;
-  const ask = async () => {
+  const ask = async (query = 'how long do refunds take', more = {}) => {
     const reply = (await handleGraphRagTool('holo_semantic_search', {
-      query: 'how long do refunds take',
+      query,
       useCachedAbsorbIndex: true,
-    })) as { results: Array<{ file: string; line: number; text?: string }> };
+      ...more,
+    })) as {
+      weakResultsHeldBack?: number;
+      hint?: string;
+      results: Array<{ file: string; line: number; text?: string }>;
+    };
     expect(JSON.stringify(reply)).not.toContain(secret);
-    return reply.results[0];
+    return reply;
   };
 
   // Every later absorb must still say it, also when that file did not change.
   const textCutShort = { count: 1, files: ['dump.csv'] };
   expect(await absorb(true)).toMatchObject({ textCutShort });
   expect(await absorb(false)).toMatchObject({ cached: true, textCutShort });
-  expect(await ask()).toMatchObject({
+  const [refund] = (await ask()).results;
+  expect(refund).toMatchObject({
     file: 'refunds.md',
     line: 1,
     text: expect.stringContaining('within nine working days'),
   });
 
+  // The reply holds what helps and nothing empty; the scores are there on request.
+  expect(Object.keys(refund)).toEqual(['name', 'type', 'file', 'line', 'text', 'alsoIn', 'score']);
+  expect(refund).toMatchObject({ alsoIn: ['old/refunds.md'] });
+  const [scored] = (await ask(undefined, { includeScores: true })).results;
+  expect(scored).toMatchObject({ language: 'plaintext', lexicalScore: expect.any(Number) });
+  const [code] = (await ask('pay')).results;
+  expect(Object.keys(code)).toEqual(['name', 'type', 'file', 'line', 'signature', 'score']);
+
+  const nothing = await ask('zebra quantum marmalade');
+  expect(nothing).toMatchObject({ results: [], hint: expect.stringContaining('includeWeak') });
+  const weak = await ask('zebra quantum marmalade', { includeWeak: true });
+  expect(weak.results).toHaveLength(nothing.weakResultsHeldBack ?? 0);
+  expect(weak.results.length).toBeGreaterThan(0);
+
+  // The copy keeps the old text, so after the edit both versions are true of a file.
   save('twelve');
   expect(await absorb(false)).toMatchObject({ incremental: true, textCutShort });
-  expect((await ask()).text).toContain('within twelve working days');
+  const edited = (await ask()).results.find((hit) => hit.file === 'refunds.md');
+  expect(edited?.text).toContain('within twelve working days');
 }, 60_000);

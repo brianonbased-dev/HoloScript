@@ -6,6 +6,7 @@ import { CodebaseGraph } from '../CodebaseGraph';
 import { CodebaseScanner } from '../CodebaseScanner';
 import { EmbeddingIndex } from '../EmbeddingIndex';
 import { HoloEmbedProvider } from '../providers/HoloEmbedProvider';
+import type { HybridSearchOptions } from '../SearchIndex';
 import { chunkText, excerpt } from '../text-chunks';
 
 const lineOf = (content: string, chunk: { line: number; text: string }) =>
@@ -165,7 +166,8 @@ describe('searching what text files say', () => {
 
 describe('ranking passages', () => {
   /** Vectors are given, so each test sees only what the words add. */
-  async function rank(question: string, items: Array<[file: string, body: string, near: number]>) {
+  type Item = [file: string, body: string, near: number];
+  async function search(question: string, items: Item[], options?: HybridSearchOptions) {
     // Longest first, so a short body is not found inside a longer one.
     const near = new Map(
       [...items].sort((a, b) => b[1].length - a[1].length).map(([, body, value]) => [body, value])
@@ -195,10 +197,10 @@ describe('ranking passages', () => {
         } as never;
       })
     );
-    return (await index.searchHybrid(question, 3)).map(
-      (hit) => hit.excerpt?.text ?? hit.symbol.name
-    );
+    return index.searchHybrid(question, 3, options);
   }
+  const rank = async (question: string, items: Item[]) =>
+    (await search(question, items)).map((hit) => hit.excerpt?.text ?? hit.symbol.name);
 
   it('lets matching words beat a closer vector', async () => {
     const [first] = await rank('where do visitors park', [
@@ -237,5 +239,73 @@ describe('ranking passages', () => {
     ]);
     const [first] = await rank('office tariff', [...common, ['g.md', 'tariff table', 0.3]]);
     expect(first).toBe('tariff table');
+  });
+
+  it('shows a copied passage once and names the other files', async () => {
+    const hits = await search('where do visitors park', [
+      ['a.md', 'visitors park behind the mill', 0.5],
+      ['old/b.md', 'visitors park behind the mill', 0.4],
+      ['old/c.md', 'visitors park behind the mill', 0.3],
+      ['d.md', 'visitors park somewhere else', 0.2],
+    ]);
+    expect(hits.map((hit) => [hit.file, hit.alsoIn])).toEqual([
+      ['a.md', ['old/b.md', 'old/c.md']],
+      ['d.md', undefined],
+    ]);
+  });
+
+  const items: Item[] = [
+    ['notes.md', 'visitors park behind the mill', 0.9],
+    ['menu.md', 'the menu changes weekly', 0.9],
+    ['src/park.ts', 'parkVisitors', 0.9],
+    ['src/tax.ts', 'taxRate', 0.9],
+  ];
+
+  it('returns nothing, and says so, when the project does not speak to the question', async () => {
+    let weak = 0;
+    const onWeak = (count: number) => (weak = count);
+    expect(await search('zebra quantum marmalade', items, { onWeak })).toEqual([]);
+    expect(weak).toBe(3);
+    // One shared word among many unknown ones is not an answer either.
+    expect(await search('weekly zebra quantum marmalade tariff', items)).toEqual([]);
+    const code: Item = ['src/plan.ts', 'planWeekly', 0.9];
+    expect(await search('weekly zebra quantum marmalade tariff', [code, ...items])).toEqual([]);
+    const all = await search('zebra quantum marmalade', items, { includeWeak: true, onWeak });
+    expect([all.length, weak]).toEqual([3, 0]);
+  });
+
+  it('drops only the unrelated results from a question it can answer', async () => {
+    const files = (await search('visitors park', items)).map((hit) => hit.file).sort();
+    expect(files).toEqual(['notes.md', 'src/park.ts']);
+  });
+
+  it('keeps code that shares a small part of the question', async () => {
+    const hits = await search('visitors park behind the crumbling watermill tomorrow', [
+      ...items.slice(0, 2),
+      ['src/mill.ts', 'openVisitors', 0.9],
+    ]);
+    expect(hits.map((hit) => hit.file).sort()).toEqual(['notes.md', 'src/mill.ts']);
+  });
+
+  it('does not judge a long question by its words', async () => {
+    const question =
+      'explain fully whichever component quietly prepares several nightly summaries before engineers arrive';
+    expect(await search(question, items)).toHaveLength(3);
+  });
+
+  it('scores the same after the first search has stored vector lengths', async () => {
+    const index = new EmbeddingIndex({ provider: new HoloEmbedProvider(), useWorkers: false });
+    const symbol = {
+      name: 'takePay',
+      type: 'function',
+      language: 'typescript',
+      visibility: 'public',
+    };
+    await index.addSymbols([{ ...symbol, filePath: 'a.ts', line: 1, column: 0 } as never]);
+    const [first] = await index.searchHybrid('takePay', 1);
+    const [again] = await index.searchHybrid('takePay', 1);
+    const [plain] = await index.search('takePay', 1);
+    expect(again).toEqual(first);
+    expect(first.vectorScore).toBe(plain.score);
   });
 });

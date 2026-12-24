@@ -26,6 +26,14 @@ export interface SymbolSearchIndex {
   searchHybridWithFilters?(
     query: string,
     topK: number,
-    filters?: SymbolSearchFilters
+    filters?: SymbolSearchFilters,
+    options?: HybridSearchOptions
   ): Promise<SearchResult[]>;
+}
+
+export interface HybridSearchOptions {
+  /** Also return results that share too few of the question's words */
+  includeWeak?: boolean;
+  /** Told how many results were held back for that reason */
+  onWeak?: (count: number) => void;
 }
