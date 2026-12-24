@@ -1,5 +1,5 @@
 /**
- * Shows the lines of a code file that answer a question.
+ * Shows the lines of a file that answer a question.
  *
  * Code is indexed by its symbols, not its full text: the text of a large project
  * would not fit in a saved graph. So the lines are read from the file when a
@@ -14,15 +14,16 @@ import type { TextChunk } from './types';
 
 /** The scanner's own limit: a bigger file was never indexed. */
 const MAX_BYTES = 1024 * 1024;
-const MAX_LINES = 3;
 const MAX_LINE_CHARS = 160;
+/** What a match one line away counts; two lines away, that share of it again. */
+const NEIGHBOUR_SHARE = 0.7;
 
-/** Best line first; empty when nothing matches, or the file is gone, too big, or outside the project. */
+/** Up to `max` blocks of lines, best first; empty when nothing matches, or the file is gone, too big, or outside the project. */
 export async function matchingLines(
   rootDir: string,
   file: string,
   query: string,
-  name: string
+  max = 4
 ): Promise<TextChunk[]> {
   try {
     const root = await fs.promises.realpath(rootDir);
@@ -31,14 +32,38 @@ export async function matchingLines(
     if ((await fs.promises.stat(target)).size > MAX_BYTES) return [];
     const { content } = maskSecrets(await fs.promises.readFile(target, 'utf-8'));
     const lines = content.split(/\r?\n/);
-    const scores = scoreLines(query, lines, `${file} ${name}`);
-    return scores
-      .map((value, i) => ({ value, i }))
-      .filter(({ value }) => value > 0)
-      .sort((a, b) => b.value - a.value || a.i - b.i)
-      .slice(0, MAX_LINES)
-      .map(({ i }) => ({ line: i + 1, text: lines[i].trim().slice(0, MAX_LINE_CHARS) }));
+    return bestBlocks(lines, scoreLines(query, lines, file), max);
   } catch {
     return [];
   }
+}
+
+/**
+ * An answer often stands a line away from the words that lead to it, so a line also
+ * counts what its neighbours match, and is shown with the line before and after.
+ */
+function bestBlocks(lines: string[], scores: number[], max: number): TextChunk[] {
+  const near = (i: number, away: number): number =>
+    NEIGHBOUR_SHARE ** away * Math.max(scores[i - away] ?? 0, scores[i + away] ?? 0);
+  const ranked = lines
+    .map((line, i) => ({
+      i,
+      value: /[a-z0-9]/i.test(line) ? scores[i] + near(i, 1) + near(i, 2) : 0,
+    }))
+    .filter(({ value }) => value > 0)
+    .sort((a, b) => b.value - a.value || a.i - b.i);
+  const shown = new Set<number>();
+  const blocks: TextChunk[] = [];
+  for (const { i } of ranked) {
+    if (blocks.length >= max) break;
+    if (shown.has(i)) continue;
+    const fits = (at: number): boolean =>
+      !shown.has(at) && Boolean(lines[at]?.trim()) && lines[at].trim().length <= MAX_LINE_CHARS;
+    const from = fits(i) && fits(i - 1) ? i - 1 : i;
+    const to = fits(i) && fits(i + 1) ? i + 1 : i;
+    for (let at = from; at <= to; at++) shown.add(at);
+    const text = lines.slice(from, to + 1).map((line) => line.trim().slice(0, MAX_LINE_CHARS));
+    blocks.push({ line: from + 1, text: text.join('\n') });
+  }
+  return blocks;
 }

@@ -8,6 +8,8 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterEach, expect, it } from 'vitest';
 import { matchingLines } from '../engine/code-lines';
+import { HybridLexicalIndex } from '../engine/HybridRetrieval';
+import type { ExternalSymbolDefinition } from '../engine/types';
 import { handleCodebaseTool, resetCodebaseToolStateForTests } from './codebase-tools';
 import { handleGraphRagTool } from './graph-rag-tools';
 
@@ -55,6 +57,10 @@ it('answers from inside code, follows edits and never shows a key', async () => 
   write('teller.ts', teller('nine'));
   for (const name of ['garden', 'engine', 'planet', 'violin'])
     write(`${name}.ts`, `export class ${name} {\n  open() {\n    return '${name}';\n  }\n}\n`);
+  const notes = Array.from({ length: 60 }, (_, i) => `Paragraph ${i} is about walks.\n`);
+  notes[2] = 'Parcel storage: parcel storage is on the ground floor, by the parcel storage door.\n';
+  notes[55] = 'After ten days a parcel leaves storage and goes back.\n';
+  write('notes.md', notes.join('\n'));
   git('add', '.');
   git('commit', '-q', '-m', 'one');
   resetCodebaseToolStateForTests();
@@ -90,17 +96,24 @@ it('answers from inside code, follows edits and never shows a key', async () => 
   const [first] = await ask(question);
   expect(first).toMatchObject({
     file: 'teller.ts',
-    line: 7,
-    text: '// Refunds reach the customer within nine working days.',
+    line: 6,
+    text: expect.stringContaining('// Refunds reach the customer within nine working days.'),
   });
   // The key's own line matches too: it is shown, with the key masked.
   const shown = [first, ...(first.moreLines ?? [])];
-  expect(shown.find(({ line }) => line === 12)?.text).toContain('REDACTED');
+  expect(shown.some(({ text }) => text?.includes('REDACTED'))).toBe(true);
 
   // Only a word inside the file, in no name or path, leads here.
   const found = await ask('customer refunds');
   expect(new Set(found.map(({ file }) => file))).toEqual(new Set(['teller.ts']));
   expect(found.filter(({ type }) => type === 'file').length).toBeLessThanOrEqual(1);
+
+  // A text file shows its best passage, and the other place that matches as well.
+  const [note] = await ask('parcel storage');
+  const places = JSON.stringify([note.text, note.moreLines]);
+  expect(note.file).toBe('notes.md');
+  expect(places).toContain('ground floor');
+  expect(places).toContain('After ten days');
 
   // Edited but not absorbed again: refused, so old and new are never mixed.
   write('teller.ts', teller('twelve'));
@@ -124,11 +137,42 @@ it('reads only files inside the project, and only of a size that is indexed', as
   fs.symlinkSync(path.join(outside, 'private.ts'), path.join(repo, 'link.ts'));
   fs.writeFileSync(path.join(repo, 'ok.ts'), line);
   fs.writeFileSync(path.join(repo, 'big.ts'), line.repeat(40_000));
-  const read = (file: string) => matchingLines(repo, file, 'refund days', 'x');
+  const read = (file: string) => matchingLines(repo, file, 'refund days');
 
   expect(await read('ok.ts')).toEqual([{ line: 1, text: line.trim() }]);
   expect(await read('link.ts')).toEqual([]);
   expect(await read(path.join('..', path.basename(outside), 'private.ts'))).toEqual([]);
   expect(await read('big.ts')).toEqual([]);
   expect(await read('missing.ts')).toEqual([]);
+});
+
+it('shows the answer that stands a line away from the matching words', async () => {
+  const repo = tmp('holoabsorb-near-');
+  const filler = Array.from({ length: 30 }, (_, i) => `step${i}();`);
+  const lines = [...filler, '// refund deadline in days', 'const limit = 14;', ...filler];
+  fs.writeFileSync(path.join(repo, 'near.ts'), lines.join('\n'));
+  expect(await matchingLines(repo, 'near.ts', 'refund deadline')).toContainEqual({
+    line: 30,
+    text: 'step29();\n// refund deadline in days\nconst limit = 14;',
+  });
+});
+
+it('judges a code result by its whole file, not by its name alone', () => {
+  const symbol = (name: string, filePath: string, more = {}): ExternalSymbolDefinition => ({
+    name,
+    type: 'function',
+    language: 'typescript',
+    visibility: 'public',
+    filePath,
+    line: 1,
+    column: 0,
+    ...more,
+  });
+  const open = symbol('open', 'teller.ts');
+  const other = symbol('open', 'garden.ts');
+  const whole = symbol('teller.ts', 'teller.ts', { type: 'file', words: 'refund reach customer' });
+  const index = new HybridLexicalIndex([open, other, whole].map((entry) => ({ symbol: entry })));
+  const judge = index.relevanceScorer('refund customer');
+  expect(judge?.(open)).toBeCloseTo(1);
+  expect(judge?.(other)).toBe(0);
 });

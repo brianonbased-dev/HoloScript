@@ -44,6 +44,7 @@ export class HybridLexicalIndex {
   private passageCount = 0;
   /** How many distinct words each code file holds, by entry. */
   private readonly wordCounts = new Map<number, number>();
+  private readonly wordsByFile = new Map<string, string>();
   /** How many entries hold each word in their own text: name, path, signature, comment, passage. */
   private readonly entriesWithWord = new Map<string, number>();
   private readonly entryCount: number;
@@ -76,6 +77,7 @@ export class HybridLexicalIndex {
         const words = symbol.words.split(' ');
         this.passageCount += 1;
         this.wordCounts.set(index, words.length);
+        this.wordsByFile.set(symbol.filePath, symbol.words);
         addPostings(this.bodyPostings, words, index);
       }
       if (symbol.text) {
@@ -107,6 +109,9 @@ export class HybridLexicalIndex {
     if (weights.size === 0 || weights.size > MAX_JUDGED_WORDS) return null;
     return (symbol) => {
       const own = ownWords(symbol);
+      // A result in a code file shows lines of that file, so its words count too.
+      const file = symbol.text ? undefined : this.wordsByFile.get(symbol.filePath);
+      for (const word of file?.split(' ') ?? []) own.add(word);
       let score = 0;
       for (const [word, weight] of weights) if (own.has(word)) score += weight;
       return score;
@@ -250,7 +255,7 @@ function weighWords(
 /**
  * Scores the lines of one file. Rarity is counted among those lines, so a word the
  * file repeats everywhere does not decide which lines show; words of its own path
- * and symbol count for nothing, because the result already names them.
+ * count for nothing, because the result already names it.
  */
 export function scoreLines(queryText: string, lines: string[], known: string): number[] {
   const wanted = weighWords(queryText, () => 0, 1);

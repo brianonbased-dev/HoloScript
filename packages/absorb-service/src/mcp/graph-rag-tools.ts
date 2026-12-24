@@ -12,6 +12,7 @@
 import { Tool } from '@modelcontextprotocol/sdk/types.js';
 import type { SearchResult } from '../engine/EmbeddingIndex';
 import { matchingLines } from '../engine/code-lines';
+import type { TextChunk } from '../engine/types';
 import type { SymbolSearchIndex } from '../engine/SearchIndex';
 import { GraphRAGEngine, type EnrichedResult, type LLMProvider } from '../engine/GraphRAGEngine';
 import {
@@ -682,7 +683,7 @@ async function handleSemanticSearch(args: Record<string, unknown>): Promise<unkn
         : index.searchHybrid
           ? await index.searchHybrid(query, topK)
           : await index.search(query, topK);
-    await addCodeLines(hits, query);
+    await addMatchingLines(hits, query);
     // A code file as a whole is only worth a place for the lines it can show.
     const results = hits.filter((hit) => !hit.symbol.words || hit.excerpt || hit.exactMatch);
 
@@ -710,20 +711,38 @@ async function handleSemanticSearch(args: Record<string, unknown>): Promise<unkn
 }
 
 /** Gives the best hit of each code file the lines that match the question. */
-async function addCodeLines(results: SearchResult[], query: string): Promise<void> {
+/** Adds the best lines: most for the first result, fewer for the rest, to keep replies short. */
+async function addMatchingLines(results: SearchResult[], query: string): Promise<void> {
   const rootDir = cachedGraphRAGRootDir;
   if (!rootDir) return;
   const seen = new Set<string>();
   await Promise.all(
-    results.map(async (hit) => {
-      if (hit.excerpt || seen.has(hit.file)) return;
+    results.map(async (hit, rank) => {
+      if (seen.has(hit.file)) return;
       seen.add(hit.file);
-      const [best, ...more] = await matchingLines(rootDir, hit.file, query, hit.symbol.name);
+      if (hit.excerpt) {
+        // A text file already shows its best passage; the answer may stand in another one.
+        const found = await matchingLines(rootDir, hit.file, query, MORE_BLOCKS + 2);
+        const shown = hit.excerpt;
+        const more = found.filter((block) => !overlap(block, shown)).slice(0, MORE_BLOCKS);
+        if (more.length > 0) hit.moreLines = more;
+        return;
+      }
+      const max = rank === 0 ? FIRST_BLOCKS : MORE_BLOCKS;
+      const [best, ...more] = await matchingLines(rootDir, hit.file, query, max);
       if (!best) return;
       hit.excerpt = best;
       if (more.length > 0) hit.moreLines = more;
     })
   );
+}
+
+const FIRST_BLOCKS = 4;
+const MORE_BLOCKS = 2;
+
+function overlap(a: TextChunk, b: TextChunk): boolean {
+  const end = ({ line, text }: TextChunk): number => line + text.split('\n').length;
+  return a.line < end(b) && b.line < end(a);
 }
 
 /** One result, holding only what helps the reader; empty fields are left out. */
