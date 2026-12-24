@@ -7,7 +7,8 @@
  * @version 1.0.0
  */
 
-import type { ExternalSymbolDefinition } from './types';
+import type { ExternalSymbolDefinition, TextChunk } from './types';
+import { excerpt } from './text-chunks';
 import type { CodebaseGraph } from './CodebaseGraph';
 import type { EmbeddingProvider } from './providers/EmbeddingProvider';
 import { fuseHybridScore, HybridLexicalIndex, type HybridMatchKind } from './HybridRetrieval';
@@ -132,6 +133,8 @@ export interface SearchResult {
   exactMatch?: boolean;
   /** Stable diagnostic for agents and benchmark ablations. */
   matchKind?: HybridMatchKind;
+  /** For a text passage: the lines that best match the question */
+  excerpt?: TextChunk;
 }
 
 interface GraphTextContext {
@@ -713,6 +716,7 @@ export class EmbeddingIndex {
     const [queryEmbedding] = await this.getEmbeddings([query]);
     const queryVec = new Float32Array(queryEmbedding);
     const lexicalScores = this.getLexicalIndex().score(query);
+    const passageScore = this.getLexicalIndex().passageScorer(query);
     const scored: Array<{
       idx: number;
       score: number;
@@ -737,7 +741,7 @@ export class EmbeddingIndex {
       };
       scored.push({
         idx: i,
-        score: fuseHybridScore(vectorScore, lexical.score, lexical.exactMatch),
+        score: fuseHybridScore(vectorScore, lexical.score, lexical.exactMatch, Boolean(sym.text)),
         vectorScore,
         lexicalScore: lexical.score,
         exactMatch: lexical.exactMatch,
@@ -745,6 +749,7 @@ export class EmbeddingIndex {
       });
     }
 
+    this.putBestPassageFirst(scored);
     scored.sort((a, b) => {
       if (a.exactMatch !== b.exactMatch) return a.exactMatch ? -1 : 1;
       if (b.score !== a.score) return b.score - a.score;
@@ -753,7 +758,9 @@ export class EmbeddingIndex {
 
     return this.pickDiverseTopResults(scored, topK).map((item) => {
       const entry = this.entries[item.idx];
+      const { line, text } = entry.symbol;
       return {
+        ...(text && { excerpt: excerpt({ line, text }, passageScore) }),
         symbol: entry.symbol,
         score: Math.round(item.score * 10_000) / 10_000,
         file: entry.symbol.filePath,
@@ -965,7 +972,7 @@ export class EmbeddingIndex {
       if (graph.getSymbolsInFile(filePath).length > 0) continue;
       const file = graph.getFile(filePath);
       const basename = filePath.replace(/\\/g, '/').split('/').pop() ?? filePath;
-      fileNodes.push({
+      const fileNode: ExternalSymbolDefinition = {
         name: basename,
         type: 'file',
         language: file?.language ?? 'plaintext',
@@ -977,7 +984,12 @@ export class EmbeddingIndex {
         signature: `file ${filePath}`,
         docComment: file?.docComment,
         lineCount: file?.loc,
-      });
+      };
+      if (file?.textChunks?.length) {
+        for (const { line, text } of file.textChunks) fileNodes.push({ ...fileNode, line, text });
+      } else {
+        fileNodes.push(fileNode);
+      }
     }
 
     return fileNodes.length > 0 ? [...symbols, ...fileNodes] : symbols;
@@ -1014,6 +1026,9 @@ export class EmbeddingIndex {
    * must live in the text channel for NL queries to overlap it.
    */
   private symbolToText(sym: ExternalSymbolDefinition, context?: GraphTextContext): string {
+    // A passage speaks for itself; hints and graph terms would only dilute it.
+    if (sym.text) return `file ${sym.filePath}\n${sym.text}`;
+
     const parts: string[] = [sym.language, sym.type];
 
     if (sym.owner) {
@@ -1050,6 +1065,32 @@ export class EmbeddingIndex {
     context?: GraphTextContext
   ): string[] {
     return symbols.map((symbol) => this.symbolToText(symbol, context));
+  }
+
+  /**
+   * A result list shows one passage per file, so it must be the one whose words
+   * match best. Vector scores alone barely tell passages of one file apart.
+   */
+  private putBestPassageFirst(
+    scored: Array<{ idx: number; score: number; vectorScore: number; lexicalScore: number }>
+  ): void {
+    const bestByFile = new Map<string, (typeof scored)[number]>();
+    const passages = scored.filter((item) => this.entries[item.idx].symbol.text);
+    for (const item of passages) {
+      const { filePath } = this.entries[item.idx].symbol;
+      const best = bestByFile.get(filePath);
+      if (
+        !best ||
+        item.lexicalScore > best.lexicalScore ||
+        (item.lexicalScore === best.lexicalScore && item.vectorScore > best.vectorScore)
+      ) {
+        bestByFile.set(filePath, item);
+      }
+    }
+    for (const item of passages) {
+      const best = bestByFile.get(this.entries[item.idx].symbol.filePath);
+      if (best && best !== item) item.score = Math.min(item.score, best.score - 0.0001);
+    }
   }
 
   private pickDiverseTopResults<T extends { idx: number; score: number }>(

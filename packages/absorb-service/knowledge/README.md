@@ -23,3 +23,4 @@ This repository is public. Put nothing private here: no keys, indexes, customer 
 | [HABS.G.01](g-no-default-server.md)          | LOCK   | A default server address is an upload nobody agreed to  |
 | [HABS.G.02](g-old-saves-carry-old-faults.md) | LOCK   | Fixing the scanner does not fix what it already saved   |
 | [HABS.G.03](g-file-path-label-mismatch.md)   | EXPIRE | Vectors ignore file paths until one label is fixed      |
+| [HABS.G.06](g-words-pick-the-passage.md)     | EXPIRE | In text files, matching words must pick the passage     |

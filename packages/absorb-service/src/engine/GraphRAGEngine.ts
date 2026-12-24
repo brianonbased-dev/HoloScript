@@ -338,6 +338,7 @@ export class GraphRAGEngine {
         `   File: ${r.file}:${r.symbol.line}`,
         r.symbol.signature ? `   Signature: ${r.symbol.signature}` : '',
         r.symbol.docComment ? `   Doc: ${r.symbol.docComment.split('\n')[0]}` : '',
+        r.symbol.text ? `   Text: ${r.symbol.text}` : '',
         r.callers.length > 0 ? `   Called by: ${r.callers.slice(0, 5).join(', ')}` : '',
         r.callees.length > 0 ? `   Calls: ${r.callees.slice(0, 5).join(', ')}` : '',
         r.community ? `   Module: ${r.community}` : '',

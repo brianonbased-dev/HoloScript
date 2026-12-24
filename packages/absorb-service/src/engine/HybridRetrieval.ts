@@ -39,6 +39,9 @@ export class HybridLexicalIndex {
   private readonly stemPostings = new Map<string, number[]>();
   private readonly pathPostings = new Map<string, number[]>();
   private readonly exactPhrases = new Map<string, number[]>();
+  /** Words inside text passages, by entry. */
+  private readonly bodyPostings = new Map<string, number[]>();
+  private passageCount = 0;
   private readonly nameTokenCounts: Uint16Array;
   private readonly stemTokenCounts: Uint16Array;
 
@@ -61,7 +64,44 @@ export class HybridLexicalIndex {
       addPostings(this.pathPostings, pathTokens, index);
       addPhrase(this.exactPhrases, nameTokens, index);
       addPhrase(this.exactPhrases, stemTokens, index);
+      if (symbol.text) {
+        this.passageCount += 1;
+        addPostings(this.bodyPostings, uniqueTokens(bodyTokens(symbol.text)), index);
+      }
     }
+  }
+
+  /** How well a text covers the question's words, 0 to 1; rare words count for more. */
+  passageScorer(queryText: string): (text: string) => number {
+    const weights = this.bodyWeights(queryText);
+    return (text) => {
+      const words = new Set(bodyTokens(text));
+      let score = 0;
+      for (const [word, weight] of weights) if (words.has(word)) score += weight;
+      return score;
+    };
+  }
+
+  private bodyWeights(queryText: string): Map<string, number> {
+    const words = uniqueTokens(
+      bodyTokens(queryText).filter(
+        (word) => !QUERY_STOP_WORDS.has(word) && !QUESTION_WORDS.has(word)
+      )
+    );
+    const rarity = words.map((word) =>
+      Math.log(1 + this.passageCount / (1 + (this.bodyPostings.get(word)?.length ?? 0)))
+    );
+    const total = rarity.reduce((sum, value) => sum + value, 0);
+    return new Map(words.map((word, i) => [word, total > 0 ? rarity[i] / total : 0]));
+  }
+
+  private collectBodyScores(queryText: string): Map<number, number> {
+    const scores = new Map<number, number>();
+    if (this.passageCount === 0) return scores;
+    for (const [word, weight] of this.bodyWeights(queryText))
+      for (const index of this.bodyPostings.get(word) ?? [])
+        scores.set(index, (scores.get(index) ?? 0) + weight);
+    return scores;
   }
 
   score(queryText: string): Map<number, LexicalMatchScore> {
@@ -73,7 +113,9 @@ export class HybridLexicalIndex {
     const stemMatches = collectMatches(uniqueQueryTokens, this.stemPostings);
     const pathMatches = collectMatches(uniqueQueryTokens, this.pathPostings);
     const exactMatches = this.collectExactMatches(query.tokens);
+    const bodyScores = this.collectBodyScores(queryText);
     const candidates = new Set<number>([
+      ...bodyScores.keys(),
       ...nameMatches.keys(),
       ...stemMatches.keys(),
       ...pathMatches.keys(),
@@ -97,7 +139,10 @@ export class HybridLexicalIndex {
         0.65 * (nameMatched / nameCount) + 0.25 * (nameMatched / queryCount) + 0.1 * exactIntent;
       const fileScore =
         0.65 * (stemMatched / stemCount) + 0.25 * (pathMatched / queryCount) + 0.1 * exactIntent;
-      const score = roundScore(Math.min(1, Math.max(nameScore, fileScore)));
+      const titleScore = Math.min(1, Math.max(nameScore, fileScore));
+      // Either kind of evidence is enough, and both together beat one alone.
+      const bodyScore = bodyScores.get(index) ?? 0;
+      const score = roundScore(titleScore + (1 - titleScore) * bodyScore);
       scores.set(index, {
         score,
         exactMatch,
@@ -132,6 +177,26 @@ export class HybridLexicalIndex {
     }
     return matches;
   }
+}
+
+/** How far matching words can lift a result above its vector score. */
+const NAME_LIFT = 0.45;
+/** Higher: in a passage the words are the content, not only a label. */
+const PASSAGE_LIFT = 0.7;
+
+/** Words that shape a question but say nothing about its subject. */
+const QUESTION_WORDS = new Set(
+  (
+    'how what when where which who why do does did is are was were be been can could should ' +
+    'will would may must has have had if it its we you they there these those any about not no'
+  ).split(' ')
+);
+
+/** Body words match across a plain plural: "refund" finds "refunds". */
+function bodyTokens(text: string): string[] {
+  return tokenize(text).map((word) =>
+    word.length > 3 && word.endsWith('s') && !word.endsWith('ss') ? word.slice(0, -1) : word
+  );
 }
 
 const QUERY_STOP_WORDS = new Set([
@@ -242,12 +307,14 @@ export function scoreLexicalDocument(
 export function fuseHybridScore(
   vectorScore: number,
   lexicalScore: number,
-  exactMatch: boolean
+  exactMatch: boolean,
+  isPassage = false
 ): number {
   const boundedVector = clamp(vectorScore, 0, 1);
   const boundedLexical = clamp(lexicalScore, 0, 1);
+  const lift = isPassage ? PASSAGE_LIFT : NAME_LIFT;
   let fused =
-    boundedLexical > 0 ? boundedVector + (1 - boundedVector) * 0.45 * boundedLexical : vectorScore;
+    boundedLexical > 0 ? boundedVector + (1 - boundedVector) * lift * boundedLexical : vectorScore;
 
   if (exactMatch) {
     fused = Math.max(fused, 0.99 + 0.01 * boundedLexical);
