@@ -21,6 +21,7 @@
  * link says "not found", which is true.
  */
 import { useEffect, useState } from 'react';
+import { useWalk } from './useWalk';
 
 export const SHARED_ADDRESS = '/api/shared';
 
@@ -92,7 +93,8 @@ export function watchLink(openLink: (hash: string) => Promise<SharedOutcome>, sh
 export function useLinkScene(openLink: (hash: string) => Promise<SharedOutcome>) {
   const [shown, setShown] = useState<SharedOutcome>({ message: MSG_OPENING, scene: null });
   useEffect(() => watchLink(openLink, setShown), [openLink]);
-  return { message: shown.message, scene: shown.scene, view: shown.scene ? 'scene' : '' };
+  const view = shown.scene ? 'scene' : '';
+  return { message: shown.message, scene: shown.scene, view, ...useWalk(view) };
 }
 
 export function useShared() {

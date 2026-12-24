@@ -13,10 +13,13 @@ import {
   type ReactNode,
 } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import { Color, Fog, type Mesh, type Object3D, type PerspectiveCamera, type Texture } from 'three';
+import { Color, Fog, MathUtils, type Mesh, type Object3D, type PerspectiveCamera, type Texture } from 'three';
 import type { R3FNode } from '@holoscript/core';
 import { skyNamed, skyTexture } from '../utils/skies';
 import { lookAround, type LookRules } from '../utils/lookAround';
+import { walkAround } from '../utils/walkAround';
+import { Walker } from '../utils/walker';
+import { SceneBodies, type Walking } from './SceneBodies';
 import { anyShadow, findNode } from '../utils/sceneForWindow';
 
 /** What shiny things reflect, or null where nothing gives one (MeshNode on its own). */
@@ -51,16 +54,25 @@ export function remakeSurfaces(scene: Object3D): void {
   });
 }
 
+/** How much is seen at once by somebody standing in the scene, top to bottom, in degrees. */
+const WALKING_VIEW = 70;
+
 interface SceneSurroundingsProps {
   node: R3FNode;
   /** May the visitor turn the view by hand? */
   byHand?: boolean;
+  /** Do things with `@physics` fall? */
+  falls?: boolean;
+  /** Is the visitor walking in it? */
+  walk?: boolean;
   children?: ReactNode;
 }
 
 export function SceneSurroundings({
   node,
   byHand = false,
+  falls = false,
+  walk = false,
   children,
 }: SceneSurroundingsProps): ReactElement {
   const scene = useThree((state) => state.scene);
@@ -110,8 +122,9 @@ export function SceneSurroundings({
     min_yaw_deg,
     max_yaw_deg,
   };
+  const walking = useRef<Walking | null>(null);
   const viewText =
-    view || byHand ? JSON.stringify([view?.position, view?.lookAt, view?.fov, limits]) : '';
+    view || byHand || walk ? JSON.stringify([view?.position, view?.lookAt, view?.fov, limits]) : '';
   const invalidate = useThree((state) => state.invalidate);
   // A changed scene with the same view keeps the visitor's own turn of it.
   useLayoutEffect(() => {
@@ -131,17 +144,38 @@ export function SceneSurroundings({
     camera.lookAt(...target);
     if (lens && typeof fov === 'number' && fov > 0 && fov < 180) lens.fov = fov;
     lens?.updateProjectionMatrix();
-    const stopLooking = byHand
-      ? lookAround(gl.domElement, camera, target, rules, invalidate)
-      : null;
+    let stop: (() => void) | undefined;
+    if (walk) {
+      const walker = new Walker();
+      scene.updateMatrixWorld(true);
+      walker.see(scene);
+      const from = camera.position.toArray();
+      walker.start(from, target);
+      // Facing what the scene looks at, level. Someone standing on it already faces the same way as before.
+      const [x, z] = [target[0] - walker.feet.x, target[2] - walker.feet.z];
+      const [dx, dz] = Math.hypot(x, z) > 0.5 ? [x, z] : [target[0] - from[0], target[2] - from[2]];
+      const hands = walkAround(gl.domElement, MathUtils.radToDeg(Math.atan2(-dx, -dz)));
+      walking.current = { walker, hands };
+      const near = lens?.near;
+      if (lens) {
+        lens.fov = WALKING_VIEW;
+        lens.near = 0.05;
+        lens.updateProjectionMatrix();
+      }
+      stop = () => {
+        hands.stop();
+        walking.current = null;
+        if (lens && near !== undefined) lens.near = near;
+      };
+    } else if (byHand) stop = lookAround(gl.domElement, camera, target, rules, invalidate);
     return () => {
-      stopLooking?.();
+      stop?.();
       camera.position.copy(before.position);
       camera.quaternion.copy(before.turn);
       if (lens && before.fov !== undefined) lens.fov = before.fov;
       lens?.updateProjectionMatrix();
     };
-  }, [camera, gl, invalidate, byHand, viewText]);
+  }, [camera, gl, scene, invalidate, byHand, walk, viewText]);
 
   const shadows = anyShadow(node);
   const switchedOn = useRef(false);
@@ -163,5 +197,10 @@ export function SceneSurroundings({
   // Looked at before every picture: <Canvas> switches shadows off again each time its page redraws.
   useFrame(switchOn);
 
-  return createElement(SurroundingsContext.Provider, { value: roomTexture ?? texture }, children);
+  return createElement(
+    SurroundingsContext.Provider,
+    { value: roomTexture ?? texture },
+    children,
+    falls || walk ? createElement(SceneBodies, { falls, walking }) : null
+  );
 }

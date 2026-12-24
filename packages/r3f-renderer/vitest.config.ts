@@ -13,6 +13,10 @@ export default defineConfig({
         find: /^@holoscript\/core\/compiler\/scene-ir$/,
         replacement: resolve(__dirname, '../core/src/compiler/SceneIREntry.ts'),
       },
+      {
+        find: /^@holoscript\/engine\/physics$/,
+        replacement: resolve(__dirname, '../engine/src/physics/index.ts'),
+      },
     ],
   },
   test: {

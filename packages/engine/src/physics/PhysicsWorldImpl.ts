@@ -318,6 +318,25 @@ function shapeSupport(
   }
 }
 
+/** A convex shape's own bounds, worked out once: a shape's points do not change. */
+const boundsOfConvex = new WeakMap<object, IAABB>();
+function convexBounds(vertices: number[]): IAABB {
+  let bounds = boundsOfConvex.get(vertices);
+  if (bounds) return bounds;
+  const empty = vertices.length < 3;
+  const min: IVector3 = empty ? [0, 0, 0] : [Infinity, Infinity, Infinity];
+  const max: IVector3 = empty ? [0, 0, 0] : [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i + 2 < vertices.length; i += 3) {
+    for (let axis = 0; axis < 3; axis++) {
+      min[axis] = Math.min(min[axis], vertices[i + axis]);
+      max[axis] = Math.max(max[axis], vertices[i + axis]);
+    }
+  }
+  bounds = { min, max };
+  boundsOfConvex.set(vertices, bounds);
+  return bounds;
+}
+
 /**
  * Minkowski difference support: support_A(d) - support_B(-d).
  * Optional body orientations are forwarded to the per-shape support function.
@@ -1139,12 +1158,15 @@ export class PhysicsWorldImpl implements IPhysicsWorld {
   private broadphase(): void {
     this.collisionPairs = [];
 
+    // Nothing moves while pairs are looked for, so each body's bounds are worked out once.
+    const bounds = this.bodiesArray.map((body) => this.getBodyAABB(body));
+
     // Simple O(n²) AABB check
     for (let i = 0; i < this.bodiesArray.length; i++) {
       const bodyA = this.bodiesArray[i];
       if (!bodyA.isActive) continue;
 
-      const aabbA = this.getBodyAABB(bodyA);
+      const aabbA = bounds[i];
 
       for (let j = i + 1; j < this.bodiesArray.length; j++) {
         const bodyB = this.bodiesArray[j];
@@ -1156,7 +1178,7 @@ export class PhysicsWorldImpl implements IPhysicsWorld {
         // Check collision filter
         if (!bodyA.canCollideWith(bodyB)) continue;
 
-        const aabbB = this.getBodyAABB(bodyB);
+        const aabbB = bounds[j];
 
         if (this.aabbOverlap(aabbA, aabbB)) {
           this.collisionPairs.push({ bodyA, bodyB });
@@ -2206,6 +2228,19 @@ export class PhysicsWorldImpl implements IPhysicsWorld {
           h * Math.abs(A[2]) + r * Math.sqrt(Math.max(0, 1 - A[2] * A[2])),
         ];
         break;
+      }
+      case 'cone':
+        // shapeSupport keeps a cone upright whatever the body's rotation, so its bounds do too.
+        halfExtents = [body.shape.radius, body.shape.height / 2, body.shape.radius];
+        break;
+      case 'convex': {
+        // The points shapeSupport reads, as it reads them (not turned by the body). They need not
+        // sit evenly about the body's centre, so these bounds are returned as they are.
+        const { min, max } = convexBounds(body.shape.vertices);
+        return {
+          min: [pos[0] + min[0], pos[1] + min[1], pos[2] + min[2]],
+          max: [pos[0] + max[0], pos[1] + max[1], pos[2] + max[2]],
+        };
       }
       default:
         halfExtents = [1, 1, 1];

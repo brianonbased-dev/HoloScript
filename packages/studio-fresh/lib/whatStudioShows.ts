@@ -51,6 +51,16 @@ const TRAITS = new Set([
   // Only a box with walls: sceneFromCode.ts names the others.
   'hollow',
 ]);
+/**
+ * Falling and being solid (r3f-renderer's sceneBodies.ts holds the same words), on a shape. Each may
+ * have settings; any other setting is named.
+ */
+const FALLING = new Set(['physics', 'collidable']);
+const FALLING_SETTINGS = new Set([
+  'type', 'mass', 'friction', 'restitution', 'bounciness', 'enabled', 'gravity', 'useGravity',
+  'static', 'isStatic', 'kinematic', 'isKinematic',
+]);
+const FALLING_KINDS = new Set(['dynamic', 'static', 'fixed', 'kinematic', 'none', 'true', 'false', '']);
 /** Asks for what the window does anyway: nothing moves by itself, and a plain surface is matte. */
 const TRUE_ALREADY = new Set(['static', 'matte']);
 /** Notes for people, not for the window. */
@@ -107,7 +117,7 @@ type Place = 'own_material' | 'root' | 'object' | 'text' | 'group' | 'light' | '
 /** The settings each kind of block may hold. */
 const SETTINGS: ReadonlyMap<Place, ReadonlySet<string>> = new Map<Place, ReadonlySet<string>>([
   ['root', new Set<string>()],
-  ['object', new Set(['geometry', 'mesh', 'material', ...PLACE, ...BY_NAME, ...SURFACE, ...MOTION, ...SIZE, ...PROCEDURAL, ...SHADOW, 'visible'])],
+  ['object', new Set(['geometry', 'mesh', 'material', ...PLACE, ...BY_NAME, ...SURFACE, ...MOTION, ...SIZE, ...PROCEDURAL, ...SHADOW, ...FALLING, 'visible'])],
   ['text', new Set(['geometry', 'text', 'font_size', 'fontSize', 'size', 'color', ...PLACE, ...MOTION, 'visible'])],
   ['group', new Set([...PLACE, ...MOTION])],
   ['light', new Set(LIGHT)],
@@ -131,7 +141,9 @@ export const NOT_YET = new Map<string, string>(
       ['picking things up', 'grabbable on_grab ongrab on_release draggable'],
       ['throwing things', 'throwable on_throw'],
       ['resizing by hand', 'scalable'],
-      ['falling and bumping into things', 'physics collidable rigid rigidbody rigid_body gravity kinematic soft_body mass collider on_collision friction restitution'],
+      ['things that squash and bend', 'soft_body softbody cloth rope'],
+      ['something happening when things bump', 'on_collision oncollision on_collide'],
+      ['falling written this way', 'physics collidable rigid rigidbody rigid_body gravity kinematic mass collider friction restitution bounciness'],
       ['reacting to what happens', 'logic trigger behavior on_event on_enter on_exit reactive'],
       ['changing from one state to another', 'state states state_machine statemachine'],
       ['changes over time', 'timeline transition transitions keyframes'],
@@ -265,6 +277,22 @@ export function notShown(code: string): string[] {
     return tokens.slice(start, at);
   };
 
+  /** What `@physics(…)`, `physics: { … }` and `physics: false` ask for that does not happen. */
+  const falling = (name: string, said: Token[]) => {
+    const kind = (token?: Token) => {
+      const word = token?.kind === 'text' || token?.kind === 'word' ? token.text.toLowerCase() : '';
+      if (word === 'soft') missing('soft_body', 'the setting');
+      else if (!FALLING_KINDS.has(word)) missing(name, 'the setting');
+    };
+    if (said.length === 1) kind(said.at(0));
+    said.forEach(({ kind: is, text }, i) => {
+      const next = said.at(i + 1);
+      if ((is !== 'word' && is !== 'text') || next?.kind !== 'mark' || next.text !== ':') return;
+      if (!FALLING_SETTINGS.has(text)) missing(text, 'the setting');
+      else if (text === 'type') kind(said.at(i + 2));
+    });
+  };
+
   const checkSetting = (place: Place, key: string, tokensOfValue: Token[]) => {
     const first = tokensOfValue[0];
     const word = first && (first.kind === 'text' || first.kind === 'word') ? first.text.trim() : '';
@@ -291,6 +319,7 @@ export function notShown(code: string): string[] {
       found.add(`the ${key} "${tidy(plain(word))}"`);
       return;
     }
+    if (FALLING.has(key)) return falling(key, tokensOfValue);
     if (key === 'render_mode' && word !== 'world') missing(key, 'the setting');
     else if (key === 'shadows' && !SCENE_SHADOWS.has(word)) missing(key, 'the setting');
     else if (key === 'animate' && !MOTIONS.includes(word.toLowerCase())) {
@@ -321,14 +350,15 @@ export function notShown(code: string): string[] {
   };
 
   /** An ability (`@name`, with its settings). Written before the {, that { is the thing's own. */
-  const ability = (name: string, before = false) => {
+  const ability = (name: string, place: Place, before = false) => {
     const config = isMark('(') || (isMark('{') && !before) ? bracket() : [];
     if (name === 'material') {
       const end = at;
       at -= config.length - 1;
       if (config.length) inside('material');
       at = end;
-    } else if (ASKS_TO_REACT.has(name)) asksToReact.set(name, ASKS_TO_REACT.get(name)!);
+    } else if (FALLING.has(name) && place === 'object') falling(name, config);
+    else if (ASKS_TO_REACT.has(name)) asksToReact.set(name, ASKS_TO_REACT.get(name)!);
     else if (!TRAITS.has(name) && !TRUE_ALREADY.has(name)) missing(name, 'the ability');
   };
 
@@ -344,7 +374,7 @@ export function notShown(code: string): string[] {
       }
       const token = take();
       if (token.kind === 'trait') {
-        ability(token.text);
+        ability(token.text, place);
         continue;
       }
       if (token.kind !== 'word' && token.kind !== 'text') continue;
@@ -389,7 +419,7 @@ export function notShown(code: string): string[] {
       while (at < tokens.length && !isMark('{') && !isMark('}') && !tokens.at(at)?.line) {
         // What kind of surface a named material is, is said again by its settings.
         if (kind === 'material' && place === 'root' && tokens.at(at)?.kind === 'trait') at++;
-        else if (tokens.at(at)?.kind === 'trait') ability(take().text, true);
+        else if (tokens.at(at)?.kind === 'trait') ability(take().text, kind === 'object' || kind === 'template' || SHAPES.includes(kind) ? 'object' : 'root', true);
         else if (isMark('[') || isMark('(')) header.push(...bracket());
         else header.push(take());
       }
@@ -448,6 +478,10 @@ export function notFollowed(moment: string, name: string): string {
 export function notHollow(name: string): string {
   return `the inside of ${tidy(name) ? `"${tidy(name)}"` : 'a hollow thing'}`;
 }
+/** What is said of a thing asked both to fall and to move by itself. */
+export function notFalling(name: string): string {
+  return `falling for ${tidy(name) ? `"${tidy(name)}"` : 'a thing'}, which has a movement of its own`;
+}
 /** What is said of a view that could not be worked out. */
 export function notAimed(target: unknown): string {
   return `looking at ${typeof target === 'string' && tidy(target) ? `"${tidy(target)}"` : 'something'} from the distance asked for`;
@@ -491,6 +525,9 @@ export function studioGuide(): string {
     `- material: ${MATERIALS.join(', ')}`,
     `- animate: ${MOTIONS.join(', ')}, with animSpeed`,
     `- lights: ${LIGHTS.join(', ')}`,
+    '- @physics on an object that should fall when the scene opens and be pushed along when someone walks into it, or @physics(mass: 2, restitution: 0.7) where restitution is how much it bounces, 0 to 1. Only spheres roll; other shapes never tip over. Put something solid under it.',
+    '- everything is solid without being told. physics: false on an object to go through it: use it for water, and for anything people should walk through',
+    '- people can walk in the scene. Make it life size, 1 is one metre, with one large ground (a wide box or plane) under all of it. Put sloping sand under water so that people can wade',
     '- visible: false to hide a thing until something shows it',
     '- what a thing does when clicked or pointed at, inside that object:',
     '  on_click() { this.color = "#2255cc" }',
@@ -501,7 +538,7 @@ export function studioGuide(): string {
     '  on_hover_exit() { this.scale = 1 }',
     '  In these, each line sets one of color, scale, position, rotation, opacity, emissive, emissiveIntensity, animate, animSpeed or visible, on this or on another object by its name (one word, such as Lamp), to a plain value or to one of two with ? and :. No functions, sums, if or state: one such line and none of it happens.',
     '- template, spatial_group and comments',
-    'Do not use files, physics, timelines, states or any other trait or block: nothing would show.',
+    'Do not use files, timelines, states or any other trait or block: nothing would show.',
     "If the request asks for something this list cannot do, leave it out and write one line inside the composition for it: // can't show: <what it was, in the visitor's words>",
   ].join('\n');
 }

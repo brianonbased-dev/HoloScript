@@ -12,6 +12,14 @@ export default defineConfig({
   clean: true,
   sourcemap: true,
   treeshake: true,
+  // Things in a scene fall (utils/falling.ts). The engine's physics is taken in here from its source, where
+  // each part is its own file, so only the rigid bodies come along. From its built file, or left to the
+  // page's own bundler, every visitor downloads its cloth, fluids and soft bodies too.
+  noExternal: [/^@holoscript\/engine\/physics$/],
+  loader: { '.wgsl': 'text' },
+  esbuildOptions(options) {
+    options.alias = { ...options.alias, '@holoscript/engine/physics': '../engine/src/physics/index.ts' };
+  },
   external: [
     'react',
     'react-dom',

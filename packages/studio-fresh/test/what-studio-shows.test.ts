@@ -23,6 +23,7 @@ import { SCENE_MOTIONS } from '../../core/src/compiler/SceneMotion';
 import { MATERIAL_PRESETS } from '../../core/src/compiler/SceneIRCompiler';
 import { sceneIRRenderableKind } from '../../r3f-renderer/src/components/HoloSceneIRRenderer';
 import { getGeometry } from '../../r3f-renderer/src/utils/materialUtils';
+import { bodyOf } from '../../r3f-renderer/src/utils/sceneBodies';
 import { sceneForWindow } from '../../r3f-renderer/src/utils/sceneForWindow';
 import { SKY_WORDS, skyNamed } from '../../r3f-renderer/src/utils/skies';
 import { readScene } from '../lib/sceneFromCode';
@@ -62,7 +63,7 @@ const ASKS: Array<[string, string, string]> = [
   ['flicker', ball('animate: "flicker"'), ''],
   ['back and forth', ball('animate: "oscillate"'), ''],
   ['move along a path', ball('animation "go" { property: "position.x", from: -2, to: 2, duration: 1000 }'), 'moving along a path'],
-  ['fall down', ball('@physics'), 'falling'],
+  ['fall down', ball('@physics'), ''],
   ['turn blue on click', ball('on_click { color: "#2255cc" }'), 'reacting to a click'],
   ['turn blue on click, by states', `${ball()}\nstate_machine "s" {\n  initial: "red"\n  state "red" {\n    transitions: [\n      {\n        target: "blue"\n        event: "click"\n      }\n    ]\n  }\n  state "blue" { color: "#2255cc" }\n}`, 'changing from one state to another'],
   ['pick it up', ball('@grabbable'), 'picking things up'],
@@ -90,9 +91,9 @@ describe('found on 2026-12-22 while measuring "on top of": words that were passe
 });
 
 describe('rule 1: the 33 asks', () => {
-  it('are 33: 25 the window gets right and 8 it does not', () => {
+  it('are 33: 26 the window gets right and 7 it does not', () => {
     expect(ASKS).toHaveLength(33);
-    expect(ASKS.filter(([, , named]) => !named)).toHaveLength(25);
+    expect(ASKS.filter(([, , named]) => !named)).toHaveLength(26);
   });
   it.each(ASKS)('%s', (_ask, body, named) => {
     const reading = readScene(scene(body));
@@ -357,6 +358,56 @@ describe('rule 3: the list is what the renderer draws', () => {
     for (const word of MATERIALS) {
       expect(MATERIAL_PRESETS[word], word).toBeTruthy();
     }
+  });
+});
+
+describe('falling and being solid', () => {
+  it.each([
+    ['@physics', []],
+    ['@collidable', []],
+    ['@physics @collidable', []],
+    ['@physics(mass: 2, restitution: 0.5)', []],
+    ['@physics { mass: 2\n friction: 0.4 }', []],
+    ['@physics(type: "static")', []],
+    ['@collidable(false)', []],
+    ['physics: false', []],
+    ['physics: true', []],
+    ['physics: { type: "dynamic" mass: 2 }', []],
+    ['@physics(type: "soft")', ['things that squash and bend']],
+    ['physics: { type: "soft" }', ['things that squash and bend']],
+    ['@physics(mass: 2, wobble: 3)', ['the setting "wobble"']],
+    ['@collidable { layer: "seeds" }', ['the setting "layer"']],
+    ['@soft_body', ['things that squash and bend']],
+    ['@rigidbody', ['falling written this way']],
+    ['mass: 3', ['falling written this way']],
+    ['on_collision() { this.color = "#ff0000" }', ['something happening when things bump']],
+    ['@physics\n animate: "spin"', ['falling for "Ball", which has a movement of its own']],
+  ])('%s', (words, said) => {
+    const read = readScene(scene(ball(words)));
+    expect(read.ok && read.missing).toEqual(said);
+  });
+
+  it('writing, lamps and groups do not fall, and that is said', () => {
+    for (const body of ['text "T" { text: "hi" @physics }', 'light "L" { type: "point" @physics }', 'spatial_group "G" { @physics object "B" { geometry: "box" } }', 'spatial_group "G" @physics { object "B" { geometry: "box" } }'])
+      expect(notShown(scene(body)), body).toEqual(['falling written this way']);
+  });
+
+  it('the renderer takes the same words the same way', () => {
+    const fallsIn = (words: string) => {
+      const read = readScene(scene(ball(words)));
+      return read.ok && bodyOf((read.scene as { children: { id?: string; props: Record<string, unknown> }[] }).children.find((c) => c.id === 'Ball')!.props);
+    };
+    expect(fallsIn('@physics(mass: 2, restitution: 0.5)')).toMatchObject({ solid: true, falls: true, mass: 2, bounce: 0.5 });
+    expect(fallsIn('physics: true')).toMatchObject({ solid: true, falls: true });
+    expect(fallsIn('@physics(type: "static")')).toMatchObject({ solid: true, falls: false });
+    expect(fallsIn('')).toMatchObject({ solid: true, falls: false });
+    for (const off of ['physics: false', '@collidable(false)', '@collidable { enabled: false }']) expect(fallsIn(off), off).toMatchObject({ solid: false, falls: false });
+  });
+
+  it('the house AI is told how to make things fall and how to let people wade', () => {
+    expect(studioGuide()).toMatch(/@physics on an object that should fall/);
+    expect(studioGuide()).toMatch(/physics: false/);
+    expect(studioGuide()).not.toMatch(/Do not use files, physics/);
   });
 });
 

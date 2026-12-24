@@ -1,0 +1,104 @@
+/**
+ * What is solid in a scene, and what falls. Read from the words the compiler keeps:
+ *
+ *   everything you can see is solid, so sand holds you up without being told to
+ *   `@collidable(false)` or `physics: false`   you go through it, and so does what falls
+ *   `@physics`                                 it falls, with mass, friction and restitution
+ *   `@physics(type: "static")`                 it stays where it is
+ *
+ * MeshNode writes the answer on each mesh it draws; Falling and Walker read it from there, so what
+ * they bump into is what is on the screen.
+ */
+import { Matrix4, Mesh, type BufferGeometry, type Object3D } from 'three';
+import { readSceneMotion } from '@holoscript/core/compiler/scene-render-helpers';
+
+export interface SceneBody {
+  solid: boolean;
+  falls: boolean;
+  mass: number;
+  /** How well it grips: 0 slides like ice. */
+  friction: number;
+  /** How much of its speed it keeps when it bounces, 0 to 1. Null when the scene does not say. */
+  bounce: number | null;
+}
+
+type Said = Record<string, unknown>;
+const STAYS = new Set(['static', 'fixed', 'kinematic', 'none']);
+
+function number(value: unknown, least: number, most: number): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? Math.min(Math.max(value, least), most) : null;
+}
+function settings(value: unknown): Said {
+  if (typeof value === 'string') return { type: value };
+  return value && typeof value === 'object' && !Array.isArray(value) ? (value as Said) : {};
+}
+
+export function bodyOf(props: Record<string, unknown>): SceneBody {
+  // `physics: { … }` on the thing says the same as `@physics(…)`; the compiler keeps them apart.
+  const written = settings(props.physics);
+  const said: Said = { ...settings(props.rigidBody), ...written };
+  const off = [props.physics, props.collidable, said.enabled, said._arg0].includes(false);
+  const asked =
+    props.physics === true || !!written.type || (!!props.physics && typeof props.physics === 'object') || !!props.rigidBody;
+  const stays =
+    STAYS.has(String(said.type ?? 'dynamic').toLowerCase()) ||
+    [said.static, said.isStatic, said.kinematic, said.isKinematic].includes(true) ||
+    [said.gravity, said.useGravity].includes(false);
+  // A thing with a movement of its own keeps to it.
+  const moves = !!props.keyframes || !!readSceneMotion(props);
+  return {
+    solid: !off,
+    falls: asked && !off && !stays && !moves,
+    mass: number(said.mass, 0.001, 100_000) ?? 1,
+    friction: number(said.friction, 0, 2) ?? 0.5,
+    bounce: number(said.restitution ?? said.bounciness, 0, 0.95),
+  };
+}
+
+export interface DrawnBody extends SceneBody {
+  mesh: Mesh;
+}
+
+/**
+ * Everything solid now drawn under `root`. Parts of something that falls go with it and are not
+ * listed on their own. Writing, lights and the sky are not things to bump into.
+ */
+export function drawnBodies(root: Object3D): DrawnBody[] {
+  const found: DrawnBody[] = [];
+  const look = (thing: Object3D) => {
+    if (!thing.visible) return;
+    let falls = false;
+    for (const child of thing.children) {
+      const body = child.userData.body as SceneBody | undefined;
+      if (!body || !(child as Mesh).isMesh || !child.visible) continue;
+      falls ||= body.falls;
+      if (body.solid && (child as Mesh).geometry?.getAttribute('position')) found.push({ ...body, mesh: child as Mesh });
+    }
+    if (falls) return;
+    for (const child of thing.children) look(child);
+  };
+  look(root);
+  return found;
+}
+
+/** The corners of each solid part of a shape, placed by `matrix`. A hollow box has one part a wall. */
+export function cornersOf(geometry: BufferGeometry, matrix: Matrix4, parts: boolean): number[][] {
+  const position = geometry.getAttribute('position');
+  const each = parts && geometry.type === 'BufferGeometry' && position.count % 24 === 0 && position.count <= 24 * 6 ? 24 : position.count;
+  const m = matrix.elements;
+  const all: number[][] = [];
+  for (let from = 0; from < position.count; from += each) {
+    const seen = new Set<string>();
+    const corners: number[] = [];
+    for (let i = from; i < from + each; i++) {
+      const [x, y, z] = [position.getX(i), position.getY(i), position.getZ(i)];
+      const at = [0, 1, 2].map((k) => m[k] * x + m[k + 4] * y + m[k + 8] * z + m[k + 12]);
+      const key = at.map((n) => n.toFixed(4)).join();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      corners.push(...at);
+    }
+    all.push(corners);
+  }
+  return all;
+}

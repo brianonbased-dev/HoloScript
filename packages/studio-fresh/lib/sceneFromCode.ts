@@ -21,7 +21,7 @@
 // The parser comes from the scene entry, not @holoscript/core/parser: once bundled, that entry's
 // parser is never set up (core's package-exports-bundled test).
 import { parseHolo, SceneIRCompiler, toPlainSceneIR } from '@holoscript/core/compiler/scene-ir';
-import { fromFiles, notAimed, notFollowed, notHollow, notPlaced, notShown } from './whatStudioShows';
+import { MOTIONS, fromFiles, notAimed, notFalling, notFollowed, notHollow, notPlaced, notShown } from './whatStudioShows';
 
 /** Longer answers are refused before they are read. */
 export const MAX_SCENE_CHARS = 100_000;
@@ -182,10 +182,12 @@ export function leftOut(node: unknown, depth = 0): string[] {
   const name = typeof id === 'string' ? id : '';
   const said = (props ?? {}) as Record<string, unknown>;
   const aimed = said.target !== undefined || said.distance_m !== undefined;
+  const { type: weight } = (said.rigidBody ?? said.physics ?? {}) as { type?: unknown };
   const own = [
     ...(Array.isArray(whenThenLeftOut) ? whenThenLeftOut.map((moment) => notFollowed(String(moment), name)) : []),
     ...(Array.isArray(placeLeftOut) ? placeLeftOut.map((word) => notPlaced(String(word), name, props ?? {})) : []),
     ...(type === 'mesh' && said.hollow !== undefined && !drawnHollow(said) ? [notHollow(name)] : []),
+    ...(type === 'mesh' && weight === 'dynamic' && MOTIONS.includes(String(said.animate).toLowerCase()) ? [notFalling(name)] : []),
     ...(type === 'Camera' && aimed && !(said.position && said.lookAt) ? [notAimed(said.target)] : []),
   ];
   return [...own, ...(Array.isArray(children) ? children.flatMap((child) => leftOut(child, depth + 1)) : [])];

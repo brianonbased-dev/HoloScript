@@ -47,6 +47,10 @@ export interface HoloSceneIRRendererProps {
   draftColor?: string;
   /** Let the visitor turn the view and come closer by hand. */
   lookAround?: boolean;
+  /** Things with @physics fall and land. */
+  falls?: boolean;
+  /** The visitor stands in the scene and walks, instead of looking at it from outside. */
+  walk?: boolean;
 }
 export declare function sceneIRRenderableKind(type: string): SceneIRRenderableKind;
 export declare function renderSceneIRNode(

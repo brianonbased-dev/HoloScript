@@ -17,6 +17,8 @@ Job 1 test.
 | `lib/useHelpers.ts` | The buttons and lists for the two above, on the build screen. |
 | `test/helpers.test.ts` | Eight rules: nothing changes before yes; no changes nothing; back is exact; the list of differences hides nothing; an older idea is named as one; a broken idea is refused with its line; notes are plain text; a full browser never costs the scene. |
 | `lib/useBuild.ts` | The screen's one piece of logic: send the words, show the answer, and on any failure show **no** scene. |
+| `lib/useWalk.ts` | The switch between looking at the scene and walking in it. Changes nothing in the scene and sends nothing. |
+| `lib/beach.ts`, `test/beach.test.ts` | The beach to walk on, ready-made. The test keeps it whole: everything in it shows, the sand leads down into the water, and it opens with no request. |
 | `test/fence.test.ts` | The fence, part 1 (`pnpm test`): the package's only server routes are Build, sign-in, the two share routes and the Google Drive route, and no code here may reach files, run programs, use git or GitHub clients, or import old Studio. Imports come from an exact list of entry points (nothing deep inside a package; next for its types only), from the house AI client only `resolveSovereignProvider` and types may be taken (its main entry also hands out a file reader and the outside-AI connections), and no import may pass through a folder the scan skips (test, node_modules, .next, holo or any name starting with a dot, at any depth). The TypeScript settings may not re-point imports (no paths, baseUrl or extends, no jsconfig.json): Next follows them, and a measured build swapped the house AI client for a hidden file that way. It reads each file as code (TypeScript parser): process only as process.env, no eval, Function, globalThis, module, require, Object, Proxy, arguments, with or the bundler's own names, no constructor, mainModule, require or process as a property in any spelling (after a dot, in brackets, by destructuring or as an object key), and every property name spelled out in the source. It plants each kind of opening in a copy, including 13 hidden-require forms, 13 destructuring forms, 12 more from a later sweep, 6 skipped-folder imports, 6 settings tricks and 12 house-AI-name and bundler-name forms, and checks it is caught. Adding a route means changing its list on purpose. |
 | `test/old-studio-gate.test.ts` | The fence, part 2: reads every old Studio route file and sends an outside GitHub account through old Studio's own gate on each route that is not public by old Studio's declared rule. Every try must be refused as "not on the invite list"; no workspace route may be public. Two controls make sure the check can fail. Old Studio's code is only read, never changed. |
 | `lib/session.ts` | The fence, part 3: the settings any future sign-in must use. Its own cookie name (`studio-fresh.session`) and its own secret (`STUDIO_FRESH_AUTH_SECRET`); refuses to start if the secret is missing, short, or the same as old Studio's. |
@@ -37,7 +39,7 @@ Job 1 test.
 | `test/share-route.test.ts`, `test/share-store.live.test.ts` | Sharing's server rules (`pnpm test`), and the store on a real database (`pnpm test:share`, which needs `STUDIO_FRESH_TEST_DATABASE_URL` naming an empty throwaway Postgres database and fails without it). |
 | `test/share.test.ts` | What the share page says for each kind of answer, that a crafted link sends nothing, and that the page has nothing to edit. |
 | `lib/gatherParts.ts`, `test/open.test.ts` | Opening a scene the visitor already has, written by them or by their own AI agent, by pasting it in. Studio can be used with no house AI (Joseph's ruling, 2026-12-22): people come in through their own agent, in a window like this page, and no API is plugged in. It goes to the same Build route (`open`), behind the same sign-in, with the same refusals, and no AI is asked. Files and web addresses in it are never sent to the browser: the rest of the scene shows, a wire box stands where a model or picture goes, and the page names each (`withoutFiles` in `lib/sceneFromCode.ts`; Joseph's pick, 2026-12-23). Sharing and Google Drive still refuse such a scene, and so does an AI answer that brings files into one that had none. When it cannot be read, the page names the line; what was on screen stays. Text of the files its parts come from may follow it: the templates and materials it imports by name are put into the scene, and nothing else of those files. A name that is missing, or means two things, is named on the page, not guessed. |
-| `lib/whatStudioShows.ts`, `test/what-studio-shows.test.ts` | The one list of what the 3D window can draw. The page uses it to name what a scene asks for that will not show ("Your scene is ready. Studio can't show this yet: rain; reacting to a click."), and the house AI is sent the same list before it writes. A word is named unless the list says it is drawn, so misspelled words and words the parser leaves out are named too. The test freezes the 33 asks measured on 2026-12-22 (10 right that day; 25 right and 8 named since step 2; the click written as `on_click { color: ... }` is still named, because the reaction needs `this.color = ...`) and holds the list to the renderer's own shapes, movements, lights and skies: teach the renderer a shape and this goes red until the list says so. Not covered: whether the real house AI follows the list or says what it left out; stone and marble replace a colour the scene gives them. |
+| `lib/whatStudioShows.ts`, `test/what-studio-shows.test.ts` | The one list of what the 3D window can draw. The page uses it to name what a scene asks for that will not show ("Your scene is ready. Studio can't show this yet: rain; reacting to a click."), and the house AI is sent the same list before it writes. A word is named unless the list says it is drawn, so misspelled words and words the parser leaves out are named too. The test freezes the 33 asks measured on 2026-12-22 (10 right that day; 26 right and 7 named now; the click written as `on_click { color: ... }` is still named, because the reaction needs `this.color = ...`) and holds the list to the renderer's own shapes, movements, lights and skies: teach the renderer a shape and this goes red until the list says so. Not covered: whether the real house AI follows the list or says what it left out; stone and marble replace a colour the scene gives them. |
 | `HOUSE-BUILD-LIST.md` | Everything the window cannot show yet, in the order suggested for building it. The test keeps it the same as the list above, so nothing Studio apologises for is missing from the queue. It does not reach the house board by itself: the coordinator copies rows there. |
 | `lib/drive.ts`, `pages/api/drive.ts` | Sharing from the creator's own Google Drive (Joseph's ruling C, 2026-12-22), the server's half. Off unless `STUDIO_FRESH_DRIVE=on` and the house's own Google app is set (`STUDIO_FRESH_GOOGLE_CLIENT_ID`, `STUDIO_FRESH_GOOGLE_API_KEY`). It only opens links: it reads one file that anyone with the link may read, from Google's Drive address and no other. The house keeps no copy, no record of the link, no account number and no permission to anyone's Drive. The file's id sits after a `#` in the link, so it is in no address the server or its host's visit log sees. |
 | `lib/useDrive.ts` | The creator's half, on the build screen: asks Google for one permission (`drive.file`, only the files Studio itself makes), saves the scene as a plain readable file in the creator's Drive, lets anyone with the link read it, lists those files and deletes them for good. The permission lasts about an hour, stays in the open page and is never sent to Studio's server. |
@@ -73,6 +75,7 @@ house AI is not in the list; two people cannot share one workspace; one AI famil
 
 ```bash
 corepack pnpm --workspace-concurrency=1 --filter "@holoscript/cli..." run build   # once, for the compiler
+corepack pnpm --workspace-concurrency=1 --filter "@holoscript/r3f-renderer..." run build   # once, for the 3D window
 corepack pnpm --filter @holoscript/studio-fresh dev                              # http://localhost:3200
 ```
 
@@ -118,6 +121,28 @@ still move the page; two fingers tilt the view on a phone, and so does a sideway
 drag is not a click. A scene can set limits in its `camera` block (`min_distance_m`, `max_distance_m`,
 `min_pitch_deg`, `max_pitch_deg`, `min_yaw_deg`, `max_yaw_deg`). It moves the camera for that visitor
 only and changes nothing in the scene. The code is r3f-renderer's `utils/lookAround.ts`.
+
+## Walking in it, and things that fall
+
+"Walk around in it" puts the visitor in the scene, eyes 1.6 metres up, on every page that shows one scene.
+On a phone, press on the scene and push: up walks, sideways turns, a second finger looks. Keys: the arrows,
+or W, A, S and D; drag to look. "Stop walking" or Escape gives the view from outside back. While it is on,
+the scene takes the finger, so the page scrolls only from outside it.
+
+Everything drawn is solid without being told, except writing. `physics: false` or `@collidable(false)` on a
+thing lets people and falling things through it: water, say. A step up to 35 cm is climbed; at the edge of
+the ground they stop. `@physics` on a shape makes it fall when the scene opens; `mass`, `friction` and
+`restitution` count, and walking into it pushes it along. Where things end up is not kept: a scene opens
+the way it is written. The page says so when a scene asks for more than this.
+
+"Open a beach to walk on" opens a ready-made world (`lib/beach.ts`) as the visitor's own scene, with no
+sign-in and no request. The walk switch is `lib/useWalk.ts`; the rest is r3f-renderer's `utils/walker.ts`,
+`utils/walkAround.ts`, `utils/falling.ts` (on the house physics, `@holoscript/engine/physics`) and
+`utils/sceneBodies.ts`.
+
+What remains: only balls roll, so a box lands and slides but never tips over; a shape with a hole in it
+counts as filled in for things that fall on it, though not for people; no jumping, running, sitting or
+picking up; nobody else is there; no headset.
 
 ## Not done yet
 

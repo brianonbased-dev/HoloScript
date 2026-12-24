@@ -26,8 +26,12 @@ and reactions on a light, a group or the short form of a shape (`sphere "Ball" {
 | 4 | changing from one state to another | step 3 |
 | 5 | changes over time | step 3 |
 | 6 | moving along a path | step 3 |
-| 7 | falling and bumping into things | step 3 |
+| 7 | something happening when things bump | step 3 |
 | 8 | reacting to what happens | step 3 |
+
+Falling is built (2026-12-24): `@physics` things fall, land, bump, bounce and are pushed along by
+somebody walking. What is left of it needs work in the house physics (`packages/engine`): only balls
+roll, so a box lands and slides but never tips over, and a pile cannot be knocked down.
 
 ## Playing a box by hand
 
@@ -64,33 +68,35 @@ and locking exist on the coordinator's machine; these rows should reuse them, no
 | 23 | ground made of hills | step 4 |
 | 24 | hiding a whole group | step 4 |
 | 25 | this kind of movement | step 4 |
+| 26 | things that squash and bend | step 4 |
 
 ## Looks
 
 | # | Cannot show yet | Where the work is |
 | --- | --- | --- |
-| 26 | writing on a thing | renderer |
-| 27 | reflections | renderer |
-| 28 | screen effects like bloom | renderer |
-| 29 | a flat or moving camera | renderer |
+| 27 | writing on a thing | renderer |
+| 28 | reflections | renderer |
+| 29 | screen effects like bloom | renderer |
+| 30 | a flat or moving camera | renderer |
 
 ## Bigger jobs, each its own decision
 
 | # | Cannot show yet | Where the work is |
 | --- | --- | --- |
-| 30 | sound | ask Joseph |
-| 31 | pictures and models from files | ask Joseph |
-| 32 | buttons and menus | ask Joseph |
-| 33 | throwing things | ask Joseph |
-| 34 | resizing by hand | ask Joseph |
-| 35 | characters that think for themselves | ask Joseph |
-| 36 | playing together with others | ask Joseph |
-| 37 | remembering changes | ask Joseph |
+| 31 | sound | ask Joseph |
+| 32 | pictures and models from files | ask Joseph |
+| 33 | buttons and menus | ask Joseph |
+| 34 | throwing things | ask Joseph |
+| 35 | resizing by hand | ask Joseph |
+| 36 | characters that think for themselves | ask Joseph |
+| 37 | playing together with others | ask Joseph |
+| 38 | remembering changes | ask Joseph |
 
 ## Built, but not when written this way
 
 | # | Cannot show yet | Where the work is |
 | --- | --- | --- |
-| 38 | fog written this way | renderer |
-| 39 | a sky written this way | renderer |
-| 40 | shadows written this way | renderer |
+| 39 | fog written this way | renderer |
+| 40 | a sky written this way | renderer |
+| 41 | shadows written this way | renderer |
+| 42 | falling written this way | renderer |

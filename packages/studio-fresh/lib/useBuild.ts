@@ -39,7 +39,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { KEPT_KEY, browserStore, forgetKept, isSceneData, openKept, peekKept, settled, type Workspace } from './keepWorkspace';
 import { record, type NewChange } from './helpers';
 import { useHelpers } from './useHelpers';
+import { useWalk } from './useWalk';
 import { STARTER_CODE, STARTER_SCENE } from './starterWorkspace';
+import { BEACH_CODE, BEACH_SCENE } from './beach';
 import { notShownNote } from './whatStudioShows';
 
 export type BuildStatus = 'idle' | 'building' | 'built' | 'unavailable' | 'signin' | 'error';
@@ -70,6 +72,7 @@ export const MSG_CHANGE_ERROR = 'Something went wrong while changing. Your scene
 export const MSG_CHANGE_OFFLINE = "Studio can't reach its server right now. Your scene was not changed.";
 export const MSG_CHANGE_SIGNIN = 'Please sign in again. Your scene was not changed.';
 
+export const MSG_BEACH = 'This is a beach to walk on. It is yours now: say what to change in it.';
 export const MSG_OPEN_EMPTY = 'Paste a scene written in HoloScript first. Nothing was opened.';
 export const MSG_OPENING = 'Opening your scene…';
 export const MSG_OPENED = 'Your scene is open.';
@@ -95,7 +98,7 @@ function saidMissing(missing: unknown): string {
 
 /** What a message adds about things the window does not show, to say again on the next visit. */
 export function noteIn(message: string): string {
-  return [MSG_BUILT, MSG_CHANGED, MSG_OPENED, MSG_IDEA_IN, MSG_WENT_BACK].reduce((left, said) => left.replace(said, ''), message);
+  return [MSG_BUILT, MSG_CHANGED, MSG_OPENED, MSG_BEACH, MSG_IDEA_IN, MSG_WENT_BACK].reduce((left, said) => left.replace(said, ''), message);
 }
 
 /** What the server's answer means on screen: a built scene only with both its text and its data. */
@@ -220,6 +223,16 @@ export function useBuild() {
     show({ status: 'idle', message: MSG_STARTER, code: STARTER_CODE, scene: STARTER_SCENE });
     setKept('');
   }, [show]);
+
+  // Counts the times a visitor went to a ready-made world: they arrive standing in it (useWalk.ts).
+  const [arrived, setArrived] = useState(0);
+  /** A ready-made world, opened as the visitor's own. Like the starter it needs no sign-in and no request. */
+  const openBeach = useCallback(() => {
+    latest.current++; // an answer still on its way must not replace it
+    const beach: BuildOutcome = { status: 'built', message: MSG_BEACH, code: BEACH_CODE, scene: BEACH_SCENE };
+    showMade(beach, { who: 'You', what: 'Opened the beach' });
+    setArrived((times) => times + 1);
+  }, [showMade]);
 
   const openSaved = useCallback(() => {
     const workspace = peekKept(browserStore());
@@ -375,8 +388,9 @@ export function useBuild() {
   // One scene, or two side by side while an idea is being looked at.
   const single = view && !helpers.looking ? 'scene' : '';
   const canStartOver = saved || helpers.anything;
+  const walking = useWalk(single, arrived);
   return {
-    status, message, code, scene, view, signin, home, build, change, openScene, openStarter,
+    status, message, code, scene, view, signin, home, build, change, openScene, openStarter, openBeach, ...walking,
     single, canStartOver, helpers: helpers.shown, addHelper: helpers.add, removeHelper: helpers.remove, showCard: helpers.showCard,
     startIdea: helpers.startIdea, dropIdea: helpers.dropIdea, leaveIdea: helpers.leave, lookAt: helpers.look, stopLooking: helpers.stopLooking,
     sayYes: helpers.sayYes, sayNo: helpers.sayNo, goBack: helpers.goBack, copyCard: helpers.copyCard,

@@ -59,9 +59,9 @@ describe('emitSceneWindowTsx', () => {
 
   it('takes the scene as a prop and draws it when one has arrived', () => {
     const tsx = emitSceneWindowTsx(compileWindow());
-    expect(tsx).toContain('export function SceneWindow({ scene }: { scene?: unknown }) {');
+    expect(tsx).toContain('export function SceneWindow({ scene, walk }: { scene?: unknown; walk?: boolean }) {');
     expect(tsx).toContain(
-      "{scene ? <HoloSceneIRRenderer node={scene as HoloSceneIRRendererProps['node']} lookAround /> : null}"
+      "{scene ? <HoloSceneIRRenderer node={scene as HoloSceneIRRendererProps['node']} lookAround falls walk={walk} /> : null}"
     );
     expect(tsx).toContain('export default SceneWindow;');
   });
@@ -96,7 +96,7 @@ describe('emitSceneWindowTsx', () => {
     });
     expect(tsx).toContain('    <Canvas>');
     expect(tsx).not.toContain('attach="background"');
-    expect(tsx).toContain('export function Bare({ scene }: { scene?: unknown }) {');
+    expect(tsx).toContain('export function Bare({ scene, walk }: { scene?: unknown; walk?: boolean }) {');
   });
 
   it('writes the background as data, so a hostile value cannot become code', () => {

@@ -7,6 +7,7 @@
  * These tests bundle the renderer the way a web page gets it and pin what it may pull in.
  *
  * Core is resolved to its source, as the rest of this package's tests do (vitest.config.ts).
+ * So is the house physics (2026-12-24), for things that fall: its rigid bodies and nothing else.
  * Any other @holoscript import on the path fails the bundle, so a new one is a deliberate act.
  */
 import { describe, it, expect } from 'vitest';
@@ -17,6 +18,7 @@ import fs from 'node:fs';
 const here = path.dirname(new URL(import.meta.url).pathname);
 const pkgRoot = path.resolve(here, '../..');
 const coreSrc = path.resolve(pkgRoot, '../core/src');
+const engineSrc = path.resolve(pkgRoot, '../engine/src');
 const req = createRequire(import.meta.url);
 // esbuild is tsup's own dependency (tsup is this package's build tool); no new dependency.
 const esbuild = createRequire(req.resolve('tsup'))('esbuild') as typeof import('esbuild');
@@ -33,7 +35,26 @@ const CORE_ALLOWED = new Set([
   'traits/MaterialTrait.ts',
   'traits/ShaderTrait.ts',
 ]);
+/** Engine modules it may contain: the house physics for rigid bodies. */
+const ENGINE_ALLOWED = new Set([
+  'physics/PhysicsWorldImpl.ts',
+  'physics/PhysicsBody.ts',
+  'physics/PhysicsTypes.ts',
+  'physics/ConstraintSolver.ts',
+  'physics/constraint-impulse.ts',
+  'physics/IslandDetector.ts',
+]);
 const NODE_ONLY = /node_modules\/(?:\.pnpm\/[^/]+\/node_modules\/)?(?:playwright|playwright-core|puppeteer|puppeteer-core|@puppeteer|onnxruntime-node|ioredis)\//;
+
+/**
+ * The files whose code ends up in the bundle. The engine is held to these: its physics entry names
+ * many more, which are looked at and left out. Core and Node-only code may not even be looked at.
+ */
+function used(metafile: import('esbuild').Metafile): string[] {
+  return Object.values(metafile.outputs).flatMap((out) =>
+    Object.entries(out.inputs).flatMap(([file, { bytesInOutput }]) => (bytesInOutput > 0 ? [file] : []))
+  );
+}
 
 async function bundle(entry: string) {
   const plugin = {
@@ -43,6 +64,9 @@ async function bundle(entry: string) {
         if (args.path === '@holoscript/core') return { path: path.join(coreSrc, 'index.ts') };
         if (args.path === '@holoscript/core/compiler/scene-render-helpers')
           return { path: path.join(coreSrc, 'compiler/SceneRenderHelpers.ts') };
+        // As its package.json says, so that only what is used comes along.
+        if (args.path === '@holoscript/engine/physics')
+          return { path: path.join(engineSrc, 'physics/index.ts'), sideEffects: false };
         return { errors: [{ text: `browser path imports ${args.path} (not allowed here)` }] };
       });
     },
@@ -57,22 +81,24 @@ async function bundle(entry: string) {
       format: 'esm',
       jsx: 'automatic',
       logLevel: 'silent',
+      loader: { '.wgsl': 'text' },
       plugins: [plugin],
       external: ['react', 'react-dom', 'react/jsx-runtime', 'three', '@react-three/fiber', '@react-three/drei'],
     });
-    return { errors: [] as string[], inputs: Object.keys(result.metafile!.inputs) };
+    return { errors: [] as string[], inputs: Object.keys(result.metafile!.inputs), sent: used(result.metafile!) };
   } catch (e) {
     const errors = ((e as { errors?: Array<{ text: string }> }).errors ?? []).map((x) => x.text);
-    return { errors: errors.length ? errors : [String(e)], inputs: [] as string[] };
+    return { errors: errors.length ? errors : [String(e)], inputs: [] as string[], sent: [] as string[] };
   }
 }
 
-function coreInputs(inputs: string[]): string[] {
+function inputsFrom(src: string, inputs: string[]): string[] {
   return inputs
     .map((f) => path.resolve(f))
-    .filter((f) => f.startsWith(coreSrc + path.sep))
-    .map((f) => path.relative(coreSrc, f).split(path.sep).join('/'));
+    .filter((f) => f.startsWith(src + path.sep))
+    .map((f) => path.relative(src, f).split(path.sep).join('/'));
 }
+const coreInputs = (inputs: string[]) => inputsFrom(coreSrc, inputs);
 
 describe('Scene IR renderer in a browser', () => {
   for (const [label, rel] of [
@@ -84,10 +110,11 @@ describe('Scene IR renderer in a browser', () => {
     it(`${label} bundles for a browser with nothing server-only`, async () => {
       const entry = path.join(pkgRoot, rel);
       expect(fs.existsSync(entry), `${rel} exists`).toBe(true);
-      const { errors, inputs } = await bundle(entry);
+      const { errors, inputs, sent } = await bundle(entry);
       expect(errors.slice(0, 5)).toEqual([]);
       expect(inputs.filter((f) => NODE_ONLY.test(f))).toEqual([]);
       expect(coreInputs(inputs).filter((f) => !CORE_ALLOWED.has(f))).toEqual([]);
+      expect(inputsFrom(engineSrc, sent).filter((f) => !ENGINE_ALLOWED.has(f))).toEqual([]);
       expect(coreInputs(inputs).length).toBeGreaterThan(0);
     }, 60_000);
   }

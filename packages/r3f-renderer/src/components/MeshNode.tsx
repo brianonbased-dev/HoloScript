@@ -5,6 +5,7 @@
  * specific store (Studio, Hololand, etc.).
  */
 
+import { bodyOf } from '../utils/sceneBodies';
 import { drawParts } from '../utils/drawParts';
 import { useRef, Suspense, useContext, useEffect } from 'react';
 import type { R3FNode } from '@holoscript/core';
@@ -174,7 +175,7 @@ export function MeshNode({
         position={position}
         rotation={rotation}
         scale={typeof scale === 'number' ? [scale, scale, scale] : scale}
-        userData={{ nodeId: node.id }}
+        userData={{ nodeId: node.id, body: bodyOf(props) }}
         castShadow={props.sceneShadow?.cast ?? false}
         receiveShadow={props.sceneShadow?.receive ?? false}
         onClick={(e: any) => {
