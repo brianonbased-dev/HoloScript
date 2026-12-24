@@ -175,7 +175,7 @@ export function MeshNode({
         position={position}
         rotation={rotation}
         scale={typeof scale === 'number' ? [scale, scale, scale] : scale}
-        userData={{ nodeId: node.id, body: bodyOf(props) }}
+        userData={{ nodeId: node.id, sceneKey: props.sceneKey, body: bodyOf(props) }}
         castShadow={props.sceneShadow?.cast ?? false}
         receiveShadow={props.sceneShadow?.receive ?? false}
         onClick={(e: any) => {

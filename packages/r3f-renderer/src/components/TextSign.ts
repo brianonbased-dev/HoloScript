@@ -61,7 +61,7 @@ export function TextSign({ props, reacts = false }: { props: Record<string, unkn
     : {};
   return createElement(
     'mesh',
-    { ...listens, position: props.position as never, rotation: props.rotation as never, scale: props.scale as never },
+    { ...listens, userData: reacts ? { sceneKey: key } : {}, position: props.position as never, rotation: props.rotation as never, scale: props.scale as never },
     createElement('planeGeometry', { args: [high * sign.aspect, high] }),
     createElement('meshBasicMaterial', {
       map: sign.texture,

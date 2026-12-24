@@ -34,7 +34,8 @@ export function worldsOf(scene: R3FNode): R3FNode[] {
   return [first, ...others.map((world) => ({ ...world, type: 'group' }))];
 }
 
-function doorsIn(root: Object3D): { door: Door; at: Object3D }[] {
+/** Every door that says where it leads. */
+export function doorsIn(root: Object3D): { door: Door; at: Object3D }[] {
   const found: { door: Door; at: Object3D }[] = [];
   root.traverse((thing) => {
     const door = thing.userData.door as Door | undefined;

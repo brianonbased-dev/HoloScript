@@ -4,6 +4,7 @@ import type { R3FNode } from '@holoscript/core';
 import { readSceneMotion } from '@holoscript/core/compiler/scene-render-helpers';
 import { MeshNode } from './MeshNode';
 import { ReactionsContext, useSceneReactions } from './SceneReactions';
+import { SceneControls } from './SceneControls';
 import { SceneMotionGroup } from './SceneMotionGroup';
 import { SceneSurroundings } from './SceneSurroundings';
 import { TextSign } from './TextSign';
@@ -70,6 +71,7 @@ interface WorldProps extends HoloSceneIRRendererProps {
   arrival: { from: string } | null;
   hands: { current: Hands | null };
   onDoor: (to: string) => void;
+  leads: (to: string) => boolean;
 }
 
 interface Visit {
@@ -81,7 +83,7 @@ interface Visit {
 
 /** One world. Out of sight it stays as the visitor left it: nothing in it moves, is felt or can be clicked. */
 function World(props: WorldProps): ReactElement {
-  const { here, arrival, hands, onDoor } = props;
+  const { here, arrival, hands, onDoor, leads } = props;
   const root = useRef<Group>(null);
   const { scene, pointer } = useSceneReactions(props.node);
   const node = useMemo(() => sceneForWindow(scene), [scene]);
@@ -93,7 +95,8 @@ function World(props: WorldProps): ReactElement {
   return createElement(
     SceneSurroundings,
     { node: props.node, root, here, arrival, hands, onDoor, byHand: props.lookAround, falls: props.falls, walk: props.walk },
-    createElement('group', { ref: root, visible: here }, drawn)
+    createElement('group', { ref: root, visible: here }, drawn),
+    here && (props.lookAround || props.walk) ? createElement(SceneControls, { node: scene, root, walking: !!props.walk, leads }) : null
   );
 }
 
@@ -109,6 +112,7 @@ export function HoloSceneIRRenderer(props: HoloSceneIRRendererProps): ReactEleme
   if (found < 0 || seen.of !== of || worlds.length === 1) been.current.clear();
   been.current.add(at);
 
+  const leads = useCallback((to: string) => worlds.some((world) => sameWorld(world.id, to)), [worlds]);
   const onDoor = useCallback(
     (to: string) => {
       const next = worlds.find((world) => sameWorld(world.id, to));
@@ -132,7 +136,7 @@ export function HoloSceneIRRenderer(props: HoloSceneIRRendererProps): ReactEleme
 
   const drawn = worlds.map((node, i) =>
     been.current.has(i)
-      ? createElement(World, { ...props, key: i, node, here: i === at, arrival: visit.arrival, hands, onDoor })
+      ? createElement(World, { ...props, key: i, node, here: i === at, arrival: visit.arrival, hands, onDoor, leads })
       : null
   );
   return createElement(Fragment, null, ...drawn);

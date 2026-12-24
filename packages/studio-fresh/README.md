@@ -130,6 +130,15 @@ On a phone, press on the scene and push: up walks, sideways turns, a second fing
 or W, A, S and D; drag to look. "Stop walking" or Escape gives the view from outside back. While it is on,
 the scene takes the finger, so the page scrolls only from outside it.
 
+The window itself says what can be done in it, in a strip along its bottom edge, so every page says it the
+same way in the same place. Only what works at that moment is listed: for a finger or for a mouse and keys,
+whichever was used last; looking or walking; "Tap to change something here" only while something on the
+screen answers and is not hidden; a door only when the visitor is near it, faces it and it leads somewhere.
+Do not write instructions on a page. The words are r3f-renderer's `utils/controls.ts`, and
+`components/SceneControls.ts` draws them. What remains: windows under 240 pixels high show no strip; there
+are no words for a headset or a game controller, which the window does not take yet; it is in English only;
+a scene cannot add a line of its own; the strip cannot be switched off.
+
 Everything drawn is solid without being told, except writing. `physics: false` or `@collidable(false)` on a
 thing lets people and falling things through it: water, say. A step up to 35 cm is climbed; at the edge of
 the ground they stop. `@physics` on a shape makes it fall when the scene opens; `mass`, `friction` and

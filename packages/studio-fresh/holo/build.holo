@@ -57,16 +57,6 @@ composition "BuildScreen" {
       @event { on: "click", handler: "stopWalking()" }
       @theme { className: "fresh-small" }
     }
-    object "WalkHint" {
-      @when { state: "standing", eq: "walking" }
-      @text { variant: "body", content: "You are standing in your scene. On a phone, press on it and push: up to walk, sideways to turn. A second finger looks around. With a keyboard, use the arrow keys or W, A, S and D, and drag to look." }
-      @theme { className: "fresh-look" }
-    }
-    object "LookHint" {
-      @when { state: "standing", eq: "looking" }
-      @text { variant: "body", content: "Drag to look around. To come closer, pinch, or click the scene and press the + key." }
-      @theme { className: "fresh-look" }
-    }
     object "Compare" {
       @when { state: "helpers", path: "looking", eq: "yes" }
       @theme { className: "fresh-idea", attributes: "{\"role\":\"group\",\"aria-label\":\"A helper's idea\"}" }

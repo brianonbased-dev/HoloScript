@@ -43,18 +43,6 @@ export function ShareScreenComponent() {
         
       </button>
     )}
-{(standing) === "walking" && (
-      <p className="fresh-look">
-        {`You are standing in the scene. On a phone, press on it and push: up to walk, sideways to turn. A second finger looks around. With a keyboard, use the arrow keys or W, A, S and D, and drag to look.`}
-        
-      </p>
-    )}
-{(standing) === "looking" && (
-      <p className="fresh-look">
-        {`Drag to look around. To come closer, pinch, or click the scene and press the + key.`}
-        
-      </p>
-    )}
 <a className="fresh-link" href="/">
       {`Go to Studio`}
       
