@@ -23,9 +23,10 @@
  * `pnpm dev`, which runs on a creator's own computer, unlocked by design.
  */
 import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 const PKG = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -73,5 +74,28 @@ describe('fence part 4: the server lock is set up exactly as proven', () => {
     const { headers, ...rest } = config.default;
     expect(rest).toEqual(LOCKED_CONFIG);
     expect(await headers()).toEqual(LOCKED_HEADERS);
+  });
+
+  it('on a creator\'s own computer adds one setting, home network addresses, and a build never has it', async () => {
+    const load = async (mode: string) => {
+      vi.stubEnv('NODE_ENV', mode);
+      try {
+        const file = pathToFileURL(path.join(PKG, 'next.config.mjs')).href;
+        const { headers: _, ...rest } = ((await import(`${file}?${mode}`)) as { default: Record<string, unknown> }).default;
+        return rest;
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    };
+    const { allowedDevOrigins, ...rest } = await load('development');
+    expect(rest).toEqual(LOCKED_CONFIG);
+    const { isCsrfOriginAllowed } = createRequire(path.join(PKG, 'package.json'))(
+      'next/dist/server/app-render/csrf-protection'
+    ) as { isCsrfOriginAllowed: (host: string, allowed: string[]) => boolean };
+    const allowed = (host: string) => isCsrfOriginAllowed(host, allowedDevOrigins as string[]);
+    for (const host of ['192.168.1.20', '10.0.0.7', '172.16.4.4', '172.31.0.9']) expect(allowed(host), host).toBe(true);
+    for (const host of ['172.15.0.1', '172.32.0.1', '8.8.8.8', '192.169.1.1', '192.168.1.evil.com', 'evil.com', '10.0.0.7.evil.com'])
+      expect(allowed(host), host).toBe(false);
+    expect(await load('production')).toEqual(LOCKED_CONFIG);
   });
 });
