@@ -8,7 +8,8 @@ import { Matrix4 } from 'three';
 import type { Thing } from './being';
 
 const OVER = 1500; // after the scene, before the shapes on the glass
-const through = { transparent: true, depthTest: false, depthWrite: false, fog: false, toneMapped: false };
+// `visible` too: what is drawn together with others (drawnTogether.ts) is not drawn by itself.
+const through = { visible: true, transparent: true, depthTest: false, depthWrite: false, fog: false, toneMapped: false };
 
 export class Lighting {
   readonly group = new Group();
