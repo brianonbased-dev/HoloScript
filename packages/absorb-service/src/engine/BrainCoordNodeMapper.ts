@@ -49,6 +49,7 @@
  */
 
 import type { CodebaseGraph } from './CodebaseGraph';
+import type { PackageDomains } from './package-domains';
 
 // =============================================================================
 // DOMAIN → BRAINCOORD SEED TABLE
@@ -209,6 +210,23 @@ export interface PopulateResult {
 export class BrainCoordNodeMapper {
   /** Full per-symbol coordinate metadata (populated by populate()) */
   private nodeMeta: Map<string, NodeBrainCoord> = new Map();
+  /** [`/package/path/`, domain], longest path first so the closest package wins. */
+  private readonly packageDomains: Array<[string, string]>;
+
+  /**
+   * @param packageDomains The scanned project's own answer (see readPackageDomains).
+   *   Entries naming a domain that does not exist are ignored.
+   */
+  constructor(packageDomains: PackageDomains = {}) {
+    this.packageDomains = Object.entries(packageDomains)
+      .filter(([, domain]) => DOMAIN_SEED_TABLE.some((seed) => seed.domain === domain))
+      .map(([pkg, domain]): [string, string] => [
+        `/${pkg.replace(/\\/g, '/').toLowerCase().split('/').filter(Boolean).join('/')}/`,
+        domain,
+      ])
+      .filter(([pkg]) => pkg !== '//')
+      .sort((a, b) => b[0].length - a[0].length);
+  }
 
   /**
    * Populate CodebaseGraph.nodePositions from BrainCoord domain mapping.
@@ -315,7 +333,7 @@ export class BrainCoordNodeMapper {
    * Priority order (first match wins):
    *   1. Explicit directory markers (traits/, compilers/, plugins/)
    *   2. Keyword patterns in path segments
-   *   3. Package-level defaults
+   *   3. Package domains stated by the scanned project
    *   4. Fallback: 'coordination'
    */
   detectDomain(filePath: string): string {
@@ -385,7 +403,6 @@ export class BrainCoordNodeMapper {
         '/canvas',
         '/scene',
         '/three',
-        '/studio',
         '/animation',
         '/preview',
         '/hololand',
@@ -413,7 +430,6 @@ export class BrainCoordNodeMapper {
         '/absorb',
         '/knowledge',
         '/vault',
-        '/gold',
         '/database',
         '/db/',
         '/storage',
@@ -489,13 +505,10 @@ export class BrainCoordNodeMapper {
     )
       return 'agent'; // monitoring → agent domain
 
-    // ── Package-level defaults ───────────────────────────────────────────────
-    if (f.includes('packages/core')) return 'compiler'; // core = language/compiler
-    if (f.includes('packages/mcp-server')) return 'coordination';
-    if (f.includes('packages/studio')) return 'rendering';
-    if (f.includes('packages/r3f-renderer')) return 'rendering';
-    if (f.includes('packages/plugins')) return 'init';
-    if (f.includes('packages/snn')) return 'physics';
+    // ── Package domains stated by the scanned project ────────────────────────
+    const rooted = `/${f}`;
+    const stated = this.packageDomains.find(([pkg]) => rooted.includes(pkg));
+    if (stated) return stated[1];
 
     return 'coordination'; // default
   }

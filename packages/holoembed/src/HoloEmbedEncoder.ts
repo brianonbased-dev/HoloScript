@@ -47,17 +47,24 @@ import type {
 import { STRUCTURAL_DIM, SUBWORD_BINS, HOLOEMBED_DIM } from './types.js';
 
 // =============================================================================
-// KNOWN PACKAGES / DIRS (structural base — mirrors StructuralEmbeddingProvider)
+// PACKAGE SLOTS (structural base — mirrors StructuralEmbeddingProvider)
 // =============================================================================
 
-const KNOWN_PACKAGES = [
-  'packages/core',
-  'packages/mcp-server',
-  'packages/plugins',
-  'packages/absorb-service',
-  'packages/studio',
-  'packages/r3f-renderer',
-];
+const PACKAGE_SLOTS = 6;
+const PACKAGE_PATH = /(?:^|\/)((?:packages|apps|libs|services|modules|crates)\/[^/]+)\//;
+
+/**
+ * Which of dims 0–5 marks this file's package, or -1 outside any package.
+ * Read from the path alone, so it needs no list of anyone's packages. Two
+ * packages can share a slot; the path hash in dims 11–127 still separates them.
+ */
+function packageSlot(filePath: string): number {
+  const pkg = PACKAGE_PATH.exec(filePath)?.[1];
+  if (!pkg) return -1;
+  // The hash's low bits barely mix (they reach three of six slots), so fold in its high bits.
+  const hash = hashString(pkg);
+  return ((hash ^ (hash >>> 15)) >>> 0) % PACKAGE_SLOTS;
+}
 
 const DEFAULT_STRUCTURAL_WEIGHT = 0.12;
 const SEMANTIC_ALIAS_MARKER = 'semantic aliases:';
@@ -186,10 +193,9 @@ export class HoloEmbedEncoder {
   private _fillStructural(vec: Float32Array, sym: SymbolInput, graph: GraphEnrichment): void {
     const fp = sym.filePath.replace(/\\/g, '/');
 
-    // Dims 0–5: known package membership
-    for (let i = 0; i < KNOWN_PACKAGES.length; i++) {
-      vec[i] = fp.includes(KNOWN_PACKAGES[i]!) ? 1 : 0;
-    }
+    // Dims 0–5: package membership
+    const slot = packageSlot(fp);
+    if (slot >= 0) vec[slot] = 1;
     // Dims 6–9: structural directory flags
     vec[6] = fp.includes('__tests__') || fp.includes('.test.') || fp.includes('.spec.') ? 1 : 0;
     vec[7] = fp.includes('/traits/') ? 1 : 0;
@@ -270,9 +276,8 @@ export class HoloEmbedEncoder {
     const fileMatch = /file:\s*(\S+)/i.exec(text);
     const fp = (fileMatch?.[1] ?? '').replace(/\\/g, '/');
 
-    for (let i = 0; i < KNOWN_PACKAGES.length; i++) {
-      vec[i] = fp.includes(KNOWN_PACKAGES[i]!) ? 1 : 0;
-    }
+    const slot = packageSlot(fp);
+    if (slot >= 0) vec[slot] = 1;
     vec[6] = fp.includes('__tests__') || fp.includes('.test.') || fp.includes('.spec.') ? 1 : 0;
     vec[7] = fp.includes('/traits/') ? 1 : 0;
     vec[8] = fp.includes('/adapters/') ? 1 : 0;

@@ -97,6 +97,7 @@ interface CodebaseModule {
   createEmbeddingProvider: DynamicFn;
   /** HoloGraph Phase 2 — maps symbols to MNI152 brain coordinates */
   BrainCoordNodeMapper: DynamicCtor;
+  readPackageDomains: DynamicFn;
 }
 
 interface AbsorbScanBatchSummary {
@@ -7195,6 +7196,7 @@ async function runFullScan(
     CodebaseSceneCompiler,
     GitChangeDetector,
     BrainCoordNodeMapper,
+    readPackageDomains,
   } = mod;
 
   const rootDirs = rootDirsRaw && rootDirsRaw.length > 0 ? rootDirsRaw : [];
@@ -7523,7 +7525,7 @@ async function runFullScan(
   // HoloGraph Phase 2: map every symbol to its MNI152 brain coordinate.
   // Populates graph.nodePositions for spatial visualisation + hot/cold routing.
   if (jobId) trackAbsorbProgress(jobId, 'Mapping brain coordinates', 68);
-  const brainMapper = new BrainCoordNodeMapper();
+  const brainMapper = new BrainCoordNodeMapper(readPackageDomains(primaryRootDir));
   brainMapper.populate(graph);
   recordPhaseMetric('brain-coordinate-map');
 
@@ -10740,7 +10742,7 @@ async function handleDetectChanges(args: Record<string, unknown>): Promise<unkno
   const currentGraph = new CodebaseGraph();
   currentGraph.buildFromScanResult(scanResult);
   // HoloGraph Phase 2: populate brain-coord positions on the diff graph too
-  new mod.BrainCoordNodeMapper().populate(currentGraph);
+  new mod.BrainCoordNodeMapper(mod.readPackageDomains(rootDir)).populate(currentGraph);
   const currentStats = currentGraph.getStats();
   const currentFiles = new Set<string>(currentGraph.getFilePaths());
 

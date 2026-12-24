@@ -354,6 +354,17 @@
     "vitest": "^4.1.5"
   },
   "packageManager": "pnpm@9.15.9",
+  "holoabsorb": {
+    "packageDomains": {
+      "packages/core": "compiler",
+      "packages/core-types": "compiler",
+      "packages/studio": "rendering",
+      "packages/studio-bridge": "rendering",
+      "packages/studio-plugin-sdk": "rendering",
+      "packages/studio-ui-graph": "rendering",
+      "packages/r3f-renderer": "rendering"
+    }
+  },
   "pnpm": {
     "peerDependencyRules": {
       "ignoreMissing": [
