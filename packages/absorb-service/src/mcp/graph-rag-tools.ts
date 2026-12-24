@@ -12,8 +12,9 @@
 import { Tool } from '@modelcontextprotocol/sdk/types.js';
 import type { SearchResult } from '../engine/EmbeddingIndex';
 import { matchingLines } from '../engine/code-lines';
+import { languageModelFolder, placesByMeaning } from '../engine/meaning';
 import type { TextChunk } from '../engine/types';
-import type { SymbolSearchIndex } from '../engine/SearchIndex';
+import type { HybridSearchOptions, SymbolSearchIndex } from '../engine/SearchIndex';
 import { GraphRAGEngine, type EnrichedResult, type LLMProvider } from '../engine/GraphRAGEngine';
 import {
   GraphSelectionManager,
@@ -676,14 +677,17 @@ async function handleSemanticSearch(args: Record<string, unknown>): Promise<unkn
     let weak = 0;
     const options = { includeWeak, onWeak: (count: number) => (weak = count) };
     const { index } = resolvedIndex;
-    const hits: SearchResult[] = index.searchHybridWithFilters
-      ? await index.searchHybridWithFilters(query, topK, hasFilters ? filters : undefined, options)
-      : hasFilters
-        ? await index.searchWithFilters(query, topK, filters)
-        : index.searchHybrid
-          ? await index.searchHybrid(query, topK)
-          : await index.search(query, topK);
-    await addMatchingLines(hits, query);
+    const find = async (count: number, how: HybridSearchOptions): Promise<SearchResult[]> =>
+      index.searchHybridWithFilters
+        ? index.searchHybridWithFilters(query, count, hasFilters ? filters : undefined, how)
+        : hasFilters
+          ? index.searchWithFilters(query, count, filters)
+          : index.searchHybrid
+            ? index.searchHybrid(query, count)
+            : index.search(query, count);
+    const byMeaning = filters.type ? {} : await searchByMeaning(find, query, topK);
+    const hits = byMeaning.results ?? (await find(topK, options));
+    if (!byMeaning.results) await addMatchingLines(hits, query);
     // A code file as a whole is only worth a place for the lines it can show.
     const results = hits.filter((hit) => !hit.symbol.words || hit.excerpt || hit.exactMatch);
 
@@ -694,6 +698,7 @@ async function handleSemanticSearch(args: Record<string, unknown>): Promise<unkn
         ? { holoGraphHoloEmbedManifest: resolvedIndex.manifestPath }
         : {}),
       ...(resolvedIndex.warning ? { warning: resolvedIndex.warning } : {}),
+      ...(byMeaning.problem && { languageModel: byMeaning.problem }),
       results: results.map((r: SearchResult) => describeHit(r, args.includeScores === true)),
       count: results.length,
       ...(weak > 0 && {
@@ -710,7 +715,44 @@ async function handleSemanticSearch(args: Record<string, unknown>): Promise<unkn
   }
 }
 
-/** Gives the best hit of each code file the lines that match the question. */
+/** With a language model set up: words find the files, and the model picks the places in them. */
+async function searchByMeaning(
+  find: (count: number, how: HybridSearchOptions) => Promise<SearchResult[]>,
+  query: string,
+  topK: number
+): Promise<{ results?: SearchResult[]; problem?: string }> {
+  const folder = languageModelFolder();
+  const rootDir = cachedGraphRAGRootDir;
+  // One or two words are a name to look up, not a question.
+  if (!folder || !rootDir || query.trim().split(/\s+/).length < 3) return {};
+  const byFile = new Map<string, SearchResult>();
+  for (const hit of await find(MEANING_FILES, { includeWeak: true }))
+    if (!byFile.has(hit.file)) byFile.set(hit.file, hit);
+  try {
+    const places = await placesByMeaning(folder, rootDir, [...byFile.keys()], query, topK);
+    const shown = new Map<string, SearchResult>();
+    for (const { file, line, text, value } of places) {
+      const hit = shown.get(file);
+      if (hit) {
+        hit.moreLines = [...(hit.moreLines ?? []), { line, text }];
+        continue;
+      }
+      shown.set(file, {
+        ...(byFile.get(file) as SearchResult),
+        excerpt: { line, text },
+        score: Math.round(value * 10_000) / 10_000,
+      });
+    }
+    return { results: [...shown.values()] };
+  } catch (err: unknown) {
+    const why = err instanceof Error ? err.message : String(err);
+    return { problem: `Not used, so results come from matching words only: ${why}` };
+  }
+}
+
+/** How many files, found by words, the model gets to look into. */
+const MEANING_FILES = 40;
+
 /** Adds the best lines: most for the first result, fewer for the rest, to keep replies short. */
 async function addMatchingLines(results: SearchResult[], query: string): Promise<void> {
   const rootDir = cachedGraphRAGRootDir;
@@ -721,6 +763,7 @@ async function addMatchingLines(results: SearchResult[], query: string): Promise
       if (seen.has(hit.file)) return;
       seen.add(hit.file);
       if (hit.excerpt) {
+        if (rank >= TAIL) return;
         // A text file already shows its best passage; the answer may stand in another one.
         const found = await matchingLines(rootDir, hit.file, query, MORE_BLOCKS + 2);
         const shown = hit.excerpt;
@@ -728,7 +771,7 @@ async function addMatchingLines(results: SearchResult[], query: string): Promise
         if (more.length > 0) hit.moreLines = more;
         return;
       }
-      const max = rank === 0 ? FIRST_BLOCKS : MORE_BLOCKS;
+      const max = rank === 0 ? FIRST_BLOCKS : rank < TAIL ? MORE_BLOCKS : 1;
       const [best, ...more] = await matchingLines(rootDir, hit.file, query, max);
       if (!best) return;
       hit.excerpt = best;
@@ -739,6 +782,8 @@ async function addMatchingLines(results: SearchResult[], query: string): Promise
 
 const FIRST_BLOCKS = 4;
 const MORE_BLOCKS = 2;
+/** From this rank on, one block is enough. */
+const TAIL = 5;
 
 function overlap(a: TextChunk, b: TextChunk): boolean {
   const end = ({ line, text }: TextChunk): number => line + text.split('\n').length;

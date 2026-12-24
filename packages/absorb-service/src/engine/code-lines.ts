@@ -18,21 +18,25 @@ const MAX_LINE_CHARS = 160;
 /** What a match one line away counts; two lines away, that share of it again. */
 const NEIGHBOUR_SHARE = 0.7;
 
-/** Up to `max` blocks of lines, best first; empty when nothing matches, or the file is gone, too big, or outside the project. */
+/** Up to `max` blocks of lines, best first; empty when nothing matches or the file cannot be read. */
 export async function matchingLines(
   rootDir: string,
   file: string,
   query: string,
   max = 4
 ): Promise<TextChunk[]> {
+  const lines = await readProjectLines(rootDir, file);
+  return bestBlocks(lines, scoreLines(query, lines, file), max);
+}
+
+/** The file's lines with keys masked; none when it is gone, too big, or outside the project. */
+export async function readProjectLines(rootDir: string, file: string): Promise<string[]> {
   try {
     const root = await fs.promises.realpath(rootDir);
     const target = await fs.promises.realpath(path.resolve(root, file));
     if (!target.startsWith(root + path.sep)) return [];
     if ((await fs.promises.stat(target)).size > MAX_BYTES) return [];
-    const { content } = maskSecrets(await fs.promises.readFile(target, 'utf-8'));
-    const lines = content.split(/\r?\n/);
-    return bestBlocks(lines, scoreLines(query, lines, file), max);
+    return maskSecrets(await fs.promises.readFile(target, 'utf-8')).content.split(/\r?\n/);
   } catch {
     return [];
   }

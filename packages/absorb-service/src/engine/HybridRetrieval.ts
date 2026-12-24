@@ -276,6 +276,24 @@ export function scoreLines(queryText: string, lines: string[], known: string): n
   );
 }
 
+/** How much of the question's meaning each block's words cover, 0 to 1. Rare words weigh most. */
+export function scoreBlocks(queryText: string, blocks: string[]): number[] {
+  const roots = new Set([...weighWords(queryText, () => 0, 1).keys()].map(wordRoot));
+  const found = blocks.map((text) => {
+    const words = new Set(bodyTokens(text).map(wordRoot));
+    return [...roots].filter((root) => words.has(root));
+  });
+  const counts = new Map<string, number>();
+  for (const words of found)
+    for (const word of words) counts.set(word, (counts.get(word) ?? 0) + 1);
+  const weight = (root: string): number =>
+    Math.log(1 + blocks.length / (1 + (counts.get(root) ?? 0)));
+  const all = [...roots].reduce((sum, root) => sum + weight(root), 0);
+  return found.map((words) =>
+    all > 0 ? words.reduce((sum, root) => sum + weight(root), 0) / all : 0
+  );
+}
+
 /** "minting" and "mint", "retries" and "retry": enough to match, not a dictionary. */
 function wordRoot(word: string): string {
   if (word.length < 5) return word;
