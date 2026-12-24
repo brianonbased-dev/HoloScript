@@ -108,6 +108,16 @@ export interface IndexedSymbol {
   norm?: number;
 }
 
+/** A length-prefixed JSON text, padded so that the next part starts 4-byte aligned. */
+function jsonPart(value: unknown): Buffer {
+  const json = Buffer.from(JSON.stringify(value), 'utf-8');
+  const length = Math.ceil(json.length / 4) * 4;
+  const part = Buffer.alloc(4 + length, 0x20);
+  part.writeUInt32LE(length, 0);
+  json.copy(part, 4);
+  return part;
+}
+
 function vectorNorm(vector: Float32Array): number {
   let sum = 0;
   for (let i = 0; i < vector.length; i++) sum += vector[i] * vector[i];
@@ -866,77 +876,85 @@ export class EmbeddingIndex {
     return JSON.stringify(data);
   }
 
-  /**
-   * Serialize to a compact binary format for efficient disk caching.
-   * Format: [4-byte meta length][JSON metadata][Float32 embeddings buffer]
-   *
-   * For 84K symbols × 1536-dim OpenAI embeddings:
-   *   - JSON serialize: ~1 GB (unusable)
-   *   - Binary serialize: ~520 MB metadata + embeddings (fast to load)
-   */
-  serializeBinary(): Buffer {
-    const dimension = this.entries[0]?.embedding.length ?? 0;
-    const metadata = {
-      version: 2,
-      format: 'binary',
-      model: this.provider.name,
-      dimension,
-      count: this.entries.length,
-      entries: this.entries.map((e) => ({
-        symbol: e.symbol,
-        text: e.text,
-      })),
-    };
-    const metaJson = JSON.stringify(metadata);
-    const unpaddedMetaBuffer = Buffer.from(metaJson, 'utf-8');
-    const metadataPadding = (4 - ((4 + unpaddedMetaBuffer.length) % 4)) % 4;
-    const metaBuffer =
-      metadataPadding === 0
-        ? unpaddedMetaBuffer
-        : Buffer.concat([unpaddedMetaBuffer, Buffer.alloc(metadataPadding, 0x20)]);
-
-    // Allocate the final payload once. The previous three-buffer path kept the
-    // embedding buffer and its Buffer.concat copy live together, adding a full
-    // index-sized memory spike at the cache publication boundary.
-    const totalFloats = this.entries.length * dimension;
-    const output = Buffer.allocUnsafe(4 + metaBuffer.length + totalFloats * 4);
-    output.writeUInt32LE(metaBuffer.length, 0);
-    metaBuffer.copy(output, 4);
-    let offset = 4 + metaBuffer.length;
-    for (const entry of this.entries) {
-      for (let i = 0; i < entry.embedding.length; i++) {
-        output.writeFloatLE(entry.embedding[i], offset);
-        offset += 4;
-      }
-    }
-    return output;
+  /** The whole binary form in one buffer. To save a large index, write `binaryParts()` instead. */
+  serializeBinary(entriesPerChunk?: number): Buffer {
+    return Buffer.concat([...this.binaryParts(entriesPerChunk)]);
   }
 
   /**
-   * Deserialize from binary format.
+   * The compact binary form, piece by piece, so that saving neither needs a
+   * second index-sized buffer nor meets the size limits of a single write
+   * (2 GiB) or a single string (512 MiB).
+   *
+   * Up to `entriesPerChunk` entries (version 2):
+   *   [4-byte length][JSON with entries][floats]
+   * Above that (version 3), so that no JSON text grows with the project:
+   *   [4-byte length][JSON with chunk count] then per chunk [4-byte length][JSON entries], [floats]
+   * Every JSON part is padded with spaces, which keeps the floats 4-byte aligned.
+   */
+  *binaryParts(entriesPerChunk = 50_000): Generator<Buffer> {
+    const dimension = this.entries[0]?.embedding.length ?? 0;
+    const count = this.entries.length;
+    const describe = (entries: IndexedSymbol[]) =>
+      entries.map(({ symbol, text }) => ({ symbol, text }));
+    const header = { format: 'binary', model: this.provider.name, dimension, count };
+
+    if (count <= entriesPerChunk) {
+      yield jsonPart({ version: 2, ...header, entries: describe(this.entries) });
+    } else {
+      yield jsonPart({ version: 3, ...header, chunks: Math.ceil(count / entriesPerChunk) });
+      for (let start = 0; start < count; start += entriesPerChunk) {
+        yield jsonPart(describe(this.entries.slice(start, start + entriesPerChunk)));
+      }
+    }
+
+    const vectorsPerPart = 1024;
+    for (let start = 0; start < count; start += vectorsPerPart) {
+      const group = this.entries.slice(start, start + vectorsPerPart);
+      const floats = new Float32Array(group.length * dimension);
+      group.forEach((entry, i) => floats.set(entry.embedding, i * dimension));
+      yield Buffer.from(floats.buffer);
+    }
+  }
+
+  /**
+   * Deserialize from binary format, version 2 or 3.
    */
   static deserializeBinary(buffer: Buffer, options?: EmbeddingIndexOptions): EmbeddingIndex {
-    const metaLength = buffer.readUInt32LE(0);
-    const metaJson = buffer.subarray(4, 4 + metaLength).toString('utf-8');
-    const metadata = JSON.parse(metaJson);
+    let position = 0;
+    const readJson = () => {
+      const end = position + 4 + buffer.readUInt32LE(position);
+      const value = JSON.parse(buffer.toString('utf-8', position + 4, end));
+      position = end;
+      return value;
+    };
+    const metadata = readJson();
+    const described: Array<{ symbol: ExternalSymbolDefinition; text: string }> =
+      metadata.entries ?? [];
+    for (let chunk = 0; chunk < (metadata.chunks ?? 0); chunk++) {
+      for (const entry of readJson()) described.push(entry);
+    }
+    if (described.length !== metadata.count) {
+      throw new Error(
+        `EmbeddingIndex.deserializeBinary: ${described.length} entries, expected ${metadata.count}. Cache is corrupt.`
+      );
+    }
 
     const index = new EmbeddingIndex(options);
     const dimension = metadata.dimension;
-    const count = metadata.entries.length;
-    const payloadStart = 4 + metaLength;
+    const count = described.length;
 
     // Hand every entry a `.subarray()` view over one contiguous float payload.
-    // Cache writers align the payload, and large readFileSync buffers normally
-    // preserve that alignment, so the common path avoids a second index-sized
-    // allocation. Legacy unaligned caches take one compatibility copy.
+    // Cache writers align the payload, so the common path avoids a second
+    // index-sized allocation. Legacy unaligned caches take one compatibility copy.
     const payloadBytes = count * dimension * 4;
-    const available = buffer.length - payloadStart;
+    const available = buffer.length - position;
     if (available < payloadBytes) {
       throw new Error(
         `EmbeddingIndex.deserializeBinary: payload truncated (need ${payloadBytes} bytes, have ${available}). Cache is corrupt.`
       );
     }
-    const payloadByteOffset = buffer.byteOffset + payloadStart;
+    const payloadByteOffset = buffer.byteOffset + position;
     let allFloats: Float32Array;
     if (payloadByteOffset % Float32Array.BYTES_PER_ELEMENT === 0) {
       allFloats = new Float32Array(buffer.buffer, payloadByteOffset, count * dimension);
@@ -946,15 +964,13 @@ export class EmbeddingIndex {
       allFloats = new Float32Array(aligned);
     }
 
-    index.entries = metadata.entries.map(
-      (e: { symbol: ExternalSymbolDefinition; text: string }, i: number) => ({
-        symbol: e.symbol,
-        text: e.text,
-        // Zero-copy view into the shared contiguous buffer. cosineSimilarity and
-        // serializeBinary only read via [i]/.length, so a subarray view is safe.
-        embedding: allFloats.subarray(i * dimension, (i + 1) * dimension),
-      })
-    );
+    index.entries = described.map(({ symbol, text }, i) => ({
+      symbol,
+      text,
+      // Zero-copy view into the shared contiguous buffer. Searching and saving
+      // only read it, so a subarray view is safe.
+      embedding: allFloats.subarray(i * dimension, (i + 1) * dimension),
+    }));
 
     return index;
   }

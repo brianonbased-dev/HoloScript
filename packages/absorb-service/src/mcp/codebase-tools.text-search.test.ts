@@ -6,13 +6,14 @@ import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { handleCodebaseTool, resetCodebaseToolStateForTests } from './codebase-tools';
 import { handleGraphRagTool } from './graph-rag-tools';
 
 const saved = { ...process.env };
 const made: string[] = [];
 afterEach(() => {
+  vi.restoreAllMocks();
   resetCodebaseToolStateForTests();
   for (const key of Object.keys(process.env)) if (!(key in saved)) delete process.env[key];
   Object.assign(process.env, saved);
@@ -105,4 +106,24 @@ it('answers from notes, follows edits, masks keys and names files cut short', as
   expect(await absorb(false)).toMatchObject({ incremental: true, textCutShort });
   const edited = (await ask()).results.find((hit) => hit.file === 'refunds.md');
   expect(edited?.text).toContain('within twelve working days');
+
+  // After a restart the saved vectors are used, unless the file was changed since.
+  const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  const restart = async () => {
+    log.mockClear();
+    resetCodebaseToolStateForTests(false);
+    await absorb(false);
+    expect((await ask()).results.map((hit) => hit.file)).toContain('refunds.md');
+    return log.mock.calls.some(([line]) => String(line).includes('loaded embeddings from disk'));
+  };
+  expect(await restart()).toBe(true);
+  const cache = process.env.HOLOSCRIPT_CACHE_DIR as string;
+  for (const name of fs.readdirSync(cache, { recursive: true }) as string[]) {
+    if (!name.endsWith('embeddings-cache.bin')) continue;
+    // Several names can be one file, so set the bytes rather than flip them.
+    const bytes = fs.readFileSync(path.join(cache, name));
+    bytes.fill(1, bytes.length - 4);
+    fs.writeFileSync(path.join(cache, name), bytes);
+  }
+  expect(await restart()).toBe(false);
 }, 60_000);

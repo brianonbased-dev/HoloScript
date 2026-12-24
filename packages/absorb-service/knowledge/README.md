@@ -25,3 +25,4 @@ This repository is public. Put nothing private here: no keys, indexes, customer 
 | [HABS.G.03](g-file-path-label-mismatch.md)       | EXPIRE | Vectors ignore file paths until one label is fixed            |
 | [HABS.G.06](g-words-pick-the-passage.md)         | EXPIRE | In text files, matching words must pick the passage           |
 | [HABS.G.07](g-long-questions-share-few-words.md) | EXPIRE | Only short questions can be judged "not found" by their words |
+| [HABS.G.08](g-size-limits-of-a-saved-index.md)   | EXPIRE | Hard size limits of a saved index: 2 GiB, 512 MiB, heap       |

@@ -114,4 +114,40 @@ describe('EmbeddingIndex binary serialization', () => {
     });
     expect(JSON.parse(restored.serialize()).entries[0].embedding).toEqual([0.25, -0.5, 1]);
   });
+
+  it('splits the descriptions of a large index into chunks that load the same', () => {
+    const entries = Array.from({ length: 5 }, (_, i) => ({
+      symbol: { name: `naïve${i}`, type: 'function', filePath: `${i}.ts`, line: i, column: 0 },
+      text: 'é'.repeat(i),
+      embedding: [i, i / 4, 0.5],
+    }));
+    const options = { provider, useWorkers: false };
+    const index = EmbeddingIndex.deserialize(
+      JSON.stringify({ version: 1, model: provider.name, entries }),
+      options
+    );
+    const binary = index.serializeBinary(2);
+    const header = JSON.parse(binary.toString('utf-8', 4, 4 + binary.readUInt32LE(0)));
+    // No "entries": a reader that only knows version 2 has to fail, not misread.
+    expect(header).toEqual({
+      version: 3,
+      format: 'binary',
+      model: provider.name,
+      dimension: 3,
+      count: 5,
+      chunks: 3,
+    });
+    const restored = EmbeddingIndex.deserializeBinary(binary, options);
+    expect(JSON.parse(restored.serialize()).entries).toEqual(entries);
+    // Aligned, so loading does not copy the vectors.
+    binary.writeFloatLE(9, binary.length - 4);
+    expect(JSON.parse(restored.serialize()).entries[4].embedding[2]).toBe(9);
+
+    expect(() => EmbeddingIndex.deserializeBinary(binary.subarray(0, -4), options)).toThrow(
+      /truncated/
+    );
+    const wrong = Buffer.from(binary);
+    wrong.write('4', wrong.indexOf('"count":5') + 8);
+    expect(() => EmbeddingIndex.deserializeBinary(wrong, options)).toThrow(/expected 4/);
+  });
 });
