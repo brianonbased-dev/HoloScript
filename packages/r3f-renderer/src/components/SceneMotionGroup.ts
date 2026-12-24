@@ -9,5 +9,6 @@ export function SceneMotionGroup(props: {
 }): ReactElement {
   const ref = useRef<Object3D | null>(null);
   useSceneMotion(ref, props.motion);
-  return createElement('group', { ref }, props.children);
+  // `moves` tells openingView.ts that where this is comes from the motion, not from the scene.
+  return createElement('group', { ref, userData: { moves: true } }, props.children);
 }
