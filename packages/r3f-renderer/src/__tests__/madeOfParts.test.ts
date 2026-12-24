@@ -2,7 +2,7 @@
  * A thing that is only a name for its parts together, as "street lamp" is: nothing is drawn for
  * the name, and it lands and is bumped into by its parts. Shapes put together as MeshNode does.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Box3, BoxGeometry, Group, Mesh, MeshBasicMaterial, Scene, SphereGeometry } from 'three';
 import { bodyOf } from '../utils/sceneBodies';
 import { Falling } from '../utils/falling';
@@ -75,6 +75,41 @@ describe('something made of parts', () => {
     expect(foot(it)).toBeCloseTo(0, 2);
     falling.stop();
     expect(foot(it)).toBeCloseTo(4.7, 3);
+  });
+  it('starts again from where the scene puts it next, higher or lower', () => {
+    const it = lamp([0, 5, 0]);
+    const root = world(ground(), it);
+    const falling = after(3, root);
+    for (const height of [2, 9]) {
+      it.children[0].position.y = height;
+      after(3, root, falling);
+      expect(foot(it)).toBeCloseTo(0, 2);
+    }
+  });
+  it('comes down with a part that turns by itself', () => {
+    const fan = thing([0, 3, 0.3], [1, 0.1, 0.1]);
+    fan.children[0].userData.moves = true;
+    const it = made([0, 5, 0], FALLS, thing([0, 1.7, 0], [0.2, 4, 0.2]), fan);
+    const root = world(ground(), it);
+    const falling = new Falling();
+    for (let i = 0; i < 180; i++) {
+      fan.children[0].rotation.z += 0.1;
+      after(1 / 60, root, falling);
+    }
+    expect(foot(it)).toBeCloseTo(0, 2);
+  });
+  it('is worked out when it starts and when it lands, not in every frame between', () => {
+    const it = lamp([0, 5, 0]);
+    const root = world(ground(), it);
+    const work = ['make', 'support'].map((name) => vi.spyOn(Falling.prototype as unknown as Record<string, () => void>, name));
+    const falling = after(0.1, root);
+    work.forEach((one) => one.mockClear());
+    after(0.5, root, falling);
+    expect(foot(it)).toBeGreaterThan(1);
+    expect(work.map((one) => one.mock.calls.length)).toEqual([0, 0]);
+    after(3, root, falling);
+    expect(work.map((one) => one.mock.calls.length)).toEqual([2, 1]);
+    work.forEach((one) => one.mockRestore());
   });
   it('a ball lands in the yard between its walls, not on top of them', () => {
     const wall = (x: number, z: number, along: boolean) => thing([x, 1.5, z], along ? [6, 3, 0.4] : [0.4, 3, 6]);

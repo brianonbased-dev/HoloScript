@@ -85,20 +85,20 @@ export function drawnBodies(root: Object3D): DrawnBody[] {
   return found;
 }
 
-/** The box a solid thing fits in. What falls is measured where the scene puts it, not where it has got to. */
-export function placed({ mesh, falls, whole }: DrawnBody): Box3 {
+/** Where the scene puts a solid thing: for what falls, not where it has got to. */
+export function placeOf({ mesh, falls, whole }: DrawnBody): Matrix4 {
   mesh.updateWorldMatrix(true, false);
-  const matrix = mesh.matrixWorld.clone();
-  if (whole) {
-    matrix.premultiply(whole.matrixWorld.clone().invert());
-    if (whole.parent) matrix.premultiply(whole.parent.matrixWorld);
-  } else if (falls && mesh.parent) {
-    mesh.updateMatrix();
-    matrix.copy(mesh.matrix);
-    if (mesh.parent.parent) matrix.premultiply(mesh.parent.parent.matrixWorld);
-  }
-  if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
-  return mesh.geometry.boundingBox!.clone().applyMatrix4(matrix);
+  const holder = falls ? (whole ?? mesh.parent) : null;
+  if (!holder) return mesh.matrixWorld.clone();
+  const place = holder.matrixWorld.clone().invert().multiply(mesh.matrixWorld);
+  return holder.parent ? place.premultiply(holder.parent.matrixWorld) : place;
+}
+
+/** The box a solid thing fits in, there. */
+export function placed(body: DrawnBody): Box3 {
+  const { geometry } = body.mesh;
+  if (!geometry.boundingBox) geometry.computeBoundingBox();
+  return geometry.boundingBox!.clone().applyMatrix4(placeOf(body));
 }
 
 /** Something that stays and is this wide both ways is a ground. */
