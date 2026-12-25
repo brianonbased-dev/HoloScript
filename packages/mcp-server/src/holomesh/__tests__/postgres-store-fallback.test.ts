@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { FallbackStateStoreBackend, type StateStoreBackend } from '../state-store';
 import { InviteStore, type InviteRecord, type InviteStoreBackend } from '../invite-store';
 import { PlayerStore, type PlayerStoreBackend, type StoredPlayer } from '../player-store';
 import {
@@ -7,27 +6,6 @@ import {
   type GeoAnchorStoreBackend,
   type StoredGeoAnchor,
 } from '../geo-anchor-store';
-
-class FailingStateBackend implements StateStoreBackend {
-  async get(): Promise<unknown | undefined> {
-    throw new Error('postgres unavailable');
-  }
-  async set(): Promise<void> {
-    throw new Error('postgres unavailable');
-  }
-  async append(): Promise<void> {
-    throw new Error('postgres unavailable');
-  }
-  async getAll(): Promise<unknown[]> {
-    throw new Error('postgres unavailable');
-  }
-  async listHandles(): Promise<string[]> {
-    throw new Error('postgres unavailable');
-  }
-  async delete(): Promise<void> {
-    throw new Error('postgres unavailable');
-  }
-}
 
 class FailingInviteBackend implements InviteStoreBackend {
   async get(): Promise<InviteRecord | undefined> {
@@ -115,15 +93,6 @@ function makeAnchor(): StoredGeoAnchor {
 }
 
 describe('HoloMesh Postgres-backed store fallbacks', () => {
-  it('state store retries against memory after a Postgres operation fails', async () => {
-    const store = new FallbackStateStoreBackend(new FailingStateBackend());
-
-    await store.append('audit', 'agent_fallback', { ok: true });
-
-    expect(store.usesPostgres).toBe(false);
-    await expect(store.getAll('audit', 'agent_fallback')).resolves.toEqual([{ ok: true }]);
-  });
-
   it('invite store retries a write against memory after Postgres fails', async () => {
     const store = new InviteStore(new FailingInviteBackend(), true);
     const invite = makeInvite();

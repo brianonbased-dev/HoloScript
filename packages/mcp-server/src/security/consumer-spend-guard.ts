@@ -76,8 +76,9 @@
  * holomesh's stateStore (this file) is the correct, already-proven pattern.
  *
  * FALLBACK MODE (honest documentation, not a bug): when DATABASE_URL is
- * unset, stateStore's own FallbackStateStoreBackend transparently degrades
- * to a single-process InMemoryStateStoreBackend (state-store.ts). In that
+ * unset, stateStore is a single-process InMemoryStateStoreBackend
+ * (state-store.ts). With DATABASE_URL set it never degrades to memory: a
+ * failed read rejects, and the check below fails closed. In the unset
  * mode this guard is a single-instance-only budget, identical in shape to
  * the original in-memory implementation -- a documented, intentional
  * invariant of running without Postgres, not a regression introduced here.
