@@ -12,7 +12,9 @@
 import { Tool } from '@modelcontextprotocol/sdk/types.js';
 import type { SearchResult } from '../engine/EmbeddingIndex';
 import { matchingLines } from '../engine/code-lines';
+import { placesByHouse } from '../engine/house-search';
 import { languageModelFolder, placesByMeaning } from '../engine/meaning';
+import type { Place } from '../engine/telling-lines';
 import type { TextChunk } from '../engine/types';
 import type { HybridSearchOptions, SymbolSearchIndex } from '../engine/SearchIndex';
 import { GraphRAGEngine, type EnrichedResult, type LLMProvider } from '../engine/GraphRAGEngine';
@@ -685,11 +687,16 @@ async function handleSemanticSearch(args: Record<string, unknown>): Promise<unkn
           : index.searchHybrid
             ? index.searchHybrid(query, count)
             : index.search(query, count);
-    const byMeaning = filters.type ? {} : await searchByMeaning(find, query, topK);
-    const hits = byMeaning.results ?? (await find(topK, options));
-    if (!byMeaning.results) await addMatchingLines(hits, query);
-    // A code file as a whole is only worth a place for the lines it can show.
-    const results = hits.filter((hit) => !hit.symbol.words || hit.excerpt || hit.exactMatch);
+    const byPlaces = filters.type ? {} : await searchByPlaces(find, query, topK, includeWeak);
+    const byWords = async (how: HybridSearchOptions): Promise<SearchResult[]> => {
+      const hits = await find(topK, how);
+      await addMatchingLines(hits, query);
+      // A code file as a whole is only worth a place for the lines it can show.
+      return hits.filter((hit) => !hit.symbol.words || hit.excerpt || hit.exactMatch);
+    };
+    const results = byPlaces.results ?? (await byWords(options));
+    // The project does not speak of this: say how much was held back, as the search by words does.
+    if (byPlaces.results?.length === 0) weak = (await byWords({ includeWeak: true })).length;
 
     return {
       query,
@@ -698,7 +705,7 @@ async function handleSemanticSearch(args: Record<string, unknown>): Promise<unkn
         ? { holoGraphHoloEmbedManifest: resolvedIndex.manifestPath }
         : {}),
       ...(resolvedIndex.warning ? { warning: resolvedIndex.warning } : {}),
-      ...(byMeaning.problem && { languageModel: byMeaning.problem }),
+      ...(byPlaces.problem && { languageModel: byPlaces.problem }),
       results: results.map((r: SearchResult) => describeHit(r, args.includeScores === true)),
       count: results.length,
       ...(weak > 0 && {
@@ -715,43 +722,51 @@ async function handleSemanticSearch(args: Record<string, unknown>): Promise<unkn
   }
 }
 
-/** With a language model set up: words find the files, and the model picks the places in them. */
-async function searchByMeaning(
+/** Words find the files; the house search, or a language model when one is set up, picks the places in them. */
+async function searchByPlaces(
   find: (count: number, how: HybridSearchOptions) => Promise<SearchResult[]>,
   query: string,
-  topK: number
+  topK: number,
+  includeWeak: boolean
 ): Promise<{ results?: SearchResult[]; problem?: string }> {
   const folder = languageModelFolder();
   const rootDir = cachedGraphRAGRootDir;
   // One or two words are a name to look up, not a question.
-  if (!folder || !rootDir || query.trim().split(/\s+/).length < 3) return {};
+  if (!rootDir || query.trim().split(/\s+/).length < 3) return {};
   const byFile = new Map<string, SearchResult>();
-  for (const hit of await find(MEANING_FILES, { includeWeak: true }))
+  for (const hit of await find(PLACE_FILES, { includeWeak: true }))
     if (!byFile.has(hit.file)) byFile.set(hit.file, hit);
-  try {
-    const places = await placesByMeaning(folder, rootDir, [...byFile.keys()], query, topK);
-    const shown = new Map<string, SearchResult>();
-    for (const { file, line, text, value } of places) {
-      const hit = shown.get(file);
-      if (hit) {
-        hit.moreLines = [...(hit.moreLines ?? []), { line, text }];
-        continue;
-      }
-      shown.set(file, {
-        ...(byFile.get(file) as SearchResult),
-        excerpt: { line, text },
-        score: Math.round(value * 10_000) / 10_000,
-      });
+  const files = [...byFile.keys()];
+  let problem: string | undefined;
+  let places: Place[] | undefined;
+  if (folder) {
+    try {
+      places = await placesByMeaning(folder, rootDir, files, query, topK);
+    } catch (err: unknown) {
+      const why = err instanceof Error ? err.message : String(err);
+      problem = `Not used, so results come from the search without a model: ${why}`;
     }
-    return { results: [...shown.values()] };
-  } catch (err: unknown) {
-    const why = err instanceof Error ? err.message : String(err);
-    return { problem: `Not used, so results come from matching words only: ${why}` };
   }
+  places ??= await placesByHouse(rootDir, files, query, topK, includeWeak);
+  if (places.length === 0 && includeWeak) return { problem };
+  const shown = new Map<string, SearchResult>();
+  for (const { file, line, text, value } of places) {
+    const hit = shown.get(file);
+    if (hit) {
+      hit.moreLines = [...(hit.moreLines ?? []), { line, text }];
+      continue;
+    }
+    shown.set(file, {
+      ...(byFile.get(file) as SearchResult),
+      excerpt: { line, text },
+      score: Math.round(value * 10_000) / 10_000,
+    });
+  }
+  return { results: [...shown.values()], problem };
 }
 
-/** How many files, found by words, the model gets to look into. */
-const MEANING_FILES = 40;
+/** How many files, found by words, are read for places. */
+const PLACE_FILES = 40;
 
 /** Adds the best lines: most for the first result, fewer for the rest, to keep replies short. */
 async function addMatchingLines(results: SearchResult[], query: string): Promise<void> {

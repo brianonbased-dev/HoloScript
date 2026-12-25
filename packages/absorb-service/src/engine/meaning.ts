@@ -11,19 +11,9 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { readProjectLines } from './code-lines';
 import { scoreBlocks, scoreLines } from './HybridRetrieval';
-import type { TextChunk } from './types';
+import { BLOCK_LINES, cutBlocks, tellingLines, type Place } from './telling-lines';
 
 type Embed = (texts: string[]) => Promise<Float32Array[]>;
-export interface Place extends TextChunk {
-  file: string;
-  /** How well it fits the question: closeness in meaning plus shared words. */
-  value: number;
-}
-
-const BLOCK_LINES = 16;
-/** Blocks overlap, so an answer is not cut in half. */
-const BLOCK_STEP = 12;
-const MAX_BLOCK_CHARS = 1200;
 const SHORT_LIST = 30;
 const WORD_SHARE = 0.5;
 /** Below this, a place has too little to do with the question to be an answer. */
@@ -34,8 +24,6 @@ const TELLING_SHOWN = 8;
 const TELLING_WORD_SHARE = 0.3;
 /** The best place is shown whole; later ones only in part, to keep replies short. */
 const LATER_LINES = 8;
-
-const CODE_FILE = /\.(?:[cm]?[jt]sx?|py|go|rs|java|rb|php|cs|kt|swift)$/;
 
 let loaded: { folder: string; embed: Promise<Embed> } | undefined;
 
@@ -83,9 +71,7 @@ export async function placesByMeaning(
     .sort((x, y) => y.value - x.value)
     .slice(0, max)
     .map((place, rank) => bestPart(query, place, rank === 0 ? BLOCK_LINES : LATER_LINES));
-  const telling = files
-    .flatMap((file, i) => (isTest(file) ? [] : tellingLines(file, read[i])))
-    .slice(0, MAX_TELLING);
+  const telling = files.flatMap((file, i) => tellingLines(file, read[i])).slice(0, MAX_TELLING);
   const says = telling.map((one) => one.says);
   const meanings = await remembered(folder, embed, says);
   const sharedWords = scoreBlocks(query, says);
@@ -107,74 +93,6 @@ export async function placesByMeaning(
 function holds(place: Place, one: Place): boolean {
   const end = place.line + place.text.split('\n').length;
   return place.file === one.file && place.line <= one.line && one.line < end;
-}
-
-const isTest = (file: string): boolean => /(^|[/_.-])(tests?|spec|__tests__)([/_.-]|$)/i.test(file);
-
-/** A name next to a plain value: `POOL_SIZE = 10`, `"MAX_PARTS": 1_000`, `set('etag', 'weak')`. */
-const SETTING =
-  /[\w$\])'"][^=!<>]*?(?:[=:,]|\?\?|\|\||\breturn)\s*(?:[-+]?\d|["'`]|true\b|false\b|none\b|null\b|[[({]\s*["'`\d]|timedelta\b)/i;
-const SCOPE =
-  /^\s{0,4}(?:(?:export|default|async|public|private|static)\s+)*(?:def|class|function|const|interface)\s+(\w+)/;
-/** What happens when something is wrong; the condition stands above it and the message below. */
-const TROUBLE = /\b(?:raise|throw|warnings\.warn|console\.(?:warn|error))\b/;
-const TROUBLE_ABOVE = 2;
-const TROUBLE_BELOW = 3;
-const MAX_SAID_CHARS = 400;
-const COMMENT = /^\s*(?:#|\/\/|\*|\/\*)/;
-
-interface TellingLine extends TextChunk {
-  file: string;
-  /** The line in everyday words, with where it stands: what the model compares. */
-  says: string;
-}
-
-/** Lines that give a name a plain value or raise an error. On their own they are findable; inside a block they drown. */
-function tellingLines(file: string, lines: string[]): TellingLine[] {
-  if (!CODE_FILE.test(file)) return [];
-  const found: TellingLine[] = [];
-  const stem = path.basename(file).replace(/\.\w+$/, '');
-  let scope = '';
-  let inDoc = false;
-  lines.forEach((line, i) => {
-    const quotes = line.match(/"""|\'\'\'/g)?.length ?? 0;
-    const doc = inDoc || quotes > 0;
-    if (quotes % 2 === 1) inDoc = !inDoc;
-    scope = SCOPE.exec(line)?.[1] ?? scope;
-    if (doc || line.length > 200 || COMMENT.test(line) || /^\s*(?:import|from)\b/.test(line))
-      return;
-    if (TROUBLE.test(line)) {
-      const from = Math.max(0, i - TROUBLE_ABOVE);
-      const part = lines.slice(from, i + TROUBLE_BELOW + 1).map((one) => one.trim());
-      const says = part.filter(Boolean).join(' ').slice(0, MAX_SAID_CHARS);
-      const text = part.join('\n');
-      found.push({ file, line: from + 1, text, says: plainWords(`${stem} ${scope}: ${says}`) });
-      return;
-    }
-    if (!SETTING.test(line)) return;
-    const above = COMMENT.test(lines[i - 1] ?? '') ? lines[i - 1] : '';
-    const text = [above, line]
-      .filter(Boolean)
-      .map((part) => part.trim())
-      .join('\n');
-    found.push({
-      file,
-      line: above ? i : i + 1,
-      text,
-      says: plainWords(`${stem} ${scope}: ${text}`),
-    });
-  });
-  return found;
-}
-
-/** "ITER_CHUNK_SIZE" and "iterChunkSize" read as "iter chunk size". */
-function plainWords(text: string): string {
-  return text
-    .replace(/([a-z\d])([A-Z])/g, '$1 $2')
-    .replace(/[_-]+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .toLowerCase();
 }
 
 /** Telling lines repeat from question to question, so their meanings are kept for a while. */
@@ -211,18 +129,6 @@ function bestPart(query: string, place: Place, size: number): Place {
   for (let at = 1; at + size <= lines.length; at++) if (sum(at) > sum(best)) best = at;
   const shown = lines.slice(best, best + size).map((line) => line.trim());
   return { ...place, line: place.line + best, text: shown.join('\n') };
-}
-
-function cutBlocks(file: string, lines: string[]): Array<TextChunk & { file: string }> {
-  const blocks: Array<TextChunk & { file: string }> = [];
-  for (let at = 0; at < lines.length; at += BLOCK_STEP) {
-    const text = lines
-      .slice(at, at + BLOCK_LINES)
-      .join('\n')
-      .slice(0, MAX_BLOCK_CHARS);
-    if (text.trim()) blocks.push({ file, line: at + 1, text });
-  }
-  return blocks;
 }
 
 function dot(a: Float32Array, b: Float32Array): number {

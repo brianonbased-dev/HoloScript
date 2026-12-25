@@ -11,3 +11,4 @@
 - Optional: with `ABSORB_LANGUAGE_MODEL` set to a local model folder, results are ordered by meaning as well as by words. It is off by default, never downloads anything and falls back to words, with a note in `languageModel`, when the model cannot be used.
 - With that model, lines that give a setting its value, such as `POOL_SIZE = 10`, or raise an error are also compared one by one, and up to eight are added to a reply.
 - Results after the fifth show one block of lines each, which makes replies about a sixth shorter.
+- Without a model, a question of three words or more is now answered by a house search: it compares setting and error lines one by one, follows words the project uses together, and says it found nothing when the project does not speak of the subject. It needs no download. `includeWeak: true` shows weak matches.

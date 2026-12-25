@@ -96,7 +96,7 @@ it('answers from inside code, follows edits and never shows a key', async () => 
   const [first] = await ask(question);
   expect(first).toMatchObject({
     file: 'teller.ts',
-    line: 6,
+    line: 1, // the passage is shown whole, and it starts here
     text: expect.stringContaining('// Refunds reach the customer within nine working days.'),
   });
   // The key's own line matches too: it is shown, with the key masked.

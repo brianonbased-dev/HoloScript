@@ -301,6 +301,11 @@ function wordRoot(word: string): string {
   return root.length < 3 ? word : root.replace(/([b-df-hj-np-tv-z])\1$/, '$1');
 }
 
+/** A text's words as roots, in order and with repeats. */
+export function wordRoots(text: string): string[] {
+  return tokenize(text).map(wordRoot);
+}
+
 /** What a code file is about, kept small: each word once, without its place. */
 export function distinctWords(text: string): string {
   return uniqueTokens(bodyTokens(text))
@@ -346,6 +351,9 @@ const QUERY_STOP_WORDS = new Set([
   'using',
   'with',
 ]);
+
+/** Words that carry nothing of a question's subject. */
+export const QUESTION_FILLER = [...QUERY_STOP_WORDS, ...QUESTION_WORDS];
 
 /**
  * Score the lexical side of HoloAbsorb hybrid retrieval.
