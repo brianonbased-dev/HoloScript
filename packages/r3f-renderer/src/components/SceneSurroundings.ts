@@ -9,15 +9,17 @@ import {
   useLayoutEffect,
   useMemo,
   useRef,
+  useState,
   type ReactElement,
   type ReactNode,
   type RefObject,
 } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import { Color, Fog, MathUtils, type Mesh, type Object3D, type PerspectiveCamera, type Texture } from 'three';
+import { Color, Fog, MathUtils, Vector3, type Mesh, type Object3D, type PerspectiveCamera, type Texture } from 'three';
 import type { R3FNode } from '@holoscript/core';
 import { skyNamed, skyTexture } from '../utils/skies';
 import { lookAround, type LookRules } from '../utils/lookAround';
+import { mainThings, openingView, showsAll, thingsIn, type Three, type View } from '../utils/openingView';
 import { walkAround, type Hands } from '../utils/walkAround';
 import { Being } from '../utils/being';
 import { waysIn, type WorldWays } from '../utils/ways';
@@ -158,8 +160,32 @@ export function SceneSurroundings({
     waysNow.current = waysText;
     walking.current?.being.setWays(ways);
   }, [walking, waysText]); // eslint-disable-line react-hooks/exhaustive-deps -- the text says when they changed
+  // A scene that does not say where it is looked at from is looked at from where all of it is seen.
+  const size = useThree((state) => state.size);
+  const saysWhere = !!point(view?.position);
+  const looks = byHand && !walk && here && !saysWhere;
+  /** Where the page itself looks from. */
+  const pagesOwn = useRef<Three | null>(null);
+  const [opening, setOpening] = useState<{ of?: string; view: View } | null>(null);
+  useLayoutEffect(() => {
+    if (here) pagesOwn.current ??= camera.position.toArray();
+    const { isPerspectiveCamera, fov: pagesFov, near, far } = camera as PerspectiveCamera;
+    if (!looks || !root.current || !pagesOwn.current || !isPerspectiveCamera || !size.width || !size.height) return;
+    const fov = typeof view?.fov === 'number' && view.fov > 0 && view.fov < 180 ? view.fov : pagesFov;
+    const lens = { fov, aspect: size.width / size.height, near, far: Math.min(far, Number(fog?.far) > 0 ? Number(fog?.far) : far) };
+    const lookAt = point(view?.lookAt);
+    const first = { position: pagesOwn.current, lookAt: lookAt ?? ([0, 0, 0] as Three) };
+    // A change keeps the view it is seen from, for as long as everything is in it.
+    const same = opening?.of === node.id && showsAll(mainThings(thingsIn(root.current), new Vector3(...first.position)), opening!.view, lens);
+    if (same) return;
+    const found = openingView(root.current, first, lens, { lookAt, furthest: max_distance_m });
+    setOpening(found && { of: node.id, view: found });
+  }, [camera, root, node, looks, here, size.width, size.height]); // the rest is read from the node
+  const opens = looks ? opening?.view : undefined;
   const viewText =
-    view || byHand || walk ? JSON.stringify([view?.position, view?.lookAt, view?.fov, limits]) : '';
+    view || byHand || walk
+      ? JSON.stringify([opens?.position ?? view?.position, opens?.lookAt ?? view?.lookAt, view?.fov, limits])
+      : '';
   const invalidate = useThree((state) => state.invalidate);
   // A changed scene with the same view keeps the visitor's own turn of it.
   useLayoutEffect(() => {
