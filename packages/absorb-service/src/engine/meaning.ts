@@ -5,7 +5,7 @@
  * (config.json, tokenizer.json, tokenizer_config.json, onnx/model.onnx). It is never
  * downloaded, and nothing leaves the machine. Words choose a short list of places and
  * the model only orders those, so absorbing a project costs nothing extra. Lines that
- * give a setting its value are compared one by one: in a block they drown.
+ * give a setting its value or raise an error are compared one by one: in a block they drown.
  */
 import * as fs from 'fs';
 import * as path from 'path';
@@ -28,10 +28,10 @@ const SHORT_LIST = 30;
 const WORD_SHARE = 0.5;
 /** Below this, a place has too little to do with the question to be an answer. */
 const MIN_VALUE = 0.4;
-/** Setting lines looked at per question, and how many of them a reply may add. */
-const MAX_SETTINGS = 400;
-const SETTINGS_SHOWN = 5;
-const SETTING_WORD_SHARE = 0.3;
+/** Telling lines looked at per question, and how many of them a reply may add. */
+const MAX_TELLING = 400;
+const TELLING_SHOWN = 8;
+const TELLING_WORD_SHARE = 0.3;
 /** The best place is shown whole; later ones only in part, to keep replies short. */
 const LATER_LINES = 8;
 
@@ -83,23 +83,23 @@ export async function placesByMeaning(
     .sort((x, y) => y.value - x.value)
     .slice(0, max)
     .map((place, rank) => bestPart(query, place, rank === 0 ? BLOCK_LINES : LATER_LINES));
-  const settings = files
-    .flatMap((file, i) => (isTest(file) ? [] : settingLines(file, read[i])))
-    .slice(0, MAX_SETTINGS);
-  const says = settings.map((setting) => setting.says);
+  const telling = files
+    .flatMap((file, i) => (isTest(file) ? [] : tellingLines(file, read[i])))
+    .slice(0, MAX_TELLING);
+  const says = telling.map((one) => one.says);
   const meanings = await remembered(folder, embed, says);
   const sharedWords = scoreBlocks(query, says);
-  const chosen = settings
+  const chosen = telling
     .map(({ file, line, text }, i) => ({
       file,
       line,
       text,
-      value: dot(asked, meanings[i]) + SETTING_WORD_SHARE * sharedWords[i],
+      value: dot(asked, meanings[i]) + TELLING_WORD_SHARE * sharedWords[i],
     }))
     .filter(({ value }) => value >= MIN_VALUE)
     .sort((x, y) => y.value - x.value)
     .filter((one) => !places.some((place) => holds(place, one)))
-    .slice(0, SETTINGS_SHOWN);
+    .slice(0, TELLING_SHOWN);
   return [...places, ...chosen].sort((x, y) => y.value - x.value);
 }
 
@@ -116,18 +116,23 @@ const SETTING =
   /[\w$\])'"][^=!<>]*?(?:[=:,]|\?\?|\|\||\breturn)\s*(?:[-+]?\d|["'`]|true\b|false\b|none\b|null\b|[[({]\s*["'`\d]|timedelta\b)/i;
 const SCOPE =
   /^\s{0,4}(?:(?:export|default|async|public|private|static)\s+)*(?:def|class|function|const|interface)\s+(\w+)/;
+/** What happens when something is wrong; the condition stands above it and the message below. */
+const TROUBLE = /\b(?:raise|throw|warnings\.warn|console\.(?:warn|error))\b/;
+const TROUBLE_ABOVE = 2;
+const TROUBLE_BELOW = 3;
+const MAX_SAID_CHARS = 400;
 const COMMENT = /^\s*(?:#|\/\/|\*|\/\*)/;
 
-interface SettingLine extends TextChunk {
+interface TellingLine extends TextChunk {
   file: string;
   /** The line in everyday words, with where it stands: what the model compares. */
   says: string;
 }
 
-/** Lines that give a name a plain value. On their own they are findable; inside a block they drown. */
-function settingLines(file: string, lines: string[]): SettingLine[] {
+/** Lines that give a name a plain value or raise an error. On their own they are findable; inside a block they drown. */
+function tellingLines(file: string, lines: string[]): TellingLine[] {
   if (!CODE_FILE.test(file)) return [];
-  const found: SettingLine[] = [];
+  const found: TellingLine[] = [];
   const stem = path.basename(file).replace(/\.\w+$/, '');
   let scope = '';
   let inDoc = false;
@@ -138,6 +143,14 @@ function settingLines(file: string, lines: string[]): SettingLine[] {
     scope = SCOPE.exec(line)?.[1] ?? scope;
     if (doc || line.length > 200 || COMMENT.test(line) || /^\s*(?:import|from)\b/.test(line))
       return;
+    if (TROUBLE.test(line)) {
+      const from = Math.max(0, i - TROUBLE_ABOVE);
+      const part = lines.slice(from, i + TROUBLE_BELOW + 1).map((one) => one.trim());
+      const says = part.filter(Boolean).join(' ').slice(0, MAX_SAID_CHARS);
+      const text = part.join('\n');
+      found.push({ file, line: from + 1, text, says: plainWords(`${stem} ${scope}: ${says}`) });
+      return;
+    }
     if (!SETTING.test(line)) return;
     const above = COMMENT.test(lines[i - 1] ?? '') ? lines[i - 1] : '';
     const text = [above, line]
@@ -164,7 +177,7 @@ function plainWords(text: string): string {
     .toLowerCase();
 }
 
-/** Setting lines repeat from question to question, so their meanings are kept for a while. */
+/** Telling lines repeat from question to question, so their meanings are kept for a while. */
 const kept = new Map<string, Float32Array>();
 const MAX_KEPT = 20_000;
 const BATCH = 32;

@@ -23,7 +23,7 @@ vi.mock('@huggingface/transformers', () => ({
     return async (texts: string[]) => {
       model.read.push(...texts);
       const data = texts.flatMap((text) =>
-        /signed in|lifetime|session days/i.test(text) ? [1, 0] : [0, 1]
+        /signed in|lifetime|session days|must sign out/i.test(text) ? [1, 0] : [0, 1]
       );
       return { dims: [texts.length, 2], data: Float32Array.from(data) };
     };
@@ -175,7 +175,7 @@ it('finds a setting that drowns among others, by its name in plain words', async
     );
   const first = await shown();
   expect(first).toContain(`limits.ts:21:${answer.join('\n')}`);
-  expect(first.filter((part) => /session_?days/i.test(part))).toHaveLength(5);
+  expect(first.filter((part) => /session_?days/i.test(part))).toHaveLength(8);
   expect(first.join('\n')).not.toMatch(/SESSION_DAYS = 9/);
   const setting = 'limits option 3: export const option 3 = 3;';
   expect(model.read).toContain(setting);
@@ -185,4 +185,25 @@ it('finds a setting that drowns among others, by its name in plain words', async
   expect(await shown()).toEqual(first);
   expect(model.read).toContain(question);
   expect(model.read).not.toContain(setting);
+});
+
+it('finds what happens when something is wrong, with the condition above the error', async () => {
+  const repo = process.env.HOLOSCRIPT_WORKSPACE_ROOT as string;
+  const filler = Array.from({ length: 20 }, (_, i) => `  step(${i} + count);`);
+  const answer = ['if (days > 7)', 'throw new Error(', "'You mustSignOut first'", ');'];
+  const body = [...filler, ...answer, ...filler];
+  fs.writeFileSync(
+    path.join(repo, 'door.ts'),
+    `export function enter(days) {\n${body.join('\n')}\n}\n`
+  );
+  execFileSync('git', ['add', '.'], { cwd: repo });
+  await handleCodebaseTool('holo_absorb_repo', {
+    rootDir: repo,
+    force: true,
+    outputFormat: 'graph',
+  });
+  process.env.ABSORB_LANGUAGE_MODEL = modelFolder();
+  const door = (await ask(question)).results.find(({ file }) => file === 'door.ts');
+  expect(door?.line).toBe(21);
+  expect(door?.text).toContain(answer.join('\n'));
 });
