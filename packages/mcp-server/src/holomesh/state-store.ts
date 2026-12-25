@@ -14,6 +14,7 @@
  */
 
 import type { Pool, PoolClient } from 'pg';
+import { guardPostgresPool } from '../postgres-pool-options';
 import { createHoloMeshPostgresPoolOptions } from './postgres-pool-options';
 
 // ── Schema DDL ───────────────────────────────────────────────────────────────
@@ -197,7 +198,10 @@ export function createStateStore(): StateStoreBackend {
     try {
       // eslint-disable-next-line @typescript-eslint/no-var-requires
       const { Pool } = require('pg');
-      const pool = new Pool(createHoloMeshPostgresPoolOptions(databaseUrl));
+      const pool = guardPostgresPool(
+        new Pool(createHoloMeshPostgresPoolOptions(databaseUrl)),
+        'StateStore'
+      );
       console.error('[StateStore] PostgreSQL backend active (multi-instance)');
       return new PostgresStateStoreBackend(pool);
     } catch (e) {

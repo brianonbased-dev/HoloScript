@@ -14,6 +14,7 @@ import {
   sign as signMessage,
   type KeyObject,
 } from 'crypto';
+import { guardPostgresPool } from '../postgres-pool-options';
 import { Pool } from 'pg';
 import {
   compileComputeWorkUnits,
@@ -887,7 +888,10 @@ export function getDefaultComputeJobUserService(): Promise<ComputeJobUserService
       sign: (message) => signMessage(null, Buffer.from(message), privateKey).toString('base64'),
     };
     const admissionSigner: ComputeJobAdmissionSigner = { issuer, keyId, privateKey };
-    const pool = new Pool(createHoloMeshPostgresPoolOptions(databaseUrl));
+    const pool = guardPostgresPool(
+      new Pool(createHoloMeshPostgresPoolOptions(databaseUrl)),
+      'ComputeJobService'
+    );
     const stores = new Map<string, Promise<PostgresComputeJobStore>>();
 
     const storeFor = (scope: {

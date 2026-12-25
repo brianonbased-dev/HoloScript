@@ -27,6 +27,7 @@ import {
 } from './export-session';
 import { serializeLedger, deserializeLedger } from './identity/token-ledger';
 import { createTeamStore, type TeamStore } from './team-store';
+import { mergeTeamMessagesById } from './team-message-union';
 import { createStateStore, type StateStoreBackend } from './state-store';
 import { createPlayerStore, type PlayerStore, type StoredPlayer } from './player-store';
 import { createInviteStore, type InviteStore } from './invite-store';
@@ -569,6 +570,16 @@ export async function reloadTeam(teamId: string): Promise<void> {
   await (teamStore as TeamStore).getFresh(teamId);
 }
 
+/**
+ * Most senders add to teamMessageStore only, then save the team. PostgreSQL
+ * saves the team object, so those messages have to be put on it first.
+ */
+function includeSideMessages(teamId: string): void {
+  const side = teamMessageStore.get(teamId);
+  const team = teamStore.get(teamId) as (Team & { messages?: TeamMessage[] }) | undefined;
+  if (team && side?.length) team.messages = mergeTeamMessagesById(side, team.messages);
+}
+
 export function persistTeamStore(): void {
   // Pattern Gamma write-path fix (2026-05-04): when Postgres is active,
   // route handlers mutate cached Team objects in place (e.g. team.taskBoard.push)
@@ -578,6 +589,7 @@ export function persistTeamStore(): void {
   // moved to a different replica. teamStore.set() fires the write-through.
   if ((teamStore as TeamStore).usesPostgres) {
     for (const team of teamStore.values()) {
+      includeSideMessages(team.id);
       teamStore.set(team.id, team);
     }
     return;
@@ -617,6 +629,7 @@ export function persistTeamStore(): void {
  */
 export async function persistTeamDurable(teamId: string): Promise<void> {
   if (teamStore.usesPostgres) {
+    includeSideMessages(teamId);
     await teamStore.persist(teamId);
   } else {
     persistTeamStore();

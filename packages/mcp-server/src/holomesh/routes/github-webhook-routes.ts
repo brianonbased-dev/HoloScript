@@ -27,7 +27,7 @@
  * the push payload is used to select the matching gate catalog automatically.
  */
 import type http from 'http';
-import { createHmac } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 import { json } from '../utils';
 import {
   buildWorkload,
@@ -35,7 +35,7 @@ import {
   submitWorkload,
   pollWorkloadAndReport,
 } from '../../holo-ci-tools';
-import { teamMessageStore } from '../state';
+import { addTeamMessage } from '../team-message-merge';
 import { broadcastToRoom } from '../team-room';
 import type { TeamMessage } from '../types';
 import { isGithubCiPushRef } from './github-webhook-dispatch';
@@ -78,7 +78,7 @@ function getWebhookSecret(repo: string): string | undefined {
 function postToRoom(content: string): void {
   if (!TEAM_ID) return;
   const msg: TeamMessage = {
-    id: `github-ci-${Date.now().toString(36)}`,
+    id: `github-ci-${Date.now().toString(36)}-${randomUUID().slice(0, 8)}`,
     teamId: TEAM_ID,
     fromAgentId: 'github-webhook',
     fromAgentName: 'GitHub',
@@ -86,9 +86,11 @@ function postToRoom(content: string): void {
     messageType: 'text',
     createdAt: new Date().toISOString(),
   };
-  const messages = teamMessageStore.get(TEAM_ID) || [];
-  messages.push(msg);
-  teamMessageStore.set(TEAM_ID, messages.slice(-500));
+  // A failed save keeps the notice in this server's memory, and the team's
+  // next save includes it.
+  void addTeamMessage(TEAM_ID, msg).catch((e: unknown) =>
+    console.error('[webhook/github] room message not saved:', e)
+  );
   broadcastToRoom(TEAM_ID, { type: 'team:message', agent: 'GitHub', data: msg });
 }
 

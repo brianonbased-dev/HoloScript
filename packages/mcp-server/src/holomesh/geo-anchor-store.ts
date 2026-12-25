@@ -7,6 +7,7 @@
  */
 
 import type { Pool } from 'pg';
+import { guardPostgresPool } from '../postgres-pool-options';
 import { createHoloMeshPostgresPoolOptions } from './postgres-pool-options';
 
 export interface GeoAnchorSafetyEnvelope {
@@ -299,7 +300,10 @@ export function createGeoAnchorStore(): GeoAnchorStore {
     try {
       // eslint-disable-next-line @typescript-eslint/no-var-requires
       const { Pool } = require('pg');
-      const pool = new Pool(createHoloMeshPostgresPoolOptions(databaseUrl));
+      const pool = guardPostgresPool(
+        new Pool(createHoloMeshPostgresPoolOptions(databaseUrl)),
+        'GeoAnchorStore'
+      );
       const backend = new PostgresGeoAnchorStoreBackend(pool);
       console.error('[GeoAnchorStore] PostgreSQL backend active (multi-instance)');
       return new GeoAnchorStore(backend, true);

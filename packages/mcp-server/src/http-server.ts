@@ -39,7 +39,7 @@ import {
 import { randomUUID, createHash } from 'crypto';
 import http from 'http';
 import { resolveServiceSecret, migrateEnvKeys } from './holokey-resolver';
-import { createRailwayPostgresPoolOptions } from './postgres-pool-options';
+import { guardPostgresPool, createRailwayPostgresPoolOptions } from './postgres-pool-options';
 import { getMcpServerSizing } from './server-sizing';
 import { handlePartnerRegistryValidateRoute } from './partner-registry-route';
 import { authenticateOrReject } from './security/authenticate-or-reject';
@@ -288,10 +288,13 @@ let tokenBackend: TokenStoreBackend | undefined;
 if (process.env.DATABASE_URL) {
   try {
     const { Pool } = require('pg') as typeof import('pg');
-    pgPool = new Pool(
-      createRailwayPostgresPoolOptions(process.env.DATABASE_URL, {
-        max: SERVER_SIZING.postgresPoolMax,
-      })
+    pgPool = guardPostgresPool(
+      new Pool(
+        createRailwayPostgresPoolOptions(process.env.DATABASE_URL, {
+          max: SERVER_SIZING.postgresPoolMax,
+        })
+      ),
+      'HttpServer'
     );
     tokenBackend = new PostgresTokenStore(pgPool);
     // Trust & Consent C1: absorb_check_credits for remote callers reads the
@@ -1528,9 +1531,7 @@ const httpServer = http.createServer(async (req, res) => {
 
   const clientIP = getClientIP(req);
 
-  if (
-    await enforceAnonymousFailClosed(req, res, req.method || 'GET', url || '', clientIP)
-  ) {
+  if (await enforceAnonymousFailClosed(req, res, req.method || 'GET', url || '', clientIP)) {
     return;
   }
 
@@ -2986,7 +2987,12 @@ const httpServer = http.createServer(async (req, res) => {
           'Content-Type': 'application/json; charset=utf-8',
           'Cache-Control': 'no-store',
         });
-        res.end(JSON.stringify({ error: 'login_required', error_description: 'Session assertion already used or expired.' }));
+        res.end(
+          JSON.stringify({
+            error: 'login_required',
+            error_description: 'Session assertion already used or expired.',
+          })
+        );
         return;
       }
       const code = oauth.createAuthorizationCode({
@@ -3147,7 +3153,10 @@ const httpServer = http.createServer(async (req, res) => {
       }
       const target = oauth.getGrant(grantsDelete[1]);
       if (!target || target.userId !== grantsUser || target.revokedAt) {
-        json(404, { error: 'not_found', error_description: 'No such connected app for this account.' });
+        json(404, {
+          error: 'not_found',
+          error_description: 'No such connected app for this account.',
+        });
         return;
       }
       oauth.revokeGrant(target.grantId);
@@ -3165,9 +3174,7 @@ const httpServer = http.createServer(async (req, res) => {
   // DELETE /oauth/clients/:id — revoke a client (Trust & Consent A4 / d)
   {
     const deleteMatch =
-      req.method === 'DELETE'
-        ? /^\/oauth\/clients\/([A-Za-z0-9_-]{1,128})$/.exec(url ?? '')
-        : null;
+      req.method === 'DELETE' ? /^\/oauth\/clients\/([A-Za-z0-9_-]{1,128})$/.exec(url ?? '') : null;
     if (deleteMatch) {
       const targetClientId = deleteMatch[1];
       const actorAuth = await authenticateRequest(req);
@@ -3391,7 +3398,10 @@ const httpServer = http.createServer(async (req, res) => {
       // RFC 6749 §5.2: an unknown, deleted or wrongly-authenticated client is
       // invalid_client (401), not invalid_grant.
       if (message.startsWith('unauthorized_client')) {
-        res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+        res.writeHead(400, {
+          'Content-Type': 'application/json; charset=utf-8',
+          'Cache-Control': 'no-store',
+        });
         res.end(JSON.stringify({ error: 'unauthorized_client', error_description: message }));
         return;
       }

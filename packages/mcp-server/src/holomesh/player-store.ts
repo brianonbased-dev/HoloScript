@@ -14,6 +14,7 @@
  */
 
 import type { Pool } from 'pg';
+import { guardPostgresPool } from '../postgres-pool-options';
 import { createHoloMeshPostgresPoolOptions } from './postgres-pool-options';
 
 // ── StoredPlayer Type ─────────────────────────────────────────────────────────
@@ -286,7 +287,10 @@ export function createPlayerStore(): PlayerStore {
     try {
       // eslint-disable-next-line @typescript-eslint/no-var-requires
       const { Pool } = require('pg');
-      const pool = new Pool(createHoloMeshPostgresPoolOptions(databaseUrl));
+      const pool = guardPostgresPool(
+        new Pool(createHoloMeshPostgresPoolOptions(databaseUrl)),
+        'PlayerStore'
+      );
       const backend = new PostgresPlayerStoreBackend(pool);
       console.error('[PlayerStore] PostgreSQL backend active (multi-instance)');
       return new PlayerStore(backend, true);

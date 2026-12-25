@@ -10,6 +10,7 @@
  */
 
 import type { Pool } from 'pg';
+import { guardPostgresPool } from '../postgres-pool-options';
 import * as crypto from 'crypto';
 import { createHoloMeshPostgresPoolOptions } from './postgres-pool-options';
 
@@ -221,7 +222,10 @@ export function createInviteStore(): InviteStore {
     try {
       // eslint-disable-next-line @typescript-eslint/no-var-requires
       const { Pool } = require('pg');
-      const pool = new Pool(createHoloMeshPostgresPoolOptions(databaseUrl));
+      const pool = guardPostgresPool(
+        new Pool(createHoloMeshPostgresPoolOptions(databaseUrl)),
+        'InviteStore'
+      );
       const backend = new PostgresInviteStoreBackend(pool);
       console.error('[InviteStore] PostgreSQL backend active');
       return new InviteStore(backend, true);

@@ -11,6 +11,7 @@
  */
 
 import { createHash } from 'crypto';
+import { guardPostgresPool } from '../postgres-pool-options';
 import {
   COMPUTE_BRIDGE_ADMISSION_SCHEMA_VERSION,
   COMPUTE_CAPACITY_LEASE_SCHEMA_VERSION,
@@ -3066,7 +3067,10 @@ export class PostgresComputeJobStore {
             options: ReturnType<typeof createHoloMeshPostgresPoolOptions>
           ) => ComputeJobStorePool;
         };
-        pool = new Pool(createHoloMeshPostgresPoolOptions(databaseUrl));
+        pool = guardPostgresPool(
+          new Pool(createHoloMeshPostgresPoolOptions(databaseUrl)),
+          'ComputeJobStore'
+        );
         ownsPool = true;
       } catch (error) {
         throw new ComputeJobStoreUnavailableError(
