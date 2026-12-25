@@ -9,7 +9,7 @@
  * MeshNode writes the answer on each mesh it draws; Falling and Walker read it from there, so what
  * they bump into is what is on the screen.
  */
-import { Box3, Matrix4, Mesh, type BufferGeometry, type Object3D } from 'three';
+import { Box3, Matrix4, Mesh, type BufferGeometry, type Object3D, type TorusGeometry } from 'three';
 import { readSceneMotion } from '@holoscript/core/compiler/scene-render-helpers';
 
 export interface SceneBody {
@@ -110,6 +110,8 @@ export function placed(body: DrawnBody): Box3 {
   return geometry.boundingBox!.clone().applyMatrix4(placeOf(body));
 }
 
+/** How many pieces a ring is taken as, to bump into. */
+const RING = 12;
 /** Something that stays and is this wide both ways is a ground. */
 const GROUND = 2;
 
@@ -124,12 +126,23 @@ export function unseenGround(solid: { box: Box3; falls: boolean }[]): number | n
   return solid.reduce((low, { box }) => Math.min(low, box.min.y), stays.length ? stays[0].box.min.y : 0);
 }
 
+/** A ring as short pieces of it, each of which has no hole. Its corners go round it `round` at a time, and one more to close it. */
+function ringOf(position: BufferGeometry['attributes'][string], round: number): number[][] {
+  return Array.from({ length: RING }, (_, piece) => {
+    const [from, to] = [piece, piece + 1].map((n) => Math.round((n * round) / RING));
+    const mine = Array.from({ length: position.count }, (_n, i) => i).filter((i) => i % (round + 1) >= from && i % (round + 1) <= to);
+    return mine.flatMap((i) => [position.getX(i), position.getY(i), position.getZ(i)]);
+  });
+}
+
 /** The corners of each solid part of a shape, placed by `matrix`. A hollow box has one part a wall, and a cut thing its own. */
-export function cornersOf(geometry: BufferGeometry, matrix: Matrix4, parts: boolean): number[][] {
+export function cornersOf(geometry: BufferGeometry, matrix: Matrix4, parts: boolean, rings = false): number[][] {
   const position = geometry.getAttribute('position');
+  const round = rings && geometry.type === 'TorusGeometry' ? (geometry as TorusGeometry).parameters.tubularSegments : 0;
   const each = parts && geometry.type === 'BufferGeometry' && position.count % 24 === 0 && position.count <= 24 * 6 ? 24 : position.count;
   const pieces: number[][] =
     (parts && geometry.userData.parts) ||
+    (round && ringOf(position, round)) ||
     Array.from({ length: position.count / each }, (_, piece) =>
       Array.from({ length: each * 3 }, (_n, i) => position.getComponent(piece * each + Math.floor(i / 3), i % 3))
     );

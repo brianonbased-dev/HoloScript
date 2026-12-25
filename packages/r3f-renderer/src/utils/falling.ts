@@ -5,18 +5,17 @@
  *
  * In a scene with no ground they land on the unseen one the visitor walks on (sceneBodies.ts).
  *
- * What is made of parts, and has no shape of its own, goes down as one piece until any part of it
- * touches something. Its parts keep their real shapes, for whoever walks there and for what lands on it.
- * It is not pushed along, does not bounce, and does not slide or tip.
+ * What is made of parts, and has no shape of its own, is one body with all of them in it. It is not
+ * pushed along, does not bounce, and does not slide or tip.
  *
  * What it does not do: only balls roll. Anything else keeps the way up it was given, so a box
  * lands and slides but never tips over. A shape with a hole or a dent counts as filled in, except
- * a `@hollow` box and a thing with a `cut`. What falls bumps with the parts written in it too,
+ * a `@hollow` box, a thing with a `cut`, and a ring that is a part of something. What falls bumps with the parts written in it too,
  * but a ball does not: it has to roll.
  */
-import { Box3, DoubleSide, MathUtils, Matrix4, Mesh, MeshBasicMaterial, Quaternion, Raycaster, Vector3, type BufferGeometry, type Object3D } from 'three';
+import { Box3, MathUtils, Matrix4, Quaternion, Vector3, type BufferGeometry, type Mesh, type Object3D } from 'three';
 import { PhysicsWorldImpl, type CollisionShape, type IVector3 } from '@holoscript/engine/physics';
-import { cornersOf, drawnBodies, placed, placeOf, unseenGround, type DrawnBody } from './sceneBodies';
+import { cornersOf, drawnBodies, placed, unseenGround, type DrawnBody } from './sceneBodies';
 
 const STEP = 1 / 180;
 /** A tab that slept, or a slow frame, moves on by at most this much. */
@@ -34,8 +33,6 @@ const BEYOND = 100;
 const GONE = 50;
 /** How quickly a rolling ball slows down on its own, in metres a second each second. */
 const ROLLING = 0.35;
-/** Nearer than this, two things touch. */
-const TOUCH = 1e-3;
 
 type Three = [number, number, number];
 const UNSEEN = 'unseen ground';
@@ -89,7 +86,7 @@ function shapesOf(body: DrawnBody, matrix: Matrix4) {
   matrix.decompose(place, turn, scale);
   const [x, y, z] = scale.toArray().map(Math.abs);
   const size = geometry.parameters;
-  if (geometry.type === 'SphereGeometry' && size && near(x, y, z)) {
+  if (!body.whole && geometry.type === 'SphereGeometry' && size && near(x, y, z)) {
     const ball = size.radius * x;
     return [{ shape: { type: 'sphere', radius: ball } as CollisionShape, middle: place.toArray() as Three, turn: NO_TURN, ball }];
   }
@@ -97,71 +94,35 @@ function shapesOf(body: DrawnBody, matrix: Matrix4) {
     const half = [(size.width * x) / 2, (size.height * y) / 2, (size.depth * z) / 2] as Three;
     return [{ shape: { type: 'box', halfExtents: half } as CollisionShape, middle: place.toArray() as Three, turn: turn.toArray() as typeof NO_TURN, ball: 0 }];
   }
-  if (!geometry.boundingBox) geometry.computeBoundingBox();
-  const { min, max } = geometry.boundingBox!;
-  const flat = max.z - min.z < 1e-6;
-  const all = [body.mesh, ...(body.parts ?? [])].flatMap((mesh) => {
-    if (mesh !== body.mesh) mesh.updateWorldMatrix(true, false);
-    return cornersOf(mesh.geometry, mesh === body.mesh ? matrix : mesh.matrixWorld, true);
-  });
-  const pieces = all.map((corners) => {
-    if (flat) {
-      const back = new Vector3(0, 0, -1).applyQuaternion(turn).multiplyScalar(BEHIND);
+  const pieces = [body.mesh, ...(body.parts ?? [])].flatMap((mesh) => cornersOf(mesh.geometry, mesh.matrixWorld, true, !!body.whole).map((corners) => {
+    if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+    const { min, max } = mesh.geometry.boundingBox!;
+    if (max.z - min.z < 1e-6) {
+      const back = new Vector3(0, 0, -1).transformDirection(mesh.matrixWorld).multiplyScalar(BEHIND);
       for (let i = 0, all = corners.length; i < all; i += 3)
         corners.push(corners[i] + back.x, corners[i + 1] + back.y, corners[i + 2] + back.z);
     }
     const { middle } = sizes(corners);
     const vertices = corners.map((n, i) => n - middle[i % 3]);
     return { shape: { type: 'convex', vertices } as CollisionShape, middle, turn: NO_TURN, ball: 0 };
-  });
-  if (!body.falls || body.whole || pieces.length === 1) return pieces;
+  }));
+  if (!body.falls || pieces.length === 1) return pieces;
   // What stays can be many bodies. What falls is one, so that all of it moves together.
   const { middle } = pieces[0];
   const children = pieces.map(({ shape, middle: at }) => ({ shape, offset: at.map((n, k) => n - middle[k]) as Three, rotation: NO_TURN }));
   return [{ shape: { type: 'compound', children } as CollisionShape, middle, turn: NO_TURN, ball: 0 }];
 }
 
-/** Something made of parts: how far it has come from where the scene put it, how far it can still go, and how fast it is. */
-interface Whole {
-  down: number;
-  left: number;
-  speed: number;
-}
-/** Surfaces are felt from both sides. */
-const BOTH_SIDES = new MeshBasicMaterial({ side: DoubleSide });
-
-/** A shape as it stands now, its corners, and the box it fits in. */
-function feeler(mesh: Mesh) {
-  mesh.updateWorldMatrix(true, false);
-  const felt = new Mesh(mesh.geometry, BOTH_SIDES);
-  felt.matrixWorld.copy(mesh.matrixWorld);
-  const [corners] = cornersOf(mesh.geometry, mesh.matrixWorld, false);
-  return { felt, corners, box: new Box3().setFromArray(corners) };
-}
-
-/** How far these parts can go straight down before one touches something, or reaches `ground`. */
-function room(parts: Mesh[], others: Mesh[], ground: number | null): number {
-  const falling = parts.map(feeler);
-  const under = others.map(feeler);
-  let far = ground === null ? Infinity : Math.max(0, Math.min(...falling.map(({ box }) => box.min.y)) - ground);
-  /** From each corner of one, up or down, to the other. */
-  const reach = (corners: number[], up: number, { felt, box }: ReturnType<typeof feeler>) => {
-    for (let i = 0; i < corners.length; i += 3) {
-      const [x, y, z] = [corners[i], corners[i + 1], corners[i + 2]];
-      if (x < box.min.x || x > box.max.x || z < box.min.z || z > box.max.z) continue;
-      const [hit] = new Raycaster(new Vector3(x, y - up * TOUCH, z), new Vector3(0, up, 0), 0, far + TOUCH).intersectObject(felt, false);
-      if (hit) far = Math.max(0, hit.distance - TOUCH);
-    }
-  };
-  for (const part of falling) {
-    const way = part.box.clone();
-    way.min.y = -Infinity;
-    for (const other of under.filter(({ box }) => way.intersectsBox(box))) {
-      reach(part.corners, -1, other);
-      reach(other.corners, 1, part);
-    }
-  }
-  return far > TOUCH ? far : 0;
+/** What is made of parts, as one body: the first of them, with the others going along. */
+function asOne(drawn: DrawnBody[]): DrawnBody[] {
+  const wholes = new Map<Object3D, DrawnBody>();
+  return drawn.filter((one) => {
+    if (!one.whole) return true;
+    const first = wholes.get(one.whole);
+    if (first) return void first.parts!.push(one.mesh);
+    Object.assign(one, { parts: [], bounce: 0 });
+    return wholes.set(one.whole, one);
+  });
 }
 
 function movesItself(mesh: Object3D): boolean {
@@ -172,7 +133,6 @@ function movesItself(mesh: Object3D): boolean {
 export class Falling {
   private world = new PhysicsWorldImpl({ gravity: [0, -GRAVITY, 0], fixedTimestep: STEP, maxSubsteps: 1, contactSlop: SLOP });
   private things = new Map<Object3D, Thing>();
-  private wholes = new Map<Object3D, Whole>();
   private lowest = 0;
   /** How high the unseen ground is, if the scene needs one. */
   private ground: number | null = null;
@@ -189,36 +149,12 @@ export class Falling {
   /** Move on by `seconds`, among whatever is drawn under `root` now. Says whether anything moved. */
   update(root: Object3D, seconds: number): boolean {
     this.meet(drawnBodies(root));
-    const came = this.lower(Math.min(seconds, LONGEST));
     const falling = this.falling;
-    if (!falling.length) return came;
+    if (!falling.length) return false;
     this.spare += Math.min(seconds, LONGEST);
     let steps = 0;
     for (; this.spare >= STEP; this.spare -= STEP, steps++) this.step(falling);
-    return (steps > 0 && falling.map((thing) => this.show(thing)).some(Boolean)) || came;
-  }
-
-  /** What is made of parts goes further down. */
-  private lower(seconds: number): boolean {
-    const going = [...this.wholes].filter(([, { left }]) => left > 0);
-    for (const [whole, on] of going) {
-      on.speed = Math.min(FASTEST, on.speed + GRAVITY * seconds);
-      const by = Math.min(on.left, on.speed * seconds);
-      on.down += by;
-      // Far below everything there is nobody left to see it.
-      on.left = on.down > GONE + 1000 ? 0 : on.left - by;
-      whole.position.y -= by;
-      whole.updateMatrixWorld(true);
-      if (on.left > 0) continue;
-      on.speed = 0;
-      // Its parts are taken in again, where they are now.
-      for (const [mesh, thing] of this.things)
-        if (thing.body.whole === whole) {
-          this.forget(thing);
-          this.things.delete(mesh);
-        }
-    }
-    return going.length > 0;
+    return steps > 0 && falling.map((thing) => this.show(thing)).some(Boolean);
   }
 
   /**
@@ -228,6 +164,8 @@ export class Falling {
   push(at: Three, tall: number, radius: number, way: [number, number]): [number, number] {
     const back: [number, number] = [0, 0];
     for (const thing of this.falling) {
+      // They walk round its parts, and through its gate (walker.ts).
+      if (thing.body.whole) continue;
       const { position, linearVelocity } = this.world.getBody(thing.ids[0])!;
       const [x, y, z] = position as unknown as Three;
       if (y + thing.half[1] < at[1] + 0.02 || y - thing.half[1] > at[1] + tall) continue;
@@ -254,13 +192,7 @@ export class Falling {
   stop(): void {
     for (const thing of this.things.values()) this.forget(thing);
     this.things.clear();
-    for (const whole of this.wholes.keys()) this.putBack(whole);
     this.lay(null);
-  }
-
-  private putBack(whole: Object3D): void {
-    if (!whole.userData.driven) whole.position.y += this.wholes.get(whole)?.down ?? 0;
-    this.wholes.delete(whole);
   }
 
   private forget(thing: Thing): void {
@@ -283,20 +215,20 @@ export class Falling {
       this.stop();
       return;
     }
-    for (const one of drawn) {
-      const { mesh, whole } = one;
-      const falls = one.falls && !whole;
+    for (const one of asOne(drawn)) {
+      const { mesh, falls } = one;
       here.add(mesh);
-      const holder = falls ? mesh.parent : null;
+      const holder = falls ? (one.whole ?? mesh.parent) : null;
+      const parts = one.parts ?? [];
+      const all = [mesh, ...parts];
+      all.forEach((each) => each.updateWorldMatrix(true, false));
       // What falls is known by its place in the scene, not by where it has got to.
-      if (falls) mesh.updateMatrix();
-      const where = [...(falls ? mesh.matrix : placeOf(one)).elements];
-      const parts = (one.parts ?? []).map((part) => [part.geometry.uuid, ...part.matrix.elements].join());
-      const key = [mesh.geometry.uuid, ...parts, falls, one.mass, one.friction, one.bounce].join();
+      const home = holder ? holder.matrixWorld.clone().invert() : new Matrix4();
+      const where = all.flatMap((each) => (each !== mesh && movesItself(each) ? [] : home.clone().multiply(each.matrixWorld).elements));
+      const key = [...all.map(({ geometry }) => geometry.uuid), falls, one.mass, one.friction, one.bounce].join();
       const had = this.things.get(mesh);
       if (had?.key === key && had.where.every((n, i) => Math.abs(n - where[i]) < 1e-5)) continue;
       if (had) this.forget(had);
-      if (had && whole && !movesItself(mesh)) this.putBack(whole);
       if (!had || !movesItself(mesh)) same = false;
       this.things.set(mesh, this.make(one, holder, key, where));
       changed = true;
@@ -312,22 +244,10 @@ export class Falling {
     const ground = unseenGround([...this.things.values()].map(({ box, body }) => ({ box, falls: body.falls })));
     // The ground does not bob up and down with a thing that does.
     this.lay(same && ground !== null && this.ground !== null ? Math.min(ground, this.ground) : ground);
-    if (!same) this.support(drawn);
     const floors = [...this.things.values()].filter((thing) => !thing.holder);
     this.lowest = Math.min(...[...this.things.values()].map((t) => t.from.y - t.half[1]), ...floors.map((t) => t.from.y));
     // Nothing sleeps through the floor being taken away.
     for (const { ids } of this.falling) this.world.setLinearVelocity(ids[0], this.world.getBody(ids[0])!.linearVelocity as IVector3);
-  }
-
-  /** Work out how far each thing made of parts can go from where it is now. */
-  private support(drawn: DrawnBody[]): void {
-    const before = this.wholes;
-    this.wholes = new Map();
-    for (const whole of new Set(drawn.flatMap((one) => one.whole ?? []))) {
-      const parts = drawn.filter((one) => one.whole === whole).map(({ mesh }) => mesh);
-      const others = drawn.filter((one) => one.whole !== whole && (!one.falls || one.whole)).map(({ mesh }) => mesh);
-      this.wholes.set(whole, { down: 0, speed: 0, ...before.get(whole), left: room(parts, others, this.ground) });
-    }
   }
 
   /** Put the unseen ground at this height, or take it away. */
@@ -400,7 +320,10 @@ export class Falling {
       const was = [x, y, z];
       const held = touching.get(id);
       const speed = Math.hypot(x, z);
-      if (held !== undefined && speed > 0) {
+      if (thing.body.whole) {
+        x = z = 0;
+        this.world.setPosition(id, [thing.from.x, (now.position as unknown as Three)[1], thing.from.z]);
+      } else if (held !== undefined && speed > 0) {
         const slow = thing.ball ? ROLLING + speed * 0.4 : Math.min(held, thing.body.friction) * GRAVITY;
         const left = Math.max(0, speed - slow * STEP) / speed;
         if (thing.ball) roll(thing, x, z);

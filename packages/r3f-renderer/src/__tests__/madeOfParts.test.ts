@@ -3,8 +3,8 @@
  * the name, and it lands and is bumped into by its parts. Shapes put together as MeshNode does.
  */
 import { describe, expect, it, vi } from 'vitest';
-import { Box3, BoxGeometry, Group, Mesh, MeshBasicMaterial, Scene, SphereGeometry } from 'three';
-import { bodyOf } from '../utils/sceneBodies';
+import { Box3, BoxGeometry, Group, Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry, Scene, SphereGeometry, TorusGeometry, Vector3, type BufferGeometry } from 'three';
+import { bodyOf, cornersOf } from '../utils/sceneBodies';
 import { Falling } from '../utils/falling';
 import { openingView, thingsIn } from '../utils/openingView';
 import { thingsIn as thingsForAgents } from '../utils/being';
@@ -98,18 +98,84 @@ describe('something made of parts', () => {
     }
     expect(foot(it)).toBeCloseTo(0, 2);
   });
-  it('is worked out when it starts and when it lands, not in every frame between', () => {
+  it('is worked out when it starts, and not again', () => {
     const it = lamp([0, 5, 0]);
     const root = world(ground(), it);
-    const work = ['make', 'support'].map((name) => vi.spyOn(Falling.prototype as unknown as Record<string, () => void>, name));
+    const make = vi.spyOn(Falling.prototype as unknown as { make: () => void }, 'make');
     const falling = after(0.1, root);
-    work.forEach((one) => one.mockClear());
-    after(0.5, root, falling);
-    expect(foot(it)).toBeGreaterThan(1);
-    expect(work.map((one) => one.mock.calls.length)).toEqual([0, 0]);
+    expect(make).toHaveBeenCalledTimes(2);
+    after(4, root, falling);
+    expect(foot(it)).toBeCloseTo(0, 2);
+    expect(make).toHaveBeenCalledTimes(2);
+    make.mockRestore();
+  });
+  it('rests on a loose crate without pressing it into the floor', () => {
+    const crate = thing([0, 3, 0], [1, 1, 1], FALLS);
+    const it = made([0, 6, 0], FALLS, thing([0, 0, 0]));
+    after(6, world(ground(), crate, it));
+    expect(foot(crate)).toBeCloseTo(0, 2);
+    expect(foot(it)).toBeCloseTo(1, 2);
+  });
+  it('a ring of it goes down over a post, and a sheet of it is no thicker than it looks', () => {
+    const shaped = (geometry: BufferGeometry, y: number) => {
+      const one = thing([0, y, 0]);
+      (one.children[0] as Mesh).geometry = geometry;
+      one.children[0].rotation.x = -Math.PI / 2;
+      return one;
+    };
+    const ring = made([0, 3, 0], FALLS, shaped(new TorusGeometry(0.5, 0.15, 16, 48), 0));
+    after(4, world(ground(), thing([0, 0.5, 0], [0.2, 1, 0.2]), ring));
+    expect(foot(ring)).toBeCloseTo(0, 2);
+    const roof = made([0, 3, 0], FALLS, shaped(new PlaneGeometry(2, 2), 0), shaped(new BoxGeometry(0.2, 0.2, 1), -0.5));
+    after(4, world(ground(), roof));
+    expect(foot(roof)).toBeCloseTo(0, 2);
+  });
+  it('a ring is taken in pieces that leave no gap', () => {
+    const pieces = cornersOf(new TorusGeometry(0.5, 0.15, 8, 30), new Matrix4(), true, true);
+    expect(pieces).toHaveLength(12);
+    const spots = pieces.map((all) => new Set(Array.from({ length: all.length / 3 }, (_, i) => all.slice(i * 3, i * 3 + 3).map((n) => (n + 0).toFixed(3).replace('-0.000', '0.000')).join())));
+    spots.forEach((one, i) => expect([...one].filter((at) => spots[(i + 1) % 12].has(at)).length).toBeGreaterThanOrEqual(8));
+  });
+  it('lands on its lowest part when the first is a ball, and does not bounce', () => {
+    const it = made([0, 4, 0], FALLS, thing([0, 0, 0], [1, 1, 1], { rigidBody: { restitution: 0.9 } }, true), thing([0, -1, 0]));
+    const root = world(ground(), it);
+    const falling = after(1.2, root);
+    for (let i = 0; i < 60; i++) {
+      after(1 / 60, root, falling);
+      expect(foot(it)).toBeCloseTo(0, 2);
+    }
+  });
+  it('starts again when a part of it is moved or given another shape', () => {
+    const it = lamp([0, 5, 0]);
+    const root = world(ground(), it);
+    const falling = after(3, root);
+    const [post, arm] = (it.children[0].children as Group[]).map(({ children }) => children[0] as Mesh);
+    arm.position.y = -2;
     after(3, root, falling);
-    expect(work.map((one) => one.mock.calls.length)).toEqual([2, 1]);
-    work.forEach((one) => one.mockRestore());
+    expect(foot(it)).toBeCloseTo(0, 2);
+    expect(new Box3().setFromObject(post, true).min.y).toBeGreaterThan(1);
+    arm.position.y = 3;
+    after(3, root, falling);
+    post.geometry = new BoxGeometry(1, 2, 1);
+    after(3, root, falling);
+    expect(foot(it)).toBeCloseTo(0, 2);
+  });
+  it('does not push back somebody who stands in the gap of it', () => {
+    const it = made([0, 1, 0], FALLS, thing([0, 0, 0], [0.4, 2, 0.4]), thing([2, 0, 0], [0.4, 2, 0.4]));
+    const falling = after(1, world(ground(), it));
+    expect(falling.push([0.35, 0, 0], 1.7, 0.3, [0, 0])).toEqual([0, 0]);
+  });
+  it('is not moved by a ball that hits its side', () => {
+    const it = made([0, 1, 0], FALLS, thing([0, 0, 0], [1, 2, 1]));
+    const ball = thing([-1.5, 0.3, 0], [0.6, 0.6, 0.6], FALLS, true);
+    const root = world(ground(), it, ball);
+    const falling = after(1, root);
+    for (let i = 0; i < 60; i++) {
+      falling.push([ball.children[0].getWorldPosition(new Vector3()).x - 0.4, 0, 0], 1.7, 0.3, [3, 0]);
+      after(1 / 60, root, falling);
+    }
+    expect(new Box3().setFromObject(it, true).min.x).toBeCloseTo(-0.5, 2);
+    expect(new Box3().setFromObject(ball, true).max.x).toBeLessThan(-0.45);
   });
   it('a ball lands in the yard between its walls, not on top of them', () => {
     const wall = (x: number, z: number, along: boolean) => thing([x, 1.5, z], along ? [6, 3, 0.4] : [0.4, 3, 6]);
