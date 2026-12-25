@@ -17,7 +17,8 @@
 
 import type { Pool, PoolClient } from 'pg';
 import type { Team, TeamMessage } from './types';
-import { mergeTeamMessagesById } from './team-message-union';
+import { nextEntries, type RoomEntry } from './room-record';
+import { allTeamMessagesById, mergeTeamMessagesById } from './team-message-union';
 import { guardPostgresPool } from '../postgres-pool-options';
 import {
   createHoloMeshPostgresPoolOptions,
@@ -55,6 +56,16 @@ CREATE TABLE IF NOT EXISTS holomesh_teams (
   updated_at  TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 CREATE INDEX IF NOT EXISTS idx_holomesh_teams_updated ON holomesh_teams (updated_at);
+CREATE TABLE IF NOT EXISTS holomesh_room_record (
+  team_id     TEXT NOT NULL,
+  seq         INTEGER NOT NULL,
+  message_id  TEXT NOT NULL,
+  event_hash  TEXT NOT NULL,
+  event       TEXT NOT NULL,
+  artifact    TEXT NOT NULL,
+  PRIMARY KEY (team_id, seq),
+  UNIQUE (team_id, message_id)
+);
 `;
 
 // ── TeamStoreBackend Interface ────────────────────────────────────────────────
@@ -64,6 +75,8 @@ export interface TeamStoreBackend {
   set(teamId: string, team: Team): Promise<void>;
   /** Add or update messages without touching the rest of the team. Returns the saved list. */
   mergeMessages(teamId: string, messages: TeamMessage[]): Promise<TeamMessage[]>;
+  /** The room record after line `after`. Absent when the record is kept elsewhere. */
+  readRecord?(teamId: string, after: number, limit: number): Promise<RoomEntry[]>;
   delete(teamId: string): Promise<void>;
   getAll(): Promise<Map<string, Team>>;
   close?(): Promise<void>;
@@ -202,6 +215,7 @@ export class PostgresTeamStoreBackend implements TeamStoreBackend {
     await this.inOrder(teamId, () =>
       this.withLockedRow(teamId, true, async (client, stored) => {
         const own = (team as TeamWithMessages).messages;
+        await this.record(client, teamId, stored, own);
         const messages = mergeTeamMessagesById(stored, own);
         const data = messages.length > 0 ? { ...team, messages } : team;
         await client.query(
@@ -215,6 +229,7 @@ export class PostgresTeamStoreBackend implements TeamStoreBackend {
   async mergeMessages(teamId: string, messages: TeamMessage[]): Promise<TeamMessage[]> {
     return this.inOrder(teamId, () =>
       this.withLockedRow(teamId, false, async (client, stored) => {
+        await this.record(client, teamId, stored, messages);
         const merged = mergeTeamMessagesById(stored, messages);
         await client.query(
           `UPDATE holomesh_teams
@@ -227,6 +242,59 @@ export class PostgresTeamStoreBackend implements TeamStoreBackend {
     );
   }
 
+  /**
+   * Add every message the record does not have yet. It runs in the transaction
+   * that saves the messages, under the row lock, so a message and its line are
+   * saved together or not at all, and two servers cannot continue the same line.
+   */
+  private async record(
+    client: PoolClient,
+    teamId: string,
+    stored: TeamMessage[] | undefined,
+    own: TeamMessage[] | undefined
+  ): Promise<void> {
+    const messages = allTeamMessagesById(stored, own);
+    if (messages.length === 0) return;
+    const known = await client.query(
+      'SELECT message_id FROM holomesh_room_record WHERE team_id = $1 AND message_id = ANY($2)',
+      [teamId, messages.map((message) => message.id)]
+    );
+    const recorded = new Set(known.rows.map((row) => row.message_id));
+    const fresh = messages.filter((message) => !recorded.has(message.id));
+    if (fresh.length === 0) return;
+    const last = await client.query(
+      `SELECT seq, event_hash AS hash FROM holomesh_room_record
+       WHERE team_id = $1 ORDER BY seq DESC LIMIT 1`,
+      [teamId]
+    );
+    // Already saved but not recorded: older than the record, or from an older server.
+    const saved = new Set((stored ?? []).map((message) => message.id));
+    const entries = nextEntries(teamId, last.rows[0], fresh, (message) => saved.has(message.id));
+    await client.query(
+      `INSERT INTO holomesh_room_record (team_id, seq, message_id, event_hash, event, artifact)
+       SELECT $1, * FROM unnest($2::int[], $3::text[], $4::text[], $5::text[], $6::text[])`,
+      [
+        teamId,
+        entries.map((entry) => entry.seq),
+        entries.map((entry) => entry.messageId),
+        entries.map((entry) => entry.hash),
+        entries.map((entry) => entry.event),
+        entries.map((entry) => entry.artifact),
+      ]
+    );
+  }
+
+  async readRecord(teamId: string, after: number, limit: number): Promise<RoomEntry[]> {
+    await this.ensureReady();
+    const { rows } = await this.pool.query(
+      `SELECT seq, message_id AS "messageId", event_hash AS hash, event, artifact
+       FROM holomesh_room_record WHERE team_id = $1 AND seq > $2 ORDER BY seq LIMIT $3`,
+      [teamId, after, limit]
+    );
+    return rows as RoomEntry[];
+  }
+
+  /** The room record stays: it is what shows that a team existed and what it said. */
   async delete(teamId: string): Promise<void> {
     await this.inOrder(teamId, async () => {
       await this.ensureReady();
@@ -472,6 +540,11 @@ export class TeamStore {
     const team = this.local.get(teamId) as TeamWithMessages | undefined;
     if (team) team.messages = mergeTeamMessagesById(saved, team.messages);
     return saved;
+  }
+
+  async readRecord(teamId: string, after: number, limit: number): Promise<RoomEntry[]> {
+    if (!this.backend.readRecord) throw new Error('this team store keeps no room record');
+    return this.backend.readRecord(teamId, after, limit);
   }
 
   /** Persist a single team immediately (awaitable) */

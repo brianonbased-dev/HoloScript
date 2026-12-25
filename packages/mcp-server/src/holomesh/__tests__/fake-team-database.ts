@@ -3,13 +3,18 @@ import type { Pool } from 'pg';
 import { teamMessageStore, teamStore } from '../state';
 import { PostgresTeamStoreBackend } from '../team-store';
 
+const LINES = '(record lines)';
+
 /**
- * Stand-in for the one table team-store.ts uses. Rows are text, so two servers
+ * Stand-in for the two tables team-store.ts uses. Rows are text, so two servers
  * never share an object by accident, and `FOR UPDATE` makes a second locker
  * wait for COMMIT as PostgreSQL does.
  */
 export class FakeDatabase {
   rows = new Map<string, string>();
+  /** holomesh_room_record, one object per line. */
+  record: Record<string, unknown>[] = [];
+  failRecord = false;
   down = false;
   failUpdate = false;
   destroyed = 0;
@@ -18,6 +23,35 @@ export class FakeDatabase {
   private run(sql: string, args: unknown[], staged: Map<string, string>) {
     const id = args[0] as string;
     const current = () => staged.get(id) ?? this.rows.get(id);
+    if (/holomesh_room_record/.test(sql) && !/^CREATE/.test(sql)) {
+      const lines = this.record.filter((line) => line.team_id === id);
+      if (/^INSERT/.test(sql)) {
+        if (this.failRecord) throw new Error('record failed');
+        const [, seq, message_id, event_hash, event, artifact] = args as [string, ...unknown[][]];
+        const added = seq.map((n, i) => ({
+          team_id: id,
+          seq: n,
+          message_id: message_id[i],
+          event_hash: event_hash[i],
+          event: event[i],
+          artifact: artifact[i],
+        }));
+        if (added.some((a) => lines.some((l) => l.seq === a.seq)))
+          throw new Error('duplicate line');
+        staged.set(LINES, JSON.stringify(added));
+        return { rows: [] };
+      }
+      if (/^SELECT message_id/.test(sql)) {
+        return { rows: lines.filter((l) => (args[1] as unknown[]).includes(l.message_id)) };
+      }
+      if (/LIMIT 1$/.test(sql)) {
+        const last = lines.at(-1);
+        return { rows: last ? [{ seq: last.seq, hash: last.event_hash }] : [] };
+      }
+      const [after, limit] = args.slice(1) as number[];
+      const page = lines.filter((l) => (l.seq as number) > after).slice(0, limit);
+      return { rows: page.map((l) => ({ ...l, messageId: l.message_id, hash: l.event_hash })) };
+    }
     if (/^INSERT/.test(sql) && /DO NOTHING/.test(sql)) {
       if (current() === undefined) staged.set(id, '{}');
     } else if (/^INSERT/.test(sql)) {
@@ -64,7 +98,10 @@ export class FakeDatabase {
             await previous;
           }
           if (text === 'COMMIT') {
-            for (const [key, value] of staged) this.rows.set(key, value);
+            for (const [key, value] of staged) {
+              if (key === LINES) this.record.push(...JSON.parse(value));
+              else this.rows.set(key, value);
+            }
             staged = new Map();
             unlock?.();
             unlock = undefined;

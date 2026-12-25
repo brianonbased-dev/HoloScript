@@ -27,6 +27,7 @@ import {
 } from './export-session';
 import { serializeLedger, deserializeLedger } from './identity/token-ledger';
 import { createTeamStore, type TeamStore } from './team-store';
+import { RoomFolders, type RoomEntry } from './room-record';
 import { mergeTeamMessagesById } from './team-message-union';
 import { createStateStore, type StateStoreBackend } from './state-store';
 import { createPlayerStore, type PlayerStore, type StoredPlayer } from './player-store';
@@ -580,6 +581,19 @@ function includeSideMessages(teamId: string): void {
   if (team && side?.length) team.messages = mergeTeamMessagesById(side, team.messages);
 }
 
+/** Room records of a server without a database, next to its other files. */
+const roomFolders = new RoomFolders(path.join(HOLOMESH_DATA_DIR, 'rooms'));
+
+/** Lines of a team's room record after line `after`, oldest first. */
+export async function readRoomRecord(
+  teamId: string,
+  after: number,
+  limit: number
+): Promise<RoomEntry[]> {
+  if (teamStore.usesPostgres) return teamStore.readRecord(teamId, after, limit);
+  return roomFolders.read(teamId, after, limit);
+}
+
 export function persistTeamStore(): void {
   // Pattern Gamma write-path fix (2026-05-04): when Postgres is active,
   // route handlers mutate cached Team objects in place (e.g. team.taskBoard.push)
@@ -593,6 +607,16 @@ export function persistTeamStore(): void {
       teamStore.set(team.id, team);
     }
     return;
+  }
+
+  for (const team of teamStore.values()) {
+    try {
+      roomFolders.record(team.id, teamMessageStore.get(team.id) || []);
+    } catch (e: unknown) {
+      // As with the files below, a full disk is reported and the server goes on.
+      // The next save tries these messages again.
+      console.warn('[HoloMesh] room record failed:', e instanceof Error ? e.message : String(e));
+    }
   }
 
   const teams = Array.from(teamStore.values()).map((t) => ({

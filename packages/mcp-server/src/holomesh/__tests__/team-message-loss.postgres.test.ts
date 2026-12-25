@@ -4,12 +4,13 @@
  */
 import { randomUUID } from 'node:crypto';
 import { Pool } from 'pg';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   PostgresTeamStoreBackend,
   TeamStore,
   createTeamStorePostgresPoolOptions,
 } from '../team-store';
+import { checkRoomRecord } from '../room-record';
 import type { Team, TeamMessage } from '../types';
 
 type Stored = Team & { messages?: TeamMessage[] };
@@ -53,7 +54,17 @@ describe.skipIf(!databaseUrl)('two servers and one team on PostgreSQL', () => {
     a.set(teamId, { id: teamId, name: 'T', members: [], taskBoard: [], messages: [] } as never);
     await a.persist(teamId);
   });
+  afterEach(async () => {
+    // Whatever a scenario did, each saved message has its line and the chain holds.
+    const entries = await a.readRecord(teamId, 0, 1000);
+    const messages = (await row())?.messages ?? [];
+    expect(checkRoomRecord(entries, { messages }).errors).toEqual([]);
+    expect(entries.map((entry) => entry.messageId).sort()).toEqual(
+      messages.map((m) => m.id).sort()
+    );
+  });
   afterAll(async () => {
+    await pools[0]?.query(`DELETE FROM holomesh_room_record WHERE team_id LIKE 'team_loss_%'`);
     await pools[0]?.query(`DELETE FROM holomesh_teams WHERE id LIKE 'team_loss_%'`);
     await Promise.all(pools.map((pool) => pool.end()));
   });

@@ -39,6 +39,7 @@ import { handleLotusRoutes } from './routes/lotus-routes';
 import { handleSecretsBrokerRoutes } from './routes/secrets-broker-routes';
 import { handlePublicDiscoveryRoutes } from './routes/public-discovery-routes';
 import { handleInviteRoutes } from './routes/invite-routes';
+import { handleRecordRoutes } from './routes/record-routes';
 import { handleStoryWeaverGenerationRoutes } from './routes/storyweaver-generation-routes';
 import { handleWebhookRoutes } from './routes/webhook-routes';
 import { handleGithubWebhookRoutes } from './routes/github-webhook-routes';
@@ -344,6 +345,7 @@ export async function handleHoloMeshRoute(
   if (await handleAttestationRoutes(req, res, pathname, method, url)) return true;
   if (await handleCustodialWalletRoutes(req, res, pathname, method, url)) return true;
   if (await handleLotusRoutes(req, res, pathname, method, url)) return true;
+  if (await handleRecordRoutes(req, res, pathname, method, url)) return true;
   if (await handleTeamRoutes(req, res, pathname, method, url)) return true;
   if (await handleKnowledgeRoutes(req, res, pathname, method, url)) return true;
   if (await handleTokenRoutes(req, res, pathname, method, url)) return true;

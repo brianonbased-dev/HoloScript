@@ -16,8 +16,8 @@ function combine(earlier: TeamMessage | undefined, later: TeamMessage): TeamMess
   return { ...later, readBy, ...(readAt ? { readAt } : {}) };
 }
 
-/** Union by id, oldest first. For the same id, `later` wins except for read marks. */
-export function mergeTeamMessagesById(
+/** Union by id, oldest first, without the limit. The room record needs every message. */
+export function allTeamMessagesById(
   earlier: TeamMessage[] | undefined,
   later: TeamMessage[] | undefined
 ): TeamMessage[] {
@@ -27,7 +27,15 @@ export function mergeTeamMessagesById(
       byId.set(msg.id, combine(byId.get(msg.id), msg));
     }
   }
-  return [...byId.values()]
-    .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
-    .slice(-TEAM_MESSAGE_CAP);
+  return [...byId.values()].sort(
+    (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
+  );
+}
+
+/** Union by id, oldest first. For the same id, `later` wins except for read marks. */
+export function mergeTeamMessagesById(
+  earlier: TeamMessage[] | undefined,
+  later: TeamMessage[] | undefined
+): TeamMessage[] {
+  return allTeamMessagesById(earlier, later).slice(-TEAM_MESSAGE_CAP);
 }
