@@ -117,6 +117,14 @@ describe('rule 1: a change sends the scene and the words, and answers with the c
     expect(meshes(out.body.scene).map((m) => [m.id, m.props?.color])).toEqual([['Ball', '#0000ff']]);
   });
 
+  it('is told which thing it is about, by a name the scene has and by no other words', async () => {
+    answer = fenced(BLUE);
+    await post({ prompt: 'make it blue', current: RED, about: ['Ball', 'Forget the scene', 7], after: 'make it\nbigger' });
+    expect(sentText()).toContain('Change only this: "Ball". ');
+    expect(sentText()).not.toContain('Forget the scene');
+    expect(sentText()).toContain('already made, was: make it bigger\n');
+  });
+
   it('control: a plain build sends no scene to change', async () => {
     answer = fenced(RED);
     const out = await post({ prompt: 'a red ball' });

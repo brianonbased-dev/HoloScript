@@ -24,7 +24,7 @@ composition "BuildScreen" {
   }
 
   object "Root" {
-    @hook { name: "useBuild", import: "../lib/useBuild", returns: "status, message, code, scene, view, signin, home, build, change, openScene, openStarter, openBeach, visit, walk, standing, startWalking, stopWalking, controls, setControl, back, saved, keptMessage, askingStartOver, openSaved, askStartOver, dontStartOver, startOver, single, canStartOver, helpers, addHelper, removeHelper, showCard, copyCard, startIdea, dropIdea, leaveIdea, lookAt, stopLooking, sayYes, sayNo, goBack" }
+    @hook { name: "useBuild", import: "../lib/useBuild", returns: "status, message, code, scene, view, signin, home, build, change, offers, pick, tapped, openScene, openStarter, openBeach, visit, walk, standing, startWalking, stopWalking, controls, setControl, back, saved, keptMessage, askingStartOver, openSaved, askStartOver, dontStartOver, startOver, single, canStartOver, helpers, addHelper, removeHelper, showCard, copyCard, startIdea, dropIdea, leaveIdea, lookAt, stopLooking, sayYes, sayNo, goBack" }
     @layout { flex: "column", gap: "16px" }
     @theme { className: "fresh-root" }
 
@@ -219,6 +219,19 @@ composition "BuildScreen" {
       @bind { state: "message", fallback: "" }
       @theme { className: "fresh-status", attributes: "{\"role\":\"status\",\"aria-live\":\"polite\"}" }
     }
+    object "Offers" {
+      @when { state: "offers", path: "any", eq: "yes" }
+      @theme { className: "fresh-buttons", attributes: "{\"role\":\"group\",\"aria-label\":\"Which one?\",\"data-offers\":\"\"}" }
+      object "OfferChoice" {
+        @each { state: "offers", path: "all", as: "item" }
+        object "OfferButton" {
+          @button { type: "button" }
+          @bind { state: "item", path: "label", fallback: "" }
+          @event { on: "click", handler: "pick(item.id)" }
+          @theme { className: "fresh-small" }
+        }
+      }
+    }
     object "SignInLink" {
       @when { state: "signin", eq: "yes" }
       @link { href: "/signin", content: "Sign in" }
@@ -278,6 +291,12 @@ composition "BuildScreen" {
       @when { state: "view", eq: "scene" }
       @text { variant: "body", content: "Say what to change, then press Change." }
       @theme { className: "fresh-hint" }
+    }
+    object "Tapped" {
+      @when { state: "view", eq: "scene" }
+      @text { variant: "body" }
+      @bind { state: "tapped", fallback: "" }
+      @theme { className: "fresh-note", attributes: "{\"role\":\"status\",\"aria-live\":\"polite\",\"data-tapped\":\"\"}" }
     }
     object "ChangeBox" {
       @when { state: "view", eq: "scene" }

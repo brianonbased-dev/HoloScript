@@ -11,6 +11,7 @@ import { TextSign } from './TextSign';
 import { sameWorld, worldsOf } from '../utils/doors';
 import { DrawnTogether } from '../utils/drawnTogether';
 import { sceneForWindow } from '../utils/sceneForWindow';
+import { useTapped } from '../utils/tapped';
 import type { Hands } from '../utils/walkAround';
 import { waysIn, type WorldWays } from '../utils/ways';
 import type { Walking } from './SceneBodies';
@@ -117,11 +118,12 @@ function World(props: WorldProps): ReactElement {
   const together = useMemo(() => new DrawnTogether(() => root.current), []);
   useLayoutEffect(() => together.gather());
   useLayoutEffect(() => () => together.clear(), [together]);
+  const onPointerUp = useTapped(root);
   const drawn = createElement(ReactionsContext.Provider, { value: here ? pointer : null }, renderSceneIRNode(node, props));
   return createElement(
     SceneSurroundings,
     { node: props.node, root, here, arrival, hands, onDoor, byHand: props.lookAround, falls: props.falls, walk: props.walk, ways: props.ways, walking },
-    createElement('group', { ref: root, visible: here }, drawn),
+    createElement('group', { ref: root, visible: here, onPointerUp }, drawn),
     createElement('primitive', { object: together.group, visible: here }),
     here && (props.lookAround || props.walk) ? createElement(SceneControls, { node: scene, root, walking: !!props.walk, hands, walker: walking, ways: props.ways, look: props.controls, leads, use: (key: string) => pointer?.click(key) }) : null
   );

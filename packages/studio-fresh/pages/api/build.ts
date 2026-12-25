@@ -5,7 +5,8 @@
  * To change a scene, the visitor's page sends it back as `current` with the words. It
  * must read cleanly here first (the same reading as an AI answer), or nothing is sent to
  * the AI. The house AI gets the scene and the words and answers with the whole changed
- * scene. Every failure of a change says "Your scene was not changed.", and an answer that
+ * scene. The page also says which things the words are about (`about`, from lib/whichOne.ts) and what
+ * the change before was (`after`). Every failure of a change says "Your scene was not changed.", and an answer that
  * draws the same scene as before is a failure too: the visitor is told nothing changed.
  *
  * The answer carries the scene twice: as the text the AI wrote (code) and as scene data
@@ -43,6 +44,8 @@ import { minimalClaims, signInState } from '../../lib/auth';
 import { SESSION_COOKIE } from '../../lib/session';
 import { gatherParts } from '../../lib/gatherParts';
 import { MAX_SCENE_CHARS, readScene } from '../../lib/sceneFromCode';
+import { plainLine } from '../../lib/whatChanged';
+import { thingsIn } from '../../lib/whichOne';
 import { notShownNote, studioGuide } from '../../lib/whatStudioShows';
 
 export const MAX_PROMPT_CHARS = 2000;
@@ -110,13 +113,17 @@ function open(pasted: unknown, res: NextApiResponse<Reply>) {
 }
 
 /** What the house AI is asked for a change: the whole scene back, with only the asked-for change. */
-export function changeRequest(current: string, words: string): string {
+export function changeRequest(current: string, words: string, about: readonly string[] = [], after = ''): string {
+  const named = about.map((path) => path.split('/').reverse().map((name) => JSON.stringify(name)).join(' in ')).join(', ');
   return [
     'Here is a HoloScript scene:',
     '```holo',
     current,
     '```',
     'Change it as asked below. Keep everything else the same. Answer with the whole changed scene.',
+    ...(after ? [`The change before this one, already made, was: ${after}`] : []),
+    ...(named ? [`Change only this: ${named}. Nothing else in the scene may look different.`] : []),
+    ...(named && /\busing\b/.test(current) ? ['Objects made from one template share it, so leave the template as it is. To change a part of one object, write that part again inside that object, with its name and only what is different. Size and color do not pass from an object to its parts: to make all of it bigger or another color, change each part.'] : []),
     `Change: ${words}`,
   ].join('\n');
 }
@@ -132,7 +139,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse<
     res.setHeader('Allow', 'POST');
     return res.status(405).json({ message: MSG.method });
   }
-  const body = req.body as { prompt?: unknown; current?: unknown; open?: unknown } | undefined;
+  const body = req.body as { prompt?: unknown; current?: unknown; open?: unknown; about?: unknown; after?: unknown } | undefined;
   const opening = body?.open !== undefined;
   const changing = body?.current !== undefined;
   const say = opening ? OPEN_MSG : changing ? CHANGE_MSG : MSG;
@@ -156,6 +163,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse<
   let current = '';
   let currentScene: unknown = null;
   let hasFiles = false;
+  let about: string[] = [];
   if (changing) {
     current = typeof body?.current === 'string' ? body.current.trim() : '';
     if (current.length > MAX_CURRENT_CHARS) return res.status(400).json({ message: CHANGE_MSG.longCurrent });
@@ -163,6 +171,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse<
     if (!reading.ok) return res.status(400).json({ message: CHANGE_MSG.badCurrent });
     currentScene = reading.scene;
     hasFiles = !readScene(current).ok;
+    // Only names the scene has go to the AI.
+    const asked = Array.isArray(body?.about) ? body.about : [];
+    about = thingsIn(currentScene, current).map(({ path }) => path).filter((path) => asked.includes(path));
   }
 
   let resolved;
@@ -182,7 +193,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse<
   try {
     result = await Promise.race([
       provider.generateHoloScript({
-        prompt: `${studioGuide()}\n\n${changing ? changeRequest(current, prompt) : `Request: ${prompt}`}`,
+        prompt: `${studioGuide()}\n\n${changing ? changeRequest(current, prompt, about, plainLine(body?.after, MAX_PROMPT_CHARS)) : `Request: ${prompt}`}`,
         targetFormat: 'holo',
       }),
       timeout(TIMEOUT_MS),

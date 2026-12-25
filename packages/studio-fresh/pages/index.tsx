@@ -6,7 +6,7 @@ import { useBuild } from '../lib/useBuild';
 import { useSharing } from '../lib/useShare';
 
 export function BuildScreenComponent() {
-  const { status, message, code, scene, view, signin, home, build, change, openScene, openStarter, openBeach, visit, walk, standing, startWalking, stopWalking, controls, setControl, back, saved, keptMessage, askingStartOver, openSaved, askStartOver, dontStartOver, startOver, single, canStartOver, helpers, addHelper, removeHelper, showCard, copyCard, startIdea, dropIdea, leaveIdea, lookAt, stopLooking, sayYes, sayNo, goBack } = useBuild();
+  const { status, message, code, scene, view, signin, home, build, change, offers, pick, tapped, openScene, openStarter, openBeach, visit, walk, standing, startWalking, stopWalking, controls, setControl, back, saved, keptMessage, askingStartOver, openSaved, askStartOver, dontStartOver, startOver, single, canStartOver, helpers, addHelper, removeHelper, showCard, copyCard, startIdea, dropIdea, leaveIdea, lookAt, stopLooking, sayYes, sayNo, goBack } = useBuild();
   const { driveOn, driveReady, driveAsking, driveListed, driveLinks, driveMessage, askDrive, dontDrive, showDrive, shareToDrive, copyDrive, deleteFromDrive, sharing, keeps, shareReady, asking, made, newLink, listed, links, shareMessage, askToShare, dontShare, shareScene, deleteLink, copyLink } = useSharing();
   const [prompt, setPrompt] = useState("");
   const [changeText, setChangeText] = useState("");
@@ -196,6 +196,20 @@ export function BuildScreenComponent() {
       {message ?? ""}
       
     </p>
+{(offers?.any) === "yes" && (
+      <div className="fresh-buttons" role="group" aria-label="Which one?" data-offers="">
+        
+        {(offers?.all ?? []).map((item, i) => (
+        <div key={i}>
+          
+          <button className="px-4 py-2 rounded-lg font-medium transition-all fresh-small" onClick={() => pick(item.id)} type="button">
+          {item?.label ?? ""}
+          
+        </button>
+        </div>
+      ))}
+      </div>
+    )}
 {(signin) === "yes" && (
       <a className="fresh-link" href="/signin">
         {`Sign in`}
@@ -253,6 +267,12 @@ export function BuildScreenComponent() {
 {(view) === "scene" && (
       <p className="fresh-hint">
         {`Say what to change, then press Change.`}
+        
+      </p>
+    )}
+{(view) === "scene" && (
+      <p className="fresh-note" role="status" aria-live="polite" data-tapped="">
+        {tapped ?? ""}
         
       </p>
     )}

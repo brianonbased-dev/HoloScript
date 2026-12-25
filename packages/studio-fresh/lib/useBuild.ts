@@ -39,7 +39,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { KEPT_KEY, browserStore, forgetKept, isSceneData, keep, openKept, peekKept, settled, type Workspace } from './keepWorkspace';
 import { chooseControl, controlChoices } from './controls';
 import { record, type NewChange } from './helpers';
+import { afterwards, planFor, type Last, type Offer } from './askFirst';
 import { useHelpers } from './useHelpers';
+import { plainLine } from './whatChanged';
+import { thingsIn } from './whichOne';
 import { useWalk } from './useWalk';
 import { STARTER_CODE, STARTER_SCENE } from './starterWorkspace';
 import { BEACH_CODE, BEACH_SCENE } from './beach';
@@ -173,7 +176,14 @@ export function useBuild() {
   // Counts requests; an answer is shown only if no newer request has started since.
   const latest = useRef(0);
 
+  // What was changed or tapped last, and what the visitor can press to have it another way.
+  const last = useRef<Last | undefined>(undefined);
+  const [offers, setOffers] = useState<Offer[]>([]);
+  const [tapped, setTapped] = useState('');
+
   const show = useCallback((outcome: BuildOutcome) => {
+    setOffers([]);
+    setTapped('');
     setCode(outcome.code);
     setScene(outcome.scene);
     setStatus(outcome.status);
@@ -335,13 +345,20 @@ export function useBuild() {
   }, [show, showMade]);
 
   const change = useCallback(
-    async (request: string) => {
-      const words = typeof request === 'string' ? request.trim() : '';
+    async (request: string, picked?: Offer) => {
       // The scene being changed: the one on screen when the visitor pressed Change.
       const had = { code, scene };
       if (!viewOf(had.code, had.scene)) return;
-      if (!words) {
+      const asked = typeof request === 'string' ? request.trim() : '';
+      if (!asked && !picked) {
         setMessage(MSG_CHANGE_EMPTY);
+        return;
+      }
+      const plan = planFor(had, asked, last.current, picked);
+      const { words } = plan;
+      setOffers(plan.stop ? plan.offers : []);
+      if (plan.stop) {
+        setMessage(plan.say);
         return;
       }
       const ticket = ++latest.current;
@@ -351,13 +368,19 @@ export function useBuild() {
         const res = await fetch('/api/build', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ prompt: words, current: had.code }),
+          body: JSON.stringify({ prompt: words, current: plan.had.code, about: plan.paths, after: plan.after }),
         });
         const body = (await res.json().catch(() => ({}))) as { code?: unknown; scene?: unknown; missing?: unknown; message?: unknown };
         if (ticket !== latest.current) return;
         const outcome = changeOutcomeOf(res.ok, res.status, body, had.code, had.scene);
         if (outcome.scene === had.scene) show(outcome);
-        else showMade(outcome, { who: 'You', what: `Changed: ${words}` });
+        else {
+          showMade(outcome, { who: 'You', what: `Changed: ${words}` });
+          const { fresh, say } = afterwards(plan, outcome);
+          last.current = { scene: outcome.scene, words, had: plan.had, paths: plan.paths.length ? plan.paths : fresh, all: plan.all };
+          setMessage(outcome.message + plan.say + say);
+          setOffers(plan.offers);
+        }
       } catch {
         if (ticket !== latest.current) return;
         show({ status: 'built', message: MSG_CHANGE_OFFLINE, code: had.code, scene: had.scene });
@@ -365,6 +388,23 @@ export function useBuild() {
     },
     [code, scene, show, showMade]
   );
+
+  const pick = useCallback((id: number) => change('', offers.find((offer) => offer.id === id)), [change, offers]);
+  useEffect(() => {
+    if (offers.length) document.querySelector('[data-offers]')?.scrollIntoView({ block: 'center' });
+  }, [offers]);
+  // The window says what was tapped (r3f-renderer's utils/tapped.ts), by its names from the whole scene down.
+  useEffect(() => {
+    const tap = (event: Event) => {
+      // A finger on a lamp's post means the lamp. Its parts are reached by their names.
+      const [, path] = (event as CustomEvent<string[]>).detail ?? [];
+      if (!thingsIn(scene, code).some((one) => one.path === path)) return;
+      last.current = { scene, words: '', had: { code, scene }, paths: [path] };
+      setTapped(`You tapped ${plainLine(path, 80)}. Say what to do with it.`);
+    };
+    addEventListener('scene-tap', tap);
+    return () => removeEventListener('scene-tap', tap);
+  }, [code, scene]);
 
   /** Opens a scene the visitor, or their own AI agent, already wrote. */
   const openScene = useCallback(
@@ -411,6 +451,7 @@ export function useBuild() {
   const controls = useMemo(() => controlChoices(scene), [scene]);
   return {
     status, message, code, scene, view, signin, home, build, change, openScene, openStarter, openBeach, visit: arrived, ...walking, controls, setControl,
+    offers: { any: offers.length ? 'yes' : '', all: offers }, pick, tapped,
     single, canStartOver, helpers: helpers.shown, addHelper: helpers.add, removeHelper: helpers.remove, showCard: helpers.showCard,
     startIdea: helpers.startIdea, dropIdea: helpers.dropIdea, leaveIdea: helpers.leave, lookAt: helpers.look, stopLooking: helpers.stopLooking,
     sayYes: helpers.sayYes, sayNo: helpers.sayNo, goBack: helpers.goBack, copyCard: helpers.copyCard,
