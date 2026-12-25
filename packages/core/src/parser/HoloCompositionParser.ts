@@ -8905,13 +8905,30 @@ export function parseHolo(source: string, options?: HoloParserOptions): HoloPars
   return result;
 }
 
-/** Objects made with a template that is not in the text. One that imports others may find it there. */
+/**
+ * Objects made with a template that is not in the text, and changes to parts a template does not have.
+ * A text that imports others may find them there.
+ */
 function missingTemplateWarnings(ast: HoloComposition): HoloParseWarning[] {
   if (ast.imports?.length) return [];
-  const known = new Set((ast.templates ?? []).map(({ name }) => name));
+  const known = new Map((ast.templates ?? []).map((one) => [one.name, one]));
   const found: HoloParseWarning[] = [];
+  /** What `obj` changes that is not among the `parts` of what it is made from, `name`. It says nothing of what it is. */
+  const strays = (obj: HoloObjectDecl, name: string, parts: readonly HoloObjectDecl[] = []) => {
+    for (const one of (parts.length && obj.children) || []) {
+      const part = parts.find((other) => other.name === one.name);
+      const from = known.get(part?.template ?? '');
+      if (part) strays(one, from?.name ?? name, [...(from?.children ?? []), ...(part.children ?? [])]);
+      else if (!one.template && !one.children?.length && !one.traits.length && !one.properties.some(({ key }) => /^(geometry|mesh|shape|type|model|src|source|text)$/.test(key))) {
+        one.notAPartOf = name;
+        found.push({ message: `"${name}" has no part called "${one.name}" for "${obj.name}" to change`, loc: one.loc?.start });
+      }
+    }
+  };
   JSON.stringify(ast, (_key, value) => {
-    if (value?.type === 'Object' && value.template && !known.has(value.template))
+    const from = value?.type === 'Object' && known.get(value.template);
+    if (from) strays(value, from.name, from.children);
+    else if (value?.type === 'Object' && value.template)
       found.push({ message: `"${value.name}" is made with the template "${value.template}", which is not here`, loc: value.loc?.start });
     return value;
   });

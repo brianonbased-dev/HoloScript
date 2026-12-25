@@ -535,3 +535,14 @@ describe('rule 5: the page says it', () => {
     }
   });
 });
+
+describe('a change to a part that is not there', () => {
+  const said = (part: string) => {
+    const read = readScene(`composition "T" { template "Lamp" { object "Post" { geometry: "cylinder" } object "Flame" { geometry: "sphere" } } object "A" using "Lamp" { object "${part}" { color: "blue" } } }`);
+    return read.ok && read.missing;
+  };
+  it('is named, and one that is there is not', () => {
+    expect(said('Flaem')).toEqual(['the change to "Flaem" ("Lamp" has no such part)']);
+    expect(said('Flame')).toEqual([]);
+  });
+});

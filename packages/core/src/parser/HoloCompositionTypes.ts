@@ -826,6 +826,8 @@ export interface HoloObjectDecl extends HoloNode {
   instanceMetadata?: HoloInstancedObjectMetadata;
   __holo_id?: string; // Stable identity for hot-reload reference preservation
   template?: string; // "using" clause
+  /** It changes a part this template does not have, so there is nothing of it to see. */
+  notAPartOf?: string;
   properties: HoloObjectProperty[];
   state?: HoloState;
   traits: HoloObjectTrait[];

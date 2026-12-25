@@ -3,6 +3,7 @@
  * handlers and parts. Every target is given the scene like this, so none has to know of templates.
  *
  * What an object says itself wins, setting by setting: a new colour leaves the roughness alone.
+ * So it is with a part: one named again inside the object is that part changed, not one more.
  * The scene that is given is not changed, and one that uses no template comes back as it is.
  */
 import type { HoloDomainBlock, HoloObjectDecl, HoloTemplate, HoloValue } from '../parser/HoloCompositionTypes';
@@ -24,6 +25,9 @@ function over(base: unknown, own: unknown): unknown {
   return { ...base, ...Object.fromEntries(Object.entries(own).map(([key, value]) => [key, over(base[key], value)])) };
 }
 
+/** A change to a part, without what it leaves unsaid. No parts means none of its own, or those there would be made over themselves. */
+const saying = (change: HoloObjectDecl) => ({ children: undefined, ...Object.fromEntries(Object.entries(change).filter(([key, value]) => value !== undefined && (key !== 'directives' || (value as unknown[]).length))) });
+
 export function fillTemplates<T>(composition: T): T {
   const { templates, children, domainBlocks } = (composition ?? {}) as {
     templates?: HoloTemplate[];
@@ -37,7 +41,8 @@ export function fillTemplates<T>(composition: T): T {
   const materials = new Map(list(domainBlocks).filter(({ keyword }) => keyword === 'material').map(({ name, properties }) => [name, properties]));
   let filled = 0;
 
-  const fill = (obj: HoloObjectDecl, template: HoloTemplate, inside: string[]): HoloObjectDecl => {
+  /** `obj` over what it is made from: a template, or the part of the same name. */
+  const onto = (obj: HoloObjectDecl, template: HoloTemplate | HoloObjectDecl, made: HoloObjectDecl[]): HoloObjectDecl => {
     // Every `cut` is one more hole: those of the template stay beside its own.
     const once = (all: unknown) => list(all).filter(({ key }) => key !== 'cut');
     const said = new Set(once(obj.properties).map(({ key }) => key));
@@ -49,8 +54,11 @@ export function fillTemplates<T>(composition: T): T {
     };
     const traits = new Map(list(obj.traits).map((trait) => [trait.name, trait]));
     const from = new Map(list(template.traits).map((trait) => [trait.name, trait]));
-    // Copies: some targets take one part met twice for the same part.
-    const parts = [...(walk(structuredClone(list(template.children)), [...inside, template.name]) as HoloObjectDecl[]), ...list(obj.children)];
+    const own: HoloObjectDecl[] = list(obj.children);
+    const parts = [
+      ...made.map((part) => own.filter(({ name }) => name === part.name).reduce((now, change) => onto({ ...now, ...saying(change) }, now, list(now.children)), part)),
+      ...own.filter(({ name }) => !made.some((part) => part.name === name)),
+    ];
     const keptHandlers = handlersWithTemplate(obj.keptHandlers, template.keptHandlers);
     return {
       ...obj,
@@ -84,7 +92,8 @@ export function fillTemplates<T>(composition: T): T {
     }
     const template = typeof node.template === 'string' && Array.isArray(node.properties) ? known.get(node.template) : undefined;
     if (!template || inside.includes(template.name) || filled >= MOST_FILLED) return node;
-    return fill(node as unknown as HoloObjectDecl, template, inside);
+    // Copies: some targets take one part met twice for the same part.
+    return onto(node as unknown as HoloObjectDecl, template, walk(structuredClone(list(template.children)), [...inside, template.name]) as HoloObjectDecl[]);
   };
   const whole = walk(composition, []) as T;
   if (whole === composition) return composition;

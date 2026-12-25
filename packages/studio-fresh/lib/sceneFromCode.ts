@@ -22,7 +22,7 @@
 // parser is never set up (core's package-exports-bundled test).
 import { parseHolo, SceneIRCompiler, toPlainSceneIR } from '@holoscript/core/compiler/scene-ir';
 import { outline, sameName } from './gatherParts';
-import { MOTIONS, fromFiles, notAimed, notControlled, notCut, notFalling, notFollowed, notHollow, notInWays, notNumbers, notPlaced, notShown, nowhere } from './whatStudioShows';
+import { MOTIONS, fromFiles, noSuchPart, notAimed, notControlled, notCut, notFalling, notFollowed, notHollow, notInWays, notNumbers, notPlaced, notShown, nowhere } from './whatStudioShows';
 
 /** Longer answers are refused before they are read. */
 export const MAX_SCENE_CHARS = 100_000;
@@ -210,6 +210,7 @@ export function leftOut(node: unknown, depth = 0): string[] {
     ...(Array.isArray(whenThenLeftOut) ? whenThenLeftOut.map((moment) => notFollowed(String(moment), name)) : []),
     ...(Array.isArray(placeLeftOut) ? placeLeftOut.map((word) => notPlaced(String(word), name, props ?? {})) : []),
     ...(cutLeftOut ? [notCut(name)] : []),
+    ...(typeof said.notAPartOf === 'string' ? [noSuchPart(name, said.notAPartOf)] : []),
     // A flat panel's place is two numbers, and Studio names the panel itself.
     ...(type === 'UIElement' ? [] : oddPlaces(said)).map((word) => notNumbers(word, name)),
     ...(Array.isArray(controlsLeftOut) ? controlsLeftOut.map((word) => notControlled(String(word))) : []),

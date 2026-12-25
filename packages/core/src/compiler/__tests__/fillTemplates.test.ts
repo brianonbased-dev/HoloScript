@@ -63,6 +63,57 @@ describe('an object made with a template', () => {
   });
 });
 
+describe('a part said again, where the template is used', () => {
+  const flame = 'object "Flame" { geometry: "sphere" radius: 0.2 position: [0, 1, 0] material: { color: "#ff8800" emissive: "#ff8800" } }';
+  const lamp = `template "Lamp" { object "Post" { geometry: "cylinder" } ${flame} object "Cap" { geometry: "cone" } }`;
+  const parts = (inside: string, of = 'A') => find(scene(inside), of).children!;
+  const blue = 'object "Flame" { material: { color: "#0000ff" } }';
+
+  it('is that part changed, and not one more', () => {
+    const [plain, changed] = ['', blue].map((own) => parts(`${lamp} object "A" using "Lamp" { ${own} }`));
+    expect(changed.map(({ id }) => id)).toEqual(['Post', 'Flame', 'Cap']);
+    expect(changed[1].props).toEqual({ ...plain[1].props, materialProps: { ...(plain[1].props.materialProps as object), color: '#0000ff' } });
+    expect([changed[0], changed[2]]).toEqual([plain[0], plain[2]]);
+  });
+  it('leaves the others made with the template alone, and still follows it', () => {
+    const three = (text: string) => ['A', 'B', 'C'].map((id) => {
+      const { materialProps, args } = parts(`${text} object "A" using "Lamp" { } object "B" using "Lamp" { ${blue} } object "C" using "Lamp" { }`, id)[1].props;
+      return [(materialProps as { color: string }).color, (args as number[])[0]];
+    });
+    expect(three(lamp)).toEqual([['#ff8800', 0.2], ['#0000ff', 0.2], ['#ff8800', 0.2]]);
+    expect(three(lamp.replace('color: "#ff8800"', 'color: "#ff0000"').replace('0.2', '0.4'))).toEqual([['#ff0000', 0.4], ['#0000ff', 0.4], ['#ff0000', 0.4]]);
+  });
+  it('is found in a part of a part, in a template of a template, and among repeated ones', () => {
+    const street = `${lamp} template "Street" { object "First" using "Lamp" { } object "Last" using "Lamp" { } }`;
+    const [first, last] = parts(`${street} object "A" using "Street" { object "Last" { ${blue} } }`);
+    expect([first, last].map(({ children }) => children!.map(({ id, props }) => [id, (props.materialProps as { color?: string })?.color]))).toEqual([
+      [['Post', undefined], ['Flame', '#ff8800'], ['Cap', undefined]],
+      [['Post', undefined], ['Flame', '#0000ff'], ['Cap', undefined]],
+    ]);
+    const steps = parts('template "Stair" { repeat 3 { move: [0, 1, 0] object "Step" { geometry: "box" } } } object "A" using "Stair" { object "Step 2" { color: "red" } }');
+    expect(steps.map(({ id, props }) => [id, props.position?.[1] ?? 0, props.color ?? (props.materialProps as { color?: string })?.color])).toEqual([['Step 1', 0, undefined], ['Step 2', 1, 'red'], ['Step 3', 2, undefined]]);
+  });
+  it('keeps all the change does not say: its own parts and holes, what it knows, what it does, and what it is made with', () => {
+    const cup = 'object "Cup" using "Round" { state { full: true } on_click() { this.color = "red" } @collidable object "Hole" { geometry: "box" cut { geometry: "sphere" } } }';
+    const cupOf = (own: string) => fillTemplates(read(`template "Round" { geometry: "sphere" } template "Tray" { ${cup} } object "A" using "Tray" { ${own} }`).ast!).objects[0].children![0];
+    const [plain, { properties, loc: _loc, ...rest }] = [cupOf(''), cupOf('object "Cup" { opacity: 0.5 }')];
+    expect(properties.map(({ key }) => key)).toEqual([...plain.properties.map(({ key }) => key), 'opacity']);
+    expect({ ...rest, properties: plain.properties, loc: plain.loc }).toEqual(plain);
+    expect([rest.template, !!rest.state, rest.children!.length, rest.keptHandlers!.length > 0, rest.directives!.length > 0]).toEqual(['Round', true, 1, true, true]);
+  });
+  it('is named, and is no box, when the template has no such part', () => {
+    const text = (own: string) => `${lamp} template "Street" { object "First" using "Lamp" { } } object "A" using "Lamp" { ${own} }`;
+    const said = (inside: string) => read(inside).warnings.map(({ message }) => message);
+    const wrong = text('object "Flaem" { color: "blue" }');
+    expect(said(wrong)).toEqual(['"Lamp" has no part called "Flaem" for "A" to change']);
+    expect(parts(wrong).map(({ id, props }) => [id, props.visible])).toEqual([['Post', undefined], ['Flame', undefined], ['Cap', undefined], ['Flaem', false]]);
+    expect(said(`${lamp} template "Street" { object "First" using "Lamp" { } } object "A" using "Street" { object "First" { object "Flaem" { color: "blue" } } }`)).toEqual(['"Lamp" has no part called "Flaem" for "First" to change']);
+    const added = `${lamp} template "Street" { object "First" using "Lamp" { object "Moth" { geometry: "sphere" } } } object "A" using "Street" { object "First" { object "Moth" { color: "red" } } }`;
+    expect(said(added)).toEqual([]);
+    for (const fine of [blue, 'object "Moth" { geometry: "sphere" }', 'object "Moth" using "Lamp" { }', 'behavior "Glow" { power: 3 }']) expect(said(text(fine))).toEqual([]);
+  });
+});
+
 describe('filling in', () => {
   it('leaves the scene it is given alone, and gives back one with nothing to fill', () => {
     const { ast } = read('template "T" { material: { color: "red" } object "P" { } } object "A" using "T" { material: { roughness: 1 } }');

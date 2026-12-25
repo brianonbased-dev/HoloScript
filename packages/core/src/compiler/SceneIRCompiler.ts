@@ -4091,6 +4091,7 @@ export class SceneIRCompiler {
       else if (geometryType === 'cube' && onlyHolds(obj)) props.holds = true;
       // What it is made with is not here: a gap, which the reader names, and not a box.
       else if (obj.template && !templateMap?.has(obj.template as string) && !saysItsLook(obj)) props.visible = false;
+      else if (obj.notAPartOf) Object.assign(props, { visible: false, notAPartOf: obj.notAPartOf });
       if (!props.args) {
         const size = typeof props.size === 'number' ? props.size : 1;
         props.args = this.getGeometryArgs(geometryType, { size });

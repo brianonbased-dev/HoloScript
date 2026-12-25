@@ -495,6 +495,10 @@ export function notHollow(name: string): string {
 export function notCut(name: string): string {
   return `a cut in ${tidy(name) ? `"${tidy(name)}"` : 'a thing'}`;
 }
+/** What is said of a change to a part that is not there. */
+export function noSuchPart(name: string, template: string): string {
+  return `the change to "${tidy(name)}" ("${tidy(template)}" has no such part)`;
+}
 /** What is said of a thing asked both to fall and to move by itself. */
 export function notFalling(name: string): string {
   return `falling for ${tidy(name) ? `"${tidy(name)}"` : 'a thing'}, which has a movement of its own`;
