@@ -4,7 +4,8 @@
  * Off unless ABSORB_LANGUAGE_MODEL names a folder on this machine that holds one
  * (config.json, tokenizer.json, tokenizer_config.json, onnx/model.onnx). It is never
  * downloaded, and nothing leaves the machine. Words choose a short list of places and
- * the model only orders those, so absorbing a project costs nothing extra.
+ * the model only orders those, so absorbing a project costs nothing extra. Lines that
+ * give a setting its value are compared one by one: in a block they drown.
  */
 import * as fs from 'fs';
 import * as path from 'path';
@@ -27,8 +28,14 @@ const SHORT_LIST = 30;
 const WORD_SHARE = 0.5;
 /** Below this, a place has too little to do with the question to be an answer. */
 const MIN_VALUE = 0.4;
+/** Setting lines looked at per question, and how many of them a reply may add. */
+const MAX_SETTINGS = 400;
+const SETTINGS_SHOWN = 5;
+const SETTING_WORD_SHARE = 0.3;
 /** The best place is shown whole; later ones only in part, to keep replies short. */
 const LATER_LINES = 8;
+
+const CODE_FILE = /\.(?:[cm]?[jt]sx?|py|go|rs|java|rb|php|cs|kt|swift)$/;
 
 let loaded: { folder: string; embed: Promise<Embed> } | undefined;
 
@@ -65,7 +72,7 @@ export async function placesByMeaning(
     query,
     ...short.map(({ file, text }) => `${file}\n${text}`),
   ]);
-  return short
+  const places = short
     .map(({ file, line, text, words: shared }, i) => ({
       file,
       line,
@@ -73,9 +80,113 @@ export async function placesByMeaning(
       value: dot(asked, found[i]) + WORD_SHARE * shared,
     }))
     .filter(({ value }) => value >= MIN_VALUE)
-    .sort((a, b) => b.value - a.value)
+    .sort((x, y) => y.value - x.value)
     .slice(0, max)
     .map((place, rank) => bestPart(query, place, rank === 0 ? BLOCK_LINES : LATER_LINES));
+  const settings = files
+    .flatMap((file, i) => (isTest(file) ? [] : settingLines(file, read[i])))
+    .slice(0, MAX_SETTINGS);
+  const says = settings.map((setting) => setting.says);
+  const meanings = await remembered(folder, embed, says);
+  const sharedWords = scoreBlocks(query, says);
+  const chosen = settings
+    .map(({ file, line, text }, i) => ({
+      file,
+      line,
+      text,
+      value: dot(asked, meanings[i]) + SETTING_WORD_SHARE * sharedWords[i],
+    }))
+    .filter(({ value }) => value >= MIN_VALUE)
+    .sort((x, y) => y.value - x.value)
+    .filter((one) => !places.some((place) => holds(place, one)))
+    .slice(0, SETTINGS_SHOWN);
+  return [...places, ...chosen].sort((x, y) => y.value - x.value);
+}
+
+/** Whether a place already shows this line. */
+function holds(place: Place, one: Place): boolean {
+  const end = place.line + place.text.split('\n').length;
+  return place.file === one.file && place.line <= one.line && one.line < end;
+}
+
+const isTest = (file: string): boolean => /(^|[/_.-])(tests?|spec|__tests__)([/_.-]|$)/i.test(file);
+
+/** A name next to a plain value: `POOL_SIZE = 10`, `"MAX_PARTS": 1_000`, `set('etag', 'weak')`. */
+const SETTING =
+  /[\w$\])'"][^=!<>]*?(?:[=:,]|\?\?|\|\||\breturn)\s*(?:[-+]?\d|["'`]|true\b|false\b|none\b|null\b|[[({]\s*["'`\d]|timedelta\b)/i;
+const SCOPE =
+  /^\s{0,4}(?:(?:export|default|async|public|private|static)\s+)*(?:def|class|function|const|interface)\s+(\w+)/;
+const COMMENT = /^\s*(?:#|\/\/|\*|\/\*)/;
+
+interface SettingLine extends TextChunk {
+  file: string;
+  /** The line in everyday words, with where it stands: what the model compares. */
+  says: string;
+}
+
+/** Lines that give a name a plain value. On their own they are findable; inside a block they drown. */
+function settingLines(file: string, lines: string[]): SettingLine[] {
+  if (!CODE_FILE.test(file)) return [];
+  const found: SettingLine[] = [];
+  const stem = path.basename(file).replace(/\.\w+$/, '');
+  let scope = '';
+  let inDoc = false;
+  lines.forEach((line, i) => {
+    const quotes = line.match(/"""|\'\'\'/g)?.length ?? 0;
+    const doc = inDoc || quotes > 0;
+    if (quotes % 2 === 1) inDoc = !inDoc;
+    scope = SCOPE.exec(line)?.[1] ?? scope;
+    if (doc || line.length > 200 || COMMENT.test(line) || /^\s*(?:import|from)\b/.test(line))
+      return;
+    if (!SETTING.test(line)) return;
+    const above = COMMENT.test(lines[i - 1] ?? '') ? lines[i - 1] : '';
+    const text = [above, line]
+      .filter(Boolean)
+      .map((part) => part.trim())
+      .join('\n');
+    found.push({
+      file,
+      line: above ? i : i + 1,
+      text,
+      says: plainWords(`${stem} ${scope}: ${text}`),
+    });
+  });
+  return found;
+}
+
+/** "ITER_CHUNK_SIZE" and "iterChunkSize" read as "iter chunk size". */
+function plainWords(text: string): string {
+  return text
+    .replace(/([a-z\d])([A-Z])/g, '$1 $2')
+    .replace(/[_-]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+
+/** Setting lines repeat from question to question, so their meanings are kept for a while. */
+const kept = new Map<string, Float32Array>();
+const MAX_KEPT = 20_000;
+const BATCH = 32;
+
+async function remembered(folder: string, embed: Embed, texts: string[]): Promise<Float32Array[]> {
+  const key = (text: string): string => `${folder}\n${text}`;
+  if (kept.size + texts.length > MAX_KEPT) kept.clear();
+  // Held here too, because another question may clear the shared store meanwhile.
+  const mine = new Map(texts.map((text) => [text, kept.get(key(text))]));
+  // Texts of like length go together: the model pads each batch to its longest.
+  const missing = [...mine.keys()]
+    .filter((text) => !mine.get(text))
+    .sort((a, b) => a.length - b.length);
+  for (let at = 0; at < missing.length; at += BATCH) {
+    const part = missing.slice(at, at + BATCH);
+    const values = await embed(part);
+    part.forEach((text, i) => {
+      mine.set(text, values[i]);
+      kept.set(key(text), values[i]);
+    });
+  }
+  return texts.map((text) => mine.get(text) as Float32Array);
 }
 
 /** The run of lines within a place that matches the question best. */

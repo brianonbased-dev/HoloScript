@@ -9,4 +9,5 @@
 - A text result can carry `moreLines` too, when another part of the file matches.
 - Saved graphs from older versions are rebuilt once at the next absorb.
 - Optional: with `ABSORB_LANGUAGE_MODEL` set to a local model folder, results are ordered by meaning as well as by words. It is off by default, never downloads anything and falls back to words, with a note in `languageModel`, when the model cannot be used.
+- With that model, lines that give a setting its value, such as `POOL_SIZE = 10`, are also compared one by one, and up to five are added to a reply.
 - Results after the fifth show one block of lines each, which makes replies about a sixth shorter.

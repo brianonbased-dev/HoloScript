@@ -22,7 +22,9 @@ vi.mock('@huggingface/transformers', () => ({
     model.options.push(options);
     return async (texts: string[]) => {
       model.read.push(...texts);
-      const data = texts.flatMap((text) => (/signed in|lifetime/i.test(text) ? [1, 0] : [0, 1]));
+      const data = texts.flatMap((text) =>
+        /signed in|lifetime|session days/i.test(text) ? [1, 0] : [0, 1]
+      );
       return { dims: [texts.length, 2], data: Float32Array.from(data) };
     };
   },
@@ -30,7 +32,13 @@ vi.mock('@huggingface/transformers', () => ({
 
 interface Reply {
   languageModel?: string;
-  results: Array<{ file: string; line: number; text?: string; type: string }>;
+  results: Array<{
+    file: string;
+    line: number;
+    text?: string;
+    type: string;
+    moreLines?: Array<{ line: number; text: string }>;
+  }>;
 }
 const secret = 'sk' + '-ant-' + 'qz7k'.repeat(10);
 const question = 'how long do people stay signed in';
@@ -138,4 +146,43 @@ it('says so and searches by words when the model cannot be used, then tries agai
   fs.writeFileSync(path.join(folder, 'onnx', 'model.onnx'), '');
   expect((await ask(question)).results[0].file).toBe('cookies.ts');
   expect(model.options).toEqual([{ local_files_only: true, dtype: 'fp32' }]);
+});
+
+it('finds a setting that drowns among others, by its name in plain words', async () => {
+  const repo = process.env.HOLOSCRIPT_WORKSPACE_ROOT as string;
+  const write = (file: string, lines: string[]) =>
+    fs.writeFileSync(path.join(repo, file), `${lines.join('\n')}\n`);
+  const others = (name: string) =>
+    Array.from({ length: 20 }, (_, i) => `export const ${name}_${i} = ${i};`);
+  const answer = ['// counted from midnight', 'export const SESSION_DAYS = 31;'];
+  write('limits.ts', [...others('OPTION'), ...answer, ...others('EXTRA')]);
+  write('limits.test.ts', [...others('CASE'), 'const SESSION_DAYS = 99;']);
+  write('notes.py', ['"""', 'SESSION_DAYS = 98', '"""', 'VALUE = 1']);
+  write(
+    'many.ts',
+    Array.from({ length: 9 }, (_, i) => `const sessionDays_${i} = ${i};`)
+  );
+  execFileSync('git', ['add', '.'], { cwd: repo });
+  await handleCodebaseTool('holo_absorb_repo', {
+    rootDir: repo,
+    force: true,
+    outputFormat: 'graph',
+  });
+  process.env.ABSORB_LANGUAGE_MODEL = modelFolder();
+  const shown = async (): Promise<string[]> =>
+    (await ask(question)).results.flatMap(({ file, line, text, moreLines }) =>
+      [{ line, text }, ...(moreLines ?? [])].map((part) => `${file}:${part.line}:${part.text}`)
+    );
+  const first = await shown();
+  expect(first).toContain(`limits.ts:21:${answer.join('\n')}`);
+  expect(first.filter((part) => /session_?days/i.test(part))).toHaveLength(5);
+  expect(first.join('\n')).not.toMatch(/SESSION_DAYS = 9/);
+  const setting = 'limits option 3: export const option 3 = 3;';
+  expect(model.read).toContain(setting);
+  expect(model.read).not.toContain('notes : session days = 98');
+  model.read.length = 0;
+  // The same question again reads the passages, but no setting twice.
+  expect(await shown()).toEqual(first);
+  expect(model.read).toContain(question);
+  expect(model.read).not.toContain(setting);
 });
