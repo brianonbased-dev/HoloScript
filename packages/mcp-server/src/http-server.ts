@@ -40,6 +40,7 @@ import { randomUUID, createHash } from 'crypto';
 import http from 'http';
 import { resolveServiceSecret, migrateEnvKeys } from './holokey-resolver';
 import { guardPostgresPool, createRailwayPostgresPoolOptions } from './postgres-pool-options';
+import { answerRequestFailures } from './request-failure';
 import { getMcpServerSizing } from './server-sizing';
 import { handlePartnerRegistryValidateRoute } from './partner-registry-route';
 import { authenticateOrReject } from './security/authenticate-or-reject';
@@ -1482,7 +1483,12 @@ async function requireA2ACaller(
 
 // ── HTTP Server ──────────────────────────────────────────────────────────────
 
-const httpServer = http.createServer(async (req, res) => {
+const httpServer = http.createServer(answerRequestFailures(handleHttpRequest));
+
+async function handleHttpRequest(
+  req: http.IncomingMessage,
+  res: http.ServerResponse
+): Promise<void> {
   installClientRateLimitStatus(req, res, clientRateLimitedRequests);
   // CORS headers (extended for OAuth 2.1)
   // Default to wildcard for MCP/agent clients; restrict via CORS_ALLOWED_ORIGINS env var
@@ -5697,7 +5703,7 @@ const httpServer = http.createServer(async (req, res) => {
   // 404 for everything else
   res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
   res.end(JSON.stringify({ error: 'Not Found' }));
-});
+}
 
 // ── Start Server ─────────────────────────────────────────────────────────────
 

@@ -998,18 +998,21 @@ export async function initStores(): Promise<void> {
   }
 
   // Load Players — Postgres first, then seed founder if empty
+  let playersKnown = true;
   if (process.env.DATABASE_URL) {
     try {
       await playerStore.loadAll();
-      const source = playerStore.usesPostgres ? 'PostgreSQL' : 'memory fallback';
-      console.log(`[loadAllStores] players loaded from ${source}: ${playerStore.size}`);
+      console.log(`[loadAllStores] players loaded from PostgreSQL: ${playerStore.size}`);
     } catch (e) {
+      playersKnown = false;
       console.warn('[loadAllStores] PostgreSQL player load failed:', e);
     }
   }
   // Seed the founder as a player on first boot (or after a wipe).
   // Agents querying hololand_list_players will always see at least one real user.
-  if (playerStore.size === 0) {
+  // A list that could not be read is not an empty one: seeding then would write
+  // over the saved founder.
+  if (playersKnown && playerStore.size === 0) {
     const founderWallet =
       process.env.HOLOSCRIPT_FOUNDER_WALLET || '0x0000000000000000000000000000000000000001';
     const founderPlayer: StoredPlayer = {

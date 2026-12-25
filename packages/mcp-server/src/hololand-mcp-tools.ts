@@ -4014,7 +4014,7 @@ async function handleProvisionPlayer(args: Record<string, unknown>): Promise<unk
     modifiedAt: new Date().toISOString(),
   };
 
-  playerStore.set(id, player);
+  await playerStore.setDurable(id, player);
 
   return {
     success: true,
@@ -4071,7 +4071,7 @@ async function handleRevokePlayer(args: Record<string, unknown>): Promise<unknow
     status: 'revoked',
     modifiedAt: new Date().toISOString(),
   };
-  playerStore.set(playerId, updated);
+  await playerStore.setDurable(playerId, updated);
   return { success: true, playerId, status: updated.status, revokedAt: updated.modifiedAt };
 }
 
