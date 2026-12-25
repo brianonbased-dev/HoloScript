@@ -3,7 +3,7 @@ id: HABS.G.11
 class: EXPIRE
 provenance:
   type: observation
-  ref: 'blind run on ws 8.18.0 with 40 questions and sealed answers by Gemini, 2026-12-25; ten practice sets of 204 questions; tests in src/engine/__tests__/house-search.test.ts'
+  ref: 'blind runs on ws 8.18.0 (40 questions) and Django 5.1.4 (48), questions and sealed answers by Gemini, 2026-12-25; ten practice sets of 204 questions; tests in src/engine/__tests__/house-search.test.ts'
   date: 2026-12-25
 trigger:
   kind: event
@@ -21,5 +21,5 @@ status: active
 - **What carries it:** setting and error lines compared one by one, words this project uses together, and no answer when the project does not know the question's words.
 - **As built in:** 22 of 33 and 6 of 7 on the same questions. They were open by then, so this only checks the port.
 - **No blind gain:** matching the shape of a question to the shape of a line (a number for "how many") gave 7 more code answers in practice and none on the blind questions once built in. Left out.
-- **Size:** on 6,426 files a question took 0.5 to 0.8 seconds, because words first pick 40 files. An answer in a file outside those 40 is not found.
-- **Prevention:** a refusal is judged on those 40 files, and gently on small projects, where a missing word says little.
+- **Blind run on a large project:** Django 5.1.4, 6,800 files, 48 questions. Answered: 22 of 39, against 25 with the model and 4 by plain search. Correctly empty: 8 of 9, against 5 and 0. For 10 of the 39 the right file was never opened. See HABS.G.12.
+- **Prevention:** a refusal is judged on the 40 files opened, and gently on small projects, where a missing word says little.

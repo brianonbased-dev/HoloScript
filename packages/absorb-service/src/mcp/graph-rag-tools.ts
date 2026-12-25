@@ -687,7 +687,21 @@ async function handleSemanticSearch(args: Record<string, unknown>): Promise<unkn
           : index.searchHybrid
             ? index.searchHybrid(query, count)
             : index.search(query, count);
-    const byPlaces = filters.type ? {} : await searchByPlaces(find, query, topK, includeWeak);
+    const byPlaces = filters.type
+      ? {}
+      : await searchByPlaces(
+          async () => {
+            const picked = index.pickFiles?.(query, PLACE_FILES, filters) ?? [];
+            if (picked.length === PLACE_FILES) return picked;
+            // Few files share a word with the question: add what is closest otherwise.
+            const seen = new Set(picked.flatMap(({ file, alsoIn = [] }) => [file, ...alsoIn]));
+            const more = await find(PLACE_FILES, { includeWeak: true });
+            return [...picked, ...more.filter(({ file }) => !seen.has(file))].slice(0, PLACE_FILES);
+          },
+          query,
+          topK,
+          includeWeak
+        );
     const byWords = async (how: HybridSearchOptions): Promise<SearchResult[]> => {
       const hits = await find(topK, how);
       await addMatchingLines(hits, query);
@@ -724,7 +738,7 @@ async function handleSemanticSearch(args: Record<string, unknown>): Promise<unkn
 
 /** Words find the files; the house search, or a language model when one is set up, picks the places in them. */
 async function searchByPlaces(
-  find: (count: number, how: HybridSearchOptions) => Promise<SearchResult[]>,
+  pick: () => Promise<SearchResult[]>,
   query: string,
   topK: number,
   includeWeak: boolean
@@ -734,8 +748,7 @@ async function searchByPlaces(
   // One or two words are a name to look up, not a question.
   if (!rootDir || query.trim().split(/\s+/).length < 3) return {};
   const byFile = new Map<string, SearchResult>();
-  for (const hit of await find(PLACE_FILES, { includeWeak: true }))
-    if (!byFile.has(hit.file)) byFile.set(hit.file, hit);
+  for (const hit of await pick()) if (!byFile.has(hit.file)) byFile.set(hit.file, hit);
   const files = [...byFile.keys()];
   let problem: string | undefined;
   let places: Place[] | undefined;

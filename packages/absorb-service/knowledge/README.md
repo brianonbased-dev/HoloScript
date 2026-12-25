@@ -29,3 +29,4 @@ This repository is public. Put nothing private here: no keys, indexes, customer 
 | [HABS.G.09](g-words-find-the-code-file.md)       | EXPIRE | A code file must be findable by the words inside it           |
 | [HABS.G.10](g-give-a-model-the-lines.md)         | EXPIRE | Give a language model the lines themselves                    |
 | [HABS.G.11](g-house-search-needs-no-model.md)    | EXPIRE | A search without a model kept up with a small downloaded one  |
+| [HABS.G.12](g-pick-files-by-their-subject.md)    | EXPIRE | On a large project, picking the files is the hard part        |

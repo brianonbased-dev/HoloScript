@@ -12,6 +12,7 @@ import { excerpt } from './text-chunks';
 import type { HybridSearchOptions } from './SearchIndex';
 import type { CodebaseGraph } from './CodebaseGraph';
 import type { EmbeddingProvider } from './providers/EmbeddingProvider';
+import { FilePicker } from './file-picker';
 import { fuseHybridScore, HybridLexicalIndex, type HybridMatchKind } from './HybridRetrieval';
 import * as path from 'path';
 import * as os from 'os';
@@ -333,6 +334,7 @@ function isSymbol(symbol: ExternalSymbolDefinition): boolean {
 export class EmbeddingIndex {
   private entries: IndexedSymbol[] = [];
   private lexicalIndex?: HybridLexicalIndex;
+  private filePicker?: FilePicker;
   private provider: EmbeddingProvider;
   private batchSize: number;
   private useWorkers: boolean;
@@ -400,6 +402,7 @@ export class EmbeddingIndex {
   ): Promise<void> {
     this.entries = [];
     this.lexicalIndex = undefined;
+    this.filePicker = undefined;
     this.startTime = Date.now(); // Reset timer for ETA calculation
 
     const symbols = this.getIndexableSymbols(graph);
@@ -515,6 +518,7 @@ export class EmbeddingIndex {
     const totalSymbols = symbols.filter(isSymbol).length;
     this.entries = nextEntries;
     this.lexicalIndex = undefined;
+    this.filePicker = undefined;
     return {
       kind: 'EmbeddingRefreshReceipt',
       previousSymbols,
@@ -833,6 +837,7 @@ export class EmbeddingIndex {
    */
   async addSymbols(symbols: ExternalSymbolDefinition[], graph?: CodebaseGraph): Promise<void> {
     this.lexicalIndex = undefined;
+    this.filePicker = undefined;
     const graphTextContext = this.createGraphTextContext(graph);
     const texts = this.symbolsToTexts(symbols, graphTextContext);
 
@@ -860,6 +865,7 @@ export class EmbeddingIndex {
   removeSymbols(filePath: string): void {
     this.entries = this.entries.filter((e) => e.symbol.filePath !== filePath);
     this.lexicalIndex = undefined;
+    this.filePicker = undefined;
   }
 
   /** Number of indexed symbols */
@@ -1000,6 +1006,28 @@ export class EmbeddingIndex {
     }));
 
     return index;
+  }
+
+  /** The files most worth reading for a question, best first, one result each. */
+  pickFiles(
+    query: string,
+    max: number,
+    filters?: { language?: string; file?: string }
+  ): SearchResult[] {
+    this.filePicker ??= new FilePicker(this.entries.map(({ symbol }) => symbol));
+    return this.filePicker.pick(query, max, filters).map(({ entry, score, alsoIn }) => {
+      const { symbol } = this.entries[entry];
+      const share = Math.round(score * 10_000) / 10_000;
+      return {
+        ...(alsoIn && { alsoIn }),
+        symbol,
+        score: share,
+        file: symbol.filePath,
+        type: symbol.type,
+        lexicalScore: share,
+        matchKind: 'lexical',
+      };
+    });
   }
 
   // ── Private ────────────────────────────────────────────────────────────

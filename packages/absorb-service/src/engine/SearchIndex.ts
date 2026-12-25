@@ -29,6 +29,8 @@ export interface SymbolSearchIndex {
     filters?: SymbolSearchFilters,
     options?: HybridSearchOptions
   ): Promise<SearchResult[]>;
+  /** The files most worth reading for a question, best first, one result each. */
+  pickFiles?(query: string, max: number, filters?: SymbolSearchFilters): SearchResult[];
 }
 
 export interface HybridSearchOptions {

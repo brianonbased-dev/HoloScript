@@ -56,6 +56,17 @@ it('gives no answer about things the project never mentions, unless asked for we
   expect((await small(question))[0].text).toContain('parcel desk');
 });
 
+it('gives no answer when only stray words from many files match', async () => {
+  const words = ['parcel', 'courier', 'stamp', 'ledger', 'warehouse'];
+  const files = Object.fromEntries(
+    words.map((word, i) => [`${word[0]}${i}.ts`, [...walks(600, `lane${i}n`), `the ${word}`]])
+  );
+  const question = 'parcel courier stamp ledger warehouse';
+  expect(await project(files)(question)).toEqual([]);
+  const together = { ...files, 'desk.ts': ['parcel courier', 'stamp ledger'] };
+  expect((await project(together)(question))[0].file).toBe('desk.ts');
+});
+
 it('keeps replies short, and keys and tests out of them', async () => {
   const secret = 'sk' + '-ant-' + 'qz7k'.repeat(10);
   const long = (i: number) => `// parcel ${i} ${'waits quietly '.repeat(10)}`;

@@ -6,7 +6,8 @@
  * about things the project never mentions gets no answer.
  */
 import { readProjectLines } from './code-lines';
-import { QUESTION_FILLER, wordRoots } from './HybridRetrieval';
+import { FILLER, subjectWords } from './file-picker';
+import { wordRoots } from './HybridRetrieval';
 import { cutBlocks, tellingLines, type Place } from './telling-lines';
 
 interface Unit {
@@ -25,6 +26,8 @@ const LATER_LINES = 8;
 const REPLY_CHARS = 2400;
 /** The project must know this share of the question, rare words counting most. */
 const MIN_KNOWN = 0.6;
+/** And one file alone this share: stray words from many files make no answer. */
+const MIN_IN_ONE_FILE = 0.4;
 /** With fewer passages than this, a missing word says less, so less has to be known. */
 const ENOUGH_PASSAGES = 200;
 /** What a word linked by the project counts next to the question's own words. */
@@ -41,7 +44,7 @@ export async function placesByHouse(
   max: number,
   includeWeak = false
 ): Promise<Place[]> {
-  const asked = [...new Set(wordRoots(query))].filter((word) => !FILLER.has(word));
+  const asked = subjectWords(query);
   if (asked.length === 0) return [];
   const read = await Promise.all(files.map((file) => readProjectLines(rootDir, file)));
   const blocks = files.flatMap((file, i) =>
@@ -53,11 +56,18 @@ export async function placesByHouse(
   const inBlocks = countUnits(blocks);
   const rarity = (word: string): number =>
     Math.log(1 + blocks.length / (1 + (inBlocks.get(word) ?? 0)));
-  const total = asked.reduce((sum, word) => sum + rarity(word), 0);
+  const weigh = (words: string[]): number => words.reduce((sum, word) => sum + rarity(word), 0);
+  const total = weigh(asked);
   const known = asked.filter((word) => inBlocks.has(word));
-  const knownShare = known.reduce((sum, word) => sum + rarity(word), 0) / total;
-  const needed = MIN_KNOWN * Math.min(1, blocks.length / ENOUGH_PASSAGES);
-  if (known.length === 0 || (!includeWeak && knownShare < needed)) return [];
+  if (known.length === 0) return [];
+  if (!includeWeak) {
+    const inFile = new Map(files.map((file) => [file, new Set<string>()]));
+    for (const { file, words } of blocks)
+      for (const word of known) if (words.has(word)) inFile.get(file)?.add(word);
+    const inOneFile = Math.max(...[...inFile.values()].map((words) => weigh([...words])));
+    const enough = total * Math.min(1, blocks.length / ENOUGH_PASSAGES);
+    if (weigh(known) < MIN_KNOWN * enough || inOneFile < MIN_IN_ONE_FILE * enough) return [];
+  }
 
   const wanted = withLinks(asked, blocks, inBlocks);
   const usual = blocks.reduce((sum, { size }) => sum + size, 0) / Math.max(1, blocks.length);
@@ -97,15 +107,6 @@ export async function placesByHouse(
     return true;
   });
 }
-
-/** Words that say what kind of answer is wanted, or carry nothing at all; the rest is the subject. */
-const FILLER = new Set(
-  [
-    ...QUESTION_FILLER,
-    'your their them i me my get gets use used happen library project',
-    'long many much big often take',
-  ].flatMap(wordRoots)
-);
 
 function unit(file: string, line: number, text: string, more: string): Unit {
   const all = wordRoots(`${text} ${more} ${file}`);

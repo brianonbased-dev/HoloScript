@@ -129,6 +129,43 @@ it('answers from inside code, follows edits and never shows a key', async () => 
   }
 }, 60_000);
 
+it('finds the answering file behind many files that only share a name with the question', async () => {
+  const repo = tmp('holoabsorb-crowd-repo-');
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: repo });
+  for (let i = 0; i < 60; i++) {
+    fs.mkdirSync(path.join(repo, `part${i}`));
+    fs.writeFileSync(path.join(repo, `part${i}/parcel-desk.ts`), `export const colour = ${i};\n`);
+  }
+  const answer = '// On holidays the desk for a parcel closes at noon.';
+  fs.writeFileSync(path.join(repo, 'hours.ts'), `${answer}\nexport const closing = 12;\n`);
+  git('init', '-q');
+  git('config', 'user.email', 'test@example.test');
+  git('config', 'user.name', 'Test');
+  git('add', '.');
+  git('commit', '-q', '-m', 'one');
+  resetCodebaseToolStateForTests();
+  Object.assign(process.env, {
+    HOLOSCRIPT_CACHE_DIR: tmp('holoabsorb-crowd-cache-'),
+    HOLOSCRIPT_WORKSPACE_ROOT: repo,
+    ABSORB_AUTO_BACKGROUND: '0',
+    ABSORB_REQUIRE_ISOLATION: '0',
+    ABSORB_MIN_SYSTEM_FREE_MB: '64',
+  });
+  await handleCodebaseTool('holo_absorb_repo', {
+    rootDir: repo,
+    force: true,
+    outputFormat: 'graph',
+  });
+  const reply = (await handleGraphRagTool('holo_semantic_search', {
+    query: 'when does the parcel desk close on holidays',
+    useCachedAbsorbIndex: true,
+  })) as { results: Array<{ file: string; text?: string }> };
+  expect(reply.results[0]).toMatchObject({
+    file: 'hours.ts',
+    text: expect.stringContaining(answer),
+  });
+}, 60_000);
+
 it('reads only files inside the project, and only of a size that is indexed', async () => {
   const repo = tmp('holoabsorb-lines-');
   const outside = tmp('holoabsorb-outside-');
