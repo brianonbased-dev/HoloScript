@@ -34,8 +34,10 @@
 
 pub mod ast;
 pub mod eval;
+pub mod hs_project;
 mod kotlin_emit;
 mod lexer;
+pub mod modules;
 mod parser;
 mod semantic_types;
 mod token;
@@ -423,6 +425,16 @@ pub fn compile_to_uaal(source: &str) -> String {
         Err(e) => serde_json::to_string(&serde_json::json!({ "error": e.message }))
             .unwrap_or_else(|_| r#"{"error": "Unknown UAAL emit error"}"#.to_string()),
     }
+}
+
+/// Compile functions of a `.hs` file, with everything it imports, to UAAL bytecode packets.
+///
+/// `request` is JSON: `{"entry": "a.hs", "sources": {"a.hs": "..."}, "functions": ["main"]}`.
+/// Paths are relative to the entry's folder. The reply is JSON with either `needs` (a module the
+/// host must read and pass in next time), `error`, or `functions`, `skipped` and `programs`.
+#[wasm_bindgen]
+pub fn compile_hs_project(request: &str) -> String {
+    hs_project::compile_hs_project_json(request)
 }
 
 /// Native-only re-export of the UAAL emitter for tests and local validation.

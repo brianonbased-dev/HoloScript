@@ -142,6 +142,10 @@ Validate and return detailed error information.
 ### `compile_to_uaal(source: string): string`
 
 Compile the supported typed function subset to a UAAL bytecode JSON packet.
+Equality between two booleans or two strings uses `hs.bool.binary.v1` and
+`hs.string.binary.v1`, which refuse operands of any other type. `i32` `/` rounds
+toward zero and `%` takes the sign of its left side; the host must trap on a zero
+divisor and on `-2147483648` divided by `-1`, as native code does.
 Numeric `EXEC` instructions identify their host ABI as `hs.i32.binary.v1` or
 the distinct `hs.f32.binary.v1` / `hs.f64.binary.v1` contracts; the embedding
 UAAL VM must register the matching handler. The f32 handler must round literals,
@@ -178,6 +182,27 @@ reborrows, subranges, borrowed returns, stored or escaping aliases (including
 forwarding a local borrow variable), direct element stores through an owner,
 non-owner arguments, element-type mismatches, and move/drop conflicts within the
 same call fail closed.
+
+### `compile_hs_project(request: string): string`
+
+Compile functions of a `.hs` file, together with everything it imports, to UAAL bytecode packets.
+This is what `holoscript run` and `holoscript test` use. `request` is JSON:
+
+```json
+{ "entry": "fuel.test.hs", "sources": { "fuel.test.hs": "..." }, "functions": ["test_low_fuel"] }
+```
+
+Paths are relative to the entry file's folder, which imports may not leave. The reply is JSON with
+one of:
+
+- `needs`: `{ path, importer }`, a module the host must read, add to `sources`, and ask again with
+- `error`: `{ message, path, line, column }`, why the file cannot run at all
+- `functions`, `skipped`, and `programs`: the entry file's functions, the scenes and state machines
+  that will not run, and one `{ function, bytecode }` or `{ function, error }` per function asked for
+
+Each program holds only what its function reaches. Records in a `let`, `record.field`, list reads,
+and named choices are lowered to the explicit forms that `compile_to_uaal` accepts. A choice is
+its position in its `enum`; using one where another type belongs is an error.
 
 ### `version(): string`
 

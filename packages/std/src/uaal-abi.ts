@@ -8,6 +8,8 @@
 export const HOLOSCRIPT_I32_BINARY_ABI = 'hs.i32.binary.v1' as const;
 export const HOLOSCRIPT_F32_BINARY_ABI = 'hs.f32.binary.v1' as const;
 export const HOLOSCRIPT_F64_BINARY_ABI = 'hs.f64.binary.v1' as const;
+export const HOLOSCRIPT_BOOL_BINARY_ABI = 'hs.bool.binary.v1' as const;
+export const HOLOSCRIPT_STRING_BINARY_ABI = 'hs.string.binary.v1' as const;
 export const HOLOSCRIPT_AGGREGATE_VALUE_ABI = 'hs.aggregate.value.v1' as const;
 export const HOLOSCRIPT_AGGREGATE_VALUE_ABI_V2 = 'hs.aggregate.value.v2' as const;
 export const HOLOSCRIPT_OWNED_BUFFER_ABI = 'hs.buffer.owned.v1' as const;
@@ -440,6 +442,38 @@ function executeAggregateAbi(
   throw new Error(`${abi} does not support operation \`${operation}\``);
 }
 
+/** Equality between two values of one exact type. A value of any other type is refused. */
+function executeEqualityAbi(
+  proxy: HoloScriptStdUaalVmProxy,
+  abi: string,
+  type: 'boolean' | 'string',
+  operator: string
+): void {
+  const right = proxy.pop();
+  const left = proxy.pop();
+  if (typeof left !== type || typeof right !== type) {
+    throw new Error(`${abi} requires ${type} operands`);
+  }
+  switch (operator) {
+    case '==':
+      proxy.push(left === right);
+      return;
+    case '!=':
+      proxy.push(left !== right);
+      return;
+    default:
+      throw new Error(`unsupported ${abi} operator: ${operator}`);
+  }
+}
+
+/** Signed i32 division truncates toward zero. Both failure cases trap, as native code does. */
+function requireDivisibleI32(left: number, right: number): void {
+  if (right === 0) throw new Error('division by zero');
+  if (left === -2_147_483_648 && right === -1) {
+    throw new Error('division overflow: -2147483648 divided by -1 does not fit in i32');
+  }
+}
+
 function executeNumericAbi(proxy: HoloScriptStdUaalVmProxy, abi: string, operator: string): void {
   const right = proxy.pop();
   const left = proxy.pop();
@@ -474,9 +508,18 @@ function executeNumericAbi(proxy: HoloScriptStdUaalVmProxy, abi: string, operato
       else pushArithmetic(roundedLeft * roundedRight);
       return;
     case '/':
-      if (isI32) throw new Error(`${HOLOSCRIPT_I32_BINARY_ABI} does not support division`);
+      if (isI32) {
+        requireDivisibleI32(left, right);
+        proxy.push((left / right) | 0);
+        return;
+      }
       if (roundedRight === 0) throw new Error(`${abi} rejects division by zero`);
       pushArithmetic(roundedLeft / roundedRight);
+      return;
+    case '%':
+      if (!isI32) throw new Error(`${abi} does not support remainder`);
+      requireDivisibleI32(left, right);
+      proxy.push((left % right) | 0);
       return;
     case '==':
       proxy.push(roundedLeft === roundedRight);
@@ -518,6 +561,14 @@ export function registerHoloScriptStdUaalExecHandler(
       return;
     }
     const operator = operands[1];
+    if (
+      (abi === HOLOSCRIPT_BOOL_BINARY_ABI || abi === HOLOSCRIPT_STRING_BINARY_ABI) &&
+      typeof operator === 'string'
+    ) {
+      const type = abi === HOLOSCRIPT_BOOL_BINARY_ABI ? 'boolean' : 'string';
+      executeEqualityAbi(proxy, abi, type, operator);
+      return;
+    }
     if (
       (abi !== HOLOSCRIPT_I32_BINARY_ABI &&
         abi !== HOLOSCRIPT_F32_BINARY_ABI &&

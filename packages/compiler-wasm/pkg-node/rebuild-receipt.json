@@ -1,24 +1,25 @@
 {
   "schema": "holoscript.compiler-wasm.pkg-node.rebuild-receipt.v1",
-  "generatedAt": "2026-10-05T20:07:42Z",
+  "generatedAt": "2026-12-24T23:54:47Z",
   "sourcePath": "packages/compiler-wasm/src",
-  "sourceCommit": "60066cc2b464d79cf81693c04b16a79ae5f128c2",
+  "sourceCommit": "f042b947c8602014fa8f17724a4ad6497bdde6b8",
   "artifactPath": "packages/compiler-wasm/pkg-node",
   "commands": [
     "wasm-pack build --target nodejs --out-dir pkg-node --release"
   ],
   "toolchain": {
-    "rustc": "1.91.0",
-    "cargo": "1.91.0",
-    "wasmPack": "0.14.0"
+    "rustc": "1.100.1",
+    "cargo": "1.100.1",
+    "wasmPack": "0.14.0",
+    "wasmOpt": "117 (binaryen, from npm)"
   },
   "result": {
     "rebuilt": true,
     "artifactBytesChanged": true,
-    "wasmBytes": 551044,
-    "wasmSha256": "333f124699d9fb991fcc83cf635bf914adb95f265b1c8284a5405b6bd066441d",
-    "previousWasmSha256": "a87f2ec34570d80662041c5481e3e21ac6c64a6e656139dfd9b1007649fd8c3f",
-    "repeatBuildSha256Matched": false,
-    "note": "Rebuilt for board task 5kf8 (Kotlin emitter: stated return types, export lowering, literals typed by declared context). pkg/ (--target web, node scripts/build-wasm.mjs) and pkg-node/ (--target nodejs) hold byte-identical WASM. No second-build repeat check was run. Generated .js/.d.ts unchanged; pkg-node/package.json kept as committed."
+    "wasmBytes": 661182,
+    "wasmSha256": "bf806dda5f9bb76d74f693ea0d238329170a0a479e4cd8cbb64f0aca64072388",
+    "previousWasmSha256": "333f124699d9fb991fcc83cf635bf914adb95f265b1c8284a5405b6bd066441d",
+    "repeatBuildSha256Matched": true,
+    "note": "Rebuilt for running and testing typed .hs: compile_hs_project, and `!`, i32 `/` and `%`, bool and string equality in the uAAL compiler. pkg/ and pkg-node/ hold byte-identical WASM from two separate builds. package.json and .npmignore kept as committed."
   }
 }

@@ -1,6 +1,13 @@
 # HoloTest v0: Native Source Test Runner
 
-Status: implemented by `packages/compiler-native`.
+Status: implemented by `packages/compiler-native` (`holotest`, native) and by `holoscript test` in
+`packages/cli` (portable).
+
+`.hs` policy must run identically natively and on the VM ([FORMATS.md](../FORMATS.md)), so one check
+has one meaning on two engines. `holoscript test` runs on the portable engine and needs only the npm
+package. `holotest` compiles each check to machine code and needs a C linker. Where both are
+present, `holoscript test --second-engine <holotest>` runs both and accepts no check that they judge
+differently. A check that only one engine can run is counted, never assumed.
 
 HoloTest is the native test contract for the compiler-machine subset of HoloScript. It is deliberately source-authored and compiler-backed: every test is compiled by `holoscriptc`'s native backend, then the resulting owned executable is run. It is not a TypeScript assertion wrapper around HoloScript-shaped data.
 
@@ -9,7 +16,10 @@ HoloTest is the native test contract for the compiler-machine subset of HoloScri
 - A HoloTest case is a file ending in `.test.hs`.
 - A case passes when its typed HoloScript `main(): i32` returns `0`.
 - A nonzero exit is a failed assertion; a compiler diagnostic is a compile error.
-- A file may instead export zero-argument `test_*(): i32` functions or predicate-style `test_*(): bool` functions. HoloTest generates a temporary, source-local `main` harness for each function, compiles it, and removes the harness afterward. `true` passes; `false` fails.
+- A file may instead export zero-argument `test_*(): i32` functions or predicate-style `test_*(): bool` functions. HoloTest compiles each function behind a generated `main` that exits `0` only when the check passed, so a returned `256` fails even where the system keeps one byte of an exit code. `true` passes; `false` fails.
+- Checks are read from the parsed file. One inside a comment is not a check.
+- Records held in a `let`, `record.field` without `load`, named choices (`enum`), and imports are lowered once, before either engine, by `packages/compiler-wasm/src/hs_project.rs`.
+- Scenes and state machines are accepted but never run. `holoscript test` lists each one as skipped.
 - Test files are discovered recursively in lexical path order and compiled into an isolated temporary artifact directory.
 - `holotest` deletes that directory by default. `--keep-artifacts` retains it for native-debug investigation.
 - Each native executable has a 30-second timeout by default. `--timeout-ms` changes that bound; timed-out processes are killed and reported as `timed_out`, never as passes.
@@ -37,4 +47,4 @@ cargo run -p holoscript-native --bin holotest -- examples/native-tests --json
 
 The inherited convention—Rust tests compiling a handful of fixture strings—proves backend behavior but does not let an HoloScript author specify a test suite in HoloScript. HoloTest moves the execution subject into `.hs`, keeps the compiler as the authority, and gives CI one truthful result contract.
 
-v0 intentionally does not add a `test {}` keyword, a VM-only executor, snapshots, mocks, parallel execution, or cross-target parity claims. A future language syntax should lower to this receipt shape so there remains one native execution and reporting path.
+v0 intentionally does not add a `test {}` keyword, snapshots, mocks, parallel execution, or cross-target parity claims. A future language syntax should lower to this receipt shape so there remains one result contract.

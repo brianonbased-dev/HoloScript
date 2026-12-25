@@ -12,7 +12,7 @@ use serde_json::Value;
 
 use crate::ast::{
     Ast, AstNode, BinaryExpression, CallExpression, FunctionNode, MemberExpression,
-    StructDeclarationNode,
+    StructDeclarationNode, UnaryExpression,
 };
 use crate::kotlin_emit::{check_semantics, SemanticDiagnostic};
 
@@ -53,6 +53,17 @@ const HS_F32_BINARY_ABI: &str = "hs.f32.binary.v1";
 /// Stack order matches the i32 ABI. The host preserves JavaScript/JSON's IEEE-754 binary64
 /// values without integer coercion. The first conformance contract covers finite operands.
 const HS_F64_BINARY_ABI: &str = "hs.f64.binary.v1";
+
+/// Host-handler ABI for equality between two proven `bool` operands (`==`, `!=`).
+///
+/// Stack order matches the numeric ABIs. The host must refuse operands that are not booleans, so
+/// a number can never be compared through JavaScript truthiness.
+const HS_BOOL_BINARY_ABI: &str = "hs.bool.binary.v1";
+
+/// Host-handler ABI for equality between two proven `string` operands (`==`, `!=`).
+///
+/// Strings are equal when they hold the same sequence of code units. Ordering is not admitted.
+const HS_STRING_BINARY_ABI: &str = "hs.string.binary.v1";
 
 /// Host-handler ABI for flat, explicitly typed POD aggregate values.
 ///
@@ -225,6 +236,15 @@ pub fn compile_source_to_uaal_json(source: &str) -> Result<String, UaalEmitError
 }
 
 pub fn emit_uaal_bytecode(ast: &Ast) -> Result<UaalBytecode, UaalEmitError> {
+    emit_uaal_bytecode_from(ast, None)
+}
+
+/// Emit `ast` with a bootstrap that calls `entry`. Without `entry`, the bootstrap calls `main`, or
+/// the first declared function when there is no `main`.
+pub(crate) fn emit_uaal_bytecode_from(
+    ast: &Ast,
+    entry: Option<&str>,
+) -> Result<UaalBytecode, UaalEmitError> {
     check_semantics(ast)?;
     reject_pending_owned_aggregate_surfaces(ast)?;
 
@@ -299,7 +319,7 @@ pub fn emit_uaal_bytecode(ast: &Ast) -> Result<UaalBytecode, UaalEmitError> {
         statement_call: None,
     };
 
-    emitter.emit_bootstrap()?;
+    emitter.emit_bootstrap(entry)?;
     emitter.emit_functions()?;
     emitter.patch_calls()?;
 
@@ -886,11 +906,16 @@ fn record_live_calls(
 }
 
 impl<'a> UaalEmitter<'a> {
-    fn emit_bootstrap(&mut self) -> Result<(), UaalEmitError> {
-        let entry = if self.function_names.contains("main") {
-            "main"
-        } else {
-            &self.functions[0].name
+    fn emit_bootstrap(&mut self, entry: Option<&str>) -> Result<(), UaalEmitError> {
+        let entry = match entry {
+            Some(entry) if self.function_names.contains(entry) => entry,
+            Some(entry) => {
+                return Err(UaalEmitError::new(format!(
+                    "entry function `{entry}` is not declared"
+                )))
+            }
+            None if self.function_names.contains("main") => "main",
+            None => &self.functions[0].name,
         };
         self.emit_call(entry);
         self.emit_op(OP_HALT, Vec::new());
@@ -1343,6 +1368,9 @@ impl<'a> UaalEmitter<'a> {
                 Ok(())
             }
             AstNode::BinaryExpression(binary) => self.emit_binary_expression(binary, expected_type),
+            AstNode::UnaryExpression(unary) if matches!(unary.operator.as_str(), "!" | "-") => {
+                self.emit_unary_expression(unary, expected_type)
+            }
             AstNode::CallExpression(call) => {
                 let is_owned_move = matches!(
                     call.callee.as_ref(),
@@ -2788,6 +2816,11 @@ impl<'a> UaalEmitter<'a> {
             return None;
         };
         if member.computed {
+            if let AstNode::Identifier(root) = member.object.as_ref() {
+                if let Some(borrowed) = self.current_borrowed_buffers.get(&root.name) {
+                    return Some(borrowed.element_type.clone());
+                }
+            }
             return self
                 .resolve_aggregate_index_projection(member)
                 .ok()
@@ -2898,6 +2931,83 @@ impl<'a> UaalEmitter<'a> {
         Ok(())
     }
 
+    /// `!value` flips a proven `bool` with jumps, and `-value` multiplies a proven number by -1.
+    fn emit_unary_expression(
+        &mut self,
+        unary: &UnaryExpression,
+        expected_type: Option<&str>,
+    ) -> Result<(), UaalEmitError> {
+        if unary.operator == "!" {
+            if let Some(expected) = expected_type.filter(|expected| !is_bool_annotation(expected)) {
+                return Err(Self::target_capability_error(
+                    "HS-UAAL-CAP-008",
+                    "uaal.expression.unary.v1",
+                    format!(
+                        "operator `!` produces `bool`, but this expression requires `{expected}`"
+                    ),
+                ));
+            }
+            if !self.is_proven_bool_expression(&unary.argument) {
+                return Err(Self::target_capability_error(
+                    "HS-UAAL-CAP-008",
+                    "uaal.expression.unary.v1",
+                    "operand of `!` is not proven `bool`; annotate bindings and callee returns because compile_to_uaal does not inherit the VM's generic truthiness",
+                ));
+            }
+            self.emit_expression_with_expected(&unary.argument, Some("bool"))?;
+            let jump_if_true = self.emit_op(OP_JUMP_IF, Vec::new());
+            self.emit_op(OP_PUSH, vec![Value::from(true)]);
+            let jump_to_end = self.emit_op(OP_JUMP, Vec::new());
+            let was_true = self.instructions.len();
+            self.instructions[jump_if_true].operands = vec![Value::from(was_true)];
+            self.emit_op(OP_PUSH, vec![Value::from(false)]);
+            let end = self.instructions.len();
+            self.instructions[jump_to_end].operands = vec![Value::from(end)];
+            return Ok(());
+        }
+
+        let operand_type = expected_type
+            .or_else(|| self.known_numeric_expression_type(&unary.argument))
+            .filter(|width| matches!(*width, "i32" | "f32" | "f64"))
+            .filter(|width| self.is_proven_numeric_expression(&unary.argument, width))
+            .ok_or_else(|| {
+                Self::target_capability_error(
+                    "HS-UAAL-CAP-008",
+                    "uaal.expression.unary.v1",
+                    "operand of `-` is not proven `i32`, `f32`, or `f64`; annotate bindings and callee returns",
+                )
+            })?
+            .to_string();
+        self.emit_expression_with_expected(&unary.argument, Some(&operand_type))?;
+        self.emit_op(OP_PUSH, vec![Value::from(-1)]);
+        let abi = match operand_type.as_str() {
+            "f32" => HS_F32_BINARY_ABI,
+            "f64" => HS_F64_BINARY_ABI,
+            _ => HS_I32_BINARY_ABI,
+        };
+        self.emit_op(OP_EXEC, vec![Value::from(abi), Value::from("*")]);
+        Ok(())
+    }
+
+    /// `==` and `!=` between two proven `bool` values or two proven `string` values. Returns
+    /// `None` when the operands are not both of one of those types, so numeric lowering decides.
+    fn non_numeric_equality_abi(&self, binary: &BinaryExpression) -> Option<&'static str> {
+        if !matches!(binary.operator.as_str(), "==" | "!=") {
+            return None;
+        }
+        if self.is_proven_bool_expression(&binary.left)
+            && self.is_proven_bool_expression(&binary.right)
+        {
+            return Some(HS_BOOL_BINARY_ABI);
+        }
+        if self.is_proven_string_expression(&binary.left)
+            && self.is_proven_string_expression(&binary.right)
+        {
+            return Some(HS_STRING_BINARY_ABI);
+        }
+        None
+    }
+
     fn emit_binary_expression(
         &mut self,
         binary: &BinaryExpression,
@@ -2911,12 +3021,12 @@ impl<'a> UaalEmitter<'a> {
             binary.operator.as_str(),
             "==" | "!=" | "<" | "<=" | ">" | ">="
         );
-        if !is_comparison && !matches!(binary.operator.as_str(), "+" | "-" | "*" | "/") {
+        if !is_comparison && !matches!(binary.operator.as_str(), "+" | "-" | "*" | "/" | "%") {
             return Err(Self::target_capability_error(
                 "HS-UAAL-CAP-001",
                 "uaal.expression.numeric.binary.v2",
                 format!(
-                    "operator `{}` is unavailable; supported operators are `+`, `-`, `*`, floating-point `/`, `==`, `!=`, `<`, `<=`, `>`, and `>=`",
+                    "operator `{}` is unavailable; supported operators are `+`, `-`, `*`, `/`, `i32` `%`, `==`, `!=`, `<`, `<=`, `>`, and `>=`",
                     binary.operator
                 ),
             ));
@@ -2948,6 +3058,21 @@ impl<'a> UaalEmitter<'a> {
             }
         }
 
+        if let Some(abi) = self.non_numeric_equality_abi(binary) {
+            let operand_type = if abi == HS_BOOL_BINARY_ABI {
+                "bool"
+            } else {
+                "string"
+            };
+            self.emit_expression_with_expected(&binary.left, Some(operand_type))?;
+            self.emit_expression_with_expected(&binary.right, Some(operand_type))?;
+            self.emit_op(
+                OP_EXEC,
+                vec![Value::from(abi), Value::from(binary.operator.clone())],
+            );
+            return Ok(());
+        }
+
         let operand_type = if is_comparison {
             self.infer_numeric_operand_type(binary)?
         } else {
@@ -2965,11 +3090,11 @@ impl<'a> UaalEmitter<'a> {
             expected
         };
 
-        if binary.operator == "/" && !matches!(operand_type, "f32" | "f64") {
+        if binary.operator == "%" && operand_type != "i32" {
             return Err(Self::target_capability_error(
                 "HS-UAAL-CAP-001",
-                "uaal.expression.float.binary.v1",
-                "operator `/` is available only for explicitly typed `f32` or `f64` expressions",
+                "uaal.expression.numeric.binary.v2",
+                "operator `%` is available only for `i32` expressions",
             ));
         }
 
@@ -3116,7 +3241,7 @@ impl<'a> UaalEmitter<'a> {
                     .and_then(annotation_type)
             }
             AstNode::BinaryExpression(binary)
-                if matches!(binary.operator.as_str(), "+" | "-" | "*" | "/") =>
+                if matches!(binary.operator.as_str(), "+" | "-" | "*" | "/" | "%") =>
             {
                 let left = self.known_numeric_expression_type(&binary.left);
                 let right = self.known_numeric_expression_type(&binary.right);
@@ -3125,6 +3250,9 @@ impl<'a> UaalEmitter<'a> {
                     (Some(known), None) | (None, Some(known)) => Some(known),
                     _ => None,
                 }
+            }
+            AstNode::UnaryExpression(unary) if unary.operator == "-" => {
+                self.known_numeric_expression_type(&unary.argument)
             }
             _ => None,
         }
@@ -3164,11 +3292,14 @@ impl<'a> UaalEmitter<'a> {
                 let operator_supported = if matches!(expected, "f32" | "f64") {
                     matches!(binary.operator.as_str(), "+" | "-" | "*" | "/")
                 } else {
-                    matches!(binary.operator.as_str(), "+" | "-" | "*")
+                    matches!(binary.operator.as_str(), "+" | "-" | "*" | "/" | "%")
                 };
                 operator_supported
                     && self.is_proven_numeric_expression(&binary.left, expected)
                     && self.is_proven_numeric_expression(&binary.right, expected)
+            }
+            AstNode::UnaryExpression(unary) if unary.operator == "-" => {
+                self.is_proven_numeric_expression(&unary.argument, expected)
             }
             _ => false,
         }
@@ -3201,6 +3332,31 @@ impl<'a> UaalEmitter<'a> {
                 ) || (matches!(binary.operator.as_str(), "&&" | "||")
                     && self.is_proven_bool_expression(&binary.left)
                     && self.is_proven_bool_expression(&binary.right))
+            }
+            AstNode::UnaryExpression(unary) => {
+                unary.operator == "!" && self.is_proven_bool_expression(&unary.argument)
+            }
+            _ => false,
+        }
+    }
+
+    fn is_proven_string_expression(&self, node: &AstNode) -> bool {
+        match node {
+            AstNode::String(_) => true,
+            AstNode::Identifier(identifier) => {
+                self.current_binding_types
+                    .get(&identifier.name)
+                    .and_then(|annotation| annotation.as_deref())
+                    == Some("string")
+            }
+            AstNode::CallExpression(call) => {
+                let AstNode::Identifier(callee) = call.callee.as_ref() else {
+                    return false;
+                };
+                self.function_return_types
+                    .get(&callee.name)
+                    .and_then(|annotation| annotation.as_deref())
+                    == Some("string")
             }
             _ => false,
         }
