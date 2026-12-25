@@ -2,7 +2,7 @@
   "schema": "holoscript.compiler-wasm.pkg-web.rebuild-receipt.v1",
   "generatedAt": "2026-12-24T23:54:47Z",
   "sourcePath": "packages/compiler-wasm/src",
-  "sourceCommit": "f042b947c8602014fa8f17724a4ad6497bdde6b8",
+  "sourceCommit": "e508eb5369cba6ec1fc721b293fa427df6347211",
   "artifactPath": "packages/compiler-wasm/pkg",
   "commands": [
     "node scripts/build-wasm.mjs (wasm-pack build --target web --out-dir pkg --release)"
