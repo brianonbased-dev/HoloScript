@@ -14,7 +14,7 @@
  */
 
 import type { Pool } from 'pg';
-import { createHoloMeshPostgresPoolOptions } from './postgres-pool-options';
+import { createHoloMeshPostgresPoolOptions, guardPostgresPool } from './postgres-pool-options';
 
 // ── StoredPlayer Type ─────────────────────────────────────────────────────────
 
@@ -90,11 +90,10 @@ export class InMemoryPlayerStoreBackend implements PlayerStoreBackend {
 
 export class PostgresPlayerStoreBackend implements PlayerStoreBackend {
   private pool: Pool;
-  private ready: Promise<void>;
+  private ready: Promise<void> | null = null;
 
   constructor(pool: Pool) {
     this.pool = pool;
-    this.ready = this.ensureSchema();
   }
 
   private async ensureSchema(): Promise<void> {
@@ -106,8 +105,17 @@ export class PostgresPlayerStoreBackend implements PlayerStoreBackend {
     }
   }
 
+  /** Re-armable: a database that was down at the first call is tried again at the next. */
+  private ensureReady(): Promise<void> {
+    this.ready ??= this.ensureSchema().catch((error: unknown) => {
+      this.ready = null;
+      throw error;
+    });
+    return this.ready;
+  }
+
   async get(playerId: string): Promise<StoredPlayer | undefined> {
-    await this.ready;
+    await this.ensureReady();
     const result = await this.pool.query('SELECT data FROM hololand_players WHERE id = $1', [
       playerId,
     ]);
@@ -116,7 +124,7 @@ export class PostgresPlayerStoreBackend implements PlayerStoreBackend {
   }
 
   async set(playerId: string, player: StoredPlayer): Promise<void> {
-    await this.ready;
+    await this.ensureReady();
     await this.pool.query(
       `INSERT INTO hololand_players (id, data, updated_at)
        VALUES ($1, $2, NOW())
@@ -126,12 +134,12 @@ export class PostgresPlayerStoreBackend implements PlayerStoreBackend {
   }
 
   async delete(playerId: string): Promise<void> {
-    await this.ready;
+    await this.ensureReady();
     await this.pool.query('DELETE FROM hololand_players WHERE id = $1', [playerId]);
   }
 
   async getAll(): Promise<Map<string, StoredPlayer>> {
-    await this.ready;
+    await this.ensureReady();
     const result = await this.pool.query('SELECT id, data FROM hololand_players');
     const map = new Map<string, StoredPlayer>();
     for (const row of result.rows) {
@@ -147,11 +155,15 @@ export class PostgresPlayerStoreBackend implements PlayerStoreBackend {
 
 // ── PlayerStore Wrapper (Map-compatible interface) ────────────────────────────
 
+/**
+ * A failed database call is reported or logged. It never moves the store to
+ * process memory, where later changes would be lost at the next restart.
+ */
 export class PlayerStore {
   readonly [Symbol.toStringTag] = 'PlayerStore';
-  private backend: PlayerStoreBackend;
+  private readonly backend: PlayerStoreBackend;
   private local: Map<string, StoredPlayer> = new Map();
-  private _usePostgres: boolean;
+  private readonly _usePostgres: boolean;
 
   constructor(backend: PlayerStoreBackend, usePostgres: boolean) {
     this.backend = backend;
@@ -160,17 +172,6 @@ export class PlayerStore {
 
   get usesPostgres(): boolean {
     return this._usePostgres;
-  }
-
-  fallbackToMemory(): void {
-    const memory = new InMemoryPlayerStoreBackend();
-    for (const [playerId, player] of this.local.entries()) {
-      memory.set(playerId, player).catch((e) => {
-        console.error('[PlayerStore] memory fallback seed failed:', e);
-      });
-    }
-    this.backend = memory;
-    this._usePostgres = false;
   }
 
   get size(): number {
@@ -182,18 +183,7 @@ export class PlayerStore {
   }
 
   async getFresh(playerId: string): Promise<StoredPlayer | undefined> {
-    let player: StoredPlayer | undefined;
-    try {
-      player = await this.backend.get(playerId);
-    } catch (e) {
-      if (this._usePostgres) {
-        console.warn('[PlayerStore] PostgreSQL read failed; using in-memory backend:', e);
-        this.fallbackToMemory();
-        player = await this.backend.get(playerId);
-      } else {
-        throw e;
-      }
-    }
+    const player = await this.backend.get(playerId);
     if (player) {
       this.local.set(playerId, player);
     } else {
@@ -206,8 +196,14 @@ export class PlayerStore {
     this.local.set(playerId, player);
     this.backend.set(playerId, player).catch((e) => {
       console.error('[PlayerStore] backend write failed:', e);
-      if (this._usePostgres) this.fallbackToMemory();
     });
+    return this;
+  }
+
+  /** Save first, then show it. Use where the caller reports success. */
+  async setDurable(playerId: string, player: StoredPlayer): Promise<this> {
+    await this.backend.set(playerId, player);
+    this.local.set(playerId, player);
     return this;
   }
 
@@ -219,7 +215,6 @@ export class PlayerStore {
     const had = this.local.delete(playerId);
     this.backend.delete(playerId).catch((e) => {
       console.error('[PlayerStore] backend delete failed:', e);
-      if (this._usePostgres) this.fallbackToMemory();
     });
     return had;
   }
@@ -245,35 +240,13 @@ export class PlayerStore {
   }
 
   async loadAll(): Promise<void> {
-    let all: Map<string, StoredPlayer>;
-    try {
-      all = await this.backend.getAll();
-    } catch (e) {
-      if (this._usePostgres) {
-        console.warn('[PlayerStore] PostgreSQL load failed; using in-memory backend:', e);
-        this.fallbackToMemory();
-        all = await this.backend.getAll();
-      } else {
-        throw e;
-      }
-    }
-    this.local = all;
+    this.local = await this.backend.getAll();
   }
 
   async persist(playerId: string): Promise<void> {
     const player = this.local.get(playerId);
     if (player) {
-      try {
-        await this.backend.set(playerId, player);
-      } catch (e) {
-        if (this._usePostgres) {
-          console.warn('[PlayerStore] PostgreSQL persist failed; using in-memory backend:', e);
-          this.fallbackToMemory();
-          await this.backend.set(playerId, player);
-        } else {
-          throw e;
-        }
-      }
+      await this.backend.set(playerId, player);
     }
   }
 }
@@ -286,12 +259,16 @@ export function createPlayerStore(): PlayerStore {
     try {
       // eslint-disable-next-line @typescript-eslint/no-var-requires
       const { Pool } = require('pg');
-      const pool = new Pool(createHoloMeshPostgresPoolOptions(databaseUrl));
+      const pool = guardPostgresPool(
+        new Pool(createHoloMeshPostgresPoolOptions(databaseUrl)),
+        'PlayerStore'
+      );
       const backend = new PostgresPlayerStoreBackend(pool);
       console.error('[PlayerStore] PostgreSQL backend active (multi-instance)');
       return new PlayerStore(backend, true);
     } catch (e) {
-      console.warn('[PlayerStore] DATABASE_URL set but pg failed to load:', e);
+      console.error('[PlayerStore] DATABASE_URL set but pg failed to load:', e);
+      throw e;
     }
   }
   console.error('[PlayerStore] In-memory backend (single-instance / dev)');

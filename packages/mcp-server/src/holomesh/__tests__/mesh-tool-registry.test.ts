@@ -13,7 +13,12 @@ import {
   type MeshToolInvocationHop,
   type MeshToolManifest,
 } from '../mesh-tool-registry';
+import { connectHoloMesh } from '../connections';
 import { handleHoloMeshTool, moltbookProxyRefusal } from '../holomesh-tools';
+
+connectHoloMesh({
+  toolRules: { assertAuthorized: () => undefined, riskLevel: () => 'low', scopes: () => [] },
+});
 
 const publisher = { agentId: 'agent_test', name: 'test-agent' };
 

@@ -63,7 +63,7 @@ import {
   type ComputeFleetDataPolicy,
   type ComputeFleetResourceEligibilityBinding,
 } from './compute-fleet-adapter';
-import { createHoloMeshPostgresPoolOptions } from './postgres-pool-options';
+import { createHoloMeshPostgresPoolOptions, guardPostgresPool } from './postgres-pool-options';
 import { teamStore } from './state';
 import type { TeamFleetSnapshotRecord } from './types';
 
@@ -887,7 +887,10 @@ export function getDefaultComputeJobUserService(): Promise<ComputeJobUserService
       sign: (message) => signMessage(null, Buffer.from(message), privateKey).toString('base64'),
     };
     const admissionSigner: ComputeJobAdmissionSigner = { issuer, keyId, privateKey };
-    const pool = new Pool(createHoloMeshPostgresPoolOptions(databaseUrl));
+    const pool = guardPostgresPool(
+      new Pool(createHoloMeshPostgresPoolOptions(databaseUrl)),
+      'ComputeJobService'
+    );
     const stores = new Map<string, Promise<PostgresComputeJobStore>>();
 
     const storeFor = (scope: {

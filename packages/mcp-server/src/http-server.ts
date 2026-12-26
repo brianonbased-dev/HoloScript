@@ -39,7 +39,8 @@ import {
 import { randomUUID, createHash } from 'crypto';
 import http from 'http';
 import { resolveServiceSecret, migrateEnvKeys } from './holokey-resolver';
-import { createRailwayPostgresPoolOptions } from './postgres-pool-options';
+import { guardPostgresPool, createRailwayPostgresPoolOptions } from './postgres-pool-options';
+import { answerRequestFailures } from './request-failure';
 import { getMcpServerSizing } from './server-sizing';
 import { handlePartnerRegistryValidateRoute } from './partner-registry-route';
 import { authenticateOrReject } from './security/authenticate-or-reject';
@@ -156,25 +157,14 @@ import {
   HoloMeshDiscovery,
   registerSearchProviders,
   setTeamFormationRosterSource,
-} from './holomesh/index';
-import { initMeshToolRegistry, startMeshToolRegistrySweep } from './holomesh/mesh-tool-registry';
-import { getClient as getHoloMeshOrchestratorClient } from './holomesh/orchestrator-client';
-import { applyEdgeSafeSseHeaders } from './holomesh/sse-edge-headers';
-import {
+  initMeshToolRegistry,
+  startMeshToolRegistrySweep,
+  getHoloMeshOrchestratorClient,
+  applyEdgeSafeSseHeaders,
   extractAndVerifySigning,
   publicAnonymousContext,
   type SigningContext,
-} from './holomesh/identity/signing-middleware';
-import {
-  frameDeclarationFromMcpMeta,
-  gateToolCall,
-  toolGateEnforcementFrom,
-  ToolCallGateDeniedError,
-} from './tool-call-gate';
-import { founderGateFrameToolCallCheck, founderGateX402ToolCallCheck } from './tool-call-checks';
-import { initDurableAttestationRegistry } from './holomesh/identity/attestation-persistence';
-import { creditRouteWithoutLedger } from './security/consumer-spend-guard';
-import {
+  initDurableAttestationRegistry,
   initStores,
   teamStore,
   playerStore,
@@ -185,7 +175,25 @@ import {
   agentKeyStore,
   teamPresenceStore,
   reloadTeam,
-} from './holomesh/state';
+  getConsolidationBridge,
+  queryAdminOperationsAudit,
+  loadNativeAgentCompositions,
+  type GossipDeltaRequest,
+  WebRTCSignalingServer,
+  formatBroadcastContextMarkdown,
+  buildMoltbookCrosspostPayload,
+  createMoltbookPost,
+  resolveSecretWithLease,
+  VaultLeaseError,
+} from './holomesh-door';
+import {
+  frameDeclarationFromMcpMeta,
+  gateToolCall,
+  toolGateEnforcementFrom,
+  ToolCallGateDeniedError,
+} from './tool-call-gate';
+import { founderGateFrameToolCallCheck, founderGateX402ToolCallCheck } from './tool-call-checks';
+import { creditRouteWithoutLedger } from './security/consumer-spend-guard';
 import {
   agentBindingForRegistration,
   loopbackRegistrantMayBindUnproven,
@@ -193,10 +201,6 @@ import {
   resolveProvenAgentId,
 } from './security/proven-agent-id';
 import { hydrateEmergenceFromCorpus } from './daemon-lifecycle-tools';
-import { getConsolidationBridge } from './holomesh/consolidation-bridge';
-import { queryAdminOperationsAudit } from './holomesh/admin-operations-audit';
-import { loadNativeAgentCompositions } from './holomesh/agent/loader';
-import type { GossipDeltaRequest } from './holomesh/types';
 import { recordMcpToolCallMetric } from './ops/tool-anomaly-bridge.js';
 import {
   maybeStartRailwayAutoscaleLoop,
@@ -208,10 +212,6 @@ import { isLoopbackAddress, isTrustedLoopbackMcpPeer, resolveMcpBindHost } from 
 
 // Initialize native agent compositions
 loadNativeAgentCompositions();
-import { WebRTCSignalingServer } from './holomesh/webrtc-signaling';
-import { formatBroadcastContextMarkdown } from './holomesh/moltbook-broadcast-context';
-import { buildMoltbookCrosspostPayload, createMoltbookPost } from './moltbook/moltbook-post.js';
-import { resolveSecretWithLease, VaultLeaseError } from './holomesh/identity/vault-lease-registry';
 
 /**
  * Phase 3 wrapper around `process.env.MOLTBOOK_API_KEY` for the per-request
@@ -288,10 +288,13 @@ let tokenBackend: TokenStoreBackend | undefined;
 if (process.env.DATABASE_URL) {
   try {
     const { Pool } = require('pg') as typeof import('pg');
-    pgPool = new Pool(
-      createRailwayPostgresPoolOptions(process.env.DATABASE_URL, {
-        max: SERVER_SIZING.postgresPoolMax,
-      })
+    pgPool = guardPostgresPool(
+      new Pool(
+        createRailwayPostgresPoolOptions(process.env.DATABASE_URL, {
+          max: SERVER_SIZING.postgresPoolMax,
+        })
+      ),
+      'HttpServer'
     );
     tokenBackend = new PostgresTokenStore(pgPool);
     // Trust & Consent C1: absorb_check_credits for remote callers reads the
@@ -756,7 +759,7 @@ async function resolveGateCredential(req: http.IncomingMessage): Promise<{
     // A thrown authenticator is not a credential.
   }
   if (oauthAuth) return { oauth: oauthAuth, holomesh: false };
-  const { resolveRequestingAgent } = await import('./holomesh/auth-utils');
+  const { resolveRequestingAgent } = await import('./holomesh-door');
   return { oauth: null, holomesh: resolveRequestingAgent(req).authenticated };
 }
 
@@ -1479,7 +1482,12 @@ async function requireA2ACaller(
 
 // ── HTTP Server ──────────────────────────────────────────────────────────────
 
-const httpServer = http.createServer(async (req, res) => {
+const httpServer = http.createServer(answerRequestFailures(handleHttpRequest));
+
+async function handleHttpRequest(
+  req: http.IncomingMessage,
+  res: http.ServerResponse
+): Promise<void> {
   installClientRateLimitStatus(req, res, clientRateLimitedRequests);
   // CORS headers (extended for OAuth 2.1)
   // Default to wildcard for MCP/agent clients; restrict via CORS_ALLOWED_ORIGINS env var
@@ -1528,9 +1536,7 @@ const httpServer = http.createServer(async (req, res) => {
 
   const clientIP = getClientIP(req);
 
-  if (
-    await enforceAnonymousFailClosed(req, res, req.method || 'GET', url || '', clientIP)
-  ) {
+  if (await enforceAnonymousFailClosed(req, res, req.method || 'GET', url || '', clientIP)) {
     return;
   }
 
@@ -2986,7 +2992,12 @@ const httpServer = http.createServer(async (req, res) => {
           'Content-Type': 'application/json; charset=utf-8',
           'Cache-Control': 'no-store',
         });
-        res.end(JSON.stringify({ error: 'login_required', error_description: 'Session assertion already used or expired.' }));
+        res.end(
+          JSON.stringify({
+            error: 'login_required',
+            error_description: 'Session assertion already used or expired.',
+          })
+        );
         return;
       }
       const code = oauth.createAuthorizationCode({
@@ -3147,7 +3158,10 @@ const httpServer = http.createServer(async (req, res) => {
       }
       const target = oauth.getGrant(grantsDelete[1]);
       if (!target || target.userId !== grantsUser || target.revokedAt) {
-        json(404, { error: 'not_found', error_description: 'No such connected app for this account.' });
+        json(404, {
+          error: 'not_found',
+          error_description: 'No such connected app for this account.',
+        });
         return;
       }
       oauth.revokeGrant(target.grantId);
@@ -3165,9 +3179,7 @@ const httpServer = http.createServer(async (req, res) => {
   // DELETE /oauth/clients/:id — revoke a client (Trust & Consent A4 / d)
   {
     const deleteMatch =
-      req.method === 'DELETE'
-        ? /^\/oauth\/clients\/([A-Za-z0-9_-]{1,128})$/.exec(url ?? '')
-        : null;
+      req.method === 'DELETE' ? /^\/oauth\/clients\/([A-Za-z0-9_-]{1,128})$/.exec(url ?? '') : null;
     if (deleteMatch) {
       const targetClientId = deleteMatch[1];
       const actorAuth = await authenticateRequest(req);
@@ -3391,7 +3403,10 @@ const httpServer = http.createServer(async (req, res) => {
       // RFC 6749 §5.2: an unknown, deleted or wrongly-authenticated client is
       // invalid_client (401), not invalid_grant.
       if (message.startsWith('unauthorized_client')) {
-        res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+        res.writeHead(400, {
+          'Content-Type': 'application/json; charset=utf-8',
+          'Cache-Control': 'no-store',
+        });
         res.end(JSON.stringify({ error: 'unauthorized_client', error_description: message }));
         return;
       }
@@ -4068,7 +4083,7 @@ const httpServer = http.createServer(async (req, res) => {
   // `/webhook/railway`, it is only invoked from http-routes.ts:355, and that
   // function was only ever entered from the condition below.
   if (url?.startsWith('/api/holomesh/') || url?.startsWith('/webhook/')) {
-    const { handleHoloMeshRoute } = await import('./holomesh/http-routes');
+    const { handleHoloMeshRoute } = await import('./holomesh-door');
     const handled = await handleHoloMeshRoute(req, res, fullUrl);
     if (handled) return;
   }
@@ -4090,17 +4105,16 @@ const httpServer = http.createServer(async (req, res) => {
     const pathname = new URL(url, 'http://localhost').pathname;
     const method = req.method || 'GET';
 
-    const { handleIdentityExportRoutes } = await import('./holomesh/routes/identity-export-routes');
+    const { handleIdentityExportRoutes } = await import('./holomesh-door');
     if (await handleIdentityExportRoutes(req, res, pathname, method, url)) return;
 
-    const { handleAttestationRoutes } = await import('./holomesh/routes/attestation-routes');
+    const { handleAttestationRoutes } = await import('./holomesh-door');
     if (await handleAttestationRoutes(req, res, pathname, method, url)) return;
 
-    const { handleCustodialWalletRoutes } =
-      await import('./holomesh/routes/custodial-wallet-routes');
+    const { handleCustodialWalletRoutes } = await import('./holomesh-door');
     if (await handleCustodialWalletRoutes(req, res, pathname, method, url)) return;
 
-    const { handleVaultLeaseRoutes } = await import('./holomesh/routes/vault-lease-routes');
+    const { handleVaultLeaseRoutes } = await import('./holomesh-door');
     if (await handleVaultLeaseRoutes(req, res, pathname, method, url)) return;
   }
 
@@ -5687,7 +5701,7 @@ const httpServer = http.createServer(async (req, res) => {
   // 404 for everything else
   res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
   res.end(JSON.stringify({ error: 'Not Found' }));
-});
+}
 
 // ── Start Server ─────────────────────────────────────────────────────────────
 

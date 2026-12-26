@@ -13,7 +13,7 @@ import { json, parseJsonBody, extractParam } from './utils';
 import { getClient } from './orchestrator-client';
 import { handleTeamRoomConnection, getRoomPresence, getRoomStats } from './team-room';
 import { resolveRequestingAgent } from './auth-utils';
-import { isTrustedLoopbackMcpPeer, resolveMcpBindHost } from '../http-bind-host';
+import { connection } from './connections';
 import {
   handleTtuLiveConnection,
   getTtuPresence,
@@ -39,6 +39,7 @@ import { handleLotusRoutes } from './routes/lotus-routes';
 import { handleSecretsBrokerRoutes } from './routes/secrets-broker-routes';
 import { handlePublicDiscoveryRoutes } from './routes/public-discovery-routes';
 import { handleInviteRoutes } from './routes/invite-routes';
+import { handleRecordRoutes } from './routes/record-routes';
 import { handleStoryWeaverGenerationRoutes } from './routes/storyweaver-generation-routes';
 import { handleWebhookRoutes } from './routes/webhook-routes';
 import { handleGithubWebhookRoutes } from './routes/github-webhook-routes';
@@ -57,7 +58,7 @@ const meshGossip = new GossipProtocol();
  * deliberately low-friction because the machine is full of our own agents. The
  * lock belongs on the surface strangers can reach.
  *
- * `isTrustedLoopbackMcpPeer` is that line and it cannot be fooled from outside:
+ * The server's `isTrustedLocalPeer` is that line and it cannot be fooled from outside:
  * it requires the operator to have opted in AND the listener to be bound to
  * loopback AND the TCP peer to be loopback. A deployed box binds 0.0.0.0, so the
  * local branch is unreachable there by construction. http-server.ts already uses
@@ -70,11 +71,7 @@ const meshGossip = new GossipProtocol();
  */
 function localOrAuthenticated(req: http.IncomingMessage): boolean {
   if (resolveRequestingAgent(req).authenticated) return true;
-  return isTrustedLoopbackMcpPeer({
-    enabled: process.env.MCP_TRUST_LOOPBACK === 'true',
-    bindHost: resolveMcpBindHost(),
-    remoteAddress: req.socket?.remoteAddress,
-  });
+  return connection('isTrustedLocalPeer')(req.socket?.remoteAddress);
 }
 
 /**
@@ -344,6 +341,7 @@ export async function handleHoloMeshRoute(
   if (await handleAttestationRoutes(req, res, pathname, method, url)) return true;
   if (await handleCustodialWalletRoutes(req, res, pathname, method, url)) return true;
   if (await handleLotusRoutes(req, res, pathname, method, url)) return true;
+  if (await handleRecordRoutes(req, res, pathname, method, url)) return true;
   if (await handleTeamRoutes(req, res, pathname, method, url)) return true;
   if (await handleKnowledgeRoutes(req, res, pathname, method, url)) return true;
   if (await handleTokenRoutes(req, res, pathname, method, url)) return true;

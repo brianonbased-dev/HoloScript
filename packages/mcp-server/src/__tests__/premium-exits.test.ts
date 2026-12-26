@@ -46,15 +46,15 @@ const standIn = vi.hoisted(() => {
 
 import * as fs from 'fs';
 import { createServer, type Server } from 'http';
-import { handleHoloMeshRoute } from '../http-routes';
-import { keyRegistry, teamStore, paidAccessStore } from '../state';
-import { handleHoloMeshTool, _resetHoloMeshClientForTests } from '../holomesh-tools';
-import { DEFAULT_MESH_CONFIG, type MeshKnowledgeEntry, type Team } from '../types';
-import { ANONYMOUS_VIEWER, entryForViewer, premiumEntryAccess } from '../entry-lookup';
-import { handleTool } from '../../handlers';
-import type { SigningContext } from '../identity/signing-middleware';
+import { handleHoloMeshRoute } from '../holomesh/http-routes';
+import { keyRegistry, teamStore, paidAccessStore } from '../holomesh/state';
+import { handleHoloMeshTool, _resetHoloMeshClientForTests } from '../holomesh/holomesh-tools';
+import { DEFAULT_MESH_CONFIG, type MeshKnowledgeEntry, type Team } from '../holomesh/types';
+import { ANONYMOUS_VIEWER, entryForViewer, premiumEntryAccess } from '../holomesh/entry-lookup';
+import { handleTool } from '../handlers';
+import type { SigningContext } from '../holomesh/identity/signing-middleware';
 import { KnowledgeMarketplace } from '@holoscript/framework';
-import { getConsolidationBridge, resetConsolidationBridge } from '../consolidation-bridge';
+import { getConsolidationBridge, resetConsolidationBridge } from '../holomesh/consolidation-bridge';
 
 // ── Fixtures ──
 

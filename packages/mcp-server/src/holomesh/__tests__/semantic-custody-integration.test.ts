@@ -14,7 +14,7 @@ import {
   type SemanticCollaborationMessage,
   type SemanticCustodyMessageLike,
 } from '@holoscript/core/traits';
-import type { HSPlusNode, TraitContext } from '../../../../core/src/traits/TraitTypes';
+import type { HSPlusNode, TraitContext } from '@holoscript/core';
 import { admitHoloMeshSemanticMessage, buildSigningPayload } from '../request-signing';
 
 const account = privateKeyToAccount(generatePrivateKey());

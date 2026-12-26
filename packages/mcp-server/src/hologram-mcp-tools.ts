@@ -16,7 +16,7 @@ import { renderHologramBundle } from './hologram-renderer';
 import { callHologramWorkerRender, isHologramWorkerConfigured } from './hologram-worker-client';
 import { publishHologramTeamFeed, sendHologramTeamMessage } from './hologram-holomesh-send';
 import { getHologramAsset, uploadHologramBundle } from './hologram-bundle-client';
-import { resolveSecretWithLease, VaultLeaseError } from './holomesh/identity/vault-lease-registry';
+import { resolveSecretWithLease, VaultLeaseError } from './holomesh-door';
 import { assertPublicCaptureConsent, capturePrivacyInputSchema } from './capture-consent';
 
 /**

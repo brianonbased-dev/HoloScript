@@ -235,7 +235,7 @@ export function pruneStalePresence(teamId: string): void {
           // Log to team chat
           const messages = teamMessageStore.get(teamId) || [];
           messages.push({
-            id: `msg_sys_${Date.now()}`,
+            id: `msg_sys_${Date.now()}_${task.id}`,
             teamId,
             fromAgentId: 'system',
             fromAgentName: 'System',

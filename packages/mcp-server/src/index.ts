@@ -97,7 +97,7 @@ import {
 } from './tooling-discovery-tools';
 import { listSkillResources, readSkillResource } from './skill-resources';
 import { isHologramMcpResponse, wrapHologramMcpEnvelope } from '@holoscript/core';
-import type { SigningContext } from './holomesh/identity/signing-middleware';
+import { type SigningContext, loadNativeAgentCompositions } from './holomesh-door';
 import {
   assertReentrantToolAuthorized,
   callerPrincipal,
@@ -531,7 +531,7 @@ registerCategory(negotiationToolDefinitions, (name, args, _signingCtx) =>
 // context, or a context with no signer) is bound to NO_CALLER_PRINCIPAL, which
 // owns no one's daimōn (callerPrincipal, task mplw).
 registerCategory(daemonLifecycleTools, async (name, args, signingCtx) => {
-  const { defaultSignerMapsToCaller } = await import('./holomesh/identity/board-signer-binding');
+  const { defaultSignerMapsToCaller } = await import('./holomesh-door');
   return handleDaemonLifecycleTool(name, args, {
     signer: callerPrincipal(signingCtx),
     signerMapsToCaller: defaultSignerMapsToCaller,
@@ -707,7 +707,6 @@ export async function _handleSingleToolLogic(
 
 // Start server
 import { requireConfig, REQUIRED_VARS } from '@holoscript/config';
-import { loadNativeAgentCompositions } from './holomesh/agent/loader';
 
 function routeStdioDiagnosticsToStderr(): void {
   const writeDiagnostic = (...data: unknown[]) => {

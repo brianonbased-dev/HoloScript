@@ -1,5 +1,5 @@
 import type { Tool } from '@modelcontextprotocol/sdk/types.js';
-import { resolveHolomeshApiBase } from '../hologram-holomesh-send';
+import { resolveHolomeshApiBase } from './api-base';
 /**
  * Sovereign topology + LifePod tools.
  *
