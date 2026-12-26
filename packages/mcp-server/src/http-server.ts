@@ -4086,6 +4086,11 @@ async function handleHttpRequest(
     const { handleHoloMeshRoute } = await import('./holomesh-door');
     const handled = await handleHoloMeshRoute(req, res, fullUrl);
     if (handled) return;
+
+    // Rented machines sit beside HoloMesh and are asked last, so rooms never depend on them.
+    const { handleComputeJobRoutes } = await import('./rented-machines/compute-job-routes');
+    const { pathname } = new URL(fullUrl, 'http://localhost');
+    if (await handleComputeJobRoutes(req, res, pathname, req.method || 'GET', fullUrl)) return;
   }
 
   // /api/identity/* family (task_1777863437716_edgm fix). Four sub-trees share

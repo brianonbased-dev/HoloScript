@@ -12,19 +12,23 @@ const mockState = vi.hoisted(() => ({
   reloadTeam: vi.fn(async () => undefined),
 }));
 
-vi.mock('../../state', () => mockState);
+vi.mock('../../holomesh/state', async (original) => ({
+  ...(await original<object>()),
+  ...mockState,
+}));
 
 import {
   handleComputeJobRoutes,
   type ComputeJobUserService,
   type ComputeJobUserServiceResponse,
 } from '../compute-job-routes';
+import { handleHoloMeshRoute } from '../../holomesh-door';
 import {
   TEAM_ROLE_PERMISSIONS,
   type KeyRecord,
   type RegisteredAgent,
   type Team,
-} from '../../types';
+} from '../../holomesh/types';
 
 const TEAM_ID = 'team_compute_routes';
 const JOB_ID = `sha256:${'a'.repeat(64)}`;
@@ -184,6 +188,21 @@ beforeEach(() => {
   mockState.teamStore.clear();
   mockState.teamStore.set(TEAM_ID, createTeam());
   mockState.reloadTeam.mockClear();
+});
+
+describe('the border between rooms and rented machines', () => {
+  it.each([
+    ['POST', ''],
+    ['GET', `/${encodeURIComponent(JOB_ID)}?attempt=1`],
+    ['POST', `/${encodeURIComponent(JOB_ID)}/cancel`],
+  ])('HoloMesh leaves %s /compute/jobs%s to the server', async (method, rest) => {
+    const url = `/api/holomesh/team/${TEAM_ID}/compute/jobs${rest}`;
+    const response = makeResponse();
+    expect(await handleHoloMeshRoute(makeRequest(method, url, 'nobody'), response, url)).toBe(
+      false
+    );
+    expect(response.statusCodeSeen).toBe(0);
+  });
 });
 
 describe('compute team permissions', () => {
@@ -383,6 +402,37 @@ describe('POST compute jobs', () => {
 });
 
 describe('GET compute job status', () => {
+  it.each([
+    ['status', 'GET', '?attempt=1'],
+    ['cancel', 'POST', '/cancel'],
+  ] as const)('refuses a guest: %s', async (call, method, rest) => {
+    seedCaller({
+      token: 'guest-token',
+      agentId: 'agent_guest',
+      role: 'guest',
+      walletAddress: DEFAULT_WALLET,
+    });
+    const fake = makeService();
+    const { response } = await callRoute({
+      method,
+      path: `/api/holomesh/team/${TEAM_ID}/compute/jobs/${encodeURIComponent(JOB_ID)}${rest}`,
+      token: 'guest-token',
+      service: fake.service,
+      ...(method === 'POST'
+        ? {
+            body: {
+              attempt: 1,
+              expected_job_receipt_id: RECEIPT_ID,
+              reason_code: 'user_cancelled',
+              idempotency_key: 'k',
+            },
+          }
+        : {}),
+    });
+    expect(response.statusCodeSeen).toBe(403);
+    expect(fake[call]).not.toHaveBeenCalled();
+  });
+
   it('requires read and forwards a service 404 byte-for-byte', async () => {
     seedCaller({
       token: 'read-token',

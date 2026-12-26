@@ -66,7 +66,7 @@ describe('the border around HoloMesh', () => {
 
   it('HoloMesh and its tests name no file outside it', () => {
     const mesh = files.filter(inMesh);
-    expect(mesh.length).toBeGreaterThan(190);
+    expect(mesh.length).toBeGreaterThan(170);
     const out = mesh.flatMap((file) =>
       named(file)
         .filter((path) => !inMesh(path))
@@ -86,6 +86,36 @@ describe('the border around HoloMesh', () => {
     expect([...new Set(users)].sort()).toEqual([
       'holomesh-door.ts -> holomesh/host',
       'index.ts -> holomesh/index', // the package's public API
+    ]);
+  });
+});
+
+describe('the border around rented machines', () => {
+  const RENTED = join(SRC, 'rented-machines');
+  const inRented = (path: string) => path.startsWith(`${RENTED}/`);
+  const names = (list: string[]) =>
+    [
+      ...new Set(
+        list.flatMap((file) =>
+          named(file)
+            .filter((path) => inRented(path) !== inRented(file))
+            .map((path) => `${relative(SRC, file)} -> ${relative(SRC, path)}`)
+        )
+      ),
+    ].sort();
+  const code = files.filter((file) => !file.includes('__tests__'));
+
+  it('they reach rooms through one file', () => {
+    expect(names(code.filter(inRented))).toEqual([
+      'rented-machines/compute-job-service.ts -> postgres-pool-options',
+      'rented-machines/compute-job-store.ts -> postgres-pool-options',
+      'rented-machines/rooms.ts -> holomesh-door',
+    ]);
+  });
+
+  it('only the server loads them, so rooms work without them', () => {
+    expect(names(code.filter((file) => !inRented(file)))).toEqual([
+      'http-server.ts -> rented-machines/compute-job-routes',
     ]);
   });
 });
