@@ -1,6 +1,6 @@
 // @moltbook_post — Moltbook post: creates and publishes Moltbook posts from HoloScript session outputs.
 //
-// Native .hsplus surface for mcp-server/src/moltbook/moltbook-post.ts.
+// Native .hsplus surface for mcp-server/src/holomesh/moltbook-post.ts.
 
 @trait moltbook_post {
   capability_tags: ["moltbook_post", "moltbook_publish_post", "session_output_publish", "mcp_server"]

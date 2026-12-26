@@ -8,7 +8,12 @@ import {
   publishMeshToolManifest,
   sweepMeshToolRegistry,
 } from '../mesh-tool-registry';
+import { connectHoloMesh } from '../connections';
 import { InMemoryMeshToolStoreBackend } from '../mesh-tool-store';
+
+connectHoloMesh({
+  toolRules: { assertAuthorized: () => undefined, riskLevel: () => 'low', scopes: () => [] },
+});
 
 const publisher = { agentId: 'agent_store_test', name: 'store-test-agent' };
 

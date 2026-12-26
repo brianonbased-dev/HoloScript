@@ -29,12 +29,7 @@
 import type http from 'http';
 import { createHmac, randomUUID } from 'node:crypto';
 import { json } from '../utils';
-import {
-  buildWorkload,
-  postGithubStatuses,
-  submitWorkload,
-  pollWorkloadAndReport,
-} from '../../holo-ci-tools';
+import { connection, type CheckRunner } from '../connections';
 import { addTeamMessage } from '../team-message-merge';
 import { broadcastToRoom } from '../team-room';
 import type { TeamMessage } from '../types';
@@ -183,9 +178,10 @@ export async function handleGithubWebhookRoutes(
   }
 
   // Build quick-profile workload — fast static gates on every push
-  let built: ReturnType<typeof buildWorkload>;
+  const checks = connection('checkRunner');
+  let built: ReturnType<CheckRunner['build']>;
   try {
-    built = buildWorkload({ repo: repoFull, sha, profile: 'quick' });
+    built = checks.build({ repo: repoFull, sha, profile: 'quick' });
   } catch (err) {
     // Repo not in allowlist or malformed sha — ack without dispatching
     json(res, 200, {
@@ -203,8 +199,8 @@ export async function handleGithubWebhookRoutes(
   setImmediate(async () => {
     const shortSha = sha.slice(0, 8);
     try {
-      await postGithubStatuses(repoFull, sha, built.contexts, 'pending', 'HoloCI queued');
-      const result = await submitWorkload(built.workload);
+      await checks.postStatuses(repoFull, sha, built.contexts, 'pending', 'HoloCI queued');
+      const result = await checks.submit(built.workload);
       if (result.ok) {
         const msgParts = [`⏳ HoloCI queued — ${repoFull}@${shortSha}`];
         if (pusher !== 'unknown') msgParts.push(`pushed by ${pusher}`);
@@ -212,18 +208,20 @@ export async function handleGithubWebhookRoutes(
         msgParts.push(`(${built.contexts.length} gates · ${result.workloadId})`);
         postToRoom(msgParts.join(' '));
         // Background: poll until gates complete, then post final statuses.
-        pollWorkloadAndReport({
-          repo: repoFull,
-          sha,
-          workloadId: result.workloadId!,
-          jobIdToGate: result.jobIdToGate ?? {},
-          timeoutMs: 10 * 60 * 1000,
-        }).catch(() => {
-          /* non-fatal */
-        });
+        checks
+          .pollAndReport({
+            repo: repoFull,
+            sha,
+            workloadId: result.workloadId!,
+            jobIdToGate: result.jobIdToGate ?? {},
+            timeoutMs: 10 * 60 * 1000,
+          })
+          .catch(() => {
+            /* non-fatal */
+          });
       } else {
         postToRoom(`❌ HoloCI dispatch failed — ${repoFull}@${shortSha}: ${result.error}`);
-        await postGithubStatuses(repoFull, sha, built.contexts, 'error', 'HoloCI dispatch failed');
+        await checks.postStatuses(repoFull, sha, built.contexts, 'error', 'HoloCI dispatch failed');
       }
     } catch {
       // Non-fatal — webhook already responded 200

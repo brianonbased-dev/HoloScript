@@ -157,25 +157,14 @@ import {
   HoloMeshDiscovery,
   registerSearchProviders,
   setTeamFormationRosterSource,
-} from './holomesh/index';
-import { initMeshToolRegistry, startMeshToolRegistrySweep } from './holomesh/mesh-tool-registry';
-import { getClient as getHoloMeshOrchestratorClient } from './holomesh/orchestrator-client';
-import { applyEdgeSafeSseHeaders } from './holomesh/sse-edge-headers';
-import {
+  initMeshToolRegistry,
+  startMeshToolRegistrySweep,
+  getHoloMeshOrchestratorClient,
+  applyEdgeSafeSseHeaders,
   extractAndVerifySigning,
   publicAnonymousContext,
   type SigningContext,
-} from './holomesh/identity/signing-middleware';
-import {
-  frameDeclarationFromMcpMeta,
-  gateToolCall,
-  toolGateEnforcementFrom,
-  ToolCallGateDeniedError,
-} from './tool-call-gate';
-import { founderGateFrameToolCallCheck, founderGateX402ToolCallCheck } from './tool-call-checks';
-import { initDurableAttestationRegistry } from './holomesh/identity/attestation-persistence';
-import { creditRouteWithoutLedger } from './security/consumer-spend-guard';
-import {
+  initDurableAttestationRegistry,
   initStores,
   teamStore,
   playerStore,
@@ -186,7 +175,25 @@ import {
   agentKeyStore,
   teamPresenceStore,
   reloadTeam,
-} from './holomesh/state';
+  getConsolidationBridge,
+  queryAdminOperationsAudit,
+  loadNativeAgentCompositions,
+  type GossipDeltaRequest,
+  WebRTCSignalingServer,
+  formatBroadcastContextMarkdown,
+  buildMoltbookCrosspostPayload,
+  createMoltbookPost,
+  resolveSecretWithLease,
+  VaultLeaseError,
+} from './holomesh-door';
+import {
+  frameDeclarationFromMcpMeta,
+  gateToolCall,
+  toolGateEnforcementFrom,
+  ToolCallGateDeniedError,
+} from './tool-call-gate';
+import { founderGateFrameToolCallCheck, founderGateX402ToolCallCheck } from './tool-call-checks';
+import { creditRouteWithoutLedger } from './security/consumer-spend-guard';
 import {
   agentBindingForRegistration,
   loopbackRegistrantMayBindUnproven,
@@ -194,10 +201,6 @@ import {
   resolveProvenAgentId,
 } from './security/proven-agent-id';
 import { hydrateEmergenceFromCorpus } from './daemon-lifecycle-tools';
-import { getConsolidationBridge } from './holomesh/consolidation-bridge';
-import { queryAdminOperationsAudit } from './holomesh/admin-operations-audit';
-import { loadNativeAgentCompositions } from './holomesh/agent/loader';
-import type { GossipDeltaRequest } from './holomesh/types';
 import { recordMcpToolCallMetric } from './ops/tool-anomaly-bridge.js';
 import {
   maybeStartRailwayAutoscaleLoop,
@@ -209,10 +212,6 @@ import { isLoopbackAddress, isTrustedLoopbackMcpPeer, resolveMcpBindHost } from 
 
 // Initialize native agent compositions
 loadNativeAgentCompositions();
-import { WebRTCSignalingServer } from './holomesh/webrtc-signaling';
-import { formatBroadcastContextMarkdown } from './holomesh/moltbook-broadcast-context';
-import { buildMoltbookCrosspostPayload, createMoltbookPost } from './moltbook/moltbook-post.js';
-import { resolveSecretWithLease, VaultLeaseError } from './holomesh/identity/vault-lease-registry';
 
 /**
  * Phase 3 wrapper around `process.env.MOLTBOOK_API_KEY` for the per-request
@@ -760,7 +759,7 @@ async function resolveGateCredential(req: http.IncomingMessage): Promise<{
     // A thrown authenticator is not a credential.
   }
   if (oauthAuth) return { oauth: oauthAuth, holomesh: false };
-  const { resolveRequestingAgent } = await import('./holomesh/auth-utils');
+  const { resolveRequestingAgent } = await import('./holomesh-door');
   return { oauth: null, holomesh: resolveRequestingAgent(req).authenticated };
 }
 
@@ -4084,7 +4083,7 @@ async function handleHttpRequest(
   // `/webhook/railway`, it is only invoked from http-routes.ts:355, and that
   // function was only ever entered from the condition below.
   if (url?.startsWith('/api/holomesh/') || url?.startsWith('/webhook/')) {
-    const { handleHoloMeshRoute } = await import('./holomesh/http-routes');
+    const { handleHoloMeshRoute } = await import('./holomesh-door');
     const handled = await handleHoloMeshRoute(req, res, fullUrl);
     if (handled) return;
   }
@@ -4106,17 +4105,16 @@ async function handleHttpRequest(
     const pathname = new URL(url, 'http://localhost').pathname;
     const method = req.method || 'GET';
 
-    const { handleIdentityExportRoutes } = await import('./holomesh/routes/identity-export-routes');
+    const { handleIdentityExportRoutes } = await import('./holomesh-door');
     if (await handleIdentityExportRoutes(req, res, pathname, method, url)) return;
 
-    const { handleAttestationRoutes } = await import('./holomesh/routes/attestation-routes');
+    const { handleAttestationRoutes } = await import('./holomesh-door');
     if (await handleAttestationRoutes(req, res, pathname, method, url)) return;
 
-    const { handleCustodialWalletRoutes } =
-      await import('./holomesh/routes/custodial-wallet-routes');
+    const { handleCustodialWalletRoutes } = await import('./holomesh-door');
     if (await handleCustodialWalletRoutes(req, res, pathname, method, url)) return;
 
-    const { handleVaultLeaseRoutes } = await import('./holomesh/routes/vault-lease-routes');
+    const { handleVaultLeaseRoutes } = await import('./holomesh-door');
     if (await handleVaultLeaseRoutes(req, res, pathname, method, url)) return;
   }
 

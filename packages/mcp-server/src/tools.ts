@@ -33,7 +33,7 @@ import { pluginManagementTools } from './plugin-management-tools';
 import { holoshellDownloadRecoveryToolDefinitions } from './holoshell-download-recovery-tools';
 import { economyTools } from './economy-tools';
 import { developerTools } from './developer-tools';
-import { holomeshTools } from './holomesh/index';
+import { holomeshTools } from './holomesh-door';
 import { protocolTools } from './protocol-tools';
 import { codeHealthTools } from './code-health-tools';
 import { simulationTools } from './simulation-tools';

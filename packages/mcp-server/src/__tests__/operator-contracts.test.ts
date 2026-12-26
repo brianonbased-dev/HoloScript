@@ -18,6 +18,7 @@ interface SourceModule {
   declarations: Map<string, ts.Expression>;
   imports: Map<string, SymbolReference>;
   reExports: Map<string, SymbolReference>;
+  starExports: string[];
   sourceFile: ts.SourceFile;
 }
 
@@ -123,6 +124,17 @@ class StaticToolRegistry {
       );
     }
 
+    // `export * from`: the first file behind it that has the name.
+    for (const source of sourceModule.starExports) {
+      const found = this.resolveSymbol(
+        this.resolveModulePath(filePath, source),
+        symbolName,
+        bindings,
+        seen
+      );
+      if (found.length > 0) return found;
+    }
+
     return [];
   }
 
@@ -143,6 +155,7 @@ class StaticToolRegistry {
       declarations: new Map(),
       imports: new Map(),
       reExports: new Map(),
+      starExports: [],
       sourceFile,
     };
 
@@ -151,6 +164,8 @@ class StaticToolRegistry {
         this.collectImport(statement, sourceModule.imports);
       } else if (ts.isExportDeclaration(statement)) {
         this.collectReExport(statement, sourceModule.reExports);
+        const source = this.moduleSpecifierText(statement.moduleSpecifier);
+        if (source && !statement.exportClause) sourceModule.starExports.push(source);
       } else if (ts.isVariableStatement(statement)) {
         for (const declaration of statement.declarationList.declarations) {
           if (ts.isIdentifier(declaration.name) && declaration.initializer) {

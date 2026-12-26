@@ -40,7 +40,7 @@ import { z } from 'zod';
 import { messagingTools, handleMessagingTool } from './messaging';
 import { resolveSecretWithLease, VaultLeaseError } from './identity/vault-lease-registry';
 import type { SigningContext } from './identity/signing-middleware';
-import { assertReentrantToolAuthorized } from '../security/tool-scopes';
+import { connection } from './connections';
 import { notificationTools, handleNotificationTool } from './notifications';
 import { threadTools, handleThreadTool } from './threads';
 import { searchTools, handleSearchTool } from './search';
@@ -64,7 +64,7 @@ import {
   formatBroadcastContextMarkdown,
   harvestMoltbookBroadcastContext,
 } from './moltbook-broadcast-context';
-import { buildMoltbookCrosspostPayload, createMoltbookPost } from '../moltbook/moltbook-post.js';
+import { buildMoltbookCrosspostPayload, createMoltbookPost } from './moltbook-post';
 import {
   OBSERVED_PAGE_EXTRACT_SCHEMA_PROPERTIES,
   hasCrawlShape,
@@ -1526,7 +1526,11 @@ async function handleFeedSource(
     // checks a re-entered tool. Only the local stdio user, with no signing context, passes
     // without scopes (isTrustedLocalCaller); on the hosted server a read token is refused.
     try {
-      assertReentrantToolAuthorized('holomesh_contribute', signingCtx, 'Page extract write');
+      connection('toolRules').assertAuthorized(
+        'holomesh_contribute',
+        signingCtx,
+        'Page extract write'
+      );
     } catch (err: unknown) {
       return {
         error: 'insufficient_scope',

@@ -59,12 +59,18 @@ import {
   safetyEnvelopeRegistry,
   twinEarthReceiptRegistry,
 } from './robot-ai-mcp-tools.js';
-import { buildMeshToolManifest, publishMeshToolManifest } from './holomesh/mesh-tool-registry.js';
-import { playerStore, inviteStore, geoAnchorStore } from './holomesh/state.js';
-import type { StoredPlayer } from './holomesh/player-store.js';
-import type { GeoAnchorSafetyEnvelope, StoredGeoAnchor } from './holomesh/geo-anchor-store.js';
+import {
+  buildMeshToolManifest,
+  publishMeshToolManifest,
+  playerStore,
+  inviteStore,
+  geoAnchorStore,
+  type StoredPlayer,
+  type GeoAnchorSafetyEnvelope,
+  type StoredGeoAnchor,
+  generateInviteToken,
+} from './holomesh-door';
 import { emergentDaemonId } from './daemon-lifecycle-tools.js';
-import { generateInviteToken } from './holomesh/invite-store.js';
 import {
   buildContentPolicyConfig,
   evaluateContentPolicySync,

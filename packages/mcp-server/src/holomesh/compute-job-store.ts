@@ -11,7 +11,6 @@
  */
 
 import { createHash } from 'crypto';
-import { guardPostgresPool } from '../postgres-pool-options';
 import {
   COMPUTE_BRIDGE_ADMISSION_SCHEMA_VERSION,
   COMPUTE_CAPACITY_LEASE_SCHEMA_VERSION,
@@ -71,7 +70,7 @@ import {
   type ComputeFleetDataPolicy,
   type ComputeFleetResourceEligibilityBinding,
 } from './compute-fleet-adapter';
-import { createHoloMeshPostgresPoolOptions } from './postgres-pool-options';
+import { createHoloMeshPostgresPoolOptions, guardPostgresPool } from './postgres-pool-options';
 
 export const COMPUTE_JOB_PUBLIC_RESPONSE_SCHEMA_VERSION =
   'holoscript.compute-job-public-response.v1' as const;

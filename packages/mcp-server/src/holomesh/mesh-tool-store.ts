@@ -21,9 +21,8 @@
  */
 
 import type { Pool } from 'pg';
-import { guardPostgresPool } from '../postgres-pool-options';
 import type { MeshToolManifest } from './mesh-tool-registry';
-import { createHoloMeshPostgresPoolOptions } from './postgres-pool-options';
+import { createHoloMeshPostgresPoolOptions, guardPostgresPool } from './postgres-pool-options';
 
 // ── Schema DDL ───────────────────────────────────────────────────────────────
 

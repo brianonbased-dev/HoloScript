@@ -10,9 +10,8 @@
  */
 
 import type { Pool } from 'pg';
-import { guardPostgresPool } from '../postgres-pool-options';
 import * as crypto from 'crypto';
-import { createHoloMeshPostgresPoolOptions } from './postgres-pool-options';
+import { createHoloMeshPostgresPoolOptions, guardPostgresPool } from './postgres-pool-options';
 
 // ── InviteRecord Type ─────────────────────────────────────────────────────────
 

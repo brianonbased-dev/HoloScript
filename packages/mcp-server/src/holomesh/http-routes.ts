@@ -13,7 +13,7 @@ import { json, parseJsonBody, extractParam } from './utils';
 import { getClient } from './orchestrator-client';
 import { handleTeamRoomConnection, getRoomPresence, getRoomStats } from './team-room';
 import { resolveRequestingAgent } from './auth-utils';
-import { isTrustedLoopbackMcpPeer, resolveMcpBindHost } from '../http-bind-host';
+import { connection } from './connections';
 import {
   handleTtuLiveConnection,
   getTtuPresence,
@@ -58,7 +58,7 @@ const meshGossip = new GossipProtocol();
  * deliberately low-friction because the machine is full of our own agents. The
  * lock belongs on the surface strangers can reach.
  *
- * `isTrustedLoopbackMcpPeer` is that line and it cannot be fooled from outside:
+ * The server's `isTrustedLocalPeer` is that line and it cannot be fooled from outside:
  * it requires the operator to have opted in AND the listener to be bound to
  * loopback AND the TCP peer to be loopback. A deployed box binds 0.0.0.0, so the
  * local branch is unreachable there by construction. http-server.ts already uses
@@ -71,11 +71,7 @@ const meshGossip = new GossipProtocol();
  */
 function localOrAuthenticated(req: http.IncomingMessage): boolean {
   if (resolveRequestingAgent(req).authenticated) return true;
-  return isTrustedLoopbackMcpPeer({
-    enabled: process.env.MCP_TRUST_LOOPBACK === 'true',
-    bindHost: resolveMcpBindHost(),
-    remoteAddress: req.socket?.remoteAddress,
-  });
+  return connection('isTrustedLocalPeer')(req.socket?.remoteAddress);
 }
 
 /**

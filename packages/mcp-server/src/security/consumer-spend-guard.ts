@@ -85,7 +85,7 @@
  */
 
 import * as crypto from 'crypto';
-import { stateStore } from '../holomesh/state';
+import { stateStore } from '../holomesh-door';
 
 // Default cap arithmetic (comment only -- NOT a re-declaration of ecosystem
 // spend policy): 200 calls/day * ~$0.05/call (conservative worst-case

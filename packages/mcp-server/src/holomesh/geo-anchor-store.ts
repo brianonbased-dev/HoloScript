@@ -7,8 +7,7 @@
  */
 
 import type { Pool } from 'pg';
-import { guardPostgresPool } from '../postgres-pool-options';
-import { createHoloMeshPostgresPoolOptions } from './postgres-pool-options';
+import { createHoloMeshPostgresPoolOptions, guardPostgresPool } from './postgres-pool-options';
 
 export interface GeoAnchorSafetyEnvelope {
   targetingUseProhibited: true;

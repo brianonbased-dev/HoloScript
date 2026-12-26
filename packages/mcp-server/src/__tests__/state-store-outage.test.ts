@@ -32,17 +32,20 @@ const { db, pool } = vi.hoisted(() => {
   return { db, pool: { query, connect: async () => ({ query, release: () => undefined }) } };
 });
 
-vi.mock('../state', async () => {
-  const { PostgresStateStoreBackend } = await import('../state-store');
-  return { stateStore: new PostgresStateStoreBackend(pool as never) };
+vi.mock('../holomesh/state', async (original) => {
+  const { PostgresStateStoreBackend } = await import('../holomesh/state-store');
+  return {
+    ...(await original<object>()),
+    stateStore: new PostgresStateStoreBackend(pool as never),
+  };
 });
 
-import { stateStore } from '../state';
-import { PostgresStateStoreBackend } from '../state-store';
+import { stateStore } from '../holomesh/state';
+import { PostgresStateStoreBackend } from '../holomesh/state-store';
 import {
   checkConsumerGlobalSpendCap,
   recordConsumerGeneration,
-} from '../../security/consumer-spend-guard';
+} from '../security/consumer-spend-guard';
 
 describe('state store during a database outage', () => {
   beforeEach(() => {

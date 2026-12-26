@@ -8,12 +8,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
  * runs against a real server in team-message-loss.postgres.test.ts.
  */
 
-vi.mock('../../holo-ci-tools', () => ({
-  buildWorkload: () => ({ workload: { id: 'w', jobs: [] }, contexts: ['holo-ci/type-check'] }),
-  postGithubStatuses: async () => undefined,
-  submitWorkload: async () => ({ ok: true, workloadId: 'w', jobIdToGate: {} }),
-  pollWorkloadAndReport: async () => undefined,
-}));
 vi.mock('../team-room', () => ({ broadcastToTeam: vi.fn(), broadcastToRoom: vi.fn() }));
 
 import { createHmac } from 'node:crypto';
@@ -256,6 +250,15 @@ describe('this server, sharing its team with another one', () => {
     const { withTeamDatabase: withFreshState } = await import('./fake-team-database');
     const { handleGithubWebhookRoutes } = await import('../routes/github-webhook-routes');
     const { reloadTeam: reload } = await import('../state');
+    const { connectHoloMesh } = await import('../connections');
+    connectHoloMesh({
+      checkRunner: {
+        build: () => ({ workload: { id: 'w', jobs: [] }, contexts: ['holo-ci/type-check'] }),
+        postStatuses: async () => undefined,
+        submit: async () => ({ ok: true, workloadId: 'w', jobIdToGate: {} }),
+        pollAndReport: async () => undefined,
+      },
+    });
     await withFreshState(database.current, async () => {
       await reload(TEAM);
       const body = JSON.stringify({

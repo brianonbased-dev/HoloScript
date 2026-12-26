@@ -31,7 +31,7 @@ import {
   type ServiceIdentity,
   type ServiceSecretResolver,
 } from '@holoscript/secrets-broker';
-import type { SigningContext } from './holomesh/identity/signing-middleware';
+import type { SigningContext } from './holomesh-door';
 import { guardPostgresPool, createRailwayPostgresPoolOptions } from './postgres-pool-options';
 
 let built = false;

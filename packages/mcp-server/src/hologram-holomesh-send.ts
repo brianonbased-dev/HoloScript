@@ -3,6 +3,7 @@
  */
 
 import { createHash } from 'node:crypto';
+import { resolveHolomeshApiBase } from './holomesh-door';
 
 const WINDOW_MS = 60_000;
 const MAX_SEND_PER_WINDOW = 20;
@@ -68,17 +69,6 @@ function computeBackoffMs(attempt: number, baseMs: number, maxMs: number): numbe
 /** Clears in-memory send rate buckets (vitest only). */
 export function __resetHologramSendRateForTests(): void {
   rateBuckets.clear();
-}
-
-export function resolveHolomeshApiBase(): string {
-  const explicit = process.env.HOLOMESH_API_BASE_URL?.trim();
-  if (explicit) return explicit.replace(/\/$/, '');
-  const server = (
-    process.env.HOLOSCRIPT_SERVER_URL ||
-    process.env.MCP_LOCAL_URL ||
-    'https://mcp.holoscript.net'
-  ).replace(/\/$/, '');
-  return `${server}/api/holomesh`;
 }
 
 function rateLimitKey(apiKey: string): string {

@@ -19,10 +19,10 @@ import type { Pool, PoolClient } from 'pg';
 import type { Team, TeamMessage } from './types';
 import { nextEntries, type RoomEntry } from './room-record';
 import { allTeamMessagesById, mergeTeamMessagesById } from './team-message-union';
-import { guardPostgresPool } from '../postgres-pool-options';
 import {
   createHoloMeshPostgresPoolOptions,
   type HoloMeshPostgresPoolOptions,
+  guardPostgresPool,
 } from './postgres-pool-options';
 
 const POSTGRES_CONNECTION_TIMEOUT_MS = 5_000;

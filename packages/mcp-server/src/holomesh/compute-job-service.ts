@@ -14,7 +14,6 @@ import {
   sign as signMessage,
   type KeyObject,
 } from 'crypto';
-import { guardPostgresPool } from '../postgres-pool-options';
 import { Pool } from 'pg';
 import {
   compileComputeWorkUnits,
@@ -64,7 +63,7 @@ import {
   type ComputeFleetDataPolicy,
   type ComputeFleetResourceEligibilityBinding,
 } from './compute-fleet-adapter';
-import { createHoloMeshPostgresPoolOptions } from './postgres-pool-options';
+import { createHoloMeshPostgresPoolOptions, guardPostgresPool } from './postgres-pool-options';
 import { teamStore } from './state';
 import type { TeamFleetSnapshotRecord } from './types';
 

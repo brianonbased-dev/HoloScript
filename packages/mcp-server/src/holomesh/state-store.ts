@@ -14,8 +14,7 @@
  */
 
 import type { Pool, PoolClient } from 'pg';
-import { guardPostgresPool } from '../postgres-pool-options';
-import { createHoloMeshPostgresPoolOptions } from './postgres-pool-options';
+import { createHoloMeshPostgresPoolOptions, guardPostgresPool } from './postgres-pool-options';
 
 // ── Schema DDL ───────────────────────────────────────────────────────────────
 

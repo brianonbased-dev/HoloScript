@@ -13,6 +13,7 @@ import {
   TWIN_EARTH_SERVICE_VERSION,
   handleTwinEarthFederationTool,
 } from '../holomesh/twin-earth-federation';
+import '../holomesh-door';
 import {
   clearMeshToolRegistry,
   discoverMeshTools,

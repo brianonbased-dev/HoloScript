@@ -90,8 +90,8 @@ import {
   FOUNDER_AGENT_ID,
   keyRegistry,
   SEEDABLE_KEY_ENV_VARS,
-} from '../holomesh/state';
-import { resolveFromSignedManifest } from '../holomesh/auth-utils';
+  resolveFromSignedManifest,
+} from '../holomesh-door';
 import { normalizeAgentIdentity } from '../auth/oauth2-provider';
 
 /** Per-agent key headers, in resolution order. */
@@ -271,8 +271,7 @@ export function resolveProvenAgentId(headers: IncomingHttpHeaders): string | und
 }
 
 export type RegistrationAgentBinding =
-  | { ok: true; boundAgentId?: string }
-  | { ok: false; reason: string };
+  { ok: true; boundAgentId?: string } | { ok: false; reason: string };
 
 /**
  * Decide whether `POST /oauth/register` may record an agent binding.
