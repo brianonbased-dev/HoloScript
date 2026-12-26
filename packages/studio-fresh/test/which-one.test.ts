@@ -10,6 +10,8 @@ export const SCENES: Record<string, string> = {
   kitchen: `composition "Kitchen" { object "Table" { geometry: "box" scale: [3, 0.1, 2] } object "Red Cup" { geometry: "cylinder" position: [-1, 0.5, 0] color: "#dd2222" }
     object "Blue Cup" { geometry: "cylinder" position: [0, 0.5, 0] color: "#2255dd" } object "Cup 3" { geometry: "cylinder" position: [1, 0.5, 0] color: "#ffffff" } object "Kettle" { geometry: "sphere" position: [1, 0.5, 0.7] color: "#888888" } }`,
   garden: `composition "Garden" { template "Rose" { geometry: "sphere" color: "#dd2222" } object "Tree" { geometry: "cone" position: [0, 1, -4] } ${row('Rose', 5, '')} object "Dog" { geometry: "box" position: [3, 0, 3] } object "Pond" { geometry: "cylinder" position: [-4, 0, 3] } }`,
+  shelf: `composition "Shelf" { object "Oak Plank" { geometry: "box" position: [-2, 0, 0] color: "#aa7744" } object "Pine Plank" { geometry: "box" position: [2, 0, 0] color: "#ddbb88" }
+    object "Honey Jar" { geometry: "cylinder" position: [-1, 1, 0] color: "#ffaa22" } object "Jam Jar" { geometry: "cylinder" position: [1, 1, 0] color: "#aa1133" } object "Chest" { geometry: "box" position: [0, 0, 2] color: "#553311" } }`,
 };
 export function ask(scene: string, words: string, just?: Just) {
   const read = readScene(SCENES[scene]);
@@ -138,5 +140,44 @@ describe('nothing is lost without asking which', () => {
   });
   it.each(['write my name on a sign', 'save the scene', 'cut the lights', 'paint a rainbow over the scene'])('still for the AI: %s', (words) => {
     expect(ask('kitchen', words)).toEqual({ kind: 'open' });
+  });
+});
+
+/**
+ * Harbor's second hidden run (2026-12-26): a list of words that lose something is never whole. So it is the
+ * safe changes that are listed, and any other is asked about when the choices do not look the same.
+ */
+describe('a change that is not known to be safe is asked about', () => {
+  const [cups, jars, planks] = [['Red Cup', 'Blue Cup', 'Cup 3'], ['Honey Jar', 'Jam Jar'], ['Oak Plank', 'Pine Plank']];
+  it.each<[string, string, string[]]>([
+    ...['pour the jar into the chest', 'dump the jar in the chest', 'decant the jar into the chest', 'empty the jar', 'spill the jar', 'shatter the jar', 'recycle the jar', 'trade the jar for a book', 'make a hole in the jar', 'put a dent in the jar', 'draw a mark on the jar', 'sand the jar and make it red', 'mix the jar with the chest', 'turn the jar into a vase', 'make the jar permanent'].map((words): [string, string, string[]] => ['shelf', words, jars]),
+    ...['brand my logo onto one of the planks', 'brand my logo onto the plank', 'sear a star into one of the planks', 'chisel my initials into the plank', 'sand the plank', 'saw the plank in half', 'nail the plank to the chest', 'sign the plank', 'put my name on one of the planks', 'write a poem across the plank', 'varnish the plank'].map((words): [string, string, string[]] => ['shelf', words, planks]),
+    ...['start the cup over', 'update the cup with this version', 'fill the cup with tea', 'pour the kettle into the cup', 'etch a line around the cup', 'use this one instead of the cup', 'let this take the place of the cup', 'drop the cup', 'pull the cup apart', 'make the cup disappear', 'change the cup to a bowl', 'set the cup on fire', 'put a scratch on the cup'].map((words): [string, string, string[]] => ['kitchen', words, cups]),
+  ])('asks, %s: %s', (scene, words, all) => {
+    expect(ask(scene, words)).toMatchObject({ kind: 'ask', all });
+  });
+  it.each<[string, string, string[]]>([
+    ...['make the cup bigger', 'make the cup a bit smaller', 'paint the cup green', 'color the cup pink', 'the cup should be green', 'I want the cup taller', 'can you make the cup glow', 'turn the cup', 'rotate the cup', 'spin the cup', 'move the cup left', 'move the cup to the table', 'put the cup on the table', 'raise the cup', 'lower the cup a little', 'tilt the cup', 'make the cup shiny', 'make the cup look like glass', 'turn the cup green', 'hide the cup', 'make the cup see-through', 'give the cup a glow', 'scale the cup up', 'could the cup be brighter', 'shrink the cup', 'let the cup bounce', 'cup bigger', 'cup green please', 'change the cup to green', 'swing the cup', 'make the cup wooden', 'lift the cup', 'the cup looks too dark', 'increase the size of the cup', 'reduce the cup by half', 'double the size of the cup', 'have the cup spin', 'straighten the cup', 'soften the edges of the cup', 'warm up the cup', 'change the cup to a darker blue'].map((words): [string, string, string[]] => ['kitchen', words, cups]),
+    ...['make the jar darker', 'slide the jar next to the chest', 'make the jar float'].map((words): [string, string, string[]] => ['shelf', words, jars]),
+  ])('guesses out loud, %s: %s', (scene, words, all) => {
+    expect(ask(scene, words)).toMatchObject({ kind: 'guess', all });
+  });
+  it.each<[string, string, Just | undefined, unknown]>([
+    ['shelf', 'brand my logo onto the chest', undefined, does('Chest')],
+    ['shelf', 'pour the honey jar into the chest', undefined, does('Honey Jar')],
+    ['shelf', 'sand all the planks', undefined, does(...planks)],
+    ['shelf', 'empty the jar', { paths: ['Jam Jar'] }, does('Jam Jar')],
+    ['shelf', 'brand my logo onto it', { paths: ['Oak Plank'] }, does('Oak Plank')],
+    ['street', 'break the lamp', undefined, expect.objectContaining({ kind: 'guess', all: lamps })],
+    ['shelf', 'pour the wine into the vase', undefined, expect.objectContaining({ kind: 'not there' })],
+    ['shelf', 'paint the boat next to the chest', undefined, { kind: 'not there', what: 'boat' }],
+    ['shelf', 'put my jam into the jar', undefined, { kind: 'not there', what: 'jam' }],
+    ['shelf', 'put a lid on the chest', undefined, { kind: 'open' }],
+    ['shelf', 'move the chest and the jar up', undefined, expect.objectContaining({ kind: 'guess', all: jars })],
+    ['shelf', 'sand the chest and the jar', undefined, expect.objectContaining({ kind: 'ask', all: jars })],
+    ['shelf', 'add a jar', undefined, { kind: 'open' }],
+    ['shelf', 'make it rain', undefined, { kind: 'open' }],
+  ])('and no more than that, %s: %s, just %o', (scene, words, just, wanted) => {
+    expect(ask(scene, words, just)).toEqual(wanted);
   });
 });

@@ -8,7 +8,9 @@ When somebody says what to change, Studio works out which thing they mean before
 2. What was just tapped or changed: "it", "this one", "the others too", "bigger".
 3. The scene: there is only one bench.
 4. A guess, said out loud, with the others one tap away. Another pick starts from the scene before the guess.
-5. A question, only when something would be lost and the choices do not look the same. Nothing is changed until it is answered. Lost means removed or replaced, saved or painted over, marked for good (carved, burned, engraved), broken, or merged into something else.
+5. A question, only when something might be lost and the choices do not look the same. Nothing is changed until it is answered.
+
+What is known to be safe is listed: how a thing looks, its size, and where and how it stands or moves. Any other change might lose something, so a way of saying it that nobody thought of gets a question and not a guess. A mark put on a thing for good, and a thing that something is poured into, count as changed too.
 
 - A thing that is not in the scene is said, and the AI may still be told to try.
 - A request for something new, or about the whole scene, goes to the AI as before.
@@ -18,6 +20,6 @@ When somebody says what to change, Studio works out which thing they mean before
 
 `lib/whichOne.ts` finds the things, `lib/askFirst.ts` says and offers, and the 3D window's `utils/tapped.ts` reports a tap.
 
-These are known by their words. A way of saying it that is not on the list gets a guess that is said, or goes to the AI, and not a question.
+This errs towards asking: "wipe the cup" gets a question. A safe word used for something that cannot be undone still gets a guess that is said ("make the cup a bowl"), and something new put on a thing goes to the AI ("add a handle to the cup").
 
 Not done: only English, only the first world of a scene. "Left" and "right" are the scene's own and not the view's, so they are the other way round from behind. Shapes with no name in the scene cannot be meant. The real house AI was not tried.

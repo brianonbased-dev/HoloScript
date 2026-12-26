@@ -20,23 +20,29 @@ export type Which =
   | { kind: 'open' };
 
 const set = (text: string) => new Set(text.split(' '));
-const COLOURS: [string, number, number, number][] = [['red', 220, 40, 40], ['orange', 255, 140, 30], ['yellow', 245, 215, 50], ['green', 60, 160, 70], ['blue', 50, 110, 230], ['purple', 140, 60, 190], ['pink', 250, 150, 190], ['brown', 125, 80, 45], ['black', 20, 20, 20], ['white', 248, 248, 248], ['gray', 128, 128, 128]];
+const COLOURS = 'red 220 40 40, orange 255 140 30, yellow 245 215 50, green 60 160 70, blue 50 110 230, purple 140 60 190, pink 250 150 190, brown 125 80 45, black 20 20 20, white 248 248 248, gray 128 128 128'.split(', ').map((one) => one.split(' '));
+const COLOUR = new Set(COLOURS.map(([name]) => name));
 /** Other words for the same thing, or for the kind of thing it is. The first is what the rest may be called too. */
 const SAME = ['lamp light lantern', 'flame fire', 'cup mug', 'sofa couch settee', 'rug carpet', 'car automobile vehicle', 'truck vehicle', 'bike bicycle', 'sphere ball orb', 'ball sphere orb', 'box cube block crate', 'cube box block', 'ground floor grass', 'floor ground', 'path road', 'dog puppy animal pet', 'cat kitten animal pet', 'horse animal', 'bird animal', 'cow animal', 'rose flower', 'tulip flower', 'daisy flower', 'sunflower flower', 'lily flower', 'oak tree', 'pine tree', 'palm tree', 'person man woman figure', 'pond water', 'picture painting', 'torus ring donut'].map((one) => one.split(' '));
-const NEW = /\b(?:add|create|draw|plant|spawn|insert|another|more|new)\b|^(?:please )?(?:put|make|build|place|hang|give me|i want|i need)(?: me)? (?:an?|some|two|three|four|five|six|ten) (?!(?:the|them|these|those|my)\b|.*\b(?:bigger|smaller|taller|shorter|brighter|darker)\b)/;
-const LOSES = /\b(?:remove|delete|erase|destroy|get rid|take (?:away|out|off)|throw|lose|replace|swap|clear|overwrite|carve|engrave|etch|scratch|burn|drill|melt|merge|combine|crush|smash|break|permanent(?:ly)?|tattoo|stain|stamp|reset|flatten|cut|hollow|glue|turn .+ into|take .+ (?:away|out|off))\b/;
-/** What comes before the thing that is saved over or marked: "save this over", "carve my name into". */
-const ONTO = /\b(?:(?:save|write|copy|paste|paint) (?:[^,]+ )?over|(?:carve|engrave|etch|scratch|burn|drill|write|stamp|bake|print) (?:[^,]+ )?(?:into|in|on|onto|through)|use (?:this|that|it) instead of) (?=(?:the|my|this|that|our|all)\b|\p{L}+'s )/u;
+const NEW = /^(?!.*\b(?:hole|dent|crack|mark|notch|slot|scar|scratch|name|initials)s? (?:in|on|into|onto|through|across)\b)(?:.*\b(?:add|create|draw|plant|spawn|insert|another|more|new)\b|(?:please )?(?:put|make|build|place|hang|give me|i want|i need)(?: me)? (?:an?|some|two|three|four|five|six|ten) (?!(?:the|them|these|those|my)\b|.*\b(?:bigger|smaller|taller|shorter|brighter|darker)\b))/;
+/** Changes that lose nothing: how a thing looks, moves, stands and is lit. Any other word may lose something, so it is asked about. */
+const SAFE = /^(?:(?:can|could|would|you|i|i'd|want|like|to|now|just|then|also|let's) |(?:let|have) (?:\w+ ){1,3}?)*(?:make|turn|change|paint|colou?r|dye|tint|recolou?r|move|put|place|bring|push|pull|slide|drag|shift|nudge|raise|lift|lower|hang|stand|lay|lean|set|stack|line|cent(?:er|re)|align|rotate|spin|twist|tilt|flip|swing|sway|bounce|float|fly|jump|roll|wobble|shake|animate|start|stop|scale|resize|increase|decrease|reduce|double|halve|straighten|soften|warm|cool|round|smooth|stretch|squash|shrink|grow|enlarge|widen|lengthen|shorten|hide|show|light|dim|brighten|darken|lighten|glow|polish|switch|point|aim|face|copy|duplicate|clone|repeat|name|rename|call|give)\b|\btoo \w+$|\b(?:should|needs?|be)\b(?! \w+(?:ed|en)\b)|\b(?:bigg|small|larg|tall|short|long|wid|narrow|thick|thinn|high|low|bright|dark|light|fast|slow|round|smooth|clos|near|warm|cool)er\b/;
+/** What loses something though its first word is a safe one. */
+const LOSES = /\b(?:permanent(?:ly)?|forever|for good|broken|apart|disappear|vanish|on fire|change .+ to an? \w+$|(?:turn|make|change|put|split) .+ into (?:an?|two|pieces|bits)|change .+ for|(?:give|put|turn) .+ away|start .+ (?:over|again))\b/;
+/** What comes before the thing that is saved over: "save this over", "use this instead of". */
+const ONTO = /\b(?:(?:save|write|copy|paste|paint) (?:[^,]+ )?over|(?:use|put|have|let) [^,]+ (?:instead|in place|the place) of) (?=(?:the|my|this|that|our|all|one)\b|\p{L}+'s )/u;
 /** Of the scene as a whole, and not of one thing in it. */
 const WHOLE = set('scene everything world place room sky weather night day daytime nighttime morning evening sunset sunrise dawn dusk rain raining rainy snow snowing snowy fog foggy windy stormy sunny cloudy dark mood music sound view camera background lighting lights sun moon time colours colors whole thing name air summer winter spring autumn christmas halloween spooky cosy cozy cheerful');
 const THE = set('same the that this my those these all every each both our his her their a an any one');
-const NEAR = /\b(?:(?:nearest|closest)(?: to)?(?= the\b)|next to|close to|on top of|in front of|on|under|near|beside|behind|by|above|below|over|in|inside|into|onto|to|towards?|with|from|at|than|like|between|against|of)\b/;
+const NEAR = /\b(?:(?:nearest|closest)(?: to)?(?= the\b)|next to|close to|on top of|in front of|on|under|near|beside|behind|by|above|below|over|in|inside|into|onto|through|across|around|to|towards?|with|from|at|than|like|between|against|of)\b/;
 const ORDER = new Map('first second third fourth fifth sixth seventh eighth ninth tenth last'.split(' ').map((word, i) => [word, word === 'last' ? -1 : i]));
 const COUNT = new Map<string, number>([['one', 1], ['two', 2], ['three', 3], ['four', 4], ['five', 5], ['couple', 2]]);
 const HERE = set('left right middle center centre leftmost rightmost front back nearest closest farthest furthest last big biggest large largest tall tallest long longest small smallest little tiny short shortest other others rest');
 
+/** Words that tell one thing from the others of its kind. */
+const TELLS = new Set([...HERE, ...ORDER.keys(), ...COLOUR]);
 const SIDE = new RegExp(`\\b(?:left|right|middle|center|front|back|${[...ORDER.keys()].join('|')})\\b`);
-const HAS = new RegExp(`\\b(?:${[...HERE, ...ORDER.keys(), ...COLOURS.map(([c]) => c)].join('|')})$`);
+const HAS = new RegExp(`\\b(?:${[...TELLS].join('|')})$`);
 /** Said on its own, it is of what was just changed: "bigger", "a bit more". */
 const MORE = /^(?:a |even |much |now |bit |little |too |please |more |less |again |\w+er )*(?:more|less|again|\w+er)(?: please)?$/;
 
@@ -49,7 +55,7 @@ function colourOf(value: unknown): string {
   const hex = typeof value === 'string' && /^#([\da-f]{6})/i.exec(value)?.[1];
   if (!hex) return typeof value === 'string' ? value.toLowerCase().replace('grey', 'gray') : '';
   const [r, g, b] = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16));
-  const far = ([, x, y, z]: [string, number, number, number]) => (r - x) ** 2 + (g - y) ** 2 + (b - z) ** 2;
+  const far = ([, x, y, z]: string[]) => (r - +x) ** 2 + (g - +y) ** 2 + (b - +z) ** 2;
   return COLOURS.reduce((best, next) => (far(next) < far(best) ? next : best))[0];
 }
 const three = (value: unknown, or: number): number[] => (Array.isArray(value) ? value : [value, value, value]).map((n) => (typeof n === 'number' ? n : or));
@@ -72,7 +78,7 @@ export function thingsIn(scene: unknown, code = ''): Thing[] {
     const seen = parts.map((child) => visit(child, name ? `${path}/` : owner, at));
     const kinds = [name, made.get(name) ?? '', String(props.hsType ?? ''), String(type ?? '').replace(/^.*Light$/, 'light')].map((text) => wordsOf(text).filter((word) => !/^\d/.test(word)));
     thing.heads = [...new Set(kinds.flatMap((words) => alike(one(words.at(-1) ?? ''))))].filter(Boolean);
-    thing.words = [...kinds[0], ...kinds[1], colour, ...(seen.length ? things.filter((part) => part.path.startsWith(`${path}/`)).flatMap(({ words }) => words.filter((word) => COLOURS.some(([c]) => c === word))) : [])];
+    thing.words = [...kinds[0], ...kinds[1], colour, ...(seen.length ? things.filter((part) => part.path.startsWith(`${path}/`)).flatMap(({ words }) => words.filter((word) => COLOUR.has(word))) : [])];
     thing.number = Number(/(\d+)\s*$/.exec(name)?.[1] ?? 0);
     thing.reach = Math.max(own, ...parts.map((child, i) => seen.at(i)!.reach + Math.max(...three(child.props?.position, 0).map(Math.abs))));
     thing.look = JSON.stringify([props.hsType, props.args, props.scale, colour, seen.map(({ look }) => look)]);
@@ -92,13 +98,13 @@ function slip(a: string, b: string): boolean {
   return x.slice(1) === y || y.slice(1) === x || (x[0] === y[1] && x[1] === y[0] && x.slice(2) === y.slice(2));
 }
 
-type Found = { things: Thing[]; sure: boolean; what: string; took?: string; missing?: boolean; some?: number };
+type Found = { things: Thing[]; sure: boolean; what: string; took?: string; missing?: boolean; marked?: boolean; some?: number };
 
 export function whichOne(scene: unknown, request: string, just: Just = { paths: [] }, code = ''): Which {
   const things = thingsIn(scene, code);
   const of = (paths: readonly string[] = []) => things.filter(({ path }) => paths.includes(path));
   const recent = of(just.paths);
-  const text = ` ${request} `.toLowerCase().replace(/[’`]/g, "'").replace(/colour/g, 'color').replace(/\bgrey\b/g, 'gray').replace(/\b(the|that|this|my) ([\w -]+?)'s ([a-z]+)/g, '$1 $3 of the $2').replace(/[^\p{L}\d',.]+/gu, ' ').replace(/\b(one|two|three|four|five|both|all|any|each|every|some) of (?=the|them|these|those|my)/g, '$1 ').replace(/\b(?:the )?same (?:to|for|with|on)\b/, 'change').replace(ONTO, 'overwrite ').trim();
+  const text = ` ${request} `.toLowerCase().replace(/[’`]/g, "'").replace(/colour/g, 'color').replace(/\bgrey\b/g, 'gray').replace(/\b(the|that|this|my) ([\w -]+?)'s ([a-z]+)/g, '$1 $3 of the $2').replace(/(?:[^\p{L}\d',.]|\bplease\b)+/gu, ' ').replace(/\b(one|two|three|four|five|both|all|any|each|every|some) of (?=the|them|these|those|my)/g, '$1 ').replace(/\b(?:the )?same (?:to|for|with|on)\b/, 'change').replace(ONTO, 'overwrite ').trim();
   const related = (a: Thing, b: Thing) => a.path === b.path || a.path.startsWith(`${b.path}/`) || b.path.startsWith(`${a.path}/`);
   const known = new Set(things.flatMap(({ heads }) => heads));
   const row = (list: Thing[]) => (list.every(({ number }) => number) ? [...list].sort((a, b) => a.number - b.number) : [...list].sort((a, b) => a.at[0] - b.at[0]));
@@ -109,20 +115,18 @@ export function whichOne(scene: unknown, request: string, just: Just = { paths: 
     const [across, deep] = [[...list].sort((a, b) => a.at[0] - b.at[0]), [...list].sort((a, b) => b.at[2] - a.at[2])];
     const named = list.filter(({ words }) => words.includes(word));
     if (named.length && named.length < list.length) return named;
-    if (/^(?:left|leftmost)$/.test(word)) return across.slice(0, 1);
-    if (/^(?:right|rightmost)$/.test(word)) return across.slice(-1);
+    if (/^(?:left|right)(?:most)?$/.test(word)) return word.startsWith('left') ? across.slice(0, 1) : across.slice(-1);
     if (/^(?:middle|center|centre)$/.test(word)) return across.slice(Math.ceil(list.length / 2) - 1, Math.floor(list.length / 2) + 1);
-    if (/^(?:front|nearest|closest)$/.test(word)) return deep.slice(0, 1);
-    if (/^(?:back|farthest|furthest)$/.test(word)) return deep.slice(-1);
+    if (/^(?:front|nearest|closest|back|farthest|furthest)$/.test(word)) return /^[bf][au]/.test(word) ? deep.slice(-1) : deep.slice(0, 1);
     if (/^(?:others?|rest)$/.test(word)) return list.filter((thing) => !recent.some((was) => related(was, thing)));
     if (ORDER.has(word)) return row(list).slice(ORDER.get(word)).slice(0, 1);
     if (/^\d+$/.test(word)) return list.filter(({ number }) => number === Number(word));
     const size = HERE.has(word) && (/^(?:small|little|tiny|short)/.test(word) ? -1 : 1);
-    const most = size && Math.max(...list.map(({ reach }) => reach * size));
-    if (size) return list.filter(({ reach }) => reach * size === most);
-    return COLOURS.some(([colour]) => colour === word) && !named.length ? [] : null; // a word that says nothing here
+    if (size) return list.filter(({ reach }) => reach * size === Math.max(...list.map((one) => one.reach * size)));
+    return COLOUR.has(word) && !named.length ? [] : null; // a word that says nothing here
   };
 
+  let loses = false;
   /** What one part of the request names, or null when it names nothing. */
   const find = (part: string, before: Thing[]): Found | null => {
     const place = NEAR.exec(part);
@@ -131,13 +135,13 @@ export function whichOne(scene: unknown, request: string, just: Just = { paths: 
     let took: string | undefined;
     let at = words.findIndex((word) => known.has(one(word)));
     // The name is the last known word in a row: "lamp post" is a post.
-    while (at >= 0 && at + 1 < words.length && known.has(one(words.at(at + 1)!)) && !COLOURS.some(([c]) => c === words.at(at + 1))) at++;
+    while (at >= 0 && at + 1 < words.length && known.has(one(words.at(at + 1)!)) && !COLOUR.has(words.at(at + 1)!)) at++;
     const start = words.findIndex((word) => THE.has(word));
     if (at < 0) {
       const wrong = words.findIndex((word) => !THE.has(word) && !WHOLE.has(word) && [...known].some((head) => slip(one(word), head)));
       if (wrong >= 0) [at, took] = [wrong, words.at(wrong)];
     }
-    const head = at < 0 ? '' : took ? [...known].find((name) => slip(one(took!), name))! : one(words.at(at)!);
+    const head = took ? [...known].find((name) => slip(one(took!), name))! : one(words.at(at) ?? '');
     const says = words.findIndex((word) => /^(?:it|this|that|them|these|those|one|ones|others?|rest|thing|object|shape)$/.test(word) && !(at >= 0 && THE.has(word)));
     let list: Thing[];
     let extra: string[];
@@ -152,24 +156,25 @@ export function whichOne(scene: unknown, request: string, just: Just = { paths: 
     } else if (says >= 0) {
       const base = before.length ? before : recent;
       const word = words.at(says)!;
-      if (/^(?:thing|object|shape)$/.test(word) && !words.slice(0, says).some((other) => HAS.test(other))) return null;
-      if (words.slice(says + 1).some((other) => WHOLE.has(other))) return null;
-      extra = words.slice(Math.max(0, lastThe(words.slice(0, says)) + 1), says).filter((other) => HERE.has(other) || ORDER.has(other) || COLOURS.some(([c]) => c === other));
+      const vague = /^(?:thing|object|shape)$/.test(word) && !words.slice(0, says).some((other) => TELLS.has(other));
+      if (vague || words.slice(says + 1).some((other) => WHOLE.has(other))) return null;
+      extra = words.slice(Math.max(0, lastThe(words.slice(0, says)) + 1), says).filter((other) => TELLS.has(other));
       if (/^(?:others?|rest)$/.test(word)) return base.length ? { things: (just.all ? of(just.all) : kindOf(base)).filter((thing) => !base.some((was) => was.path === thing.path)), sure: true, what: word } : null;
-      if (/^(?:them|these|those)$/.test(word) && base.length === 1 && words.includes('all')) return { things: kindOf(base), sure: true, what: word };
-      if (!extra.length) return base.length ? { things: base, sure: true, what: word } : null;
+      const all = /^(?:them|these|those)$/.test(word) && base.length === 1 && words.includes('all');
+      if (all || !extra.length) return base.length ? { things: all ? kindOf(base) : base, sure: true, what: word } : null;
       list = base.length ? kindOf(base) : things.filter(({ path }) => !path.includes('/'));
     } else {
       // "the color of the bench": the color is not a thing, and the bench is.
-      if (after && /^(?:of|on|in)$/.test(place![0])) {
+      // "burn my mark onto the pot": the mark is what is made, and the pot is what it is made on.
+      if (after && (loses ? /^(?:of|on|in|into|onto|over|through|across|around)$/ : /^(?:of|on|in)$/).test(place![0])) {
         const owner = find(after, before);
-        if (owner && !owner.missing) return owner;
+        if (owner && !owner.missing) return { ...owner, marked: owner.marked || place![0] !== 'of' };
       }
       const noun = start < 0 ? [] : words.slice(start + 1).filter((word) => !THE.has(word));
-      const what = noun.slice(0, noun.length > 1 && (COLOURS.some(([c]) => c === noun[0]) || HERE.has(noun[0])) ? 2 : 1).join(' ');
+      const what = noun.slice(0, noun.length > 1 && (COLOUR.has(noun[0]) || HERE.has(noun[0])) ? 2 : 1).join(' ');
       return !what || noun.some((word) => WHOLE.has(word)) || /^(?:an?|any|one)$/.test(words.at(start)!) ? null : { things: [], sure: false, what, missing: true };
     }
-    const what = [...extra.filter((word) => HERE.has(word) || ORDER.has(word) || /^\d/.test(word) || COLOURS.some(([c]) => c === word)), took ? head : words.at(Math.max(at, says))].join(' ');
+    const what = [...extra.filter((word) => TELLS.has(word) || /^\d/.test(word)), took ? head : words.at(Math.max(at, says))].join(' ');
     const some = words.slice(0, Math.max(at, says)).map((word) => COUNT.get(word)).find(Boolean);
     const end = some && some < list.length ? extra.find((word) => word === 'first' || word === 'last') : undefined;
     if (end) return { things: end === 'first' ? row(list).slice(0, some) : row(list).slice(-some!), sure: true, what, took };
@@ -184,7 +189,8 @@ export function whichOne(scene: unknown, request: string, just: Just = { paths: 
         const inside = list.filter((thing) => beside.things.some((other) => thing !== other && related(thing, other)));
         const far = ({ at: a }: Thing) => Math.min(...beside.things.map(({ at: b }) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])));
         if (inside.length) list = inside;
-        else if (!many) list = [...list].sort((a, b) => far(a) - far(b)).slice(0, 1);
+        // "in the chest" is where it goes or stands, and does not say which.
+        else if (!many && !/^(?:in|on|inside)$/.test(place![0])) list = [...list].sort((a, b) => far(a) - far(b)).slice(0, 1);
       }
     }
     if (!list.length) return { things: [], sure: false, what, missing: true };
@@ -195,12 +201,10 @@ export function whichOne(scene: unknown, request: string, just: Just = { paths: 
   if (just.all && /^(?:yes|yeah|yep|ok|okay|sure|please)?[ ,.]*(?:(?:do|change|make) )?(?:(?:all|both)(?: (?:of )?(?:them|it|\w+))?|every one|them all)?(?: please| too)?[.]?$/.test(text)) return { kind: 'do', things: of(just.all).map(({ path }) => path), again: true };
   if (recent.length && MORE.test(text)) return { kind: 'do', things: recent.map(({ path }) => path) };
   if (NEW.test(text)) return { kind: 'open' };
-  const loses = LOSES.test(text);
   const [said, but] = text.split(/\b(?:except(?: for)?|apart from|but not|but)\b/);
   // "roses 2 and 4", "the first and third lamps", "the red and blue cups": the name is said once, for each of them.
-  const pieces = said.split(/,|\band\b|\bthen\b/).map((piece) => piece.trim()).filter(Boolean);
-  const parts: string[] = [];
-  const name = (piece = '') => one(piece.match(/\p{L}+/gu)?.find((word) => known.has(one(word)) && !COLOURS.some(([c]) => c === word)) ?? '');
+  const [pieces, parts]: string[][] = [said.split(/,|\band\b|\bthen\b/).map((piece) => piece.trim()).filter(Boolean), []];
+  const name = (piece = '') => one(piece.match(/\p{L}+/gu)?.find((word) => known.has(one(word)) && !COLOUR.has(word)) ?? '');
   pieces.forEach((piece, i) => {
     const [was, next] = [parts.at(-1) ?? '', name(pieces.at(i + 1))];
     let part = piece;
@@ -212,22 +216,25 @@ export function whichOne(scene: unknown, request: string, just: Just = { paths: 
   });
   let [picked, not]: Thing[][] = [[], []];
   let guessed: Thing[] | undefined;
-  let what = '';
-  let took: string | undefined;
-  for (const part of parts) {
-    const found = find(part, picked);
+  let [what, took]: (string | undefined)[] = [''];
+  for (const [i, part] of parts.entries()) {
+    // "sand the plank and the jar": what is said of the first is said of the next.
+    if (!i || !/^(?:the|my|all|both|every|each)\b|^\p{L}+(?: \d+)?$/u.test(part)) loses = LOSES.test(text) || !(SAFE.test(part) || HAS.test(part));
+    const first = find(part, picked);
+    // "pour the kettle into the cup": the cup is changed too, so it may be what has to be asked about.
+    const other = loses && first?.sure ? find(/\b(?:into|onto|over) (.+)/.exec(part)?.[1] ?? '', picked) : null;
+    const found = other && !other.sure && !other.missing ? other : first;
     if (!found) continue;
     if (/\b(?:don't|do not|not|leave|keep)\b/.test(part)) {
-      not = [...not, ...found.things];
+      not.push(...found.things);
       continue;
     }
     if (found.missing) return { kind: 'not there', what: found.what };
     took ??= found.took;
-    let now = found.things;
-    if (!found.sure && now.length > 1) {
-      const near = now.filter((thing) => recent.some((was) => related(was, thing)));
-      if (near.length && near.length < now.length) now = near;
-      else if (loses && new Set(now.map(({ look }) => look)).size > 1) return { kind: 'ask', all: now.map(({ path }) => path), what: found.what };
+    const near = found.things.filter((thing) => recent.some((was) => related(was, thing)));
+    let now = !found.sure && near.length ? near : found.things;
+    if (!found.sure && now.length > 1 && now.length === found.things.length) {
+      if ((loses || found.marked) && new Set(now.map(({ look }) => look)).size > 1) return { kind: 'ask', all: now.map(({ path }) => path), what: found.what };
       else {
         [guessed, what] = [now, found.what];
         now = found.some ? row(now).slice(0, found.some) : row(now).slice(Math.ceil(now.length / 2) - 1, Math.ceil(now.length / 2));
@@ -235,9 +242,9 @@ export function whichOne(scene: unknown, request: string, just: Just = { paths: 
     }
     picked = [...picked, ...now.filter((thing) => !picked.includes(thing))];
   }
-  if (but) not = [...not, ...(find(but.trim(), picked)?.things ?? [])];
+  if (but) not.push(...(find(but.trim(), picked)?.things ?? []));
   const paths = picked.filter((thing) => !not.includes(thing)).map(({ path }) => path);
   if (!paths.length) return { kind: 'open' };
   if (just.all && /^no\b[ ,.]*(?:i meant? )?(?:the|that|this) (?!.*\b(?:should|needs?|is|to be)\b)[\p{L}\d ]+$/u.test(text)) return { kind: 'do', things: paths, again: true };
-  return guessed ? { kind: 'guess', things: paths, all: guessed.map(({ path }) => path), what, took } : { kind: 'do', things: paths, took };
+  return guessed ? { kind: 'guess', things: paths, all: guessed.map(({ path }) => path), what: what!, took } : { kind: 'do', things: paths, took };
 }
