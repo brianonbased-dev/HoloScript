@@ -7,6 +7,8 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { afterEach, expect, it, vi } from 'vitest';
+import { EmbeddingIndex } from '../engine/EmbeddingIndex';
+import * as house from '../engine/house-search';
 import { handleCodebaseTool, resetCodebaseToolStateForTests } from './codebase-tools';
 import { handleGraphRagTool } from './graph-rag-tools';
 
@@ -100,6 +102,13 @@ it('answers from notes, follows edits, masks keys and names files cut short', as
   const weak = await ask('zebra quantum marmalade', { includeWeak: true });
   expect(weak.results).toHaveLength(nothing.weakResultsHeldBack ?? 0);
   expect(weak.results.length).toBeGreaterThan(0);
+
+  // Whether it is here is judged by the whole project's words, not by the files read.
+  const words = vi.spyOn(EmbeddingIndex.prototype, 'projectWords');
+  const search = vi.spyOn(house, 'placesByHouse');
+  await ask('how long do refunds take');
+  expect(words).toHaveBeenCalled();
+  expect(search.mock.lastCall?.[5]).toBe(words.mock.results.at(-1)?.value);
 
   // The copy keeps the old text, so after the edit both versions are true of a file.
   save('twelve');

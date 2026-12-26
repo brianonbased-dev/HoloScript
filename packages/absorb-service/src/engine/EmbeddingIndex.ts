@@ -13,6 +13,7 @@ import type { HybridSearchOptions } from './SearchIndex';
 import type { CodebaseGraph } from './CodebaseGraph';
 import type { EmbeddingProvider } from './providers/EmbeddingProvider';
 import { FilePicker } from './file-picker';
+import type { ProjectWords } from './is-it-here';
 import { fuseHybridScore, HybridLexicalIndex, type HybridMatchKind } from './HybridRetrieval';
 import * as path from 'path';
 import * as os from 'os';
@@ -1008,26 +1009,36 @@ export class EmbeddingIndex {
     return index;
   }
 
+  private picker(): FilePicker {
+    return (this.filePicker ??= new FilePicker(this.entries.map(({ symbol }) => symbol)));
+  }
+
+  /** In how many files of the whole project each word stands. */
+  projectWords(): ProjectWords {
+    return this.picker().words();
+  }
+
   /** The files most worth reading for a question, best first, one result each. */
   pickFiles(
     query: string,
     max: number,
     filters?: { language?: string; file?: string }
   ): SearchResult[] {
-    this.filePicker ??= new FilePicker(this.entries.map(({ symbol }) => symbol));
-    return this.filePicker.pick(query, max, filters).map(({ entry, score, alsoIn }) => {
-      const { symbol } = this.entries[entry];
-      const share = Math.round(score * 10_000) / 10_000;
-      return {
-        ...(alsoIn && { alsoIn }),
-        symbol,
-        score: share,
-        file: symbol.filePath,
-        type: symbol.type,
-        lexicalScore: share,
-        matchKind: 'lexical',
-      };
-    });
+    return this.picker()
+      .pick(query, max, filters)
+      .map(({ entry, score, alsoIn }) => {
+        const { symbol } = this.entries[entry];
+        const share = Math.round(score * 10_000) / 10_000;
+        return {
+          ...(alsoIn && { alsoIn }),
+          symbol,
+          score: share,
+          file: symbol.filePath,
+          type: symbol.type,
+          lexicalScore: share,
+          matchKind: 'lexical',
+        };
+      });
   }
 
   // ── Private ────────────────────────────────────────────────────────────

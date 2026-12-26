@@ -4,6 +4,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterEach, expect, it } from 'vitest';
 import { placesByHouse } from '../house-search';
+import type { ProjectWords } from '../is-it-here';
 
 const made: string[] = [];
 afterEach(() => {
@@ -19,8 +20,8 @@ function project(files: Record<string, string[]>) {
   made.push(root);
   for (const [name, lines] of Object.entries(files))
     fs.writeFileSync(path.join(root, name), lines.join('\n'));
-  return (query: string, max = 10, includeWeak = false) =>
-    placesByHouse(root, Object.keys(files), query, max, includeWeak);
+  return (query: string, max = 10, includeWeak = false, words?: ProjectWords) =>
+    placesByHouse(root, Object.keys(files), query, max, includeWeak, words);
 }
 
 it('shows a setting by itself, though its passage is about other things', async () => {
@@ -112,4 +113,21 @@ it('of two equal lines, puts the one whose file fits the question first', async 
     'bb.ts',
     'aa.ts',
   ]);
+});
+
+it('gives no answer when words match by chance, judged by the whole project if known', async () => {
+  const ask = project({
+    'desk.ts': [...walks(1600), '// parcel courier', ...walks(1600, 'lane')],
+    'yard.ts': [...walks(20, 'road'), '// ledger stamp'],
+  });
+  const question = 'parcel courier ledger stamp';
+  const words = (rare: string[]): ProjectWords => ({
+    files: 5000,
+    holding: (word) => (rare.includes(word) ? 2 : 4000),
+  });
+  expect(await ask(question, 10, false, words(['parcel', 'courier']))).not.toEqual([]);
+  expect(await ask(question, 10, false, words(['parcel', 'stamp']))).toEqual([]);
+  expect(await ask(question, 10, true, words(['parcel', 'stamp']))).not.toEqual([]);
+  // Unknown: the files at hand stand in for the project.
+  expect(await ask(question)).not.toEqual([]);
 });

@@ -75,3 +75,14 @@ it('knows of files added to and removed from an index since the last question', 
   index.removeSymbols('two.ts');
   expect(files()).toEqual(['one.ts']);
 });
+
+it('tells in how many files a word stands, by text or by path', () => {
+  const words = new FilePicker([
+    text('one.md', 'A parcel, and a parcel.'),
+    text('one.md', 'One more parcel.'),
+    code('parcel/two.ts', 'shelf'),
+    code('three.ts', 'door'),
+  ]).words();
+  expect(words.files).toBe(3);
+  expect(['parcel', 'shelf', 'elephant'].map(words.holding)).toEqual([2, 1, 0]);
+});
