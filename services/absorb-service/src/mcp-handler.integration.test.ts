@@ -9,6 +9,12 @@ let endpoint = '';
 beforeAll(async () => {
   const app = express();
   app.use(express.json({ limit: '1mb' }));
+  // Stands in for authMiddleware: the caller it verified, or nobody.
+  app.use((req, _res, next) => {
+    const userId = req.header('x-test-user');
+    if (userId) Object.assign(req, { authenticated: true, userId, isAdmin: userId === 'admin' });
+    next();
+  });
   app.post('/mcp', handleMcpStreamableHttp);
 
   server = await new Promise<Server>((resolve) => {
@@ -27,12 +33,13 @@ afterAll(async () => {
   });
 });
 
-async function rpc(body: Record<string, unknown>) {
+async function rpc(body: Record<string, unknown>, user?: string) {
   const response = await fetch(endpoint, {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
       accept: 'application/json, text/event-stream',
+      ...(user && { 'x-test-user': user }),
     },
     body: JSON.stringify(body),
   });
@@ -106,5 +113,30 @@ describe('HoloAbsorb stateless MCP integration', () => {
       productName: 'HoloAbsorb',
       officialMcpTool: 'holo_absorb_manifest',
     });
+  }, 60_000);
+
+  it('answers sent-in files to their sender only', async () => {
+    const use = async (user: string | undefined, name: string, args: Record<string, unknown>) => {
+      const { body } = await rpc(
+        { jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name, arguments: args } },
+        user,
+      );
+      return body.result.content[0].text as string;
+    };
+    const sourceFiles = [
+      { path: 'gravy.ts', content: '/** Mixes the gravy. */\nexport function mixSecretGravy() {}\n' },
+    ];
+    const search = { query: 'gravy', useCachedAbsorbIndex: true };
+
+    const sent = JSON.parse(await use('ann', 'holo_absorb_repo', { sourceFiles }));
+    expect(sent.error).toBeUndefined();
+    expect(await use('ann', 'holo_semantic_search', search)).toContain('mixSecretGravy');
+    expect(await use('bob', 'holo_semantic_search', search)).not.toContain('mixSecretGravy');
+
+    await use('ann', 'holo_absorb_repo', { sourceFiles });
+    expect(await use(undefined, 'holo_semantic_search', search)).not.toContain('mixSecretGravy');
+
+    const named = { sourceFiles, rootDir: process.cwd() };
+    expect(await use('ann', 'holo_absorb_repo', named)).toContain('upload_root_not_allowed');
   }, 60_000);
 });

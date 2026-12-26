@@ -11,6 +11,7 @@
 
 import { Tool } from '@modelcontextprotocol/sdk/types.js';
 import type { SearchResult } from '../engine/EmbeddingIndex';
+import { uploadBelongsToCaller } from './upload-owner';
 import { matchingLines } from '../engine/code-lines';
 import { placesByHouse, tooLittleToJudge } from '../engine/house-search';
 import type { ProjectWords } from '../engine/is-it-here';
@@ -279,12 +280,21 @@ export function isGraphRAGReady(): boolean {
   return cachedEmbeddingIndex !== null && cachedGraphRAGEngine !== null;
 }
 
+/**
+ * The semantic state as the current caller may see it. Another caller's
+ * upload state reads as no state at all: holo_graph_status reported its root
+ * (semanticIndex.rootDir, localGraph.rootDir) to every caller, the same gate
+ * evictAnotherCallersUploadState applies to reads. Status does not evict.
+ */
 export function getGraphRAGStateStatus(): {
   ready: boolean;
   rootDir: string | null;
   timestamp: number | null;
   ageMs: number | null;
 } {
+  if (cachedGraphRAGEngine && !uploadBelongsToCaller(cachedGraphRAGEngine.graph)) {
+    return { ready: false, rootDir: null, timestamp: null, ageMs: null };
+  }
   return {
     ready: isGraphRAGReady(),
     rootDir: cachedGraphRAGRootDir,
@@ -305,6 +315,47 @@ export function resetGraphRAGState(): void {
 
 export const resetGraphRAGStateForTests = resetGraphRAGState;
 
+/** The graph-rag state one call reads: taken once, through the owner gate. */
+interface GraphRAGReadState {
+  engine: GraphRAGEngine | null;
+  index: SymbolSearchIndex | null;
+  visualGraph: GraphRAGEngine['graph'] | null;
+}
+
+/**
+ * The one owner gate for every graph-rag read (claude4's round 3 review of
+ * claudecode/absorb-agent-brief, 2026-10-08). The engine, its index and the
+ * visual graph are one per process, and an inline upload's state answers only
+ * the caller who sent it. Checking the shared codebase graph is not enough:
+ * the hydrate below awaits real I/O, and an upload that installs its engine
+ * during that wait made the state "ready", so semantic search and visual
+ * context read it with no owner check (only ask had one). So the check sits
+ * here, at the state itself: another caller's upload state is evicted and never counts as ready or readable.
+ */
+function evictAnotherCallersUploadState(): void {
+  if (cachedGraphRAGEngine && !uploadBelongsToCaller(cachedGraphRAGEngine.graph)) {
+    cachedEmbeddingIndex = null;
+    cachedGraphRAGEngine = null;
+    cachedGraphRAGRootDir = null;
+    cachedGraphRAGTimestamp = 0;
+  }
+  if (cachedVisualGraph && !uploadBelongsToCaller(cachedVisualGraph)) {
+    cachedVisualGraph = null;
+    cachedVisualGraphRootDir = null;
+    cachedVisualGraphTimestamp = 0;
+  }
+}
+
+/** Read the state once, through the gate. Handlers use this snapshot only, never the shared variables. */
+function graphRAGStateForCaller(): GraphRAGReadState {
+  evictAnotherCallersUploadState();
+  return {
+    engine: cachedGraphRAGEngine,
+    index: cachedEmbeddingIndex,
+    visualGraph: cachedVisualGraph,
+  };
+}
+
 export async function handleGraphRagTool(
   name: string,
   args: Record<string, unknown>
@@ -314,6 +365,9 @@ export async function handleGraphRagTool(
   if (nestedSliceRefuse) {
     return nestedSliceRefuse;
   }
+  // Another caller's upload is not "ready" for this caller: drop it so the
+  // hydrate below runs instead of being skipped.
+  evictAnotherCallersUploadState();
 
   if (name === 'holo_visual_graph_context' && !cachedVisualGraph) {
     await hydrateCachedVisualGraphStateFromCodebaseTools();
@@ -324,13 +378,16 @@ export async function handleGraphRagTool(
     await hydrateCachedGraphRAGStateFromCodebaseTools();
   }
 
+  // The hydrate awaited; whatever was installed meanwhile passes the gate again.
+  const state = graphRAGStateForCaller();
+
   switch (name) {
     case 'holo_semantic_search':
-      return handleSemanticSearch(args);
+      return handleSemanticSearch(args, state);
     case 'holo_visual_graph_context':
-      return handleVisualGraphContext(args);
+      return handleVisualGraphContext(args, state);
     case 'holo_ask_codebase':
-      return handleAskCodebase(args);
+      return handleAskCodebase(args, state);
     default:
       return null;
   }
@@ -652,8 +709,11 @@ function asRecord(value: unknown): Record<string, unknown> | undefined {
   return value && typeof value === 'object' ? (value as Record<string, unknown>) : undefined;
 }
 
-async function handleSemanticSearch(args: Record<string, unknown>): Promise<unknown> {
-  const resolvedIndex = await resolveSemanticSearchIndex(args);
+async function handleSemanticSearch(
+  args: Record<string, unknown>,
+  state: GraphRAGReadState
+): Promise<unknown> {
+  const resolvedIndex = await resolveSemanticSearchIndex(args, state.index);
   if ('error' in resolvedIndex) {
     return resolvedIndex;
   }
@@ -854,14 +914,16 @@ function describeHit(r: SearchResult, includeScores: boolean): Record<string, un
 }
 
 async function resolveSemanticSearchIndex(
-  args: Record<string, unknown>
+  args: Record<string, unknown>,
+  // The caller's index, taken through the owner gate (graphRAGStateForCaller).
+  callerIndex: SymbolSearchIndex | null
 ): Promise<
   | { index: SymbolSearchIndex; source: string; manifestPath?: string; warning?: string }
   | { error: string; hint: string }
 > {
   if (args.useCachedAbsorbIndex === true) {
-    return cachedEmbeddingIndex
-      ? { index: cachedEmbeddingIndex, source: 'cached-embedding-index' }
+    return callerIndex
+      ? { index: callerIndex, source: 'cached-embedding-index' }
       : {
           error: ABSORB_EMBEDDING_INDEX_ERROR,
           hint: ABSORB_HOLO_ABSORB_REPO_HINT,
@@ -889,8 +951,8 @@ async function resolveSemanticSearchIndex(
   // working tree — silently serving it returned confident wrong-repo results. Prefer the
   // cached index; the default manifest is a last-resort fallback for sessions with no
   // in-session absorb. An explicit manifest (arg or env) still wins over both.
-  if (!explicitManifestPath && cachedEmbeddingIndex) {
-    return { index: cachedEmbeddingIndex, source: 'cached-embedding-index' };
+  if (!explicitManifestPath && callerIndex) {
+    return { index: callerIndex, source: 'cached-embedding-index' };
   }
 
   const defaultManifestPath = explicitManifestPath
@@ -898,8 +960,8 @@ async function resolveSemanticSearchIndex(
     : resolveDefaultHoloGraphHoloEmbedManifestPath();
   const manifestPath = explicitManifestPath ?? defaultManifestPath;
   if (!manifestPath) {
-    return cachedEmbeddingIndex
-      ? { index: cachedEmbeddingIndex, source: 'cached-embedding-index' }
+    return callerIndex
+      ? { index: callerIndex, source: 'cached-embedding-index' }
       : {
           error: ABSORB_EMBEDDING_INDEX_ERROR,
           hint: ABSORB_HOLO_ABSORB_REPO_HINT,
@@ -1019,8 +1081,13 @@ function buildVisualFocus(
   return manager.getVisualFocus(undefined, maxNeighbors);
 }
 
-function handleVisualGraphContext(args: Record<string, unknown>): Record<string, unknown> {
-  if (!cachedVisualGraph) {
+function handleVisualGraphContext(
+  args: Record<string, unknown>,
+  state: GraphRAGReadState
+): Record<string, unknown> {
+  // The caller's visual graph, taken through the owner gate (graphRAGStateForCaller).
+  const visualGraph = state.visualGraph;
+  if (!visualGraph) {
     return {
       error: ABSORB_GRAPH_RAG_ENGINE_ERROR,
       hint: ABSORB_HOLO_ABSORB_REPO_HINT,
@@ -1032,7 +1099,7 @@ function handleVisualGraphContext(args: Record<string, unknown>): Record<string,
     typeof args.maxNeighbors === 'number' && Number.isFinite(args.maxNeighbors)
       ? Math.max(0, Math.floor(args.maxNeighbors))
       : 100;
-  const manager = new GraphSelectionManager(cachedVisualGraph);
+  const manager = new GraphSelectionManager(visualGraph);
   for (const nodeId of selectedNodeIds) manager.select(nodeId);
   const context = manager.getSelectionContext();
   const visualFocus = manager.getVisualFocus(undefined, maxNeighbors);
@@ -1160,7 +1227,10 @@ async function buildExtractiveCodebaseAnswer(options: {
   };
 }
 
-async function handleAskCodebase(args: Record<string, unknown>): Promise<unknown> {
+async function handleAskCodebase(
+  args: Record<string, unknown>,
+  state: GraphRAGReadState
+): Promise<unknown> {
   // First, before any state or network: a caller-named endpoint is an address this
   // server would call with its own key attached (holoLlamaEndpointArgumentAllowed).
   if (stringArg(args.holoLlamaEndpoint) && !holoLlamaEndpointArgumentAllowed()) {
@@ -1172,7 +1242,11 @@ async function handleAskCodebase(args: Record<string, unknown>): Promise<unknown
         'On a single-user local server the operator can set HOLOLLAMA_ENDPOINT_ARG=allow.',
     };
   }
-  if (!cachedEmbeddingIndex || !cachedGraphRAGEngine) {
+  // Taken once, through the owner gate. An ask can wait minutes on a model, and
+  // meanwhile another caller's upload can replace the shared engine.
+  const askEngine = state.engine;
+  const askIndex = state.index;
+  if (!askIndex || !askEngine) {
     return {
       error: ABSORB_GRAPH_RAG_ENGINE_ERROR,
       hint: ABSORB_HOLO_ABSORB_REPO_HINT,
@@ -1186,16 +1260,13 @@ async function handleAskCodebase(args: Record<string, unknown>): Promise<unknown
   const llmProvider = args.llmProvider as LLMProviderName | undefined;
   const llmApiKey = args.llmApiKey as string | undefined;
   const llmModel = args.llmModel as string | undefined;
-  const visualFocus = buildVisualFocus(
-    cachedGraphRAGEngine.graph,
-    readStringArray(args.visualNodeIds)
-  );
+  const visualFocus = buildVisualFocus(askEngine.graph, readStringArray(args.visualNodeIds));
   const effectiveProvider = llmProvider ?? (await detectDefaultLLMProvider());
   let holoLlamaReceipt: HoloLlamaSynthesisReceipt | undefined;
 
   try {
     // If a custom LLM provider is specified, create a new engine with that provider
-    let engine = cachedGraphRAGEngine;
+    let engine = askEngine;
     if (effectiveProvider && effectiveProvider !== 'ollama') {
       try {
         // The adapter classes from @holoscript/llm-provider satisfy the
@@ -1253,8 +1324,8 @@ async function handleAskCodebase(args: Record<string, unknown>): Promise<unknown
 
         // Create a temporary engine with the custom LLM provider
         const { GraphRAGEngine } = await import('../engine/GraphRAGEngine');
-        const graph = cachedGraphRAGEngine.graph;
-        engine = new GraphRAGEngine(graph, cachedEmbeddingIndex!, {
+        const graph = askEngine.graph;
+        engine = new GraphRAGEngine(graph, askIndex, {
           llmProvider: llmAdapter,
           llmModel: llmModel,
         });
@@ -1374,7 +1445,7 @@ async function handleAskCodebase(args: Record<string, unknown>): Promise<unknown
               continue;
           }
           const { GraphRAGEngine } = await import('../engine/GraphRAGEngine');
-          const fbEngine = new GraphRAGEngine(cachedGraphRAGEngine.graph, cachedEmbeddingIndex!, {
+          const fbEngine = new GraphRAGEngine(askEngine.graph, askIndex, {
             llmProvider: fbAdapter,
             llmModel,
           });
@@ -1386,10 +1457,7 @@ async function handleAskCodebase(args: Record<string, unknown>): Promise<unknown
           });
 
           // Provenance integrity guard (same as primary path)
-          const fbGuard = validateCitations(
-            fbAnswer.citations as Citation[],
-            cachedGraphRAGEngine.graph
-          );
+          const fbGuard = validateCitations(fbAnswer.citations as Citation[], askEngine.graph);
           const fbFilteredCitations = fbGuard.passed
             ? fbGuard.resolved.map(({ name, file, line }) => ({ name, file, line }))
             : [];
@@ -1448,7 +1516,7 @@ async function handleAskCodebase(args: Record<string, unknown>): Promise<unknown
     const failureReason = err instanceof Error ? err.message : String(err);
     try {
       return await buildExtractiveCodebaseAnswer({
-        engine: cachedGraphRAGEngine,
+        engine: askEngine,
         question,
         topK,
         language,
