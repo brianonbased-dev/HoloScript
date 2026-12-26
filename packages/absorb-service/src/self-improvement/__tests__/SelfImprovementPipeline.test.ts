@@ -53,11 +53,19 @@ describe('SelfImprovementPipeline', () => {
   it('auto-corrects property name typos', () => {
     const corrected = pipeline.attemptAutoCorrection(
       makeFailure({
-        generatedCode: 'rotate.y = 45',
+        generatedCode: 'object "Box" { rotate.y: 45 }',
         errors: ['unknown property'],
       })
     );
-    expect(corrected).toContain('rotation.y');
+    expect(corrected).toBe('object "Box" { rotation.y: 45 }');
+  });
+
+  it('drops a typo fix that still does not parse', () => {
+    const corrected = pipeline.attemptAutoCorrection(
+      makeFailure({ generatedCode: 'rotate.y = 45', errors: ['unknown property'] })
+    );
+    expect(corrected).toBeUndefined();
+    expect(pipeline.getStats().autoCorrectionsRejected).toBe(1);
   });
 
   it('generates training examples on capture with correction', () => {
