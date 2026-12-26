@@ -210,6 +210,8 @@ export type { HoloDistillStudentProviderOptions } from './providers/HoloDistillS
 export { TraitCommunityDetector } from './TraitCommunityDetector';
 export type { TraitCommunityOptions } from './TraitCommunityDetector';
 export { BrainCoordNodeMapper } from './BrainCoordNodeMapper';
+export { readPackageDomains } from './package-domains';
+export type { PackageDomains } from './package-domains';
 export type {
   DomainBrainCoord,
   NodeBrainCoord,
