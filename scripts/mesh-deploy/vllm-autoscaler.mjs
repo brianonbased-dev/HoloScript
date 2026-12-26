@@ -77,6 +77,23 @@ const VLLM_DISK_GB = 40;
 /** @type {Map<string, ManagedEndpoint>} keyed by endpointId */
 const managed = new Map();
 
+/**
+ * Machines being shut down, by Vast.ai id. One leaves this list only when Vast.ai
+ * stops listing it. Nothing new is rented while the list has an entry.
+ * @type {Map<number, number>} id -> failed attempts
+ */
+const leaving = new Map();
+
+/** Rent requests whose answer was lost: endpointId -> when to stop looking for them. */
+const unsure = new Map();
+
+const LABEL = 'holoscript-vllm-';
+const OWN_HANDLE = /^vast-.+-\d{13}$/;
+/** False until this process has looked for machines an earlier run left behind. */
+let recovered = DRY_RUN;
+/** Set once we are told to stop. Nothing is rented after that. */
+let stopping = false;
+
 // ── logging ───────────────────────────────────────────────────────────────────
 
 const tag = '[autoscaler]';
@@ -148,6 +165,14 @@ function ledger(...args) {
     warn(`vast-spend-ledger.py ${args[0]} returned ${r.status}: ${(r.stderr || '').slice(0, 200)}`);
 }
 
+/** Rentals this computer's ledger still has open. Throws if the ledger cannot be read. */
+function openRentals() {
+  const r = spawnSync('python3', [LEDGER_PY, 'check-cap'], { encoding: 'utf8', timeout: 10_000 });
+  const open = JSON.parse(r.stdout || '{}').active_rentals;
+  if (!Array.isArray(open)) throw new Error('vast-spend-ledger.py did not list open rentals');
+  return open;
+}
+
 /** Returns false and logs a warning if today's spend is at/above the daily cap. */
 function checkCap() {
   if (DRY_RUN) return true;
@@ -164,6 +189,12 @@ function checkCap() {
 function vastUrl(path, extra = {}) {
   const params = new URLSearchParams({ api_key: VASTAI_KEY, ...extra });
   return `${VAST_API}${path}?${params}`;
+}
+
+async function listInstances() {
+  const data = await vastFetch('GET', '/instances/', undefined, { owner: 'me' });
+  if (!Array.isArray(data?.instances)) throw new Error('Vast.ai did not return an instance list');
+  return data.instances;
 }
 
 async function vastFetch(method, path, body, extra = {}) {
@@ -231,7 +262,7 @@ async function provisionInstance(offerId, endpointId) {
     client_id: 'me',
     image: VLLM_IMAGE,
     disk: VLLM_DISK_GB,
-    label: `holoscript-vllm-${endpointId}`,
+    label: `${LABEL}${endpointId}`,
     runtype: 'batch',
     env: envStr,
     onstart,
@@ -257,8 +288,7 @@ async function waitForRunning(vastInstanceId, endpointId) {
   log(`Waiting for Vast.ai instance ${vastInstanceId} to enter "running" status...`);
   while (Date.now() < deadline) {
     await sleep(15_000);
-    const data = await vastFetch('GET', '/instances/', undefined, { owner: 'me' });
-    const inst = (data?.instances ?? []).find((i) => i.id === vastInstanceId);
+    const inst = (await listInstances()).find((i) => i.id === vastInstanceId);
     if (!inst) {
       warn(`Instance ${vastInstanceId} not found in Vast.ai — may have been destroyed`);
       return null;
@@ -311,20 +341,79 @@ async function waitForVllmHealth(publicIp, externalPort) {
 }
 
 /**
- * Destroy a Vast.ai instance. Non-fatal on failure.
+ * Destroy a Vast.ai instance and check that it is gone. If it is not, it stays
+ * in `leaving` and every tick tries again. The ledger closes only once it is gone.
  */
 async function destroyInstance(vastInstanceId) {
   if (DRY_RUN) {
     log(`[dry-run] Would DELETE /instances/${vastInstanceId}/`);
     return;
   }
+  if (!leaving.has(vastInstanceId)) leaving.set(vastInstanceId, 0);
   try {
     await vastFetch('DELETE', `/instances/${vastInstanceId}/`);
-    log(`Vast.ai instance ${vastInstanceId} destroyed`);
-    ledger('close', '--instance-id', String(vastInstanceId));
   } catch (e) {
     warn(`Failed to destroy Vast.ai instance ${vastInstanceId}:`, e.message);
   }
+  try {
+    const listed = (await listInstances()).find((i) => i.id === vastInstanceId);
+    if (!listed || listed.actual_status === 'destroyed') {
+      if (!leaving.delete(vastInstanceId)) return; // another attempt already finished it
+      log(`Vast.ai instance ${vastInstanceId} destroyed`);
+      ledger('close', '--instance-id', String(vastInstanceId));
+      return;
+    }
+  } catch (e) {
+    warn(`Could not check Vast.ai instance ${vastInstanceId}:`, e.message);
+  }
+  const tries = (leaving.get(vastInstanceId) ?? 0) + 1;
+  leaving.set(vastInstanceId, tries);
+  err(`STILL RENTED: Vast.ai instance ${vastInstanceId} after ${tries} shutdown attempt(s)`);
+}
+
+/**
+ * Find machines an earlier run of this script rented on this computer. A warm one
+ * is watched again; any other is shut down. The Vast.ai account also holds other
+ * people's machines, so one without our own ledger entry is never touched.
+ */
+async function recover(endpoints) {
+  const open = openRentals();
+  for (const inst of await listInstances()) {
+    if (leaving.has(inst.id) || [...managed.values()].some((m) => m.vastInstanceId === inst.id))
+      continue;
+    const label = String(inst.label ?? '');
+    if (!label.startsWith(LABEL)) continue;
+    const endpointId = label.slice(LABEL.length);
+    const recorded = open.some((r) => Number(r.instance_id) === inst.id && r.handle === endpointId);
+    if (!OWN_HANDLE.test(endpointId) || !(recorded || unsure.has(endpointId))) {
+      err(`UNKNOWN MACHINE: ${inst.id} (${label}) is not in our ledger; left running`);
+      continue;
+    }
+    if (!recorded) {
+      const dph = String(inst.dph_total);
+      ledger('rent', '--instance-id', String(inst.id), '--handle', endpointId, '--dph', dph);
+    }
+    unsure.delete(endpointId);
+    const warm = endpoints.find((e) => e.id === endpointId && e.status === 'warm');
+    if (!warm) {
+      log(`Found our Vast.ai instance ${inst.id} from an earlier run; shutting it down`);
+      await destroyInstance(inst.id);
+      continue;
+    }
+    log(`Found our warm Vast.ai instance ${inst.id} from an earlier run; watching it again`);
+    managed.set(endpointId, {
+      endpointId,
+      vastInstanceId: inst.id,
+      model: warm.model,
+      lastDemandAt: Date.now(),
+      heartbeatTimer: setInterval(() => {
+        heartbeat(endpointId).catch((e) => warn(`heartbeat failed for ${endpointId}:`, e.message));
+      }, HEARTBEAT_MS),
+      status: 'warm',
+    });
+  }
+  for (const [name, until] of unsure) if (Date.now() > until) unsure.delete(name);
+  recovered = true;
 }
 
 // ── endpoint lifecycle ────────────────────────────────────────────────────────
@@ -354,6 +443,11 @@ async function spawnEndpoint(model) {
   if (!VASTAI_KEY && !DRY_RUN)
     throw new Error('VASTAI_API_KEY is required to provision GPU instances');
 
+  if (leaving.size > 0) {
+    warn(`Not renting: still shutting down ${[...leaving.keys()].join(', ')}`);
+    return;
+  }
+
   // Hard gate: refuse if today's fleet-wide Vast.ai spend is at cap
   if (!checkCap()) return;
 
@@ -373,7 +467,15 @@ async function spawnEndpoint(model) {
     offerDph = offer.dph_total;
   }
 
-  const vastInstanceId = await provisionInstance(offerId, endpointId);
+  if (stopping) return;
+  let vastInstanceId;
+  try {
+    vastInstanceId = await provisionInstance(offerId, endpointId);
+  } catch (e) {
+    // The rental may exist even though the answer was lost. Look for its label.
+    unsure.set(endpointId, Date.now() + COLD_BUDGET_MS);
+    throw e;
+  }
   if (vastInstanceId > 0) {
     ledger(
       'rent',
@@ -450,16 +552,36 @@ async function spawnEndpoint(model) {
 
 // ── control loop ──────────────────────────────────────────────────────────────
 
+let ticking = false;
 async function tick() {
-  let status;
+  if (ticking || stopping) return;
+  ticking = true;
+  try {
+    await runTick();
+  } finally {
+    ticking = false;
+  }
+}
+
+async function runTick() {
+  for (const id of [...leaving.keys()]) await destroyInstance(id);
+
+  // Without a status nothing is rented, but idle machines still shut down.
+  let status = null;
   try {
     status = await getServeStatus();
   } catch (e) {
     warn('GET /serve/status failed:', e.message);
-    return;
   }
+  const { endpoints = [], demand = [] } = status ?? {};
 
-  const { endpoints = [], demand = [] } = status;
+  if (status && (!recovered || unsure.size > 0)) {
+    try {
+      await recover(endpoints);
+    } catch (e) {
+      warn('Could not look for machines from an earlier run:', e.message);
+    }
+  }
   const warmModels = new Set(endpoints.filter((e) => e.status === 'warm').map((e) => e.model));
 
   // Update demand timestamps for managed endpoints
@@ -470,7 +592,7 @@ async function tick() {
   }
 
   // 1. Provision for models with demand but no warm endpoint
-  const modelsWithDemand = demand.map((d) => d.model);
+  const modelsWithDemand = recovered ? demand.map((d) => d.model) : [];
   for (const model of modelsWithDemand) {
     if (warmModels.has(model)) continue; // already served
     const alreadyProvisioning = [...managed.values()].some(
@@ -521,8 +643,15 @@ async function main() {
   // Graceful shutdown
   for (const sig of ['SIGINT', 'SIGTERM']) {
     process.on(sig, async () => {
+      if (stopping) return;
+      stopping = true;
       log(`${sig} received — draining all managed endpoints`);
+      while (ticking) await sleep(100); // a rent request may be on its way
       await Promise.allSettled([...managed.values()].map(teardownEndpoint));
+      for (let i = 0; i < 3 && leaving.size > 0; i++) {
+        await sleep(2_000);
+        for (const id of [...leaving.keys()]) await destroyInstance(id);
+      }
       process.exit(0);
     });
   }
