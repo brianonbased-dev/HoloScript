@@ -39,9 +39,12 @@ export class HybridLexicalIndex {
   private readonly stemPostings = new Map<string, number[]>();
   private readonly pathPostings = new Map<string, number[]>();
   private readonly exactPhrases = new Map<string, number[]>();
-  /** Words inside text passages, by entry. */
+  /** Words inside text passages and code files, by entry. */
   private readonly bodyPostings = new Map<string, number[]>();
   private passageCount = 0;
+  /** How many distinct words each code file holds, by entry. */
+  private readonly wordCounts = new Map<number, number>();
+  private readonly wordsByFile = new Map<string, string>();
   /** How many entries hold each word in their own text: name, path, signature, comment, passage. */
   private readonly entriesWithWord = new Map<string, number>();
   private readonly entryCount: number;
@@ -70,6 +73,13 @@ export class HybridLexicalIndex {
       addPhrase(this.exactPhrases, stemTokens, index);
       for (const word of ownWords(symbol))
         this.entriesWithWord.set(word, (this.entriesWithWord.get(word) ?? 0) + 1);
+      if (symbol.words) {
+        const words = symbol.words.split(' ');
+        this.passageCount += 1;
+        this.wordCounts.set(index, words.length);
+        this.wordsByFile.set(symbol.filePath, symbol.words);
+        addPostings(this.bodyPostings, words, index);
+      }
       if (symbol.text) {
         this.passageCount += 1;
         addPostings(this.bodyPostings, uniqueTokens(bodyTokens(symbol.text)), index);
@@ -79,13 +89,7 @@ export class HybridLexicalIndex {
 
   /** How well a text covers the question's words, 0 to 1; rare words count for more. */
   passageScorer(queryText: string): (text: string) => number {
-    const weights = this.bodyWeights(queryText);
-    return (text) => {
-      const words = new Set(bodyTokens(text));
-      let score = 0;
-      for (const [word, weight] of weights) if (words.has(word)) score += weight;
-      return score;
-    };
+    return coverageScorer(this.bodyWeights(queryText));
   }
 
   /**
@@ -105,6 +109,9 @@ export class HybridLexicalIndex {
     if (weights.size === 0 || weights.size > MAX_JUDGED_WORDS) return null;
     return (symbol) => {
       const own = ownWords(symbol);
+      // A result in a code file shows lines of that file, so its words count too.
+      const file = symbol.text ? undefined : this.wordsByFile.get(symbol.filePath);
+      for (const word of file?.split(' ') ?? []) own.add(word);
       let score = 0;
       for (const [word, weight] of weights) if (own.has(word)) score += weight;
       return score;
@@ -165,7 +172,9 @@ export class HybridLexicalIndex {
         0.65 * (stemMatched / stemCount) + 0.25 * (pathMatched / queryCount) + 0.1 * exactIntent;
       const titleScore = Math.min(1, Math.max(nameScore, fileScore));
       // Either kind of evidence is enough, and both together beat one alone.
-      const bodyScore = bodyScores.get(index) ?? 0;
+      // A long file holds many words by chance, so the same match there says less.
+      const longFile = 1 + (this.wordCounts.get(index) ?? 0) / LONG_FILE_WORDS;
+      const bodyScore = (bodyScores.get(index) ?? 0) / longFile;
       const score = roundScore(titleScore + (1 - titleScore) * bodyScore);
       scores.set(index, {
         score,
@@ -204,6 +213,10 @@ export class HybridLexicalIndex {
 }
 
 const MAX_JUDGED_WORDS = 8;
+/** With this many distinct words, a match in a code file counts half. */
+const LONG_FILE_WORDS = 1000;
+/** Longer ones are hashes and encoded data. */
+const MAX_WORD_CHARS = 40;
 
 /** How far matching words can lift a result above its vector score. */
 const NAME_LIFT = 0.45;
@@ -239,11 +252,80 @@ function weighWords(
   return new Map(words.map((word, i) => [word, sum > 0 ? rarity[i] / sum : 0]));
 }
 
-function ownWords(symbol: ExternalSymbolDefinition): Set<string> {
-  const { owner, name, filePath, signature, docComment, text } = symbol;
-  return new Set(
-    bodyTokens([owner, name, filePath, signature, docComment, text].filter(Boolean).join(' '))
+/**
+ * Scores the lines of one file. Rarity is counted among those lines, so a word the
+ * file repeats everywhere does not decide which lines show; words of its own path
+ * count for nothing, because the result already names it.
+ */
+export function scoreLines(queryText: string, lines: string[], known: string): number[] {
+  const wanted = weighWords(queryText, () => 0, 1);
+  const skip = new Set(bodyTokens(known).map(wordRoot));
+  const roots = new Set([...wanted.keys()].map(wordRoot).filter((root) => !skip.has(root)));
+  const found = lines.map((line) => {
+    // Splitting a line into words is the slow part, and most lines hold none of them.
+    const lower = line.toLowerCase();
+    if (![...roots].some((root) => lower.includes(root))) return [];
+    const words = new Set(bodyTokens(line).map(wordRoot));
+    return [...roots].filter((root) => words.has(root));
+  });
+  const counts = new Map<string, number>();
+  for (const words of found)
+    for (const word of words) counts.set(word, (counts.get(word) ?? 0) + 1);
+  return found.map((words) =>
+    words.reduce((sum, word) => sum + Math.log(1 + lines.length / (counts.get(word) ?? 1)), 0)
   );
+}
+
+/** How much of the question's meaning each block's words cover, 0 to 1. Rare words weigh most. */
+export function scoreBlocks(queryText: string, blocks: string[]): number[] {
+  const roots = new Set([...weighWords(queryText, () => 0, 1).keys()].map(wordRoot));
+  const found = blocks.map((text) => {
+    const words = new Set(bodyTokens(text).map(wordRoot));
+    return [...roots].filter((root) => words.has(root));
+  });
+  const counts = new Map<string, number>();
+  for (const words of found)
+    for (const word of words) counts.set(word, (counts.get(word) ?? 0) + 1);
+  const weight = (root: string): number =>
+    Math.log(1 + blocks.length / (1 + (counts.get(root) ?? 0)));
+  const all = [...roots].reduce((sum, root) => sum + weight(root), 0);
+  return found.map((words) =>
+    all > 0 ? words.reduce((sum, root) => sum + weight(root), 0) / all : 0
+  );
+}
+
+/** "minting" and "mint", "retries" and "retry": enough to match, not a dictionary. */
+function wordRoot(word: string): string {
+  if (word.length < 5) return word;
+  const root = word.replace(/(?:ations?|ings?|ies|ied|ed|er|es|s|e|y)$/, '');
+  return root.length < 3 ? word : root.replace(/([b-df-hj-np-tv-z])\1$/, '$1');
+}
+
+/** A text's words as roots, in order and with repeats. */
+export function wordRoots(text: string): string[] {
+  return tokenize(text).map(wordRoot);
+}
+
+/** What a code file is about, kept small: each word once, without its place. */
+export function distinctWords(text: string): string {
+  return uniqueTokens(bodyTokens(text))
+    .filter((word) => word.length <= MAX_WORD_CHARS && !/^\d+$/.test(word))
+    .join(' ');
+}
+
+function coverageScorer(weights: Map<string, number>): (text: string) => number {
+  return (text) => {
+    const words = new Set(bodyTokens(text));
+    let score = 0;
+    for (const [word, weight] of weights) if (words.has(word)) score += weight;
+    return score;
+  };
+}
+
+function ownWords(symbol: ExternalSymbolDefinition): Set<string> {
+  const { owner, name, filePath, signature, docComment, text, words } = symbol;
+  const own = [owner, name, filePath, signature, docComment, text].filter(Boolean).join(' ');
+  return new Set([...bodyTokens(own), ...(words?.split(' ') ?? [])]);
 }
 
 const QUERY_STOP_WORDS = new Set([
@@ -269,6 +351,9 @@ const QUERY_STOP_WORDS = new Set([
   'using',
   'with',
 ]);
+
+/** Words that carry nothing of a question's subject. */
+export const QUESTION_FILLER = [...QUERY_STOP_WORDS, ...QUESTION_WORDS];
 
 /**
  * Score the lexical side of HoloAbsorb hybrid retrieval.

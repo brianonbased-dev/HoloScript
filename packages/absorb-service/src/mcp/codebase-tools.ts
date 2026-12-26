@@ -2651,8 +2651,9 @@ interface GraphRootAuthorityPin {
  * 2: re-exports are import edges; ./x.js resolves to x.ts.
  * 3: keys and passwords are masked before parsing (engine/secret-guard.ts).
  * 4: files no parser covers carry their text in passages (engine/text-chunks.ts).
+ * 5: code files carry their distinct words, so search finds them by what is inside.
  */
-export const GRAPH_EXTRACTOR_VERSION = 4;
+export const GRAPH_EXTRACTOR_VERSION = 5;
 
 /** The last cache refused for an older extractor, so status can say why it found none. */
 let lastOutdatedGraphCache: { cacheFile: string; found: number; required: number } | null = null;

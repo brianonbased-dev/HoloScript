@@ -11,7 +11,12 @@
 
 import { Tool } from '@modelcontextprotocol/sdk/types.js';
 import type { SearchResult } from '../engine/EmbeddingIndex';
-import type { SymbolSearchIndex } from '../engine/SearchIndex';
+import { matchingLines } from '../engine/code-lines';
+import { placesByHouse } from '../engine/house-search';
+import { languageModelFolder, placesByMeaning } from '../engine/meaning';
+import type { Place } from '../engine/telling-lines';
+import type { TextChunk } from '../engine/types';
+import type { HybridSearchOptions, SymbolSearchIndex } from '../engine/SearchIndex';
 import { GraphRAGEngine, type EnrichedResult, type LLMProvider } from '../engine/GraphRAGEngine';
 import {
   GraphSelectionManager,
@@ -674,13 +679,38 @@ async function handleSemanticSearch(args: Record<string, unknown>): Promise<unkn
     let weak = 0;
     const options = { includeWeak, onWeak: (count: number) => (weak = count) };
     const { index } = resolvedIndex;
-    const results = index.searchHybridWithFilters
-      ? await index.searchHybridWithFilters(query, topK, hasFilters ? filters : undefined, options)
-      : hasFilters
-        ? await index.searchWithFilters(query, topK, filters)
-        : index.searchHybrid
-          ? await index.searchHybrid(query, topK)
-          : await index.search(query, topK);
+    const find = async (count: number, how: HybridSearchOptions): Promise<SearchResult[]> =>
+      index.searchHybridWithFilters
+        ? index.searchHybridWithFilters(query, count, hasFilters ? filters : undefined, how)
+        : hasFilters
+          ? index.searchWithFilters(query, count, filters)
+          : index.searchHybrid
+            ? index.searchHybrid(query, count)
+            : index.search(query, count);
+    const byPlaces = filters.type
+      ? {}
+      : await searchByPlaces(
+          async () => {
+            const picked = index.pickFiles?.(query, PLACE_FILES, filters) ?? [];
+            if (picked.length === PLACE_FILES) return picked;
+            // Few files share a word with the question: add what is closest otherwise.
+            const seen = new Set(picked.flatMap(({ file, alsoIn = [] }) => [file, ...alsoIn]));
+            const more = await find(PLACE_FILES, { includeWeak: true });
+            return [...picked, ...more.filter(({ file }) => !seen.has(file))].slice(0, PLACE_FILES);
+          },
+          query,
+          topK,
+          includeWeak
+        );
+    const byWords = async (how: HybridSearchOptions): Promise<SearchResult[]> => {
+      const hits = await find(topK, how);
+      await addMatchingLines(hits, query);
+      // A code file as a whole is only worth a place for the lines it can show.
+      return hits.filter((hit) => !hit.symbol.words || hit.excerpt || hit.exactMatch);
+    };
+    const results = byPlaces.results ?? (await byWords(options));
+    // The project does not speak of this: say how much was held back, as the search by words does.
+    if (byPlaces.results?.length === 0) weak = (await byWords({ includeWeak: true })).length;
 
     return {
       query,
@@ -689,6 +719,7 @@ async function handleSemanticSearch(args: Record<string, unknown>): Promise<unkn
         ? { holoGraphHoloEmbedManifest: resolvedIndex.manifestPath }
         : {}),
       ...(resolvedIndex.warning ? { warning: resolvedIndex.warning } : {}),
+      ...(byPlaces.problem && { languageModel: byPlaces.problem }),
       results: results.map((r: SearchResult) => describeHit(r, args.includeScores === true)),
       count: results.length,
       ...(weak > 0 && {
@@ -703,6 +734,88 @@ async function handleSemanticSearch(args: Record<string, unknown>): Promise<unkn
       hint: 'Embedding search failed. Shared GraphRAG uses HoloEmbed (structural is a legacy alias) with no API key. For exact structural code intelligence prefer HoloGraph (holo_query_codebase). OpenAI/Ollama/Xenova providers are low-level experiments only and are not valid shared GraphRAG embedding providers.',
     };
   }
+}
+
+/** Words find the files; the house search, or a language model when one is set up, picks the places in them. */
+async function searchByPlaces(
+  pick: () => Promise<SearchResult[]>,
+  query: string,
+  topK: number,
+  includeWeak: boolean
+): Promise<{ results?: SearchResult[]; problem?: string }> {
+  const folder = languageModelFolder();
+  const rootDir = cachedGraphRAGRootDir;
+  // One or two words are a name to look up, not a question.
+  if (!rootDir || query.trim().split(/\s+/).length < 3) return {};
+  const byFile = new Map<string, SearchResult>();
+  for (const hit of await pick()) if (!byFile.has(hit.file)) byFile.set(hit.file, hit);
+  const files = [...byFile.keys()];
+  let problem: string | undefined;
+  let places: Place[] | undefined;
+  if (folder) {
+    try {
+      places = await placesByMeaning(folder, rootDir, files, query, topK);
+    } catch (err: unknown) {
+      const why = err instanceof Error ? err.message : String(err);
+      problem = `Not used, so results come from the search without a model: ${why}`;
+    }
+  }
+  places ??= await placesByHouse(rootDir, files, query, topK, includeWeak);
+  if (places.length === 0 && includeWeak) return { problem };
+  const shown = new Map<string, SearchResult>();
+  for (const { file, line, text, value } of places) {
+    const hit = shown.get(file);
+    if (hit) {
+      hit.moreLines = [...(hit.moreLines ?? []), { line, text }];
+      continue;
+    }
+    shown.set(file, {
+      ...(byFile.get(file) as SearchResult),
+      excerpt: { line, text },
+      score: Math.round(value * 10_000) / 10_000,
+    });
+  }
+  return { results: [...shown.values()], problem };
+}
+
+/** How many files, found by words, are read for places. */
+const PLACE_FILES = 40;
+
+/** Adds the best lines: most for the first result, fewer for the rest, to keep replies short. */
+async function addMatchingLines(results: SearchResult[], query: string): Promise<void> {
+  const rootDir = cachedGraphRAGRootDir;
+  if (!rootDir) return;
+  const seen = new Set<string>();
+  await Promise.all(
+    results.map(async (hit, rank) => {
+      if (seen.has(hit.file)) return;
+      seen.add(hit.file);
+      if (hit.excerpt) {
+        if (rank >= TAIL) return;
+        // A text file already shows its best passage; the answer may stand in another one.
+        const found = await matchingLines(rootDir, hit.file, query, MORE_BLOCKS + 2);
+        const shown = hit.excerpt;
+        const more = found.filter((block) => !overlap(block, shown)).slice(0, MORE_BLOCKS);
+        if (more.length > 0) hit.moreLines = more;
+        return;
+      }
+      const max = rank === 0 ? FIRST_BLOCKS : rank < TAIL ? MORE_BLOCKS : 1;
+      const [best, ...more] = await matchingLines(rootDir, hit.file, query, max);
+      if (!best) return;
+      hit.excerpt = best;
+      if (more.length > 0) hit.moreLines = more;
+    })
+  );
+}
+
+const FIRST_BLOCKS = 4;
+const MORE_BLOCKS = 2;
+/** From this rank on, one block is enough. */
+const TAIL = 5;
+
+function overlap(a: TextChunk, b: TextChunk): boolean {
+  const end = ({ line, text }: TextChunk): number => line + text.split('\n').length;
+  return a.line < end(b) && b.line < end(a);
 }
 
 /** One result, holding only what helps the reader; empty fields are left out. */
@@ -720,6 +833,7 @@ function describeHit(r: SearchResult, includeScores: boolean): Record<string, un
           ...(symbol.signature && { signature: symbol.signature }),
           ...(doc && { docComment: doc }),
         }),
+    ...(r.moreLines && { moreLines: r.moreLines }),
     ...(r.alsoIn && {
       alsoIn: r.alsoIn.slice(0, 5),
       ...(r.alsoIn.length > 5 && { alsoInOmitted: r.alsoIn.length - 5 }),
