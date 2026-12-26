@@ -50,6 +50,7 @@ import {
 } from './absorb-refresh-checkpoint';
 import type { EmbeddingProviderName } from '../engine/providers/EmbeddingProvider';
 import type { EmbeddingRefreshReceipt } from '../engine/EmbeddingIndex';
+import { embeddingCacheMismatch } from '../engine/EmbeddingIndex';
 import type { CommunityAwareImpactReceipt } from '../engine/CodebaseGraph';
 import type { ScanPlan } from '../engine/CodebaseScanner';
 import type { ScanResult } from '../engine/types';
@@ -5188,12 +5189,12 @@ async function loadEmbeddingsCache(
       const metaLength = buffer.readUInt32LE(0);
       const meta = JSON.parse(buffer.subarray(4, 4 + metaLength).toString('utf-8')) as {
         model?: string;
+        encoderFingerprint?: string;
       };
-      const builtBy = meta.model;
-      const current = providerInstance?.name;
-      if (builtBy && current && builtBy !== current) {
+      const mismatch = embeddingCacheMismatch(meta, providerInstance);
+      if (mismatch) {
         console.warn(
-          `[CacheDebug][codebase] embeddings built with '${builtBy}' but current provider is '${current}' — discarding to avoid mixed embedding spaces (will rebuild).`
+          `[CacheDebug][codebase] embeddings ${mismatch} — discarding to avoid mixed embedding spaces (will rebuild).`
         );
         return null;
       }

@@ -10,6 +10,7 @@
 import type { ExternalSymbolDefinition } from './types';
 import type { CodebaseGraph } from './CodebaseGraph';
 import type { EmbeddingProvider } from './providers/EmbeddingProvider';
+import { HOLOEMBED_TEXT_MARKERS } from '@holoscript/holoembed';
 import { fuseHybridScore, HybridLexicalIndex, type HybridMatchKind } from './HybridRetrieval';
 import * as path from 'path';
 import * as os from 'os';
@@ -139,6 +140,35 @@ interface GraphTextContext {
   communitiesByFile: Map<string, string | undefined>;
   fileDocsByFile: Map<string, string | undefined>;
   siblingsByFile: Map<string, ExternalSymbolDefinition[]>;
+}
+
+/** The provider's encoder fingerprint, when it publishes one (HoloEmbed does). */
+export function providerEncoderFingerprint(provider: unknown): string | undefined {
+  const value = (provider as { encoderFingerprint?: unknown } | null | undefined)?.encoderFingerprint;
+  return typeof value === 'string' && value.length > 0 ? value : undefined;
+}
+
+/**
+ * Why a saved embedding cache must not be reused with this provider, or null if
+ * it may. A different provider name or a different encoder fingerprint means
+ * the stored vectors live in a different embedding space.
+ */
+export function embeddingCacheMismatch(
+  meta: { model?: unknown; encoderFingerprint?: unknown },
+  provider: unknown
+): string | null {
+  const current = (provider as { name?: unknown } | null | undefined)?.name;
+  if (typeof meta.model === 'string' && typeof current === 'string' && meta.model !== current) {
+    return `built with provider '${meta.model}', current provider is '${current}'`;
+  }
+  const live = providerEncoderFingerprint(provider);
+  if (live !== undefined) {
+    const stored = typeof meta.encoderFingerprint === 'string' ? meta.encoderFingerprint : undefined;
+    if (stored !== live) {
+      return `built with encoder fingerprint '${stored ?? 'none'}', current encoder is '${live}'`;
+    }
+  }
+  return null;
 }
 
 interface SerializedIndex {
@@ -839,6 +869,7 @@ export class EmbeddingIndex {
       version: 2,
       format: 'binary',
       model: this.provider.name,
+      encoderFingerprint: providerEncoderFingerprint(this.provider),
       dimension,
       count: this.entries.length,
       entries: this.entries.map((e) => ({
@@ -1147,7 +1178,7 @@ export class EmbeddingIndex {
     }
 
     if (graphTerms.length > 0) {
-      parts.push('graph context:', graphTerms.join(' '));
+      parts.push(HOLOEMBED_TEXT_MARKERS.graphContext, graphTerms.join(' '));
     }
   }
 
@@ -1170,7 +1201,7 @@ export class EmbeddingIndex {
 
     const uniqueAliases = this.uniqueTerms(aliases);
     if (uniqueAliases.length > 0) {
-      parts.push('semantic aliases:', uniqueAliases.join(' '));
+      parts.push(HOLOEMBED_TEXT_MARKERS.semanticAliases, uniqueAliases.join(' '));
     }
   }
 

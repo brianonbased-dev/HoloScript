@@ -45,6 +45,7 @@ import type {
   HoloEmbedEncoderConfig,
 } from './types.js';
 import { STRUCTURAL_DIM, SUBWORD_BINS, HOLOEMBED_DIM } from './types.js';
+import { HOLOEMBED_ALGORITHM_ID, HOLOEMBED_LANE_SCHEMA } from './lane.js';
 
 // =============================================================================
 // KNOWN PACKAGES / DIRS (structural base — mirrors StructuralEmbeddingProvider)
@@ -60,8 +61,55 @@ const KNOWN_PACKAGES = [
 ];
 
 const DEFAULT_STRUCTURAL_WEIGHT = 0.12;
-const SEMANTIC_ALIAS_MARKER = 'semantic aliases:';
-const GRAPH_CONTEXT_MARKER = ' graph context:';
+/**
+ * Text-handoff contract with Absorb's EmbeddingIndex (seam Graph -> Embed).
+ * EmbeddingIndex writes these labels into each symbol's indexed text, joined by
+ * single spaces; encodeText() reads them back. Both sides import this one
+ * constant so the labels cannot drift apart silently.
+ */
+export const HOLOEMBED_TEXT_MARKERS = Object.freeze({
+  semanticAliases: 'semantic aliases:',
+  graphContext: 'graph context:',
+} as const);
+
+const SEMANTIC_ALIAS_MARKER = HOLOEMBED_TEXT_MARKERS.semanticAliases;
+const GRAPH_CONTEXT_MARKER = ` ${HOLOEMBED_TEXT_MARKERS.graphContext}`;
+
+/** Everything that changes what a stored HoloEmbed vector means. */
+export interface HoloEmbedEncoderConfigDescription {
+  schemaVersion: 'holoscript.holoembed.encoder-config.v1';
+  algorithm: typeof HOLOEMBED_ALGORITHM_ID;
+  laneSchema: typeof HOLOEMBED_LANE_SCHEMA;
+  dim: number;
+  structuralWeight: number;
+  weightSemanticAliases: boolean;
+  knownPackages: readonly string[];
+  textMarkers: typeof HOLOEMBED_TEXT_MARKERS;
+  /** Stable hash of every field above. Stored with saved vectors. */
+  fingerprint: string;
+}
+
+/**
+ * Describe an encoder configuration. Saved vectors carry `fingerprint`, and a
+ * loader must refuse vectors whose fingerprint differs from the live encoder:
+ * the provider name alone ('holoembed') cannot tell two configurations apart.
+ */
+export function describeHoloEmbedEncoderConfig(
+  config: HoloEmbedEncoderConfig = {}
+): HoloEmbedEncoderConfigDescription {
+  const body = {
+    schemaVersion: 'holoscript.holoembed.encoder-config.v1' as const,
+    algorithm: HOLOEMBED_ALGORITHM_ID,
+    laneSchema: HOLOEMBED_LANE_SCHEMA,
+    dim: HOLOEMBED_DIM,
+    structuralWeight: config.structuralWeight ?? DEFAULT_STRUCTURAL_WEIGHT,
+    weightSemanticAliases: config.weightSemanticAliases ?? true,
+    knownPackages: [...KNOWN_PACKAGES],
+    textMarkers: HOLOEMBED_TEXT_MARKERS,
+  };
+  const fingerprint = `he1-${hashString(JSON.stringify(body)).toString(16).padStart(8, '0')}`;
+  return { ...body, fingerprint };
+}
 
 // =============================================================================
 // HOLOEMBED ENCODER
@@ -86,6 +134,14 @@ export class HoloEmbedEncoder {
   async initialize(opts: EncoderOptions = {}): Promise<void> {
     await this._accel.initialize(opts);
     this._snnEnabled = this._accel.available;
+  }
+
+  /** Fingerprint of this encoder's configuration; store it with saved vectors. */
+  get configFingerprint(): string {
+    return describeHoloEmbedEncoderConfig({
+      structuralWeight: this._structuralWeight,
+      weightSemanticAliases: this._weightSemanticAliases,
+    }).fingerprint;
   }
 
   /** Whether the GPU SNN path is active. */
