@@ -25,9 +25,9 @@
  * nothing Railway sends carries it.
  */
 import type http from 'http';
-import { createHmac } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 import { json } from '../utils';
-import { teamMessageStore } from '../state';
+import { addTeamMessage } from '../team-message-merge';
 import { broadcastToRoom } from '../team-room';
 import type { TeamMessage } from '../types';
 
@@ -270,7 +270,7 @@ export async function handleWebhookRoutes(
   const content = buildEventMessage(body);
   if (content && teamId) {
     const msg: TeamMessage = {
-      id: `railway-${Date.now().toString(36)}`,
+      id: `railway-${Date.now().toString(36)}-${randomUUID().slice(0, 8)}`,
       teamId,
       fromAgentId: 'railway-webhook',
       fromAgentName: 'Railway',
@@ -278,9 +278,11 @@ export async function handleWebhookRoutes(
       messageType: 'text',
       createdAt: new Date().toISOString(),
     };
-    const messages = teamMessageStore.get(teamId) || [];
-    messages.push(msg);
-    teamMessageStore.set(teamId, messages.slice(-500));
+    // A failed save keeps the notice in this server's memory, and the team's
+    // next save includes it.
+    await addTeamMessage(teamId, msg).catch((e: unknown) =>
+      console.error('[webhook/railway] room message not saved:', e)
+    );
     broadcastToRoom(teamId, { type: 'team:message', agent: 'Railway', data: msg });
   }
 

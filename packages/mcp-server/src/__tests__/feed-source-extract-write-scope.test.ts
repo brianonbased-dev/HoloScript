@@ -5,8 +5,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { handleHoloMeshTool } from '../holomesh-tools';
-import type { SigningContext } from '../identity/signing-middleware';
+import { handleHoloMeshTool, type SigningContext } from '../holomesh-door';
 
 const OBSERVE = {
   operation: 'observe',

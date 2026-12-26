@@ -53,11 +53,9 @@ import {
   extractEnvelope,
   verifyEnvelope,
   type SignedEnvelope,
-} from './holomesh/request-signing';
-import {
   getAttestationRegistry,
   type SigningContext,
-} from './holomesh/identity/signing-middleware';
+} from './holomesh-door';
 
 const execFileAsync = promisify(execFile);
 

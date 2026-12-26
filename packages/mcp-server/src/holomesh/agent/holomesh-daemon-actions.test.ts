@@ -1423,6 +1423,42 @@ describe('wiring: startup ordering', () => {
   });
 });
 
+describe('mesh_check_resource_pressure', () => {
+  const pressure = async (blackboard: Record<string, unknown>) => {
+    const { actions } = createHoloMeshDaemonActions(createMockClient(), createTestConfig());
+    await actions.mesh_check_resource_pressure({}, blackboard as never, {} as never);
+    return blackboard;
+  };
+
+  it('measures the load instead of falling back to the budget alone', async () => {
+    const idle = await pressure({});
+    const busy = await pressure({
+      query_results: [{ id: 'scene', traits: ['@gaussian_splat'] }],
+    });
+    expect(idle.resource_pressure).toBeTypeOf('number');
+    expect(idle.has_budget).toBe(true);
+    expect(busy.resource_pressure).toBeGreaterThan(idle.resource_pressure as number);
+  });
+});
+
+it('makes no wallet of its own when a wallet is asked for but none is handed in', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  vi.stubEnv('HOLOMESH_WALLET_KEY', `0x${'1'.repeat(64)}`);
+  try {
+    const { actions } = createHoloMeshDaemonActions(
+      createMockClient(),
+      createTestConfig({ walletEnabled: true })
+    );
+    const blackboard: Record<string, unknown> = {};
+    await actions.mesh_wallet_balance({}, blackboard as never, {} as never);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('No wallet was handed in'));
+    expect(blackboard).not.toHaveProperty('wallet_address');
+  } finally {
+    vi.unstubAllEnvs();
+    warn.mockRestore();
+  }
+});
+
 describe('wiring: blackboard handoff', () => {
   it('mesh_check_inbox → mesh_reply_queries (inbox_messages flows through)', async () => {
     vi.clearAllMocks();

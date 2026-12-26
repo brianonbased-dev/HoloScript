@@ -26,7 +26,7 @@ import { HoloMeshDiscovery } from '../discovery';
 import * as crypto from 'crypto';
 import * as fs from 'fs';
 
-// V3 Wallet imports — lazy-loaded to avoid hard dependency when wallet is disabled
+// V3 wallet shapes. The instances are handed in by whoever starts the daemon.
 type InvisibleWalletType = {
   getAddress: () => string;
   getPublicClient: () => any;
@@ -127,39 +127,9 @@ export function createHoloMeshDaemonActions(
   let paymentGateway: PaymentGatewayType | null = config._paymentGateway || null;
   let microLedger: MicroPaymentLedgerType | null = config._microLedger || null;
 
+  // A wallet only ever comes from whoever starts the daemon. HoloMesh makes none itself.
   if (config.walletEnabled && !wallet) {
-    try {
-      // Dynamic import to avoid hard dep when wallet is disabled
-      const {
-        InvisibleWallet,
-      } = require('../../../../marketplace-api/src/protocol/InvisibleWallet');
-      const {
-        PaymentGateway,
-        MicroPaymentLedger,
-      } = require('../../../../core/src/economy/x402-facilitator');
-      const { AgentWalletRegistry } = require('../../../../core/src/agents/AgentWalletRegistry');
-
-      wallet = InvisibleWallet.fromEnvironment({
-        testnet: config.walletTestnet ?? false,
-      });
-      paymentGateway = new PaymentGateway({
-        recipientAddress: wallet!.getAddress(),
-        chain: config.walletTestnet ? 'base-sepolia' : 'base',
-      });
-      microLedger = new MicroPaymentLedger();
-
-      // Register in global registry
-      AgentWalletRegistry.getInstance().registerWallet(
-        config.localAgentDid || 'local-agent',
-        wallet!.getAddress(),
-        wallet!.getChainId()
-      );
-    } catch (err: unknown) {
-      // Graceful degradation — missing env var or wallet dep should not crash daemon (G.WALLET.01)
-      console.warn(
-        `[holomesh] Wallet init failed (continuing without wallet): ${err instanceof Error ? err.message : String(err)}`
-      );
-    }
+    console.warn('[holomesh] No wallet was handed in (continuing without wallet)');
   }
 
   if (wallet) {
@@ -689,12 +659,8 @@ export function createHoloMeshDaemonActions(
 
   const mesh_check_resource_pressure: ActionHandler = async (_params, blackboard) => {
     try {
-      // Lazy-import to avoid hard dependency — UnifiedBudgetOptimizer is in @holoscript/core
-      const {
-        UnifiedBudgetOptimizer,
-        _DEFAULT_LOD_SCALING,
-        DEFAULT_COST_FLOOR,
-      } = require('../../../../core/src/economy/UnifiedBudgetOptimizer');
+      const { UnifiedBudgetOptimizer, DEFAULT_COST_FLOOR } =
+        await import('@holoscript/framework/economy');
 
       const optimizer = new UnifiedBudgetOptimizer({
         platform: 'webgpu', // Default platform for daemon context
@@ -717,6 +683,7 @@ export function createHoloMeshDaemonActions(
         .map((r) => ({
           name: r.id || 'query-result',
           traits: r.traits || [],
+          calls: [],
           count: 1,
         }));
 

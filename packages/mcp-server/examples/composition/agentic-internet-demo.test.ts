@@ -73,6 +73,7 @@ import {
 // founder Trezor swap (task_1778132312944_bcup, commit 1ed8b10b4) proved
 // this works on Base mainnet — the qe2i demo proves the SAME interface is
 // what lives behind the negotiation pipeline.
+import '../../src/holomesh-door';
 import { MockSigner, DEFAULT_CHAIN_ID } from '../../src/holomesh/signing/signer';
 import type { Signer, SignerTxRequest, SignerTxResult } from '../../src/holomesh/signing/signer';
 

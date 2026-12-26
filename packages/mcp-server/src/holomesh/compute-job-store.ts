@@ -70,7 +70,7 @@ import {
   type ComputeFleetDataPolicy,
   type ComputeFleetResourceEligibilityBinding,
 } from './compute-fleet-adapter';
-import { createHoloMeshPostgresPoolOptions } from './postgres-pool-options';
+import { createHoloMeshPostgresPoolOptions, guardPostgresPool } from './postgres-pool-options';
 
 export const COMPUTE_JOB_PUBLIC_RESPONSE_SCHEMA_VERSION =
   'holoscript.compute-job-public-response.v1' as const;
@@ -3066,7 +3066,10 @@ export class PostgresComputeJobStore {
             options: ReturnType<typeof createHoloMeshPostgresPoolOptions>
           ) => ComputeJobStorePool;
         };
-        pool = new Pool(createHoloMeshPostgresPoolOptions(databaseUrl));
+        pool = guardPostgresPool(
+          new Pool(createHoloMeshPostgresPoolOptions(databaseUrl)),
+          'ComputeJobStore'
+        );
         ownsPool = true;
       } catch (error) {
         throw new ComputeJobStoreUnavailableError(

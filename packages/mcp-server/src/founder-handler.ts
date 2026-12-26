@@ -17,8 +17,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
-import { resolveSecretWithLease, VaultLeaseError } from './holomesh/identity/vault-lease-registry';
-import { hidePremiumTextIfPremium } from './holomesh/premium-view';
+import { resolveSecretWithLease, VaultLeaseError, hidePremiumTextIfPremium } from './holomesh-door';
 
 // ---------------------------------------------------------------------------
 // Types
