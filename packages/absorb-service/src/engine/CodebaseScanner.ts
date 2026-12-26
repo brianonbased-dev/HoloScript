@@ -34,6 +34,7 @@ import { extractFileDocComment } from './adapters/BaseAdapter';
 import { isNativeAdapter, type HoloAdapter } from './adapters/HoloAdapter';
 import { WorkerPool } from './workers/WorkerPool';
 import { serverStateDirs } from './absorb-root-policy';
+import { namesSkippedWhenTracked } from './project-files';
 import { guardedReader, sortRedactions } from './secret-guard';
 import { chunkText } from './text-chunks';
 import { distinctWords } from './HybridRetrieval';
@@ -193,6 +194,8 @@ export interface ScanPlan {
 
 interface ExcludePolicy {
   names: Set<string>;
+  /** The same for files that git tracks. */
+  trackedNames: Set<string>;
   suffixes: string[];
   pathFragments: string[];
   nameFragments: string[];
@@ -1268,24 +1271,25 @@ export class CodebaseScanner {
       const relativeRoot = path.relative(gitRoot, rootDir).replace(/\\/g, '/');
       if (relativeRoot === '..' || relativeRoot.startsWith('../')) return null;
 
-      const args = ['-C', gitRoot, 'ls-files', '--cached'];
-      if (includeUntracked) args.push('--others', '--exclude-standard');
-      args.push('-z', '--');
-      if (relativeRoot && relativeRoot !== '.') args.push(relativeRoot);
-
-      const output = execFileSync('git', args, {
-        encoding: 'buffer',
-        windowsHide: true,
-        stdio: ['ignore', 'pipe', 'ignore'],
-        maxBuffer: 128 * 1024 * 1024,
-      });
+      const list = (...which: string[]): string[] => {
+        const args = ['-C', gitRoot, 'ls-files', ...which, '-z', '--'];
+        if (relativeRoot && relativeRoot !== '.') args.push(relativeRoot);
+        return execFileSync('git', args, {
+          encoding: 'buffer',
+          windowsHide: true,
+          stdio: ['ignore', 'pipe', 'ignore'],
+          maxBuffer: 128 * 1024 * 1024,
+        })
+          .toString('utf-8')
+          .split('\0')
+          .filter((entry) => entry.length > 0);
+      };
+      const tracked = new Set(list('--cached'));
+      const others = includeUntracked ? list('--others', '--exclude-standard') : [];
+      const excludeTracked = { ...exclude, names: exclude.trackedNames };
       const rootProbe = path.resolve(rootDir);
       const files: string[] = [];
-      const entries = output
-        .toString('utf-8')
-        .split('\0')
-        .filter((entry) => entry.length > 0)
-        .sort();
+      const entries = [...tracked, ...others].sort();
       for (const entry of entries) {
         if (files.length >= hardLimit) break;
         const fullPath = path.resolve(gitRoot, entry);
@@ -1299,7 +1303,8 @@ export class CodebaseScanner {
         }
 
         const name = path.basename(fullPath);
-        if (this.pathTreeExcludedByPolicy(fullPath, rootProbe, exclude)) continue;
+        const rules = tracked.has(entry) ? excludeTracked : exclude;
+        if (this.pathTreeExcludedByPolicy(fullPath, rootProbe, rules)) continue;
         const dot = name.lastIndexOf('.');
         const ext = dot >= 0 ? name.slice(dot + 1).toLowerCase() : '';
         if (NON_ABSORBABLE_EXT.has(ext)) continue;
@@ -1369,6 +1374,7 @@ export class CodebaseScanner {
 
     return {
       names,
+      trackedNames: namesSkippedWhenTracked(names, options.exclude),
       suffixes: Array.from(new Set(suffixes)),
       pathFragments: Array.from(new Set(pathFragments)),
       nameFragments: Array.from(new Set(nameFragments)),

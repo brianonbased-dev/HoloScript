@@ -33,6 +33,12 @@ import {
 import { ABSORB_CODEBASE_LOAD_ERROR, ABSORB_HOLO_ABSORB_REPO_HINT } from './graph-rag-prerequisite';
 import { absorbRootRefusal } from '../engine/absorb-root-policy';
 import {
+  isOutsideGit,
+  listPlainFolder,
+  namesSkippedWhenTracked,
+  UPLOAD_FOLDER_PREFIX,
+} from '../engine/project-files';
+import {
   buildGraphRAGEmbeddingPolicyReceipt,
   coerceNativeGraphRAGProvider,
   NATIVE_GRAPH_RAG_PROVIDER,
@@ -2721,6 +2727,8 @@ interface GraphScanPolicy {
 
 interface NormalizedCoveragePolicy {
   names: Set<string>;
+  /** The same for files that git tracks. */
+  trackedNames: Set<string>;
   suffixes: string[];
   pathFragments: string[];
   nameFragments: string[];
@@ -2808,7 +2816,7 @@ interface SemanticIndexReadinessReceipt {
 
 interface GraphCoverageStatus {
   available: boolean;
-  source: 'git-ls-files' | 'git-ls-files-cached-and-others' | 'unavailable';
+  source: 'git-ls-files' | 'git-ls-files-cached-and-others' | 'folder-walk' | 'unavailable';
   candidateDefinition?: 'scanner-eligible-files-v1';
   languages?: string[];
   graphFileCount: number;
@@ -2833,6 +2841,8 @@ interface GraphCoverageStatus {
   missingGraphFileSample?: string[];
   unexpectedGraphFileSample?: string[];
   rootCount?: number;
+  /** Outside git only: folders left out that may hold the project's own files. */
+  skippedFolders?: string[];
   error?: string;
 }
 
@@ -2849,6 +2859,8 @@ interface GitCoverageCensus {
   files: Set<string>;
   gitVisibleFileCount: number;
   exclusions: GraphCoverageExclusionCounts;
+  /** Set only for a folder outside git, which is walked. */
+  skippedFolders?: string[];
 }
 
 type GraphFileHashFreshnessReason =
@@ -3352,6 +3364,7 @@ function buildCoveragePolicy(policy?: GraphScanPolicy | null): NormalizedCoverag
 
   return {
     names,
+    trackedNames: namesSkippedWhenTracked(names, receipt.exclude),
     suffixes: Array.from(new Set(suffixes)),
     pathFragments: Array.from(new Set(pathFragments)),
     nameFragments: Array.from(new Set(nameFragments)),
@@ -3371,8 +3384,10 @@ type CoveragePathExclusionReason = 'pathPolicy' | 'nonAbsorbableExtension' | 'la
 
 function coveragePathExclusionReason(
   filePath: string,
-  policy: NormalizedCoveragePolicy
+  policy: NormalizedCoveragePolicy,
+  tracked = false
 ): CoveragePathExclusionReason | null {
+  const names = tracked ? policy.trackedNames : policy.names;
   const normalizedPath = filePath.replace(/\\/g, '/');
   const segments = normalizedPath.split('/').filter(Boolean);
   for (const segment of segments) {
@@ -3380,11 +3395,11 @@ function coveragePathExclusionReason(
     if (!policy.includeHidden && lowerSegment.startsWith('.') && lowerSegment !== '.') {
       return 'pathPolicy';
     }
-    if (policy.names.has(lowerSegment)) return 'pathPolicy';
+    if (names.has(lowerSegment)) return 'pathPolicy';
   }
 
   const basename = path.basename(normalizedPath).toLowerCase();
-  if (policy.names.has(basename)) return 'pathPolicy';
+  if (names.has(basename)) return 'pathPolicy';
   if (policy.suffixes.some((suffix) => basename.endsWith(suffix))) return 'pathPolicy';
   if (policy.nameFragments.some((fragment) => basename.includes(fragment))) return 'pathPolicy';
   const pathProbe = `/${normalizedPath}`.toLowerCase();
@@ -3407,8 +3422,20 @@ function coveragePathExclusionReason(
   return null;
 }
 
-function isCoverageExcludedPath(filePath: string, policy: NormalizedCoveragePolicy): boolean {
-  return coveragePathExclusionReason(filePath, policy) !== null;
+function isCoverageExcludedPath(
+  filePath: string,
+  policy: NormalizedCoveragePolicy,
+  tracked = false
+): boolean {
+  return coveragePathExclusionReason(filePath, policy, tracked) !== null;
+}
+
+function walkPlainFolder(rootDir: string, policy: NormalizedCoveragePolicy) {
+  // Asked as a file with a harmless name, so that only the folder's own path decides.
+  return listPlainFolder(
+    rootDir,
+    (folder) => coveragePathExclusionReason(`${folder}/a.md`, policy) === 'pathPolicy'
+  );
 }
 
 function listGitAbsorbableFiles(
@@ -3417,18 +3444,21 @@ function listGitAbsorbableFiles(
   includeUntracked: boolean
 ): GitCoverageCensus | null {
   const policy = buildCoveragePolicy(scanPolicy);
-  try {
-    const args = ['ls-files', '--cached'];
-    if (includeUntracked) args.push('--others', '--exclude-standard');
-    args.push('-z');
-    const output = execFileSync('git', args, {
+  const list = (...which: string[]): string[] =>
+    execFileSync('git', ['ls-files', ...which, '-z'], {
       cwd: rootDir,
       encoding: 'utf-8',
       windowsHide: true,
       stdio: ['pipe', 'pipe', 'pipe'],
       maxBuffer: 64 * 1024 * 1024,
-    });
-    const entries = output.split('\0').filter((line) => line.length > 0);
+    })
+      .split('\0')
+      .filter((line) => line.length > 0);
+  try {
+    const plain = isOutsideGit(rootDir) ? walkPlainFolder(rootDir, policy) : null;
+    const tracked = new Set(plain ? [] : list('--cached'));
+    const others = plain?.files ?? (includeUntracked ? list('--others', '--exclude-standard') : []);
+    const entries = [...tracked, ...others];
     const files = new Set<string>();
     const exclusions: GraphCoverageExclusionCounts = {
       pathPolicy: 0,
@@ -3439,7 +3469,7 @@ function listGitAbsorbableFiles(
       total: 0,
     };
     for (const line of entries) {
-      const exclusionReason = coveragePathExclusionReason(line, policy);
+      const exclusionReason = coveragePathExclusionReason(line, policy, tracked.has(line));
       if (exclusionReason) {
         exclusions[exclusionReason] += 1;
         exclusions.total += 1;
@@ -3468,6 +3498,7 @@ function listGitAbsorbableFiles(
       files,
       gitVisibleFileCount: entries.length,
       exclusions,
+      ...(plain && { skippedFolders: plain.skippedFolders }),
     };
   } catch {
     return null;
@@ -3579,8 +3610,15 @@ function buildGraphCoverageStatus(
     : Math.max(0, safeGraphFileCount - expectedGraphFileCount);
   return {
     available: true,
-    source: policy.includeUntracked ? 'git-ls-files-cached-and-others' : 'git-ls-files',
+    source: workspaceCandidates.skippedFolders
+      ? 'folder-walk'
+      : policy.includeUntracked
+        ? 'git-ls-files-cached-and-others'
+        : 'git-ls-files',
     candidateDefinition: 'scanner-eligible-files-v1',
+    ...(workspaceCandidates.skippedFolders?.length && {
+      skippedFolders: workspaceCandidates.skippedFolders.slice(0, 20),
+    }),
     ...(policy.receipt.languages && { languages: policy.receipt.languages }),
     graphFileCount: safeGraphFileCount,
     trackedGitVisibleFileCount: trackedCandidates.gitVisibleFileCount,
@@ -4087,12 +4125,9 @@ export function raiseDefaultFileCap(
   policy: GraphScanPolicy,
   autoLimit = AUTO_SCAN_MAX_FILES
 ): GraphScanPolicy {
-  const { available, selectedCandidateCount } = buildGraphCoverageStatusForRoots(
-    rootDirs,
-    0,
-    policy
-  );
-  const count = available ? Number(selectedCandidateCount) : 0;
+  const { source, selectedCandidateCount } = buildGraphCoverageStatusForRoots(rootDirs, 0, policy);
+  // Only for a project: a folder outside git can be anything, even a whole disk.
+  const count = source.startsWith('git-') ? Number(selectedCandidateCount) : 0;
   return count > DEFAULT_SCAN_MAX_FILES && count <= autoLimit
     ? { ...policy, maxFiles: count }
     : policy;
@@ -4163,7 +4198,17 @@ function collectGitWorktreeEntries(
   const policy = buildCoveragePolicy(scanPolicy);
   if (!policy.respectGitIgnore) return null;
 
+  // Without git there is no list of changes, so every file is one.
+  const untracked = new Set<string>();
+  const paths = new Set<string>();
   try {
+    if (isOutsideGit(rootDir)) {
+      for (const filePath of walkPlainFolder(rootDir, policy).files) {
+        paths.add(filePath);
+        untracked.add(filePath);
+      }
+      return hashWorktreePaths(rootDir, policy, paths, untracked);
+    }
     const output = execFileSync(
       'git',
       ['status', '--porcelain=v1', '-z', '--untracked-files=all'],
@@ -4176,13 +4221,13 @@ function collectGitWorktreeEntries(
       }
     );
     const records = output.split('\0').filter(Boolean);
-    const paths = new Set<string>();
 
     for (let index = 0; index < records.length; index += 1) {
       const record = records[index]!;
       if (record.length < 4) continue;
       const status = record.slice(0, 2);
       const filePath = record.slice(3).replace(/\\/g, '/');
+      if (status === '??') untracked.add(filePath);
       if (!(status === '??' && !policy.includeUntracked)) paths.add(filePath);
 
       // Porcelain -z emits the second rename/copy path as the next NUL record.
@@ -4192,25 +4237,34 @@ function collectGitWorktreeEntries(
       }
     }
 
-    const entries = new Map<string, string>();
-    for (const filePath of Array.from(paths).sort()) {
-      if (isCoverageExcludedPath(filePath, policy)) continue;
-      const resolvedFile = resolveCachedGraphFilePath(rootDir, filePath);
-      if (!resolvedFile) continue;
-      try {
-        const stat = fs.statSync(resolvedFile);
-        if (!stat.isFile() || stat.size > policy.maxFileSize) continue;
-        const hash = createHash('sha256').update(fs.readFileSync(resolvedFile)).digest('hex');
-        entries.set(filePath, hash);
-      } catch {
-        entries.set(filePath, '<deleted>');
-      }
-    }
-
-    return entries;
+    return hashWorktreePaths(rootDir, policy, paths, untracked);
   } catch {
     return null;
   }
+}
+
+function hashWorktreePaths(
+  rootDir: string,
+  policy: NormalizedCoveragePolicy,
+  paths: Set<string>,
+  untracked: Set<string>
+): Map<string, string> {
+  const entries = new Map<string, string>();
+  for (const filePath of Array.from(paths).sort()) {
+    if (isCoverageExcludedPath(filePath, policy, !untracked.has(filePath))) continue;
+    const resolvedFile = resolveCachedGraphFilePath(rootDir, filePath);
+    if (!resolvedFile) continue;
+    try {
+      const stat = fs.statSync(resolvedFile);
+      if (!stat.isFile() || stat.size > policy.maxFileSize) continue;
+      const hash = createHash('sha256').update(fs.readFileSync(resolvedFile)).digest('hex');
+      entries.set(filePath, hash);
+    } catch {
+      entries.set(filePath, '<deleted>');
+    }
+  }
+
+  return entries;
 }
 
 function buildGitWorktreeFingerprint(
@@ -4244,6 +4298,11 @@ function buildCoverageAuthorityCaveats(coverage: GraphCoverageStatus): string[] 
   }
   if ((coverage.missingGraphFiles ?? 0) > 0) {
     caveats.push(`graph_missing_${coverage.missingGraphFiles}_selected_candidates`);
+  }
+  if (coverage.skippedFolders) {
+    caveats.push(
+      `Not read, because folders with these names usually hold output: ${coverage.skippedFolders.join(', ')}. If they hold source, absorb again with includeBuildArtifacts: true (for build, out and dist).`
+    );
   }
   return caveats;
 }
@@ -4659,13 +4718,17 @@ function buildSemanticIndexReadinessReceipt(
     message: graphRagReady
       ? 'HoloGraph cache and HoloEmbed semantic index are ready for this absorb result.'
       : !graphAuthoritative
-        ? 'HoloEmbed completed, but HoloGraph coverage is capped or incomplete, so semantic readiness is withheld for this absorb result.'
+        ? options.graphCoverage?.available === false
+          ? `HoloEmbed completed, but the project's files could not be listed (${options.graphCoverage.error}), so semantic readiness is withheld for this absorb result.`
+          : 'HoloEmbed completed, but HoloGraph coverage is capped or incomplete, so semantic readiness is withheld for this absorb result.'
         : 'HoloGraph cache was updated, but no HoloEmbed semantic index is ready for this absorb result.',
     nextStep: graphRagReady
       ? 'Use holo_semantic_search or holo_ask_codebase with the current GraphRAG index.'
-      : !graphAuthoritative
-        ? 'Rerun holo_absorb_repo without an explicit maxFiles cap (or set maxFiles to the full Git-visible candidate count) before relying on semantic tools.'
-        : 'Run holo_absorb_repo with outputFormat "graph" or "holo" and verify semanticIndexReady before relying on semantic tools.',
+      : !graphAuthoritative && options.graphCoverage?.available === false
+        ? 'Make sure `git status` works in this folder and that respectGitIgnore is not false, then rerun holo_absorb_repo.'
+        : !graphAuthoritative
+          ? 'Rerun holo_absorb_repo without an explicit maxFiles cap (or set maxFiles to the full Git-visible candidate count) before relying on semantic tools.'
+          : 'Run holo_absorb_repo with outputFormat "graph" or "holo" and verify semanticIndexReady before relying on semantic tools.',
     createdAt: new Date().toISOString(),
   };
 }
@@ -5614,7 +5677,7 @@ function validateSourceFiles(
 }
 
 function writeSourceFilesToTemp(files: SourceFileEntry[]): string {
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'holoscript-absorb-'));
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), UPLOAD_FOLDER_PREFIX));
   for (const file of files) {
     const filePath = path.join(tmpDir, file.path);
     const dir = path.dirname(filePath);
@@ -6800,8 +6863,7 @@ async function ensureCachedGraph(options: { warmGraphRAG?: boolean } = {}): Prom
       !authoritative &&
       memoryRootDirs.length === 1 &&
       freshByAge &&
-      memoryGitCommitHash &&
-      currentGitCommitHash === memoryGitCommitHash &&
+      currentGitCommitHash === (memoryGitCommitHash ?? null) &&
       memoryGraph.worktreeFingerprint &&
       currentWorktreeFingerprint === memoryGraph.worktreeFingerprint &&
       coverage &&
@@ -7597,8 +7659,11 @@ async function runFullScan(
     fileHashes = hashInlineSourceFiles(inlineSourceFiles);
   } else {
     const detector = new GitChangeDetector(primaryRootDir);
-    if (detector.isGitRepo()) {
+    const inGit = detector.isGitRepo();
+    if (inGit) {
       gitCommitHash = effectiveTargetGitCommitHash ?? detector.getHeadCommit() ?? undefined;
+    }
+    if (inGit || isOutsideGit(primaryRootDir)) {
       const hashes = detector.computeFileHashes(scannedFilePaths);
       fileHashes = Object.fromEntries(hashes.map((h: any) => [h.filePath, h.hash]));
     }
@@ -8215,7 +8280,10 @@ async function runIncrementalPatch(
   );
   const filesToRescan = [...changes.added, ...modifiedFiltered.trulyChanged].filter(
     (filePath) =>
-      !isCoverageExcludedPath(filePath, coveragePolicy) && candidateFileIsSelected(filePath)
+      // The census already applied the rules, knowing what git tracks.
+      (selectedCandidateIdentities !== undefined ||
+        !isCoverageExcludedPath(filePath, coveragePolicy)) &&
+      candidateFileIsSelected(filePath)
   );
 
   if (jobId) trackAbsorbProgress(jobId, `Rescanning ${filesToRescan.length} changed files`, 30);
