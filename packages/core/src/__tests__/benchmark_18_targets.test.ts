@@ -1,3 +1,6 @@
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest';
 import * as core from '../index';
 
@@ -116,12 +119,12 @@ describe('18-Target Compiler Benchmark', () => {
       );
     }
 
-    import('fs').then((fs) => {
-      fs.writeFileSync(
-        'C:/Users/Josep/.ai-ecosystem/scratch/benchmark_results.json',
-        JSON.stringify({ worst, results }, null, 2)
-      );
-    });
+    const resultsFile = join(
+      mkdtempSync(join(tmpdir(), 'holoscript-benchmark-18-targets-')),
+      'benchmark_results.json'
+    );
+    writeFileSync(resultsFile, JSON.stringify({ worst, results }, null, 2));
+    console.log(`Results written to ${resultsFile}`);
 
     expect(valid.length).toBeGreaterThan(15);
   });
