@@ -32,3 +32,5 @@ This repository is public. Put nothing private here: no keys, indexes, customer 
 | [HABS.G.12](g-pick-files-by-their-subject.md)          | EXPIRE | On a large project, picking the files is the hard part            |
 | [HABS.G.13](g-shared-words-are-not-an-answer.md)       | EXPIRE | Shared words are not an answer; how they stand together says more |
 | [HABS.G.14](g-a-name-does-not-make-a-folder-output.md) | EXPIRE | A folder's name does not say whether it holds output              |
+| [HABS.G.15](g-one-place-to-plug-in-online-parts.md)    | EXPIRE | Local search asks one place for anything online                   |
+| [HABS.G.16](g-no-commit-no-change-seen.md)             | EXPIRE | In a git project with no commit, edits go unseen                  |

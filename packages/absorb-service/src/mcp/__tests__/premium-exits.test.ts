@@ -26,6 +26,7 @@ const stand = vi.hoisted(() => {
 
 import { handleOracleTool } from '../oracle-tools';
 import { handleCodebaseTool, resetCodebaseToolStateForTests } from '../codebase-tools';
+import '../online';
 import { handleKnowledgeToolCall, type KnowledgeToolsDeps } from '../knowledge-tools';
 
 const PAID_TAIL = 'SERVICE-SIDE-PAID-TAIL-NOT-FOR-FREE';
