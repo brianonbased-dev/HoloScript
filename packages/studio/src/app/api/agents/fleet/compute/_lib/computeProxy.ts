@@ -2,6 +2,8 @@ import { ENDPOINTS } from '@holoscript/config';
 import { resolveUserSecret } from '@/lib/secrets/userSecretStore';
 
 const HOLOMESH_BASE = ENDPOINTS.HOLOSCRIPT_MCP.replace(/\/+$/, '');
+// HoloMesh refuses any `%` in a path, so these ids go into it as they are.
+// Both patterns must keep `/`, `?`, `#` and `%` out.
 const CONTENT_DIGEST = /^sha256:[0-9a-f]{64}$/;
 const TEAM_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 const SAFE_UPSTREAM_STATUSES = new Set([200, 201, 202, 400, 401, 403, 404, 409, 422, 503]);
