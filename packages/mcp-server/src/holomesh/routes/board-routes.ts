@@ -4061,7 +4061,7 @@ export async function handleBoardRoutes(
   if (pathname.match(/^\/api\/holomesh\/team\/[^/]+\/trace$/) && method === 'GET') {
     const access = await requireTeamAccessFresh(req, res, url);
     if (!access) return true;
-    const { teamId } = access;
+    const { teamId, caller } = access;
     const team = teamStore.get(teamId)!;
 
     interface TraceTimelineEntry {
@@ -4272,8 +4272,8 @@ export async function handleBoardRoutes(
         pushArtifactTrace(art, entry.taskId, entry.timestamp);
     }
 
-    // 3. Messages
-    for (const msg of teamMessageStore.get(teamId) || []) {
+    // 3. Messages: room posts and the caller's own mail
+    for (const msg of visibleTeamMessagesFor(hydrateTeamMessageStore(teamId), caller)) {
       entries.push({
         id: msg.id,
         timestamp: msg.createdAt,
