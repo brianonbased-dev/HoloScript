@@ -35,6 +35,7 @@ import { isNativeAdapter, type HoloAdapter } from './adapters/HoloAdapter';
 import { WorkerPool } from './workers/WorkerPool';
 import { serverStateDirs } from './absorb-root-policy';
 import { guardedReader, sortRedactions } from './secret-guard';
+import { chunkText } from './text-chunks';
 
 const DEFAULT_EXCLUDE = [
   'node_modules',
@@ -444,6 +445,7 @@ export class CodebaseScanner {
             loc,
             sizeBytes,
             docComment: undefined,
+            ...chunkText(content, relPath),
           });
 
           filesByLanguage[language] = (filesByLanguage[language] ?? 0) + 1;
@@ -878,6 +880,7 @@ export class CodebaseScanner {
             loc: item.content.split('\n').length,
             sizeBytes: item.sizeBytes,
             docComment: undefined,
+            ...chunkText(item.content, relPath),
           },
         });
         continue;
@@ -953,6 +956,7 @@ export class CodebaseScanner {
           loc,
           sizeBytes,
           docComment: undefined,
+          ...chunkText(content, relPath),
         },
       };
     }

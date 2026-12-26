@@ -679,7 +679,8 @@ async function handleSemanticSearch(args: Record<string, unknown>): Promise<unkn
         name: r.symbol.owner ? `${r.symbol.owner}.${r.symbol.name}` : r.symbol.name,
         type: r.type,
         file: r.file,
-        line: r.symbol.line,
+        line: r.excerpt?.line ?? r.symbol.line,
+        ...(r.excerpt && { text: r.excerpt.text }),
         language: r.symbol.language,
         score: r.score,
         vectorScore: r.vectorScore ?? null,
@@ -953,7 +954,8 @@ async function buildExtractiveCodebaseAnswer(options: {
 
   const citedLines = context.slice(0, 5).map((r, index) => {
     const signature = r.symbol.signature ? ` ${r.symbol.signature}` : '';
-    return `${index + 1}. ${contextName(r)} (${r.symbol.type}) at ${r.file}:${r.symbol.line}.${signature}`;
+    const text = r.symbol.text ? `\n${r.symbol.text}` : '';
+    return `${index + 1}. ${contextName(r)} (${r.symbol.type}) at ${r.file}:${r.symbol.line}.${signature}${text}`;
   });
 
   return {

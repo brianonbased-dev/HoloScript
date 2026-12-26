@@ -50,7 +50,7 @@ import {
 } from './absorb-refresh-checkpoint';
 import type { EmbeddingProviderName } from '../engine/providers/EmbeddingProvider';
 import type { EmbeddingRefreshReceipt } from '../engine/EmbeddingIndex';
-import type { CommunityAwareImpactReceipt } from '../engine/CodebaseGraph';
+import type { CodebaseGraph, CommunityAwareImpactReceipt } from '../engine/CodebaseGraph';
 import type { ScanPlan } from '../engine/CodebaseScanner';
 import type { ScanResult, SecretRedaction } from '../engine/types';
 import { detectLanguage, getSupportedLanguages } from '../engine/adapters';
@@ -2643,8 +2643,9 @@ interface GraphRootAuthorityPin {
  *   resolution (claudecode/holoci-uses-absorb 4ffa25628).
  * 2: re-exports are import edges; ./x.js resolves to x.ts.
  * 3: keys and passwords are masked before parsing (engine/secret-guard.ts).
+ * 4: files no parser covers carry their text in passages (engine/text-chunks.ts).
  */
-export const GRAPH_EXTRACTOR_VERSION = 3;
+export const GRAPH_EXTRACTOR_VERSION = 4;
 
 /** The last cache refused for an older extractor, so status can say why it found none. */
 let lastOutdatedGraphCache: { cacheFile: string; found: number; required: number } | null = null;
@@ -3152,6 +3153,21 @@ function secretRedactionFields(scanStats?: { secretRedactions?: SecretRedaction[
       files: shown,
       ...(files.length > shown.length && { filesOmitted: files.length - shown.length }),
       hint: 'Key-shaped text was masked and is not in the index. It is still in these source files: move it out and replace the key.',
+    },
+  };
+}
+
+/** Long text files whose end is not searchable, so a missing answer is not taken for "not there". */
+function textCoverageFields(graph: Pick<CodebaseGraph, 'getFilePaths' | 'getFile'> | null): {
+  textCutShort?: { count: number; files: string[]; hint: string };
+} {
+  const cut = graph?.getFilePaths().filter((file) => graph.getFile(file)?.textCutShort) ?? [];
+  if (cut.length === 0) return {};
+  return {
+    textCutShort: {
+      count: cut.length,
+      files: cut.sort().slice(0, 20),
+      hint: 'Only the start of these long files is searchable. Read the file itself for the rest.',
     },
   };
 }
@@ -7688,6 +7704,7 @@ async function runFullScan(
       rootDir: primaryRootDir,
       stats,
       ...secretRedactionFields(scanResult?.stats),
+      ...textCoverageFields(graph),
       embeddingPolicy,
       scanPolicy: effectiveScanPolicy,
       scanPlan: scanPlanReceipt,
@@ -7894,6 +7911,7 @@ async function runFullScan(
       rootDir: primaryRootDir,
       stats,
       ...secretRedactionFields(scanResult?.stats),
+      ...textCoverageFields(graph),
       graphPayload: {
         inline: false,
         stored: true,
@@ -7946,6 +7964,7 @@ async function runFullScan(
     result = {
       stats,
       ...secretRedactionFields(scanResult?.stats),
+      ...textCoverageFields(graph),
       holoSource,
       interactiveScene: scene,
       embeddingPolicy,
@@ -8352,6 +8371,7 @@ async function runIncrementalPatch(
       rootDir,
       stats: statsOnlyGraphStats,
       ...secretRedactionFields(rescanResult?.stats),
+      ...textCoverageFields(graph),
       embeddingPolicy,
       scanPolicy: effectiveScanPolicy,
       gitCommitHash: changes.headCommit,
@@ -8599,6 +8619,7 @@ async function runIncrementalPatch(
     rootDir,
     stats: graphStats,
     ...secretRedactionFields(rescanResult?.stats),
+    ...textCoverageFields(graph),
     embeddingPolicy,
     ...(embeddingRefreshReceipt && { embeddingRefresh: embeddingRefreshReceipt }),
     ...(embeddingRefreshFallback && { embeddingRefreshFallback }),
@@ -10415,6 +10436,7 @@ async function executeAbsorbPlan(plan: AbsorbExecutionPlan): Promise<unknown> {
       filesChanged: 0,
       rootDir,
       stats: envelope.stats,
+      ...textCoverageFields(cachedGraph),
       embeddingPolicy: envelope.embeddingPolicy ?? buildGraphRAGEmbeddingPolicyReceipt(),
       scanPolicy: normalizeScanPolicy(envelope.scanPolicy),
       gitCommitHash: changes.headCommit,
