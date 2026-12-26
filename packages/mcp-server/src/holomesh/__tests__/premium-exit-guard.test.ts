@@ -233,7 +233,7 @@ const SITES: Site[] = [
   { file: `${S}locales/en.ts`, read: 'knowledge-mirror', count: 3, gate: { noText: 'UI label keys' } },
 
   // ── absorb MCP ──
-  { file: `${A}mcp/codebase-tools.ts`, read: 'orchestrator-query', count: 1, gate: { symbol: 'premiumTeaser' } },
+  { file: `${A}mcp/online.ts`, read: 'orchestrator-query', count: 1, gate: { symbol: 'premiumTeaser' } },
   { file: `${A}mcp/knowledge-tools.ts`, read: 'knowledge-table', count: 16, gate: { symbol: 'x402_gated' } },
   { file: `${A}mcp/knowledge-tools.ts`, read: 'knowledge-tool', count: 2, gate: { symbol: 'x402_gated' } },
   { file: `${A}mcp/oracle-tools.ts`, read: 'orchestrator-query', count: 1, gate: { symbol: 'hidePremiumRowsDeep' } },

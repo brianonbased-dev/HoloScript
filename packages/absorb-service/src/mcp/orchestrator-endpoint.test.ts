@@ -10,7 +10,8 @@ import {
   invalidateOAuthTokenCache,
   resetConfigSecretResolver,
 } from '@holoscript/config';
-import { handleCodebaseTool, resetCodebaseToolStateForTests, syncWithMesh } from './codebase-tools';
+import { handleCodebaseTool, resetCodebaseToolStateForTests } from './codebase-tools';
+import { syncWithMesh } from './online';
 import { handleOracleTool } from './oracle-tools';
 import { resolveOrchestratorUrl } from './orchestrator-endpoint';
 

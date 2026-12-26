@@ -146,7 +146,8 @@ Import from the specific sub-path you need:
 | Pipeline         | `@holoscript/absorb-service/pipeline`         | Recursive self-improvement orchestrator                         |
 | Daemon           | `@holoscript/absorb-service/daemon`           | HoloDaemon actions, error taxonomy, prompt profiles             |
 | Self-Improvement | `@holoscript/absorb-service/self-improvement` | GRPO, OPLoRA, DPO, quality scoring, convergence detection       |
-| MCP              | `@holoscript/absorb-service/mcp`              | MCP tool definitions and handlers                               |
+| Local            | `@holoscript/absorb-service/local`            | Absorb and search tools that never open a network connection    |
+| MCP              | `@holoscript/absorb-service/mcp`              | The local tools plus the online ones                            |
 | Credits          | `@holoscript/absorb-service/credits`          | Credit service, pricing, metered LLM                            |
 | Schema           | `@holoscript/absorb-service/schema`           | Drizzle ORM table definitions                                   |
 | Bridge           | `@holoscript/absorb-service/bridge`           | Absorb completion to pipeline trigger                           |

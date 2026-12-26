@@ -1,3 +1,4 @@
+import { onlineParts } from '../online-port';
 import { spawn } from 'node:child_process';
 import * as fs from 'node:fs';
 import type { EmbeddingProvider, HoloDistillEncoder } from './EmbeddingProvider';
@@ -91,6 +92,8 @@ export class HoloDistillStudentProvider implements EmbeddingProvider {
         stdio: ['pipe', 'pipe', 'pipe'],
         env: {
           ...this.env,
+          // Hugging Face's own switch: read the base model from disk, never download it.
+          ...(!onlineParts().embeddingProviders && { HF_HUB_OFFLINE: '1' }),
           TOKENIZERS_PARALLELISM: this.env.TOKENIZERS_PARALLELISM ?? 'false',
         },
       });

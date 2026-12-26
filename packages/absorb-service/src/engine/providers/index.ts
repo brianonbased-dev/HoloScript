@@ -11,6 +11,8 @@ export type {
   EmbeddingProviderName,
   EmbeddingProviderOptions,
 } from './EmbeddingProvider';
+import '../online';
+
 export { createEmbeddingProvider } from './EmbeddingProviderFactory';
 
 export { XenovaEmbeddingProvider } from './XenovaEmbeddingProvider';

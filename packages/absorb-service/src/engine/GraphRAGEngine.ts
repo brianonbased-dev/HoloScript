@@ -13,7 +13,7 @@
  * @version 1.0.0
  */
 
-import { LOCAL_DEFAULT_MODEL } from '@holoscript/llm-provider';
+import { onlineParts } from './online-port';
 import type { ExternalSymbolDefinition, CallEdge } from './types';
 import type { CodebaseGraph, CallChain, CallChainOptions } from './CodebaseGraph';
 import type { SearchResult } from './EmbeddingIndex';
@@ -149,8 +149,8 @@ export interface TraceWithContextOptions {
 export class GraphRAGEngine {
   public graph: CodebaseGraph;
   private index: SymbolSearchIndex;
-  private ollamaUrl: string;
-  private llmModel: string;
+  private ollamaUrl?: string;
+  private llmModel?: string;
   private llmProvider?: LLMProvider;
 
   constructor(
@@ -160,8 +160,8 @@ export class GraphRAGEngine {
   ) {
     this.graph = graph;
     this.index = index;
-    this.ollamaUrl = options?.ollamaUrl ?? 'http://localhost:11434';
-    this.llmModel = options?.llmModel ?? LOCAL_DEFAULT_MODEL;
+    this.ollamaUrl = options?.ollamaUrl;
+    this.llmModel = options?.llmModel;
     this.llmProvider = options?.llmProvider;
   }
 
@@ -444,22 +444,10 @@ export class GraphRAGEngine {
       return resp.content;
     }
 
-    // Fall back to direct Ollama API call (original behaviour)
-    const response = await fetch(this.ollamaUrl + '/api/generate', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model: this.llmModel,
-        prompt,
-        stream: false,
-      }),
-    });
-
-    if (!response.ok) {
-      throw new Error(`Ollama Generate API error: ${response.statusText}`);
+    const { writeAnswer } = onlineParts();
+    if (!writeAnswer) {
+      throw new Error('Local search does not write answers. Pass a model as llmProvider.');
     }
-
-    const data = await response.json();
-    return data.response ?? '';
+    return writeAnswer(prompt, { url: this.ollamaUrl, model: this.llmModel });
   }
 }

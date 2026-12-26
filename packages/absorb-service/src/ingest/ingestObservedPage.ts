@@ -11,6 +11,7 @@
 
 import { createHash } from 'node:crypto';
 import { CodebaseGraph } from '../engine/CodebaseGraph';
+import { onlineParts } from '../engine/online-port';
 import { maskSecrets } from '../engine/secret-guard';
 import type { ExternalSymbolDefinition, ScanResult, ScannedFile } from '../engine/types';
 import { ingestHoloSource, type IngestHoloSourceResult } from './ingestHoloSource';
@@ -328,12 +329,16 @@ function observedPageToScanResult(extract: NormalizedObservedPage): ScanResult {
 
 async function fetchObservedPageText(
   url: string,
-  fetchImpl: typeof fetch = fetch,
+  fetchImpl = onlineParts().fetchPage,
   timeoutMs = DEFAULT_FETCH_TIMEOUT_MS
 ): Promise<{ text: string; markdown: string; bodyText: string; title: string }> {
   const parsed = new URL(url);
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
     throw new Error(`Page extract URL protocol is not allowed: ${parsed.protocol}`);
+  }
+
+  if (!fetchImpl) {
+    throw new Error('Local search does not open web pages. Pass the text of the page instead.');
   }
 
   const controller = new AbortController();
