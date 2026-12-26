@@ -15,6 +15,8 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 import { execFileSync } from 'child_process';
+import { atomicWritePartsSync, fsyncDirectoryBestEffort, readFileParts } from './file-parts';
+import { readGraphEnvelope } from './graph-envelope';
 import { createHash } from 'crypto';
 import { createRequire } from 'module';
 import { Worker } from 'worker_threads';
@@ -2517,6 +2519,10 @@ const CACHE_MAX_AGE_MS = 24 * 60 * 60 * 1000; // 24 hours
 // never be authoritative by coverage. Keep the scan bounded for laptop/edge
 // nodes while leaving enough headroom for the current monorepo.
 const DEFAULT_SCAN_MAX_FILES = 20_000;
+// A capped graph cannot answer searches, so a project somewhat above the default
+// is scanned whole unless the caller set maxFiles. Far above it, a whole scan
+// needs more memory than most machines have, so that stays the caller's choice.
+const AUTO_SCAN_MAX_FILES = 40_000;
 const DEFAULT_SCAN_MAX_FILE_SIZE = 1024 * 1024;
 const FILE_HASH_FRESHNESS_SAMPLE_LIMIT = 10;
 const GRAPH_UNAVAILABLE_RECEIPT_SCHEMA = 'holoscript.codebase.graph-unavailable-receipt.v0.1.0';
@@ -4074,6 +4080,23 @@ interface ReuseScanPolicyResolution {
   promotedCappedMaxFiles: boolean;
 }
 
+/** The default cap, raised to the project's file count when that is within reach. */
+export function raiseDefaultFileCap(
+  rootDirs: string[],
+  policy: GraphScanPolicy,
+  autoLimit = AUTO_SCAN_MAX_FILES
+): GraphScanPolicy {
+  const { available, selectedCandidateCount } = buildGraphCoverageStatusForRoots(
+    rootDirs,
+    0,
+    policy
+  );
+  const count = available ? Number(selectedCandidateCount) : 0;
+  return count > DEFAULT_SCAN_MAX_FILES && count <= autoLimit
+    ? { ...policy, maxFiles: count }
+    : policy;
+}
+
 /**
  * Resolve the scan policy for a same-root cache reuse.
  *
@@ -4679,25 +4702,6 @@ function buildLocalAdapterRecommendation(
   };
 }
 
-function fsyncDirectoryBestEffort(directory: string): void {
-  let descriptor: number | undefined;
-  try {
-    descriptor = fs.openSync(directory, 'r');
-    fs.fsyncSync(descriptor);
-  } catch {
-    // Windows may reject directory handles. File fsync + atomic rename still
-    // preserves process-crash safety; POSIX gets the stronger power-loss fence.
-  } finally {
-    if (descriptor !== undefined) {
-      try {
-        fs.closeSync(descriptor);
-      } catch {
-        // Best-effort durability fence only.
-      }
-    }
-  }
-}
-
 function atomicWriteFileSync(
   targetPath: string,
   data: string | NodeJS.ArrayBufferView,
@@ -4896,10 +4900,6 @@ function saveGraphCache(
   }
 }
 
-function embeddingCacheSha256(buffer: Buffer): string {
-  return createHash('sha256').update(buffer).digest('hex');
-}
-
 function fileHashMapsMatch(
   left: Record<string, string> | undefined,
   right: Record<string, string> | undefined
@@ -4927,13 +4927,10 @@ function readEmbeddingsCacheIdentity(
   try {
     const embeddingsFile = getEmbeddingsFile(rootDir, rootDirs);
     if (!fs.existsSync(embeddingsFile)) return null;
-    const buffer = fs.readFileSync(embeddingsFile);
+    const hash = createHash('sha256');
+    for (const part of readFileParts(embeddingsFile)) hash.update(part);
     const stat = fs.statSync(embeddingsFile);
-    return {
-      sha256: embeddingCacheSha256(buffer),
-      bytes: stat.size,
-      mtimeMs: stat.mtimeMs,
-    };
+    return { sha256: hash.digest('hex'), bytes: stat.size, mtimeMs: stat.mtimeMs };
   } catch {
     return null;
   }
@@ -4945,17 +4942,7 @@ function saveEmbeddingsCache(
   targetPath?: string
 ): EmbeddingCacheIdentity | null {
   try {
-    if (typeof index.serializeBinary === 'function') {
-      const buffer = index.serializeBinary();
-      const embeddingsFile = targetPath ?? getEmbeddingsFile(rootDir);
-      atomicWriteFileSync(embeddingsFile, buffer);
-      const stat = fs.statSync(embeddingsFile);
-      return {
-        sha256: embeddingCacheSha256(buffer),
-        bytes: stat.size,
-        mtimeMs: stat.mtimeMs,
-      };
-    }
+    return atomicWritePartsSync(targetPath ?? getEmbeddingsFile(rootDir), index.binaryParts());
   } catch (err) {
     console.warn(
       `[CacheDebug][codebase] save embeddings miss path=${targetPath ?? getEmbeddingsFile(rootDir)} error=${(err as Error)?.message}`
@@ -5070,14 +5057,10 @@ function publishCacheGeneration(
     } else if (options.reuseCurrentEmbeddings) {
       const currentEmbeddingsFile = getEmbeddingsFile(options.rootDir, options.rootDirs);
       if (fs.existsSync(currentEmbeddingsFile)) {
-        const buffer = fs.readFileSync(currentEmbeddingsFile);
-        atomicWriteFileSync(embeddingsFile, buffer);
-        const stat = fs.statSync(embeddingsFile);
-        embeddingIdentity = {
-          sha256: embeddingCacheSha256(buffer),
-          bytes: stat.size,
-          mtimeMs: stat.mtimeMs,
-        };
+        embeddingIdentity = atomicWritePartsSync(
+          embeddingsFile,
+          readFileParts(currentEmbeddingsFile)
+        );
         publishedEmbeddingsFile = embeddingsFile;
       }
     }
@@ -5219,8 +5202,14 @@ async function loadEmbeddingsCache(
     if (expectedSha256 === null) return null;
     const embeddingsFile = getEmbeddingsFile(rootDir, rootDirs);
     if (!fs.existsSync(embeddingsFile)) return null;
-    const buffer = fs.readFileSync(embeddingsFile);
-    if (expectedSha256 && embeddingCacheSha256(buffer) !== expectedSha256) {
+    const buffer = Buffer.allocUnsafeSlow(fs.statSync(embeddingsFile).size);
+    const hash = createHash('sha256');
+    let loaded = 0;
+    for (const part of readFileParts(embeddingsFile)) {
+      hash.update(part);
+      loaded += part.copy(buffer, loaded);
+    }
+    if (expectedSha256 && hash.digest('hex') !== expectedSha256) {
       console.warn(
         `[CacheDebug][codebase] embeddings generation does not match graph cache — discarding to avoid mixed graph/vector state.`
       );
@@ -5310,18 +5299,14 @@ function readGraphCache(
     const { cacheFile, generationId, graphSha256, graphBytes, embeddingSha256 } = candidate;
     if (!fs.existsSync(cacheFile)) continue;
     try {
-      const raw = fs.readFileSync(cacheFile, 'utf-8');
-      if (
-        graphSha256 &&
-        (Buffer.byteLength(raw, 'utf-8') !== graphBytes ||
-          createHash('sha256').update(raw, 'utf-8').digest('hex') !== graphSha256)
-      ) {
+      const read = readGraphEnvelope(cacheFile);
+      if (graphSha256 && (read.bytes !== graphBytes || read.sha256 !== graphSha256)) {
         console.warn(
           `[CacheDebug][codebase] selected generation ${generationId} graph bytes do not match its manifest`
         );
         continue;
       }
-      const envelope: GraphCacheEnvelope = JSON.parse(raw);
+      const envelope = read.envelope as unknown as GraphCacheEnvelope;
       if (envelope.version !== 1 && envelope.version !== 2) continue;
       const extractorVersion = envelope.extractorVersion ?? 1;
       if (extractorVersion !== GRAPH_EXTRACTOR_VERSION) {
@@ -6042,7 +6027,8 @@ export const codebaseTools: Tool[] = [
         },
         maxFiles: {
           type: 'number',
-          description: 'Maximum number of files to process. Defaults to 20000.',
+          description:
+            'Maximum number of files to process. Defaults to 20000, or to the number of files in the project when that is up to 40000. A project with more files than this cannot be searched until maxFiles covers them all.',
         },
         maxFileSize: {
           type: 'number',
@@ -8859,7 +8845,10 @@ async function handleAbsorb(args: Record<string, unknown>): Promise<unknown> {
       errors: scanPolicyResult.errors,
     };
   }
-  const scanPolicy = scanPolicyResult.policy;
+  const scanPolicy =
+    maxFiles === undefined && !fromSourceFiles
+      ? raiseDefaultFileCap(effectiveRootDirs, scanPolicyResult.policy)
+      : scanPolicyResult.policy;
   const languages = scanPolicy.languages;
   const scanPolicyExplicit = scanPolicyArgsProvided(args);
   const maxFilesExplicit = args.maxFiles !== undefined;
