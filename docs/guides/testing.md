@@ -8,6 +8,18 @@ HoloScript uses **Vitest** for all unit and integration tests across the monorep
 
 ## Running Tests
 
+From a fresh clone, run `pnpm install` first. Core's tests also load several workspace
+packages from their built output, so build those once before the first core run (a full
+`pnpm build` covers them too):
+
+```bash
+pnpm run build:core-tests
+pnpm --filter @holoscript/core test
+```
+
+If something is still unbuilt, core's runner stops with exit 2 before any test starts and
+prints the exact build command.
+
 ```bash
 # Run all tests across the monorepo
 pnpm test
