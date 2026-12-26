@@ -4,6 +4,7 @@
  * nothing by repeating itself, and it is held back a little for its length.
  */
 import { QUESTION_FILLER, wordRoots } from './HybridRetrieval';
+import type { ProjectWords } from './is-it-here';
 import type { ExternalSymbolDefinition } from './types';
 
 export interface PickedFile {
@@ -67,6 +68,14 @@ export class FilePicker {
     });
     const words = this.files.reduce((sum, { roots }) => sum + roots.size, 0);
     this.usual = words / Math.max(1, this.files.length) || 1;
+  }
+
+  /** How many files there are, and how many of them hold a word. */
+  words(): ProjectWords {
+    return {
+      files: this.files.length,
+      holding: (word) => this.holders.get(word)?.length ?? 0,
+    };
   }
 
   pick(

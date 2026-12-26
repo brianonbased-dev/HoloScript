@@ -3,11 +3,12 @@
  *
  * Three things carry it: lines that set a value or raise an error are compared one by
  * one, words the project itself uses together count for each other, and a question
- * about things the project never mentions gets no answer.
+ * about things the project does not speak of gets no answer (see is-it-here).
  */
 import { readProjectLines } from './code-lines';
 import { FILLER, subjectWords } from './file-picker';
 import { wordRoots } from './HybridRetrieval';
+import { ENOUGH_PASSAGES, isItHere, type ProjectWords } from './is-it-here';
 import { cutBlocks, tellingLines, type Place } from './telling-lines';
 
 interface Unit {
@@ -26,10 +27,6 @@ const LATER_LINES = 8;
 const REPLY_CHARS = 2400;
 /** The project must know this share of the question, rare words counting most. */
 const MIN_KNOWN = 0.6;
-/** And one file alone this share: stray words from many files make no answer. */
-const MIN_IN_ONE_FILE = 0.4;
-/** With fewer passages than this, a missing word says less, so less has to be known. */
-const ENOUGH_PASSAGES = 200;
 /** What a word linked by the project counts next to the question's own words. */
 const LINK_SHARE = 0.5;
 const LINKS = 6;
@@ -42,7 +39,8 @@ export async function placesByHouse(
   files: string[],
   query: string,
   max: number,
-  includeWeak = false
+  includeWeak = false,
+  project?: ProjectWords
 ): Promise<Place[]> {
   const asked = subjectWords(query);
   if (asked.length === 0) return [];
@@ -60,14 +58,8 @@ export async function placesByHouse(
   const total = weigh(asked);
   const known = asked.filter((word) => inBlocks.has(word));
   if (known.length === 0) return [];
-  if (!includeWeak) {
-    const inFile = new Map(files.map((file) => [file, new Set<string>()]));
-    for (const { file, words } of blocks)
-      for (const word of known) if (words.has(word)) inFile.get(file)?.add(word);
-    const inOneFile = Math.max(...[...inFile.values()].map((words) => weigh([...words])));
-    const enough = total * Math.min(1, blocks.length / ENOUGH_PASSAGES);
-    if (weigh(known) < MIN_KNOWN * enough || inOneFile < MIN_IN_ONE_FILE * enough) return [];
-  }
+  const enough = total * Math.min(1, blocks.length / ENOUGH_PASSAGES);
+  if (!includeWeak && weigh(known) < MIN_KNOWN * enough) return [];
 
   const wanted = withLinks(asked, blocks, inBlocks);
   const usual = blocks.reduce((sum, { size }) => sum + size, 0) / Math.max(1, blocks.length);
@@ -100,12 +92,20 @@ export async function placesByHouse(
       place(one, value, one.lines.length, lineValue)
     ),
   ].sort((a, b) => b.value - a.value);
+  const all = project ?? wordsOf(files, blocks);
+  if (!includeWeak && !isItHere(query, blocks, files, places[0]?.file, all)) return [];
   let room = REPLY_CHARS;
   return places.filter((one, i) => {
     if (i > 0 && one.text.length > room) return false;
     room -= one.text.length;
     return true;
   });
+}
+
+/** Whether these files hold too little text for missing words to mean anything. */
+export async function tooLittleToJudge(rootDir: string, files: string[]): Promise<boolean> {
+  const read = await Promise.all(files.map((file) => readProjectLines(rootDir, file)));
+  return files.flatMap((file, i) => cutBlocks(file, read[i])).length < ENOUGH_PASSAGES;
 }
 
 function unit(file: string, line: number, text: string, more: string): Unit {
@@ -120,6 +120,15 @@ function countUnits(units: Unit[]): Map<string, number> {
   for (const { words } of units)
     for (const word of words.keys()) counts.set(word, (counts.get(word) ?? 0) + 1);
   return counts;
+}
+
+/** Stands in for the whole project when only these files are known. */
+function wordsOf(files: string[], blocks: Unit[]): ProjectWords {
+  return {
+    files: files.length,
+    holding: (word) =>
+      new Set(blocks.filter(({ words }) => words.has(word)).map(({ file }) => file)).size,
+  };
 }
 
 /** The question's words, plus the words this project most often uses near them. */

@@ -207,3 +207,27 @@ it('finds what happens when something is wrong, with the condition above the err
   expect(door?.line).toBe(21);
   expect(door?.text).toContain(answer.join('\n'));
 });
+
+it('leaves it to the house whether a project with plenty of text speaks of this at all', async () => {
+  const repo = process.env.HOLOSCRIPT_WORKSPACE_ROOT as string;
+  const lines = Array.from({ length: 4000 }, (_, i) => `people number ${i} walk`);
+  fs.writeFileSync(path.join(repo, 'crowd.md'), `${lines.join('\n')}\n`);
+  execFileSync('git', ['add', '.'], { cwd: repo });
+  await handleCodebaseTool('holo_absorb_repo', {
+    rootDir: repo,
+    force: true,
+    outputFormat: 'graph',
+  });
+  process.env.ABSORB_LANGUAGE_MODEL = modelFolder();
+  const unrelated = 'people signed in to a violin orchestra symphony';
+  expect((await ask(unrelated)).results).toEqual([]);
+  expect(model.read).toEqual([]);
+  expect((await ask(unrelated, { includeWeak: true })).results.length).toBeGreaterThan(0);
+  expect(model.read).toContain(unrelated);
+  // Asked for weak results, the model may answer even without one shared word.
+  const other = 'signed in to a violin orchestra';
+  expect((await ask(other)).results).toEqual([]);
+  expect(model.read).not.toContain(other);
+  expect((await ask(other, { includeWeak: true })).results[0].file).toBe('cookies.ts');
+  expect(model.read).toContain(other);
+});

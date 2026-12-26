@@ -12,9 +12,9 @@
 import { Tool } from '@modelcontextprotocol/sdk/types.js';
 import type { SearchResult } from '../engine/EmbeddingIndex';
 import { matchingLines } from '../engine/code-lines';
-import { placesByHouse } from '../engine/house-search';
+import { placesByHouse, tooLittleToJudge } from '../engine/house-search';
+import type { ProjectWords } from '../engine/is-it-here';
 import { languageModelFolder, placesByMeaning } from '../engine/meaning';
-import type { Place } from '../engine/telling-lines';
 import type { TextChunk } from '../engine/types';
 import type { HybridSearchOptions, SymbolSearchIndex } from '../engine/SearchIndex';
 import { GraphRAGEngine, type EnrichedResult, type LLMProvider } from '../engine/GraphRAGEngine';
@@ -700,7 +700,8 @@ async function handleSemanticSearch(args: Record<string, unknown>): Promise<unkn
           },
           query,
           topK,
-          includeWeak
+          includeWeak,
+          index.projectWords?.()
         );
     const byWords = async (how: HybridSearchOptions): Promise<SearchResult[]> => {
       const hits = await find(topK, how);
@@ -741,7 +742,8 @@ async function searchByPlaces(
   pick: () => Promise<SearchResult[]>,
   query: string,
   topK: number,
-  includeWeak: boolean
+  includeWeak: boolean,
+  project?: ProjectWords
 ): Promise<{ results?: SearchResult[]; problem?: string }> {
   const folder = languageModelFolder();
   const rootDir = cachedGraphRAGRootDir;
@@ -751,8 +753,11 @@ async function searchByPlaces(
   for (const hit of await pick()) if (!byFile.has(hit.file)) byFile.set(hit.file, hit);
   const files = [...byFile.keys()];
   let problem: string | undefined;
-  let places: Place[] | undefined;
-  if (folder) {
+  let places = await placesByHouse(rootDir, files, query, topK, includeWeak, project);
+  // A model finds something close to every question, so whether it is here at all stays with
+  // the house, unless there is too little text to tell "not here" from "in other words".
+  const here = places.length > 0 || includeWeak;
+  if (folder && (here || (await tooLittleToJudge(rootDir, files)))) {
     try {
       places = await placesByMeaning(folder, rootDir, files, query, topK);
     } catch (err: unknown) {
@@ -760,7 +765,6 @@ async function searchByPlaces(
       problem = `Not used, so results come from the search without a model: ${why}`;
     }
   }
-  places ??= await placesByHouse(rootDir, files, query, topK, includeWeak);
   if (places.length === 0 && includeWeak) return { problem };
   const shown = new Map<string, SearchResult>();
   for (const { file, line, text, value } of places) {

@@ -1,4 +1,5 @@
 import type { SearchResult } from './EmbeddingIndex';
+import type { ProjectWords } from './is-it-here';
 
 export interface SymbolSearchFilters {
   language?: string;
@@ -31,6 +32,8 @@ export interface SymbolSearchIndex {
   ): Promise<SearchResult[]>;
   /** The files most worth reading for a question, best first, one result each. */
   pickFiles?(query: string, max: number, filters?: SymbolSearchFilters): SearchResult[];
+  /** In how many files of the whole project each word stands, to tell chance matches from answers. */
+  projectWords?(): ProjectWords;
 }
 
 export interface HybridSearchOptions {
