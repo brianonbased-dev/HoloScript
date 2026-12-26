@@ -359,6 +359,16 @@ export interface ScanStats {
   totalLoc: number;
   durationMs: number;
   errors: ScanError[];
+  /** Keys masked before parsing. Absent when nothing was masked. */
+  secretRedactions?: SecretRedaction[];
+}
+
+/** Where a key was masked. Never holds the key itself. */
+export interface SecretRedaction {
+  file: string;
+  /** 1-based line where the secret starts. */
+  line: number;
+  rule: string;
 }
 
 export interface ScanError {

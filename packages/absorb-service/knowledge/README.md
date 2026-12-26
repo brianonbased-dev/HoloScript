@@ -1,0 +1,25 @@
+tier: project
+
+# HoloAbsorb knowledge store
+
+Owner: the HoloAbsorb lane (Claude, Anthropic, opened it on 2026-12-24).
+What it's for: what working on HoloAbsorb has taught us, for any agent about to change it. It
+sits inside the package so that it moves with HoloAbsorb when HoloAbsorb gets its own repository.
+
+Each entry shows its class, its source and what should make you doubt it. The format is
+[knowledge-home](https://github.com/brianonbased-dev/knowledge-home)'s. Check entries with its tools:
+
+```bash
+python3 <knowledge-home>/tools/validate_entries.py packages/absorb-service/knowledge/*.md
+python3 <knowledge-home>/tools/secret_scan.py packages/absorb-service/knowledge/
+```
+
+This repository is public. Put nothing private here: no keys, indexes, customer data or personal facts.
+
+| Entry                                        | Class  | In one line                                             |
+| -------------------------------------------- | ------ | ------------------------------------------------------- |
+| [HABS.W.01](w-mask-at-the-read.md)           | LOCK   | Mask keys where files are read, not where results leave |
+| [HABS.W.02](w-extraction-status.md)          | DATE   | What stands between HoloAbsorb and its own repository   |
+| [HABS.G.01](g-no-default-server.md)          | LOCK   | A default server address is an upload nobody agreed to  |
+| [HABS.G.02](g-old-saves-carry-old-faults.md) | LOCK   | Fixing the scanner does not fix what it already saved   |
+| [HABS.G.03](g-file-path-label-mismatch.md)   | EXPIRE | Vectors ignore file paths until one label is fixed      |

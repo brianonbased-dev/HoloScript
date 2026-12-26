@@ -16,6 +16,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { mcpAuthHeadersAsync } from '@holoscript/config';
+import { resolveOrchestratorUrl } from './orchestrator-endpoint';
 import { hidePremiumRowsDeep } from './premium-view';
 
 // =============================================================================
@@ -52,9 +53,6 @@ const DECISION_TREES: Record<string, string> = {
 // =============================================================================
 // KNOWLEDGE STORE QUERY
 // =============================================================================
-
-const ORCHESTRATOR_URL =
-  process.env.MCP_ORCHESTRATOR_URL || 'https://mcp-orchestrator-production-45f9.up.railway.app';
 
 const ORACLE_TELEMETRY_PATH =
   process.env.ORACLE_TELEMETRY_PATH ||
@@ -109,6 +107,8 @@ function appendOracleTelemetry(event: Record<string, unknown>): void {
 }
 
 async function queryKnowledgeStore(search: string, limit: number = 5): Promise<unknown[]> {
+  const orchestratorUrl = resolveOrchestratorUrl();
+  if (!orchestratorUrl) return [];
   try {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 5000);
@@ -119,7 +119,7 @@ async function queryKnowledgeStore(search: string, limit: number = 5): Promise<u
     const hasAuth = Boolean(authHeaders.Authorization || authHeaders['x-mcp-api-key']);
     if (!hasAuth) return [];
 
-    const res = await fetch(`${ORCHESTRATOR_URL}/knowledge/query`, {
+    const res = await fetch(`${orchestratorUrl}/knowledge/query`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
