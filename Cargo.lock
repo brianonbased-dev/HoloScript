@@ -1751,6 +1751,7 @@ dependencies = [
  "js-sys",
  "serde",
  "serde_json",
+ "sha2",
  "typeshare",
  "wasm-bindgen",
  "wasm-bindgen-test",

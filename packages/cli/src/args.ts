@@ -34,6 +34,7 @@ export interface CLIOptions {
     | 'parse'
     | 'validate'
     | 'run'
+    | 'test'
     | 'ast'
     | 'repl'
     | 'watch'
@@ -109,6 +110,12 @@ export interface CLIOptions {
   output?: string;
   /** `validate`: JSON file with the .hs render_likeness result (HS1011 consent rules) */
   consentRules?: string;
+  /** `run` and `test` on typed .hs: engine steps allowed before a run is stopped */
+  maxSteps?: number;
+  /** `test`: only checks whose name contains this text */
+  filter?: string;
+  /** `test`: path to HoloTest, the native engine asked for a second opinion */
+  secondEngine?: string;
   /** Check formatter conformance without writing changes */
   check?: boolean;
   /** Write formatter output back to source files */
@@ -322,6 +329,12 @@ export function parseArgs(args: string[]): CLIOptions {
     if (!arg.startsWith('-')) {
       if (options.command === 'node' && !options.subcommand) {
         options.subcommand = arg;
+      } else if (arg === 'test' && i === 0) {
+        // Only as the first word: `test` is also an ordinary file, folder, or package name.
+        options.command = 'test';
+      } else if (options.command === 'test' && !options.input) {
+        // Any name is a file or folder here, even one that is also a command, such as `build`.
+        options.input = arg;
       } else if (
         [
           'parse',
@@ -451,6 +464,15 @@ export function parseArgs(args: string[]): CLIOptions {
         break;
       case '--consent-rules':
         options.consentRules = args[++i];
+        break;
+      case '--filter':
+        options.filter = args[++i];
+        break;
+      case '--second-engine':
+        options.secondEngine = args[++i];
+        break;
+      case '--max-steps':
+        options.maxSteps = parseInt(args[++i], 10);
         break;
       case '-o':
       case '--output':
@@ -776,7 +798,12 @@ Usage: holoscript <command> [options] [input]
 
 \x1b[1mCommands:\x1b[0m
   parse <file>      Parse a HoloScript file and validate syntax
-  run <file>        Execute a HoloScript file
+  run <file>        Execute a HoloScript file. A typed .hs file runs its main()
+                    Use --max-steps to allow a longer run
+  test [path]       Run the checks in .test.hs files and name each result:
+                    passed, failed, or could not run. Clean only if all passed
+                    Use --filter <text>, --json, or --max-steps
+                    Use --second-engine <holotest> to ask the native engine too
   compile <file>    Compile to target platform (threejs, unity, vrchat)
   node plan <file>  Plan a gated public device package from HoloScript source
   node materialize  Compile and materialize a selectable device package source bundle

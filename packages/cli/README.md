@@ -43,14 +43,48 @@ holoscript validate src/
 holoscript ast scene.holo          # Show AST output
 ```
 
+For `.hs`, `parse` and `validate` give the same answer: the one from the Rust/WASM reader that
+defines the format.
+
 ### Run & Dev
 
 ```bash
 holoscript run scene.holo          # Execute headless
+holoscript run policy.hs           # Run main() of a typed .hs file
 holoscript repl                    # Interactive shell
 holoscript watch src/              # Watch for changes
 holoscript headless scene.holo     # Headless runtime
 ```
+
+### Test typed `.hs`
+
+```bash
+holoscript test                    # Every *.test.hs under the current folder
+holoscript test policy.test.hs     # One file
+holoscript test --filter fuel      # Only checks whose name contains "fuel"
+holoscript test --json             # Machine-readable report
+```
+
+A check is an exported function whose name starts with `test_`, that takes no inputs and returns
+`bool`. `true` passes. A check may also return `i32`, where `0` passes.
+
+```hs
+// fuel.test.hs
+import { runtime_minutes } from "./fuel.hs"
+
+export function test_low_fuel_stops(): bool {
+  return runtime_minutes(14) == 0
+}
+```
+
+Every check ends in one of three ways: `passed`, `FAILED`, or `COULD NOT RUN` with the reason. The
+command exits cleanly only when at least one check ran and all of them passed. Scenes and state
+machines in a `.hs` file are accepted but not run, and the report says so.
+
+Checks run on the portable engine, which needs nothing but this package. `run` and `test` stop
+after a fixed number of steps so that a runaway loop ends; `--max-steps <n>` changes the limit. With
+`--second-engine <path to holotest>`, the native engine judges the same checks, and a check that
+the two engines judge differently is reported as `COULD NOT RUN`.
 
 ### Package Management
 

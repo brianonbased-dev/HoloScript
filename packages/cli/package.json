@@ -66,6 +66,7 @@
     "@holoscript/llm-provider": "workspace:^",
     "@holoscript/platform": "workspace:^",
     "@holoscript/sdk": "workspace:^",
+    "@holoscript/std": "workspace:^",
     "@holoscript/uaal": "workspace:^",
     "@holoscript/wasm": "workspace:^",
     "@types/adm-zip": "^0.5.7",

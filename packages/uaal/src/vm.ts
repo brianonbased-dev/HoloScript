@@ -45,6 +45,8 @@ export interface VMResult {
   taskStatus: 'RUNNING' | 'HALTED' | 'SUSPENDED' | 'ERROR' | 'IDLE';
   stackTop: UAALOperand;
   state: VMState;
+  /** Why the run ended with `ERROR`. Absent on every other status. */
+  error?: string;
 }
 
 // =============================================================================
@@ -447,7 +449,9 @@ export class UAALVirtualMachine {
       while (!this.state.isHalted && this.state.pc < bytecode.instructions.length) {
         if (instructionCount >= this.maxInstructions) {
           this.log('Max instructions reached — halting');
-          return this.finishRun(this.buildResult('ERROR'));
+          return this.finishRun(
+            this.buildResult('ERROR', `stopped after ${this.maxInstructions} steps`)
+          );
         }
 
         const instr = bytecode.instructions[this.state.pc];
@@ -468,7 +472,9 @@ export class UAALVirtualMachine {
       if (this.enableLogging) {
         this.log(`Execution error: ${err}`);
       }
-      return this.finishRun(this.buildResult('ERROR'));
+      return this.finishRun(
+        this.buildResult('ERROR', err instanceof Error ? err.message : String(err))
+      );
     }
   }
 
@@ -894,11 +900,12 @@ export class UAALVirtualMachine {
 
   // ── Utilities ─────────────────────────────────────────────────────────────
 
-  private buildResult(status: VMResult['taskStatus']): VMResult {
+  private buildResult(status: VMResult['taskStatus'], error?: string): VMResult {
     return {
       taskStatus: status,
       stackTop: this.state.stack.length > 0 ? this.state.stack[this.state.stack.length - 1] : null,
       state: this.getState(),
+      ...(error === undefined ? {} : { error }),
     };
   }
 
