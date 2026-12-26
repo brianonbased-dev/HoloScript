@@ -89,7 +89,7 @@ export const graphRagTools: Tool[] = [
   {
     name: 'holo_semantic_search',
     description:
-      'Hybrid search over an absorbed codebase. Fuses exact symbol/file names and lexical path evidence with HoloEmbed similarity, including parser-light files such as shell scripts. Returns ranked results with score receipts. Requires a prior holo_absorb_repo call in the same session.',
+      'Hybrid search over an absorbed codebase. Fuses exact symbol/file names and lexical path evidence with HoloEmbed similarity, including parser-light files such as shell scripts. Returns ranked results; notes, settings and scripts come with the matching lines. Requires a prior holo_absorb_repo call in the same session.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -118,6 +118,16 @@ export const graphRagTools: Tool[] = [
           type: 'string',
           description:
             'Optional path to a canonical HoloGraph/HoloEmbed two-tower manifest. It names a file on the server, so it is refused unless the server operator set HOLOGRAPH_HOLOEMBED_MANIFEST_ARG=allow (a single-user local server). When omitted, search uses HOLOGRAPH_HOLOEMBED_MANIFEST or the promoted local ai-ecosystem HoloGraph/HoloEmbed release when present, then falls back to cached absorb state.',
+        },
+        includeWeak: {
+          type: 'boolean',
+          description:
+            'Also return results that share few of the words in the question. By default they are held back and counted in weakResultsHeldBack, and an empty list means the project does not seem to hold the answer.',
+        },
+        includeScores: {
+          type: 'boolean',
+          description:
+            'Add language, vectorScore, lexicalScore, exactMatch and matchKind to each result, for debugging a ranking.',
         },
         useCachedAbsorbIndex: {
           type: 'boolean',
@@ -660,13 +670,17 @@ async function handleSemanticSearch(args: Record<string, unknown>): Promise<unkn
   const hasFilters = filters.language || filters.type || filters.file;
 
   try {
-    const results = hasFilters
-      ? resolvedIndex.index.searchHybridWithFilters
-        ? await resolvedIndex.index.searchHybridWithFilters(query, topK, filters)
-        : await resolvedIndex.index.searchWithFilters(query, topK, filters)
-      : resolvedIndex.index.searchHybrid
-        ? await resolvedIndex.index.searchHybrid(query, topK)
-        : await resolvedIndex.index.search(query, topK);
+    const includeWeak = args.includeWeak === true;
+    let weak = 0;
+    const options = { includeWeak, onWeak: (count: number) => (weak = count) };
+    const { index } = resolvedIndex;
+    const results = index.searchHybridWithFilters
+      ? await index.searchHybridWithFilters(query, topK, hasFilters ? filters : undefined, options)
+      : hasFilters
+        ? await index.searchWithFilters(query, topK, filters)
+        : index.searchHybrid
+          ? await index.searchHybrid(query, topK)
+          : await index.search(query, topK);
 
     return {
       query,
@@ -675,22 +689,12 @@ async function handleSemanticSearch(args: Record<string, unknown>): Promise<unkn
         ? { holoGraphHoloEmbedManifest: resolvedIndex.manifestPath }
         : {}),
       ...(resolvedIndex.warning ? { warning: resolvedIndex.warning } : {}),
-      results: results.map((r: SearchResult) => ({
-        name: r.symbol.owner ? `${r.symbol.owner}.${r.symbol.name}` : r.symbol.name,
-        type: r.type,
-        file: r.file,
-        line: r.excerpt?.line ?? r.symbol.line,
-        ...(r.excerpt && { text: r.excerpt.text }),
-        language: r.symbol.language,
-        score: r.score,
-        vectorScore: r.vectorScore ?? null,
-        lexicalScore: r.lexicalScore ?? null,
-        exactMatch: r.exactMatch ?? false,
-        matchKind: r.matchKind ?? 'semantic',
-        signature: r.symbol.signature ?? null,
-        docComment: r.symbol.docComment?.split('\n')[0] ?? null,
-      })),
+      results: results.map((r: SearchResult) => describeHit(r, args.includeScores === true)),
       count: results.length,
+      ...(weak > 0 && {
+        weakResultsHeldBack: weak,
+        hint: `${results.length === 0 ? 'Nothing here shares enough of the question. ' : ''}Try the project's own words, or pass includeWeak: true to see the rest.`,
+      }),
       filters: hasFilters ? filters : undefined,
     };
   } catch (err: unknown) {
@@ -699,6 +703,36 @@ async function handleSemanticSearch(args: Record<string, unknown>): Promise<unkn
       hint: 'Embedding search failed. Shared GraphRAG uses HoloEmbed (structural is a legacy alias) with no API key. For exact structural code intelligence prefer HoloGraph (holo_query_codebase). OpenAI/Ollama/Xenova providers are low-level experiments only and are not valid shared GraphRAG embedding providers.',
     };
   }
+}
+
+/** One result, holding only what helps the reader; empty fields are left out. */
+function describeHit(r: SearchResult, includeScores: boolean): Record<string, unknown> {
+  const { symbol, excerpt } = r;
+  const doc = symbol.docComment?.split('\n')[0];
+  return {
+    name: symbol.owner ? `${symbol.owner}.${symbol.name}` : symbol.name,
+    type: r.type,
+    file: r.file,
+    line: excerpt?.line ?? symbol.line,
+    ...(excerpt
+      ? { text: excerpt.text }
+      : {
+          ...(symbol.signature && { signature: symbol.signature }),
+          ...(doc && { docComment: doc }),
+        }),
+    ...(r.alsoIn && {
+      alsoIn: r.alsoIn.slice(0, 5),
+      ...(r.alsoIn.length > 5 && { alsoInOmitted: r.alsoIn.length - 5 }),
+    }),
+    score: r.score,
+    ...(includeScores && {
+      language: symbol.language,
+      vectorScore: r.vectorScore ?? null,
+      lexicalScore: r.lexicalScore ?? null,
+      exactMatch: r.exactMatch ?? false,
+      matchKind: r.matchKind ?? 'semantic',
+    }),
+  };
 }
 
 async function resolveSemanticSearchIndex(

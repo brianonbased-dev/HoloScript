@@ -9,6 +9,7 @@
 
 import type { ExternalSymbolDefinition, TextChunk } from './types';
 import { excerpt } from './text-chunks';
+import type { HybridSearchOptions } from './SearchIndex';
 import type { CodebaseGraph } from './CodebaseGraph';
 import type { EmbeddingProvider } from './providers/EmbeddingProvider';
 import { fuseHybridScore, HybridLexicalIndex, type HybridMatchKind } from './HybridRetrieval';
@@ -103,6 +104,21 @@ export interface IndexedSymbol {
   text: string;
   /** Embedding vector */
   embedding: Float32Array;
+  /** Its length, worked out at the first search and not saved */
+  norm?: number;
+}
+
+function vectorNorm(vector: Float32Array): number {
+  let sum = 0;
+  for (let i = 0; i < vector.length; i++) sum += vector[i] * vector[i];
+  return Math.sqrt(sum);
+}
+
+function cosine(a: Float32Array, normA: number, b: Float32Array, normB: number): number {
+  if (normA === 0 || normB === 0) return 0;
+  let dot = 0;
+  for (let i = 0; i < a.length; i++) dot += a[i] * b[i];
+  return dot / (normA * normB);
 }
 
 export interface EmbeddingRefreshReceipt {
@@ -135,7 +151,12 @@ export interface SearchResult {
   matchKind?: HybridMatchKind;
   /** For a text passage: the lines that best match the question */
   excerpt?: TextChunk;
+  /** For a text passage: other files that hold the very same passage */
+  alsoIn?: string[];
 }
+
+/** Share of a short question's words that a result must hold to count as an answer. */
+const MIN_RELEVANCE = 0.2;
 
 interface GraphTextContext {
   graph: CodebaseGraph;
@@ -702,20 +723,26 @@ export class EmbeddingIndex {
    *
    * The pure-vector search() methods remain available for honest ablations.
    */
-  async searchHybrid(query: string, topK = 10): Promise<SearchResult[]> {
-    return this.searchHybridWithFilters(query, topK);
+  async searchHybrid(
+    query: string,
+    topK = 10,
+    options: HybridSearchOptions = {}
+  ): Promise<SearchResult[]> {
+    return this.searchHybridWithFilters(query, topK, undefined, options);
   }
 
   async searchHybridWithFilters(
     query: string,
     topK: number,
-    filters?: { language?: string; type?: string; file?: string }
+    filters?: { language?: string; type?: string; file?: string },
+    options: HybridSearchOptions = {}
   ): Promise<SearchResult[]> {
     if (this.entries.length === 0 || topK <= 0) return [];
 
     const [queryEmbedding] = await this.getEmbeddings([query]);
     const queryVec = new Float32Array(queryEmbedding);
     const lexicalScores = this.getLexicalIndex().score(query);
+    const queryNorm = vectorNorm(queryVec);
     const passageScore = this.getLexicalIndex().passageScorer(query);
     const scored: Array<{
       idx: number;
@@ -733,7 +760,8 @@ export class EmbeddingIndex {
       if (filters?.type && sym.type !== filters.type) continue;
       if (filters?.file && !sym.filePath.includes(filters.file)) continue;
 
-      const vectorScore = this.cosineSimilarity(queryVec, entry.embedding);
+      entry.norm ??= vectorNorm(entry.embedding);
+      const vectorScore = cosine(queryVec, queryNorm, entry.embedding, entry.norm);
       const lexical = lexicalScores.get(i) ?? {
         score: 0,
         exactMatch: false,
@@ -756,10 +784,16 @@ export class EmbeddingIndex {
       return b.vectorScore - a.vectorScore;
     });
 
-    return this.pickDiverseTopResults(scored, topK).map((item) => {
+    const { kept, copies } = this.foldCopies(scored);
+    const top = this.pickDiverseTopResults(kept, topK);
+    const shown = options.includeWeak ? top : this.dropWeakResults(query, top);
+    options.onWeak?.(top.length - shown.length);
+    return shown.map((item) => {
       const entry = this.entries[item.idx];
       const { line, text } = entry.symbol;
+      const alsoIn = copies.get(item.idx);
       return {
+        ...(alsoIn && { alsoIn }),
         ...(text && { excerpt: excerpt({ line, text }, passageScore) }),
         symbol: entry.symbol,
         score: Math.round(item.score * 10_000) / 10_000,
@@ -1093,6 +1127,55 @@ export class EmbeddingIndex {
     }
   }
 
+  /**
+   * Vectors always return something, also for a question the project cannot
+   * answer. So: when no result shares enough of the question's words, return
+   * none; otherwise drop weak passages, and code that shares no word at all.
+   * Code gets the lower bar because its names say less than its question does.
+   */
+  private dropWeakResults<T extends { idx: number; exactMatch: boolean }>(
+    query: string,
+    results: T[]
+  ): T[] {
+    const relevance = this.getLexicalIndex().relevanceScorer(query);
+    if (!relevance) return results;
+    const judged = results.map((item) => {
+      const { symbol } = this.entries[item.idx];
+      return {
+        item,
+        isPassage: Boolean(symbol.text),
+        value: item.exactMatch ? 1 : relevance(symbol),
+      };
+    });
+    if (!judged.some(({ value }) => value >= MIN_RELEVANCE)) return [];
+    return judged
+      .filter(({ value, isPassage }) => (isPassage ? value >= MIN_RELEVANCE : value > 0))
+      .map(({ item }) => item);
+  }
+
+  /** The same passage in several files is one result that names the other files. */
+  private foldCopies<T extends { idx: number }>(
+    ranked: T[]
+  ): { kept: T[]; copies: Map<number, string[]> } {
+    const firstByText = new Map<string, number>();
+    const copies = new Map<number, string[]>();
+    const kept = ranked.filter(({ idx }) => {
+      const { text, filePath } = this.entries[idx].symbol;
+      if (!text) return true;
+      const first = firstByText.get(text);
+      if (first === undefined) {
+        firstByText.set(text, idx);
+        return true;
+      }
+      const others = copies.get(first) ?? [];
+      if (filePath !== this.entries[first].symbol.filePath && !others.includes(filePath)) {
+        copies.set(first, [...others, filePath]);
+      }
+      return false;
+    });
+    return { kept, copies };
+  }
+
   private pickDiverseTopResults<T extends { idx: number; score: number }>(
     scored: T[],
     topK: number
@@ -1343,21 +1426,7 @@ export class EmbeddingIndex {
     return this.provider.getEmbeddings(texts);
   }
 
-  /**
-   * Cosine similarity between two vectors.
-   */
-  private cosineSimilarity(vecA: Float32Array, vecB: Float32Array): number {
-    let dotProduct = 0;
-    let normA = 0;
-    let normB = 0;
-
-    for (let i = 0; i < vecA.length; i++) {
-      dotProduct += vecA[i] * vecB[i];
-      normA += vecA[i] * vecA[i];
-      normB += vecB[i] * vecB[i];
-    }
-
-    if (normA === 0 || normB === 0) return 0;
-    return dotProduct / (Math.sqrt(normA) * Math.sqrt(normB));
+  private cosineSimilarity(a: Float32Array, b: Float32Array): number {
+    return cosine(a, vectorNorm(a), b, vectorNorm(b));
   }
 }
