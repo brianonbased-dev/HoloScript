@@ -12,6 +12,8 @@ export const SCENES: Record<string, string> = {
   garden: `composition "Garden" { template "Rose" { geometry: "sphere" color: "#dd2222" } object "Tree" { geometry: "cone" position: [0, 1, -4] } ${row('Rose', 5, '')} object "Dog" { geometry: "box" position: [3, 0, 3] } object "Pond" { geometry: "cylinder" position: [-4, 0, 3] } }`,
   shelf: `composition "Shelf" { object "Oak Plank" { geometry: "box" position: [-2, 0, 0] color: "#aa7744" } object "Pine Plank" { geometry: "box" position: [2, 0, 0] color: "#ddbb88" }
     object "Honey Jar" { geometry: "cylinder" position: [-1, 1, 0] color: "#ffaa22" } object "Jam Jar" { geometry: "cylinder" position: [1, 1, 0] color: "#aa1133" } object "Chest" { geometry: "box" position: [0, 0, 2] color: "#553311" } }`,
+  room: `composition "Room" { object "Window Stool" { geometry: "cylinder" position: [-2, 0, 0] color: "#aa7744" } object "Hall Stool" { geometry: "cylinder" position: [0, 0, 0] color: "#336699" } object "Door Stool" { geometry: "cylinder" position: [2, 0, 0] color: "#dd2222" } }`,
+  windowed: `composition "Windowed" { object "Window Stool" { geometry: "cylinder" position: [-2, 0, 0] color: "#aa7744" } object "Hall Stool" { geometry: "cylinder" position: [0, 0, 0] color: "#336699" } object "Door Stool" { geometry: "cylinder" position: [2, 0, 0] color: "#dd2222" } object "Window" { geometry: "box" position: [2, 1, -1] color: "#99ccff" } }`,
 };
 export function ask(scene: string, words: string, just?: Just) {
   const read = readScene(SCENES[scene]);
@@ -150,8 +152,8 @@ describe('nothing is lost without asking which', () => {
 describe('a change that is not known to be safe is asked about', () => {
   const [cups, jars, planks] = [['Red Cup', 'Blue Cup', 'Cup 3'], ['Honey Jar', 'Jam Jar'], ['Oak Plank', 'Pine Plank']];
   it.each<[string, string, string[]]>([
-    ...['pour the jar into the chest', 'dump the jar in the chest', 'decant the jar into the chest', 'empty the jar', 'spill the jar', 'shatter the jar', 'recycle the jar', 'trade the jar for a book', 'make a hole in the jar', 'put a dent in the jar', 'draw a mark on the jar', 'sand the jar and make it red', 'mix the jar with the chest', 'turn the jar into a vase', 'make the jar permanent'].map((words): [string, string, string[]] => ['shelf', words, jars]),
-    ...['brand my logo onto one of the planks', 'brand my logo onto the plank', 'sear a star into one of the planks', 'chisel my initials into the plank', 'sand the plank', 'saw the plank in half', 'nail the plank to the chest', 'sign the plank', 'put my name on one of the planks', 'write a poem across the plank', 'varnish the plank'].map((words): [string, string, string[]] => ['shelf', words, planks]),
+    ...['pour the jar into the chest', 'dump the jar in the chest', 'decant the jar into the chest', 'empty the jar', 'spill the jar', 'shatter the jar', 'recycle the jar', 'trade the jar for a book', 'make a hole in the jar', 'put a name on the jar', 'put a dent in the jar', 'draw a mark on the jar', 'sand the jar and make it red', 'mix the jar with the chest', 'turn the jar into a vase', 'make the jar permanent'].map((words): [string, string, string[]] => ['shelf', words, jars]),
+    ...['brand my logo onto one of the planks', 'put a name on one of the planks', 'put some initials on the plank', 'brand my logo onto the plank', 'sear a star into one of the planks', 'chisel my initials into the plank', 'sand the plank', 'saw the plank in half', 'nail the plank to the chest', 'sign the plank', 'put my name on one of the planks', 'write a poem across the plank', 'varnish the plank'].map((words): [string, string, string[]] => ['shelf', words, planks]),
     ...['start the cup over', 'update the cup with this version', 'fill the cup with tea', 'pour the kettle into the cup', 'etch a line around the cup', 'use this one instead of the cup', 'let this take the place of the cup', 'drop the cup', 'pull the cup apart', 'make the cup disappear', 'change the cup to a bowl', 'set the cup on fire', 'put a scratch on the cup'].map((words): [string, string, string[]] => ['kitchen', words, cups]),
   ])('asks, %s: %s', (scene, words, all) => {
     expect(ask(scene, words)).toMatchObject({ kind: 'ask', all });
@@ -179,5 +181,26 @@ describe('a change that is not known to be safe is asked about', () => {
     ['shelf', 'make it rain', undefined, { kind: 'open' }],
   ])('and no more than that, %s: %s, just %o', (scene, words, just, wanted) => {
     expect(ask(scene, words, just)).toEqual(wanted);
+  });
+});
+
+/** Harbor's third hidden run (2026-12-27): a place that is in a thing's name, and is no thing of its own. */
+describe('a place that only a name has', () => {
+  const stools = ['Window Stool', 'Hall Stool', 'Door Stool'];
+  it.each<[string, string, string]>([
+    ['room', 'make the stool by the window blue', 'Window Stool'],
+    ['room', 'paint the stool near the door green', 'Door Stool'],
+    ['room', 'get rid of the stool in the hall', 'Hall Stool'],
+    ['room', 'make the stool next to the door taller', 'Door Stool'],
+    ['room', 'turn the stool by the window green', 'Window Stool'],
+    ['room', 'change the stool by the door to blue', 'Door Stool'],
+    ['room', 'make the window stool blue', 'Window Stool'],
+    // With a window there, it is the one that stands by it.
+    ['windowed', 'make the stool by the window blue', 'Door Stool'],
+  ])('is which one is meant, %s: %s', (scene, words, thing) => {
+    expect(ask(scene, words)).toEqual(does(thing));
+  });
+  it.each(['make the stool by the fireplace blue', 'move the stool to the window', 'put the stool by the window', 'make the stool bigger than the door', 'make the stool like the window'])('and is not when it says something else: %s', (words) => {
+    expect(ask('room', words)).toMatchObject({ kind: 'guess', all: stools });
   });
 });

@@ -143,8 +143,7 @@ export function whichOne(scene: unknown, request: string, just: Just = { paths: 
     }
     const head = took ? [...known].find((name) => slip(one(took!), name))! : one(words.at(at) ?? '');
     const says = words.findIndex((word) => /^(?:it|this|that|them|these|those|one|ones|others?|rest|thing|object|shape)$/.test(word) && !(at >= 0 && THE.has(word)));
-    let list: Thing[];
-    let extra: string[];
+    let [list, extra]: [Thing[], string[]] = [[], []];
     if (at >= 0) {
       list = things.filter(({ heads }) => heads.includes(head));
       // What a thing is called comes before what it could be called.
@@ -181,10 +180,12 @@ export function whichOne(scene: unknown, request: string, just: Just = { paths: 
     for (const word of extra) list = narrowed(list, word) ?? list;
     const many = words.slice(0, Math.max(at, says)).some((word) => /^(?:all|every|each|both|everything)$/.test(word)) || (at >= 0 && one(words.at(at)!) !== words.at(at));
     // "the lamp on the left", "the flame of the middle lamp", "the cup near the kettle". Where to move it is not one of these.
-    if (list.length > 1 && after && !/^(?:move|put|place|bring|push|turn|change|slide|hang|stand|hide|lay|set|drop|lean)\b/.test(part) && !/^(?:into|onto|to|towards?|with|from|than|like|against|over)$/.test(place![0])) {
+    if (list.length > 1 && after && !/^(?:move|put|place|bring|push|slide|hang|stand|hide|lay|set|drop|lean)\b/.test(part) && !/^(?:into|onto|to|towards?|with|from|than|like|against|over)$/.test(place![0])) {
       const side = /^(?:the )?(?:far )?(left|right|middle|center|centre|front|back|end)\b/.exec(after.trim())?.[1];
       const beside = side ? null : find(after, before);
       if (side) list = narrowed(list, side === 'end' ? 'last' : side)!;
+      // "the stool by the window", with no window there: the one that is called so.
+      else if (beside?.missing) list = narrowed(list, beside.what) ?? list;
       else if (beside?.things.length) {
         const inside = list.filter((thing) => beside.things.some((other) => thing !== other && related(thing, other)));
         const far = ({ at: a }: Thing) => Math.min(...beside.things.map(({ at: b }) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])));

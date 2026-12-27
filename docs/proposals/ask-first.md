@@ -4,7 +4,7 @@ Status: private trial, 2026-12-25. Studio only, no change to the language. Not r
 
 When somebody says what to change, Studio works out which thing they mean before the house AI is asked. It stops at the first of these that settles it.
 
-1. The words: "the middle lamp", "all the cups", "the second rose", "the cup by the kettle".
+1. The words: "the middle lamp", "all the cups", "the second rose", "the cup by the kettle". With no window in the scene, "the stool by the window" is the one called "Window Stool".
 2. What was just tapped or changed: "it", "this one", "the others too", "bigger".
 3. The scene: there is only one bench.
 4. A guess, said out loud, with the others one tap away. Another pick starts from the scene before the guess.
