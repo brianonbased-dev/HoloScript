@@ -17,6 +17,11 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
       "require": "./dist/index.cjs"
+    },
+    "./frame-declaration": {
+      "types": "./dist/frame-declaration.d.ts",
+      "import": "./dist/frame-declaration.js",
+      "require": "./dist/frame-declaration.cjs"
     }
   },
   "scripts": {
