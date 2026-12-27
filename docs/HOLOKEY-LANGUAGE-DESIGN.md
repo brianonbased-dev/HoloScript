@@ -126,15 +126,20 @@ war.
 A `vault` declaration names a HoloKey face in the source: its tier
 class (device / store), its owner, and the pointer namespace it
 serves. It declares *pointers only* — and that is mechanically
-checkable: **a value literal appearing in a vault declaration, or
-anywhere a secret value would have to be written down, fails
-verification.** The plan's first never-do ("never hold a value in a
-record") becomes a property the verifier enforces on HoloScript
-source itself. The declaration also names the vault's burn guard
-(§4) where the tier class requires one — a car-class vault declared
-without a burn guard does not verify.
+checkable: **anything that would materialize a secret value in a
+vault slot fails verification.** The check is over what an
+expression *is*, not its surface form: a bare string literal fails,
+and so do the evasions of one — a constant-folded string, a base64-
+or hex-encoded literal, and an environment-fallback literal carrying
+a default value. Only pointer forms (owner + name refs) pass. The
+plan's first never-do ("never hold a value in a record") becomes a
+property the verifier enforces on HoloScript source itself, against
+the whole evasion class rather than its plainest instance. The
+declaration also names the vault's burn guard (§4) where the tier
+class requires one — a car-class vault declared without a burn
+guard does not verify.
 
-### 2. The borrow — a typed, linear value
+### 2. The borrow — a typed value, affine in release
 
 `borrow` produces a value whose type carries its custody facts:
 **Borrow\<Ref, Scope, Expiry\>** — the key's pointer, the scope set
@@ -150,13 +155,29 @@ with the machinery that already exists:
   runtime facts (a job's end), the type carries the bound as a
   freshness obligation the runtime fence checks at draw time — the
   honest split, stated in §5.
-- *Linearity* (the linear checker): a borrow cannot be copied,
+- *Affinity in release, linearity in handling* (the linear
+  checker, deliberately deviated from): a borrow cannot be copied,
   cannot be stored into durable state, and cannot outlive the block
   that drew it; use-after-release and double-release are compile
   errors of exactly the classes the linear checker already catches
-  for resources. A robot's borrow "expiring with the job" is then
-  not a convention — the borrow's type does not survive the job's
-  block, and code that tries to keep it does not verify.
+  for resources. But where the resource default makes an unreleased
+  value a *leak error*, a borrow's release is **affine**: it may be
+  released at most once, and if the block exits without an explicit
+  release, **revocation fires automatically on the exit — on every
+  exit**: normal completion, early return, and error propagation
+  alike, the revocation recorded on the receipt chain with the exit
+  that caused it. The exit semantics are decided here, up front,
+  because job loops and robotics code branch constantly, and a
+  model that demands manual cleanup on every branch will be routed
+  around. The trade is named honestly: the guarantee that does not
+  survive is the compiler *requiring an explicit release act*; the
+  guarantee that matters — **no borrow survives its block** — is
+  kept and strengthened, enforced by construction instead of by an
+  error the programmer must satisfy. Within its block a borrow may
+  be *used* any number of times; affinity governs its release, not
+  its use. A robot's borrow "expiring with the job" is then not a
+  convention — the borrow's type does not survive the job's block,
+  and code that tries to keep it does not verify.
 
 `@needs_key` is this construct's seed and its migration path: the
 trait's declaration is already pointer-only and fail-closed; the
@@ -172,7 +193,16 @@ was not granted the revocation capability cannot call it (capability
 types). Its semantics are total over the borrow's chain: revoking a
 borrow revokes what was drawn from it, and the receipt chain — which
 already exists as the broker's audit spine — is the structure the
-language-level operation names. The OAuth audit's gaps are the
+language-level operation names. Sharper, as **facet invalidation**:
+every delegated token or cached handle *derived from* a borrow is a
+facet of it, and revocation invalidates the facets with the borrow.
+Where a derivation is visible in verified code, a use of the facet
+after the revocation point is statically unreachable and fails
+verification; where a facet lives only at runtime (a cached handle
+in another process), the door rejects it at draw time against the
+durable revocation record. Static where the program shows the
+derivation, durable where it cannot — and never memory-only, which
+is the exact failure the acceptance test below names. The OAuth audit's gaps are the
 acceptance test written in advance: a revocation the durable store
 does not honor is precisely what "revocation as an operation with
 semantics" must make unrepresentable in verified code paths — the
@@ -190,11 +220,17 @@ way the safety pass fences other one-way acts:
 - It can only be declared on a vault whose declaration names its
   **burn guard** — a predicate over the vault's evidence (tamper
   signals, an owner's order, a peer's kill signal) that the verifier
-  can see and check for the guard's required shape. A burn reachable
-  without its guard — or guarded by crash forces alone, the
-  false-trigger failure the plan names — does not verify: the guard
-  must distinguish the named emergency conditions in its structure,
-  not merely exist.
+  can see and check for the guard's required shape. The minimum
+  guard is defined, so the check is decidable: **the guard must
+  consume at least one attested signal** — an attested tamper signal
+  or an attested authorization (the owner's order, a peer vault's
+  kill signal) — as a necessary input. Raw physical-sensor data
+  (shock, acceleration, tilt thresholds) may *contribute* to a
+  guard but can never be its sufficient basis: **an AST path to a
+  burn whose dominating conditions rest only on physical-shock data
+  fails compilation.** That domination rule is the plan's
+  false-trigger guard made mechanical — an accident is not an
+  attack, and code that cannot tell the difference does not verify.
 - Irreversible effects cannot hide: the effect checker requires them
   declared at every level they propagate through, so any composition
   that can reach a burn says so on its face.
@@ -225,23 +261,27 @@ or by breach. Nothing in the language can refuse them in advance.
 long tradition (object capabilities; the E language; seL4's
 capabilities); linear and affine types are established (Rust's
 ownership, Move — HoloScript's own linear checker is Move-inspired
-and says so); units of measure as types exist (F#, and HoloScript's
-own dimensional layer); capability types and effect systems are
-research-language stock (Pony's reference capabilities among them).
-**None of those is claimed as invented here.**
+and says so; the frontier is still moving there, e.g. Alon Wolf's
+"Compile-Time Borrow Checker with Stateful Metaprogramming,"
+C++Now 2026, which rebuilds Rust-style borrow checking for C++
+memory at compile time — memory again, not custody); units of
+measure as types exist (F#, and HoloScript's own dimensional
+layer); capability types and effect systems are research-language
+stock (Pony's reference capabilities among them). **None of those
+is claimed as invented here.**
 
-**What the comparison supports as novel:** custody semantics —
-borrow, scope, expiry, revocation, and an irreversible burn with a
-verifier-visible guard — as *native, verified constructs of a
-semantic systems language*, checked by the same safety pass that
-already checks dimensions, linearity, capabilities, and effects, in
-a language whose programs declare worlds, agents, and machines
-rather than only computations. The pieces have ancestors; the
-verified custody layer, in this language, for this class of program,
-is the new thing — and it is new in exactly the way the house's
-other language semantics are: not a new idea in the abstract, but an
-idea made *checkable before the fact*, which is where verification
-being the product cashes out.
+**What the comparison supports as novel** (the sentence as
+sharpened in Gemini's review of this note, adopted because the
+prior-art read above supports it): *Existing languages have linear
+borrows for memory and object-capability libraries for authority;
+HoloScript moves secret custody — vaults, scoped borrows,
+revocation, and crash-fenced burns — into the same compile-time
+verification pass that checks dimensions and ownership.* The pieces
+have ancestors; the verified custody layer, in this language, for
+this class of program, is the new thing — and it is new in exactly
+the way the house's other language semantics are: not a new idea in
+the abstract, but an idea made *checkable before the fact*, which
+is where verification being the product cashes out.
 
 ## Build order this note implies (not commissioned by it)
 
