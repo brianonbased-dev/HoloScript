@@ -1,0 +1,41 @@
+{
+  "name": "@holoscript/studio-fresh",
+  "version": "0.0.1",
+  "private": true,
+  "description": "HoloScript Studio, started over: one job first (describe it, see it, share it). Screens are written in HoloScript and compiled; nothing here is hand-drawn UI.",
+  "scripts": {
+    "holo": "tsx ../cli/src/cli.ts compile holo/window.holo --target r3f --format window -o lib/SceneWindow.tsx && tsx ../cli/src/cli.ts compile holo/build.holo --target native-2d --format react -o pages/index.tsx && tsx ../cli/src/cli.ts compile holo/signin.holo --target native-2d --format react -o pages/signin.tsx && tsx ../cli/src/cli.ts compile holo/share.holo --target native-2d --format react -o pages/s.tsx && tsx ../cli/src/cli.ts compile holo/drive-scene.holo --target native-2d --format react -o pages/d.tsx && tsx ../cli/src/cli.ts compile holo/drive-connected.holo --target native-2d --format react -o pages/drive.tsx",
+    "predev": "pnpm run holo",
+    "dev": "next dev --webpack --port 3200",
+    "build": "pnpm run holo && next build --webpack && node -e \"require('fs').cpSync('.next/static','.next/standalone/packages/studio-fresh/.next/static',{recursive:true})\"",
+    "start": "node --permission --allow-fs-read=.next/standalone .next/standalone/packages/studio-fresh/server.js",
+    "home": "pnpm run holo && pnpm --package=@electric-sql/pglite@0.6.3 --package=@electric-sql/pglite-socket@0.3.4 dlx pglite-server --db=.home --port=5433 --max-connections=10 --exit-after-run --run \"pnpm run home:studio 127.0.0.1\"",
+    "home:wifi": "pnpm run holo && pnpm --package=@electric-sql/pglite@0.6.3 --package=@electric-sql/pglite-socket@0.3.4 dlx pglite-server --db=.home --port=5433 --max-connections=10 --exit-after-run --run \"pnpm run home:studio\"",
+    "home:studio": "node --env-file=home.env -e \"process.exit(require('child_process').spawnSync(process.execPath,['node_modules/next/dist/bin/next','dev','--webpack','--port','3200',...(process.argv[1]?['--hostname',process.argv[1]]:[])],{stdio:'inherit'}).status??0)\"",
+    "test": "vitest run --exclude test/lock.live.test.ts --exclude test/share-store.live.test.ts",
+    "test:lock": "vitest run test/lock.live.test.ts",
+    "test:share": "vitest run test/share-store.live.test.ts"
+  },
+  "dependencies": {
+    "@holoscript/core": "workspace:*",
+    "@holoscript/llm-provider": "workspace:*",
+    "@holoscript/r3f-renderer": "workspace:*",
+    "@react-three/drei": "^10.7.7",
+    "@react-three/fiber": "^9.5.0",
+    "next": ">=15.5.15",
+    "next-auth": "4.24.15",
+    "pg": "^8.13.1",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.4",
+    "three": "^0.182.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.1",
+    "@types/pg": "^8.11.6",
+    "@types/react": "^19.2.7",
+    "@types/three": "^0.170.0",
+    "tsx": "^4.21.0",
+    "typescript": "~5.9.3",
+    "vitest": "^4.1.5"
+  }
+}

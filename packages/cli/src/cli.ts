@@ -1989,6 +1989,9 @@ async function main(): Promise<void> {
         'multi-layer',
         'flat-semantic',
         'web-2d',
+        // native-2d is the replacement the web-2d/flat-semantic refusal names; its branch
+        // below was unreachable while it was missing from this list.
+        'native-2d',
         'scm-dag',
         'uaal',
         'physics',
@@ -2129,6 +2132,13 @@ async function main(): Promise<void> {
         const isHolo = filePath.endsWith('.holo');
         const isHsplus = filePath.endsWith('.hsplus');
         let ast: any;
+
+        if (isHolo && /\bcut\b/.test(content)) {
+          const { parseHolo } = await import('@holoscript/core');
+          const { lostCuts } = await import('@holoscript/core/compiler/index');
+          const { ast: scene } = parseHolo(content);
+          for (const lost of scene ? lostCuts(scene, target) : []) process.stderr.write(`\x1b[33m⚠ ${lost}\x1b[0m\n`);
+        }
 
         if (isHolo) {
           if (options.verbose)
@@ -3354,7 +3364,9 @@ ${browserJs}
           }
 
           const { HoloCompositionParser } = await import('@holoscript/core');
-          const { SceneIRCompiler, emitSceneIRTsx } = await import('@holoscript/core/compiler');
+          const { SceneIRCompiler, emitSceneIRTsx, emitSceneWindowTsx } = await import(
+            '@holoscript/core/compiler'
+          );
           const compositionParser = new HoloCompositionParser();
           const parseResult = compositionParser.parse(content);
 
@@ -3372,6 +3384,38 @@ ${browserJs}
 
           console.log(`\x1b[32m✓ R3F compilation successful!\x1b[0m`);
           console.log(`\x1b[2m  Objects: ${parseResult.ast.objects?.length || 0}\x1b[0m`);
+
+          // --format window: a live 3D window. The file gives the camera, background and lights;
+          // the scene arrives later as the component's `scene` prop (read like native-2d's --format).
+          const r3fFormat = process.argv.includes('--format')
+            ? process.argv[process.argv.indexOf('--format') + 1]
+            : undefined;
+          if (r3fFormat !== undefined && r3fFormat !== 'window') {
+            console.error(
+              `\x1b[31mError: R3F --format takes "window" (a live 3D window), or leave it out for a baked scene. Got ${JSON.stringify(r3fFormat)}.\x1b[0m`
+            );
+            process.exit(1);
+          }
+          if (r3fFormat === 'window') {
+            const backgroundProp = parseResult.ast.environment?.properties?.find(
+              (p: { key?: string }) => p.key === 'background'
+            ) as { value?: unknown } | undefined;
+            const tsx = emitSceneWindowTsx(output, {
+              sourcePath,
+              componentName: parseResult.ast.name ?? 'SceneWindow',
+              background: typeof backgroundProp?.value === 'string' ? backgroundProp.value : undefined,
+            });
+            if (options.output) {
+              const outputPath = path.resolve(options.output);
+              const tsxPath = outputPath.endsWith('.tsx') ? outputPath : outputPath + '.tsx';
+              writeCompileOutputFile(tsxPath, tsx);
+              console.log(`\x1b[32mR3F live window written to ${tsxPath}\x1b[0m`);
+            } else {
+              console.log('\n--- R3F Live Window Output ---\n');
+              console.log(tsx);
+            }
+            process.exit(0);
+          }
 
           if (options.output) {
             const outputPath = path.resolve(options.output);
@@ -3407,7 +3451,9 @@ ${browserJs}
             process.exit(1);
           }
 
-          const { HoloCompositionParser, Native2DCompiler } = await import('@holoscript/core');
+          // Native2DCompiler is exported from core's compiler entry, not its root entry.
+          const { HoloCompositionParser } = await import('@holoscript/core');
+          const { Native2DCompiler } = await import('@holoscript/core/compiler/index');
           const compositionParser = new HoloCompositionParser();
           const parseResult = compositionParser.parse(content);
 

@@ -45,6 +45,7 @@ import {
   type TripleOutputGenerationMeta,
 } from './CompilerDocumentationGenerator';
 import type { JsonLdSceneGraph } from './SemanticSceneGraph';
+import { fillTemplates } from './fillTemplates';
 import { rejectHouseTapeForTarget } from '../traits/HouseTapeTrait';
 
 // ---------------------------------------------------------------------------
@@ -742,7 +743,8 @@ export abstract class CompilerBase implements ICompiler {
             }
             // Run the body on the raw instance: `this.x` reads inside the method then skip the
             // Proxy (N-r4-1). Direct calls only; any other receiver is passed through as is.
-            return inner.apply(this === receiver ? obj : this, args);
+            const [scene, ...rest] = args;
+            return inner.apply(this === receiver ? obj : this, obj.knowsTemplates() ? args : [fillTemplates(scene), ...rest]);
           };
           wrapped.set(value, gate);
           return gate;
@@ -756,6 +758,11 @@ export abstract class CompilerBase implements ICompiler {
    * Next.js). Every other target refuses the trait (R14).
    */
   protected handlesHouseTape(): boolean {
+    return false;
+  }
+
+  /** True only for targets with templates of their own. Every other is given objects already filled in. */
+  protected knowsTemplates(): boolean {
     return false;
   }
 

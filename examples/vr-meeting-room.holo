@@ -103,12 +103,12 @@ composition "VR Meeting Room" {
     scale: [0.42, 0.1, 0.42]
 
     // Backrest sits at the BACK edge of the seat (+z in the chair's own frame),
-    // so a chair rotated to yaw=180 puts its back to the viewer and its face
+    // so a chair that is not turned has its back to the viewer and its face
     // to the screen.
     object "Backrest" {
       geometry: "cube"
-      position: [0, 2.6, 2.0]
-      scale: [1.0, 5.0, 0.18]
+      position: [0, 0.5, 0.2]
+      scale: [0.42, 0.55, 0.05]
       material: "ChairUpholstery"
     }
   }
@@ -150,7 +150,7 @@ composition "VR Meeting Room" {
   // straight down the table at the presentation wall.
   object "HeadChair" using "Chair" {
     position: [0, 0.5, 1.9]
-    rotation: [0, 180, 0]
+    rotation: [0, 0, 0]
     scale: [0.48, 0.55, 0.48]
   }
 
@@ -201,20 +201,20 @@ composition "VR Meeting Room" {
 
     object "Carafe" {
       geometry: "cylinder"
-      position: [0, 1.15, -0.35]
+      position: [0, 0.75, -0.35]
       scale: [0.5, 0.6, 0.5]
       color: "#20242b"
       material: { metalness: 0.85, roughness: 0.2 }
     }
     object "CupA" {
       geometry: "cylinder"
-      position: [0, 1.1, 0.15]
+      position: [0, 0.59, 0.15]
       scale: [0.28, 0.28, 0.28]
       color: "#e8e2d6"
     }
     object "CupB" {
       geometry: "cylinder"
-      position: [0, 1.1, 0.45]
+      position: [0, 0.59, 0.45]
       scale: [0.28, 0.28, 0.28]
       color: "#e8e2d6"
     }

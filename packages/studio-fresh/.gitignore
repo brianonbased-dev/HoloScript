@@ -1,0 +1,8 @@
+.next/
+next-env.d.ts
+# written by `next dev`; not part of the package
+AGENTS.md
+CLAUDE.md
+.lock-plant/
+# scenes shared on your own computer (pnpm run home)
+.home/

@@ -178,7 +178,7 @@ composition "Starfighter" {
         object "PodSensor" {
           geometry: "sphere"
           position: [0, 0.55, 0]
-          scale: [0.9, 0.9, 0.9]
+          scale: [0.15, 0.15, 0.15]
           color: "#ffaa33"
           material: { emissive: "#ffaa33", emissiveIntensity: 2.2 }
         }
@@ -203,20 +203,20 @@ composition "Starfighter" {
       object "LeftNozzle" {
         geometry: "cylinder"
         position: [0, -0.6, 0]
-        scale: [1.1, 0.15, 1.1]
+        scale: [0.33, 0.15, 0.33]
         color: "#222222"
         material: { metalness: 0.95 }
       }
       object "LeftThrust" using "ThrustBlue" {
         geometry: "cone"
         position: [0, -0.9, 0]
-        scale: [0.8, 1.2, 0.8]
+        scale: [0.24, 1.2, 0.24]
         color: "#00aaff"
       }
       object "LeftThrustCore" using "ThrustCore" {
         geometry: "sphere"
         position: [0, -0.7, 0]
-        scale: [0.3, 0.3, 0.3]
+        scale: [0.1, 0.1, 0.1]
         color: "#ffffff"
 
         point_light "LeftThrustGlow" {
@@ -238,20 +238,20 @@ composition "Starfighter" {
       object "RightNozzle" {
         geometry: "cylinder"
         position: [0, -0.6, 0]
-        scale: [1.1, 0.15, 1.1]
+        scale: [0.33, 0.15, 0.33]
         color: "#222222"
         material: { metalness: 0.95 }
       }
       object "RightThrust" using "ThrustBlue" {
         geometry: "cone"
         position: [0, -0.9, 0]
-        scale: [0.8, 1.2, 0.8]
+        scale: [0.24, 1.2, 0.24]
         color: "#00aaff"
       }
       object "RightThrustCore" using "ThrustCore" {
         geometry: "sphere"
         position: [0, -0.7, 0]
-        scale: [0.3, 0.3, 0.3]
+        scale: [0.1, 0.1, 0.1]
         color: "#ffffff"
 
         point_light "RightThrustGlow" {
@@ -277,7 +277,7 @@ composition "Starfighter" {
         geometry: "cylinder"
         position: [0, -0.55, -0.5]
         rotation: [90, 0, 0]
-        scale: [1.6, 0.4, 1.6]
+        scale: [0.14, 0.4, 0.14]
         color: "#222222"
       }
       object "SpineTailLight" {

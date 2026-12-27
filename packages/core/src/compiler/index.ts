@@ -40,8 +40,8 @@ export type {
 export type { R3FNode, SceneIRNode, AssetMaturity } from './scene-ir-types';
 export { SceneIRCompiler } from './SceneIRCompiler';
 export type { SceneIRCompilerOptions, QualityTier } from './SceneIRCompiler';
-export { emitSceneIRTsx } from './SceneIRTsxEmitter';
-export type { SceneIRTsxEmitterOptions } from './SceneIRTsxEmitter';
+export { emitSceneIRTsx, emitSceneWindowTsx, toPlainSceneIR } from './SceneIRTsxEmitter';
+export type { SceneIRTsxEmitterOptions, SceneWindowTsxOptions } from './SceneIRTsxEmitter';
 export type { HolomapPointCloudPayload } from './HolomapExportPayload';
 export {
   SCIENTIFIC_COLOR_MAPS,
@@ -601,6 +601,9 @@ export type {
 
 // Dialect boot (registers all compilers as dialects)
 export { registerBuiltinDialects } from './registerBuiltinDialects';
+
+// What a target that cannot make holes leaves out
+export { lostCuts } from './lostCuts';
 
 // Unreal PCG graph compiler
 export {

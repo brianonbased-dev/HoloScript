@@ -30,7 +30,8 @@
  *   the .tsx surface keeps growing.
  *
  * WHAT IT DOES (read-only, no install, no network):
- *   - Walks each production render root (default: packages/r3f-renderer/src, packages/studio/src).
+ *   - Walks each production render root (default: packages/r3f-renderer/src, packages/studio/src,
+ *     packages/studio-fresh).
  *   - Collects every .tsx EXCEPT compiler examples (path contains __tests__/fixtures/examples,
  *     or basename matches *.test/*.spec/*.stories/*.example.tsx) — those are the legitimate
  *     exception and are always allowed.
@@ -67,7 +68,11 @@ const rootIdx = args.indexOf('--root');
 const ROOT = rootIdx >= 0 ? args[rootIdx + 1] : process.cwd();
 const rootsIdx = args.indexOf('--roots');
 const RENDER_ROOTS = (
-  rootsIdx >= 0 ? args[rootsIdx + 1] : 'packages/r3f-renderer/src,packages/studio/src'
+  rootsIdx >= 0
+    ? args[rootsIdx + 1]
+    : // studio-fresh (Studio started over, 2026-12-20) is a whole package root: its pages/
+      // folder is the render surface, and a new package left off this list is never checked.
+      'packages/r3f-renderer/src,packages/studio/src,packages/studio-fresh'
 )
   .split(',')
   .map((s) => s.trim())

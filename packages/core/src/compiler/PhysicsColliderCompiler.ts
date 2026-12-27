@@ -20,9 +20,9 @@ import type {
   HoloComposition,
   HoloObjectDecl,
   HoloSpatialGroup,
-  HoloTemplate,
   HoloValue,
 } from '../parser/HoloCompositionTypes';
+import { fillTemplates } from './fillTemplates';
 import { resolveGeometry } from './render-modules/geometry-registry';
 import { resolveGeometryRole } from './render-modules/geometry-purpose';
 import { resolveCollider, type ColliderDescriptor } from './render-modules/collider-extraction';
@@ -64,7 +64,6 @@ export interface PhysicsWorld {
 }
 
 export class PhysicsColliderCompiler {
-  private templatesByName: Map<string, HoloTemplate> = new Map();
 
   /** Compile a composition to a physics-world descriptor (pretty JSON string). */
   compile(composition: HoloComposition): string {
@@ -73,9 +72,7 @@ export class PhysicsColliderCompiler {
 
   /** Compile to the structured descriptor (for programmatic use / tests). */
   compileToObject(composition: HoloComposition): PhysicsWorld {
-    this.templatesByName = new Map(
-      (composition.templates ?? []).map((t) => [t.name, t] as [string, HoloTemplate])
-    );
+    composition = fillTemplates(composition);
     const colliders: PhysicsCollider[] = [];
     const walk = (objs: HoloObjectDecl[] | undefined, offset: number[]): void => {
       for (const obj of objs ?? []) {
@@ -155,16 +152,7 @@ export class PhysicsColliderCompiler {
     };
   }
 
-  // Template-aware property read (mirrors WebGPUCompiler.findObjProp) so objects that
-  // carry geometry/purpose/scale on a `using "Template"` resolve the same way.
   private findProp(obj: HoloObjectDecl, key: string): HoloValue | undefined {
-    const own = obj.properties?.find((p) => p.key === key)?.value;
-    if (own !== undefined) return own as HoloValue;
-    if (obj.template) {
-      const tpl = this.templatesByName.get(obj.template);
-      const fromTemplate = tpl?.properties?.find((p) => p.key === key)?.value;
-      if (fromTemplate !== undefined) return fromTemplate as HoloValue;
-    }
-    return undefined;
+    return obj.properties?.find((p) => p.key === key)?.value as HoloValue | undefined;
   }
 }

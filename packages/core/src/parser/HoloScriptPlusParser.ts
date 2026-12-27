@@ -10,6 +10,7 @@
  * @version 1.0.0
  */
 
+import { TRAIT_ALIAS_CODE, settleTraitAliases } from '../validation/TraitAliases';
 import type {
   ASTProgram,
   HSPlusDirective,
@@ -1565,6 +1566,10 @@ export class HoloScriptPlusParser {
       hasVRTraits: this.hasVRTraits,
       hasControlFlow: this.hasControlFlow,
     } as unknown as ASTProgram;
+
+    for (const { message, hint, loc } of settleTraitAliases(ast)) {
+      this.warnings.push({ severity: 'warning', code: TRAIT_ALIAS_CODE, message, suggestion: hint, line: loc?.line ?? 1, column: loc?.column ?? 1 });
+    }
 
     return {
       success: this.errors.length === 0,

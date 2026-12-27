@@ -6306,6 +6306,19 @@ export interface SceneIRTsxEmitterOptions {
 
 export function emitSceneIRTsx(root: R3FNode, options?: SceneIRTsxEmitterOptions): string;
 
+export interface SceneWindowTsxOptions {
+  componentName?: string;
+  sourcePath?: string;
+  /** Colour behind the scene: the window composition's environment \`background\`. */
+  background?: string;
+}
+
+/** A live 3D window: camera and lights from the window composition, the scene as a \`scene\` prop. */
+export function emitSceneWindowTsx(windowRoot: R3FNode, options?: SceneWindowTsxOptions): string;
+
+/** The scene as plain data that survives JSON (trait maps become plain objects). */
+export function toPlainSceneIR(root: R3FNode): unknown;
+
 export type PerceptualColorPassSource = 'palette' | 'gradient' | 'color_map';
 export interface PerceptualGradientStop { t: number; color: string; }
 export interface PerceptualColorPassOptions {
@@ -6420,6 +6433,8 @@ export const DialectRegistry: {
   readonly size: number;
 };
 export declare function registerBuiltinDialects(): void;
+/** What a target that cannot make holes leaves out, in a sentence. */
+export declare function lostCuts(composition: any, target: string): string[];
 export declare function absorbFMU(input: any): any;
 export declare function streamWorldTiles(composition: any, options?: any): any;
 export class USDPhysicsCompiler extends CompilerBase { constructor(options?: any); compile(ast: any, token: CompilerToken): any; }
@@ -7804,6 +7819,8 @@ const publicSubpathDeclarationAliases = [
   { name: 'traits/sensor-sampling.d.ts', target: './SensorSamplingTrait.js' },
   { name: 'traits/transaction.d.ts', target: './TransactionTrait.js' },
   { name: 'matter/index.d.ts', target: './StagedMatter.js' },
+  { name: 'compiler/scene-render-helpers.d.ts', target: './SceneRenderHelpers.js' },
+  { name: 'compiler/scene-ir.d.ts', target: './SceneIREntry.js' },
 ];
 
 for (const { name, target } of publicSubpathDeclarationAliases) {
