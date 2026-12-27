@@ -77,8 +77,10 @@ production, a house unit and a car are vaults of the same class: key
 material sealed in the device, answering borrows under §4, never
 exporting keys. The vault class is defined by the root and the
 station, not by the Jetson specifically; the Jetson is this house's
-first instance of it. What is *not* a vault matters as much — see §4
-for the phone.
+first instance of it. What is *not* a vault matters as much — and
+Joseph extended the point the same night: "Not just a phone but a
+robot." Everything that moves and acts is a user of the vault, never
+a vault itself; §4 states the borrower class and its consequences.
 
 ## 4. Temporary credential access is the access model
 
@@ -97,13 +99,20 @@ A user, a device, or an agent box that needs a key receives a
    receipt id, kills it — durably, so the revocation survives restarts
    and is honored by every path that would accept the credential.
 
-**The phone is a user, not a vault.** Under Joseph's production
-framing (§3), the Android phone borrows temporary credentials like
-any other user or agent box; it holds no key material of its own.
-The consequence is the model's proof of worth: **a lost phone holds
-no keys** — its borrows are revoked in one act each, and nothing is
-stolen with the device. Any design that puts a key at rest on the
-phone is outside this plan.
+**Users move; vaults stay home.** Under Joseph's production framing
+(§3, extended 2026-12-27: "Not just a phone but a robot"), the
+borrower class is everything that moves and acts — **phones, robots,
+and agent boxes** — and none of them is a vault. A phone borrows
+temporary credentials like any other user and holds no key material
+of its own; the consequence is the model's proof of worth: **a lost
+phone holds no keys** — its borrows are revoked in one act each, and
+nothing is stolen with the device. A robot borrows the same way,
+scoped by the model's own grammar: named for that robot, scoped to
+the job it is on, expiring when the job ends, revocable mid-job in
+one act — so a robot carries exactly the keys its current work needs
+and no others, and a stopped or repurposed robot's access ends with
+its job. Any design that puts a key at rest on a phone, a robot, or
+an agent box is outside this plan.
 
 **The production precedent is the Live Window house-test seat**
 (2026-12-26): a key minted for the test seat → scoped read-only access
