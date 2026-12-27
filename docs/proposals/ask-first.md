@@ -22,4 +22,4 @@ What is known to be safe is listed: how a thing looks, its size, and where and h
 
 This errs towards asking: "wipe the cup" gets a question. A safe word used for something that cannot be undone still gets a guess that is said ("make the cup a bowl"), and something new put on a thing goes to the AI ("add a handle to the cup").
 
-Not done: only English, only the first world of a scene. "Left" and "right" are the scene's own and not the view's, so they are the other way round from behind. Shapes with no name in the scene cannot be meant. The real house AI was not tried.
+Not done: only English, only the first world of a scene. "Left" and "right" are the scene's own and not the view's, so they are the other way round from behind. Shapes with no name in the scene cannot be meant. The real house AI was not tried. One more known limit: "all but the left one" — when two things are equally far left, both are left out, and nothing says so.
