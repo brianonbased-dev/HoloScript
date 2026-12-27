@@ -82,6 +82,22 @@ Joseph extended the point the same night: "Not just a phone but a
 robot." Everything that moves and acts is a user of the vault, never
 a vault itself; §4 states the borrower class and its consequences.
 
+**The car vault is a safe-class vault, with an emergency burn**
+(Joseph, 2026-12-27: "For cars we can do like a car safe with
+emergency burn"). A vault that travels in the world — the car —
+carries a risk the house unit does not: it can be taken. So the car
+vault holds the safe's last property: on the named emergency
+conditions it **destroys its own key material irreversibly**. A
+burned vault yields nothing to anyone — not to a thief, not to a
+towing yard, not to a warrant served on the metal. The burn is this
+model's one irreversible act, and its triggers are designed to that
+standard. The design questions are carried as open items in §7 —
+who may order a burn, the false-trigger guard, and recovery — with
+one point already settled by the framing: recovery after a burn runs
+through a peer vault (the house unit re-seeds a replacement), so the
+burn is fatal to the attacker and survivable for the owner, because
+vaults stand behind each other (§7).
+
 ## 4. Temporary credential access is the access model
 
 **Nobody holds keys. Borrowers borrow.**
@@ -175,6 +191,17 @@ step arrives. None of them blocks steps 1–3.
 - **Audit cadence.** The store already records `last_used_at`; the
   cadence and form of the unused-key and borrower reports are a house
   decision owed at step 2.
+- **The car vault's emergency burn (§3).** Three design questions,
+  owed before any car vault ships, none blocking the house vault:
+  (1) *Burn authority* — the owner's order; the vault itself on
+  tamper evidence; a kill signal from a peer vault: which of these,
+  and in what combination. (2) *The false-trigger guard* — an
+  accident is not an attack: crash forces alone never burn; the
+  trigger set must distinguish theft and tamper from a fender-bender,
+  because the act cannot be undone. (3) *Recovery after a burn* —
+  settled in direction by §3 (a peer vault re-seeds a replacement);
+  the re-seed ceremony itself — what the owner proves, what the peer
+  checks — is the open design work.
 
 ## 8. First steps (in order)
 
