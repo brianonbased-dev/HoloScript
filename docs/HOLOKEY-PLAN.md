@@ -70,6 +70,16 @@ Jetson never moves for another product's convenience (the December
 Studio ruling); the Jetson backup is the vault's floor, not its copy —
 a key's only home is the vault, per §5.
 
+**The production shape (Joseph's framing, 2026-12-27): "in production
+a house unit and car can be vaults and the android, a user."** A vault
+is stationary hardware with a hardware root — the Jetson today; in
+production, a house unit and a car are vaults of the same class: key
+material sealed in the device, answering borrows under §4, never
+exporting keys. The vault class is defined by the root and the
+station, not by the Jetson specifically; the Jetson is this house's
+first instance of it. What is *not* a vault matters as much — see §4
+for the phone.
+
 ## 4. Temporary credential access is the access model
 
 **Nobody holds keys. Borrowers borrow.**
@@ -86,6 +96,14 @@ A user, a device, or an agent box that needs a key receives a
 4. **Revocable in one act.** One revocation, naming the credential's
    receipt id, kills it — durably, so the revocation survives restarts
    and is honored by every path that would accept the credential.
+
+**The phone is a user, not a vault.** Under Joseph's production
+framing (§3), the Android phone borrows temporary credentials like
+any other user or agent box; it holds no key material of its own.
+The consequence is the model's proof of worth: **a lost phone holds
+no keys** — its borrows are revoked in one act each, and nothing is
+stolen with the device. Any design that puts a key at rest on the
+phone is outside this plan.
 
 **The production precedent is the Live Window house-test seat**
 (2026-12-26): a key minted for the test seat → scoped read-only access
@@ -134,7 +152,14 @@ step arrives. None of them blocks steps 1–3.
   the device tier's TPM both die with the machine as things stand.
   Joseph's recovery path (keys are his gate) is owed before the vault
   is the *only* home of anything the house cannot re-issue. The Jetson
-  backup's role in recovery is part of the same question.
+  backup's role in recovery is part of the same question. First real
+  material, from the production framing (§3): **vaults can stand
+  behind each other** — a house unit and a car, as vaults of the same
+  class, can hold recovery shares for one another, so one vault's
+  death is survivable from its peer without any key ever existing
+  outside a hardware root. The share scheme (how many peers, what
+  threshold) is the open part; the direction is settled by the
+  framing.
 - **Whether outsiders ever borrow.** Riders' agents and other families
   drawing through the door is not ruled in or out by the spine ruling;
   the house-only default stands until Joseph rules otherwise.
