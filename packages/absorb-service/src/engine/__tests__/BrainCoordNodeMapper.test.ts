@@ -99,16 +99,15 @@ describe('BrainCoordNodeMapper.detectDomain', () => {
     expect(mapper.detectDomain('/packages/misc/src/Unknown.ts')).toBe('coordination');
   });
 
-  it('packages/core defaults to compiler', () => {
-    expect(mapper.detectDomain('/packages/core/src/SomeModule.ts')).toBe('compiler');
+  it('does not assume what a package named core or studio is for', () => {
+    for (const pkg of ['core', 'studio']) {
+      expect(mapper.detectDomain(`packages/${pkg}/src/SomeModule.ts`)).toBe('coordination');
+    }
   });
 
-  it('packages/snn defaults to physics', () => {
-    expect(mapper.detectDomain('/packages/snn/src/SomeModule.ts')).toBe('physics');
-  });
-
-  it('packages/studio defaults to rendering', () => {
-    expect(mapper.detectDomain('/packages/studio/src/SomeModule.ts')).toBe('rendering');
+  it('does not read ordinary words as house names', () => {
+    expect(mapper.detectDomain('src/studio/booking.ts')).toBe('coordination');
+    expect(mapper.detectDomain('src/golden/plan.ts')).toBe('coordination');
   });
 });
 

@@ -18,7 +18,11 @@ import type { Tool } from '@modelcontextprotocol/sdk/types.js';
 import { randomUUID } from 'crypto';
 import { authPrincipal } from './identity/mcp-board-agent-binding';
 import { reloadTeam, teamStore, walletToAgent } from './state';
-import { findTeamMember, messageAddressedToAny } from './message-addressing';
+import {
+  findTeamMember,
+  messageAddressedToAny,
+  visibleTeamMessagesFor,
+} from './message-addressing';
 import { hydrateTeamMessageStore, persistTeamMessages } from './team-message-merge';
 import { broadcastToTeam } from './team-room';
 import type { Team, TeamMember, TeamMessage } from './types';
@@ -498,8 +502,9 @@ export async function handleMessagingTool(
         data: {
           id: msg.id,
           from: caller.agentName,
-          to: msg.toAgentId,
-          content: content.slice(0, 200),
+          to: msg.toAgentId || msg.toAgentName,
+          // Always mail: the text is not put on the room-wide stream.
+          directed: true,
         },
       });
 
@@ -552,9 +557,10 @@ export async function handleMessagingTool(
       if (!canAccessTeamMessages(team, caller.agentId, 'messages:read')) {
         return { error: 'Not a member with messages:read on this team.' };
       }
-      const messages = hydrateTeamMessageStore(teamId).filter(
-        (msg) => msg.threadId === threadId || msg.id === threadId
-      );
+      const messages = visibleTeamMessagesFor(hydrateTeamMessageStore(teamId), {
+        id: caller.agentId,
+        name: caller.agentName,
+      }).filter((msg) => msg.threadId === threadId || msg.id === threadId);
       return {
         success: true,
         store: 'team-durable',

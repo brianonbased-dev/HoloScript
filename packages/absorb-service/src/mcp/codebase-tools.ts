@@ -15,6 +15,8 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 import { execFileSync } from 'child_process';
+import { atomicWritePartsSync, fsyncDirectoryBestEffort, readFileParts } from './file-parts';
+import { readGraphEnvelope } from './graph-envelope';
 import { createHash } from 'crypto';
 import { createRequire } from 'module';
 import { Worker } from 'worker_threads';
@@ -30,6 +32,12 @@ import {
 } from './graph-rag-tools';
 import { ABSORB_CODEBASE_LOAD_ERROR, ABSORB_HOLO_ABSORB_REPO_HINT } from './graph-rag-prerequisite';
 import { absorbRootRefusal } from '../engine/absorb-root-policy';
+import {
+  isOutsideGit,
+  listPlainFolder,
+  namesSkippedWhenTracked,
+  UPLOAD_FOLDER_PREFIX,
+} from '../engine/project-files';
 import {
   buildGraphRAGEmbeddingPolicyReceipt,
   coerceNativeGraphRAGProvider,
@@ -50,12 +58,13 @@ import {
 } from './absorb-refresh-checkpoint';
 import type { EmbeddingProviderName } from '../engine/providers/EmbeddingProvider';
 import type { EmbeddingRefreshReceipt } from '../engine/EmbeddingIndex';
-import type { CommunityAwareImpactReceipt } from '../engine/CodebaseGraph';
+import type { CodebaseGraph, CommunityAwareImpactReceipt } from '../engine/CodebaseGraph';
 import type { ScanPlan } from '../engine/CodebaseScanner';
-import type { ScanResult } from '../engine/types';
+import type { ScanResult, SecretRedaction } from '../engine/types';
 import { detectLanguage, getSupportedLanguages } from '../engine/adapters';
 import { auditHoloAbsorbManifest, buildHoloAbsorbManifest } from '../holoabsorb/index';
 import { absorbArgsHavePageExtract, foldObservedPageIntoAbsorbArgs } from './absorb-page-extract';
+import { resolveOrchestratorUrl } from './orchestrator-endpoint';
 import { isPremiumRow, premiumTeaser } from './premium-view';
 
 // =============================================================================
@@ -97,6 +106,7 @@ interface CodebaseModule {
   createEmbeddingProvider: DynamicFn;
   /** HoloGraph Phase 2 — maps symbols to MNI152 brain coordinates */
   BrainCoordNodeMapper: DynamicCtor;
+  readPackageDomains: DynamicFn;
 }
 
 interface AbsorbScanBatchSummary {
@@ -2516,6 +2526,10 @@ const CACHE_MAX_AGE_MS = 24 * 60 * 60 * 1000; // 24 hours
 // never be authoritative by coverage. Keep the scan bounded for laptop/edge
 // nodes while leaving enough headroom for the current monorepo.
 const DEFAULT_SCAN_MAX_FILES = 20_000;
+// A capped graph cannot answer searches, so a project somewhat above the default
+// is scanned whole unless the caller set maxFiles. Far above it, a whole scan
+// needs more memory than most machines have, so that stays the caller's choice.
+const AUTO_SCAN_MAX_FILES = 40_000;
 const DEFAULT_SCAN_MAX_FILE_SIZE = 1024 * 1024;
 const FILE_HASH_FRESHNESS_SAMPLE_LIMIT = 10;
 const GRAPH_UNAVAILABLE_RECEIPT_SCHEMA = 'holoscript.codebase.graph-unavailable-receipt.v0.1.0';
@@ -2641,8 +2655,11 @@ interface GraphRootAuthorityPin {
  * 1 (implicit, no field): before re-export import edges and .js -> .ts import
  *   resolution (claudecode/holoci-uses-absorb 4ffa25628).
  * 2: re-exports are import edges; ./x.js resolves to x.ts.
+ * 3: keys and passwords are masked before parsing (engine/secret-guard.ts).
+ * 4: files no parser covers carry their text in passages (engine/text-chunks.ts).
+ * 5: code files carry their distinct words, so search finds them by what is inside.
  */
-export const GRAPH_EXTRACTOR_VERSION = 2;
+export const GRAPH_EXTRACTOR_VERSION = 5;
 
 /** The last cache refused for an older extractor, so status can say why it found none. */
 let lastOutdatedGraphCache: { cacheFile: string; found: number; required: number } | null = null;
@@ -2711,6 +2728,8 @@ interface GraphScanPolicy {
 
 interface NormalizedCoveragePolicy {
   names: Set<string>;
+  /** The same for files that git tracks. */
+  trackedNames: Set<string>;
   suffixes: string[];
   pathFragments: string[];
   nameFragments: string[];
@@ -2798,7 +2817,7 @@ interface SemanticIndexReadinessReceipt {
 
 interface GraphCoverageStatus {
   available: boolean;
-  source: 'git-ls-files' | 'git-ls-files-cached-and-others' | 'unavailable';
+  source: 'git-ls-files' | 'git-ls-files-cached-and-others' | 'folder-walk' | 'unavailable';
   candidateDefinition?: 'scanner-eligible-files-v1';
   languages?: string[];
   graphFileCount: number;
@@ -2823,6 +2842,8 @@ interface GraphCoverageStatus {
   missingGraphFileSample?: string[];
   unexpectedGraphFileSample?: string[];
   rootCount?: number;
+  /** Outside git only: folders left out that may hold the project's own files. */
+  skippedFolders?: string[];
   error?: string;
 }
 
@@ -2839,6 +2860,8 @@ interface GitCoverageCensus {
   files: Set<string>;
   gitVisibleFileCount: number;
   exclusions: GraphCoverageExclusionCounts;
+  /** Set only for a folder outside git, which is walked. */
+  skippedFolders?: string[];
 }
 
 type GraphFileHashFreshnessReason =
@@ -3125,6 +3148,50 @@ function scanPolicyKey(policy?: GraphScanPolicy | null): string {
   return JSON.stringify(normalizeScanPolicy(policy));
 }
 
+/**
+ * Identity a half-finished scan must match to be resumed. It includes the
+ * extractor version, or a resumed scan would mix in batches extracted the old way.
+ */
+export function checkpointScanPolicyHash(
+  policy?: GraphScanPolicy | null,
+  extractorVersion: number = GRAPH_EXTRACTOR_VERSION
+): string {
+  return `extractor-v${extractorVersion}:${scanPolicyKey(policy)}`;
+}
+
+/** What the scan masked, for the caller: counts and places, never values. */
+function secretRedactionFields(scanStats?: { secretRedactions?: SecretRedaction[] }): {
+  secretRedactions?: { count: number; files: string[]; filesOmitted?: number; hint: string };
+} {
+  const redactions = scanStats?.secretRedactions ?? [];
+  if (redactions.length === 0) return {};
+  const files = [...new Set(redactions.map((redaction) => redaction.file))].sort();
+  const shown = files.slice(0, 20);
+  return {
+    secretRedactions: {
+      count: redactions.length,
+      files: shown,
+      ...(files.length > shown.length && { filesOmitted: files.length - shown.length }),
+      hint: 'Key-shaped text was masked and is not in the index. It is still in these source files: move it out and replace the key.',
+    },
+  };
+}
+
+/** Long text files whose end is not searchable, so a missing answer is not taken for "not there". */
+function textCoverageFields(graph: Pick<CodebaseGraph, 'getFilePaths' | 'getFile'> | null): {
+  textCutShort?: { count: number; files: string[]; hint: string };
+} {
+  const cut = graph?.getFilePaths().filter((file) => graph.getFile(file)?.textCutShort) ?? [];
+  if (cut.length === 0) return {};
+  return {
+    textCutShort: {
+      count: cut.length,
+      files: cut.sort().slice(0, 20),
+      hint: 'Only the start of these long files is searchable. Read the file itself for the rest.',
+    },
+  };
+}
+
 function scanPoliciesEqual(
   first?: GraphScanPolicy | null,
   second?: GraphScanPolicy | null
@@ -3298,6 +3365,7 @@ function buildCoveragePolicy(policy?: GraphScanPolicy | null): NormalizedCoverag
 
   return {
     names,
+    trackedNames: namesSkippedWhenTracked(names, receipt.exclude),
     suffixes: Array.from(new Set(suffixes)),
     pathFragments: Array.from(new Set(pathFragments)),
     nameFragments: Array.from(new Set(nameFragments)),
@@ -3317,8 +3385,10 @@ type CoveragePathExclusionReason = 'pathPolicy' | 'nonAbsorbableExtension' | 'la
 
 function coveragePathExclusionReason(
   filePath: string,
-  policy: NormalizedCoveragePolicy
+  policy: NormalizedCoveragePolicy,
+  tracked = false
 ): CoveragePathExclusionReason | null {
+  const names = tracked ? policy.trackedNames : policy.names;
   const normalizedPath = filePath.replace(/\\/g, '/');
   const segments = normalizedPath.split('/').filter(Boolean);
   for (const segment of segments) {
@@ -3326,11 +3396,11 @@ function coveragePathExclusionReason(
     if (!policy.includeHidden && lowerSegment.startsWith('.') && lowerSegment !== '.') {
       return 'pathPolicy';
     }
-    if (policy.names.has(lowerSegment)) return 'pathPolicy';
+    if (names.has(lowerSegment)) return 'pathPolicy';
   }
 
   const basename = path.basename(normalizedPath).toLowerCase();
-  if (policy.names.has(basename)) return 'pathPolicy';
+  if (names.has(basename)) return 'pathPolicy';
   if (policy.suffixes.some((suffix) => basename.endsWith(suffix))) return 'pathPolicy';
   if (policy.nameFragments.some((fragment) => basename.includes(fragment))) return 'pathPolicy';
   const pathProbe = `/${normalizedPath}`.toLowerCase();
@@ -3353,8 +3423,20 @@ function coveragePathExclusionReason(
   return null;
 }
 
-function isCoverageExcludedPath(filePath: string, policy: NormalizedCoveragePolicy): boolean {
-  return coveragePathExclusionReason(filePath, policy) !== null;
+function isCoverageExcludedPath(
+  filePath: string,
+  policy: NormalizedCoveragePolicy,
+  tracked = false
+): boolean {
+  return coveragePathExclusionReason(filePath, policy, tracked) !== null;
+}
+
+function walkPlainFolder(rootDir: string, policy: NormalizedCoveragePolicy) {
+  // Asked as a file with a harmless name, so that only the folder's own path decides.
+  return listPlainFolder(
+    rootDir,
+    (folder) => coveragePathExclusionReason(`${folder}/a.md`, policy) === 'pathPolicy'
+  );
 }
 
 function listGitAbsorbableFiles(
@@ -3363,18 +3445,21 @@ function listGitAbsorbableFiles(
   includeUntracked: boolean
 ): GitCoverageCensus | null {
   const policy = buildCoveragePolicy(scanPolicy);
-  try {
-    const args = ['ls-files', '--cached'];
-    if (includeUntracked) args.push('--others', '--exclude-standard');
-    args.push('-z');
-    const output = execFileSync('git', args, {
+  const list = (...which: string[]): string[] =>
+    execFileSync('git', ['ls-files', ...which, '-z'], {
       cwd: rootDir,
       encoding: 'utf-8',
       windowsHide: true,
       stdio: ['pipe', 'pipe', 'pipe'],
       maxBuffer: 64 * 1024 * 1024,
-    });
-    const entries = output.split('\0').filter((line) => line.length > 0);
+    })
+      .split('\0')
+      .filter((line) => line.length > 0);
+  try {
+    const plain = isOutsideGit(rootDir) ? walkPlainFolder(rootDir, policy) : null;
+    const tracked = new Set(plain ? [] : list('--cached'));
+    const others = plain?.files ?? (includeUntracked ? list('--others', '--exclude-standard') : []);
+    const entries = [...tracked, ...others];
     const files = new Set<string>();
     const exclusions: GraphCoverageExclusionCounts = {
       pathPolicy: 0,
@@ -3385,7 +3470,7 @@ function listGitAbsorbableFiles(
       total: 0,
     };
     for (const line of entries) {
-      const exclusionReason = coveragePathExclusionReason(line, policy);
+      const exclusionReason = coveragePathExclusionReason(line, policy, tracked.has(line));
       if (exclusionReason) {
         exclusions[exclusionReason] += 1;
         exclusions.total += 1;
@@ -3414,6 +3499,7 @@ function listGitAbsorbableFiles(
       files,
       gitVisibleFileCount: entries.length,
       exclusions,
+      ...(plain && { skippedFolders: plain.skippedFolders }),
     };
   } catch {
     return null;
@@ -3525,8 +3611,15 @@ function buildGraphCoverageStatus(
     : Math.max(0, safeGraphFileCount - expectedGraphFileCount);
   return {
     available: true,
-    source: policy.includeUntracked ? 'git-ls-files-cached-and-others' : 'git-ls-files',
+    source: workspaceCandidates.skippedFolders
+      ? 'folder-walk'
+      : policy.includeUntracked
+        ? 'git-ls-files-cached-and-others'
+        : 'git-ls-files',
     candidateDefinition: 'scanner-eligible-files-v1',
+    ...(workspaceCandidates.skippedFolders?.length && {
+      skippedFolders: workspaceCandidates.skippedFolders.slice(0, 20),
+    }),
     ...(policy.receipt.languages && { languages: policy.receipt.languages }),
     graphFileCount: safeGraphFileCount,
     trackedGitVisibleFileCount: trackedCandidates.gitVisibleFileCount,
@@ -4027,6 +4120,20 @@ interface ReuseScanPolicyResolution {
   promotedCappedMaxFiles: boolean;
 }
 
+/** The default cap, raised to the project's file count when that is within reach. */
+export function raiseDefaultFileCap(
+  rootDirs: string[],
+  policy: GraphScanPolicy,
+  autoLimit = AUTO_SCAN_MAX_FILES
+): GraphScanPolicy {
+  const { source, selectedCandidateCount } = buildGraphCoverageStatusForRoots(rootDirs, 0, policy);
+  // Only for a project: a folder outside git can be anything, even a whole disk.
+  const count = source.startsWith('git-') ? Number(selectedCandidateCount) : 0;
+  return count > DEFAULT_SCAN_MAX_FILES && count <= autoLimit
+    ? { ...policy, maxFiles: count }
+    : policy;
+}
+
 /**
  * Resolve the scan policy for a same-root cache reuse.
  *
@@ -4092,7 +4199,17 @@ function collectGitWorktreeEntries(
   const policy = buildCoveragePolicy(scanPolicy);
   if (!policy.respectGitIgnore) return null;
 
+  // Without git there is no list of changes, so every file is one.
+  const untracked = new Set<string>();
+  const paths = new Set<string>();
   try {
+    if (isOutsideGit(rootDir)) {
+      for (const filePath of walkPlainFolder(rootDir, policy).files) {
+        paths.add(filePath);
+        untracked.add(filePath);
+      }
+      return hashWorktreePaths(rootDir, policy, paths, untracked);
+    }
     const output = execFileSync(
       'git',
       ['status', '--porcelain=v1', '-z', '--untracked-files=all'],
@@ -4105,13 +4222,13 @@ function collectGitWorktreeEntries(
       }
     );
     const records = output.split('\0').filter(Boolean);
-    const paths = new Set<string>();
 
     for (let index = 0; index < records.length; index += 1) {
       const record = records[index]!;
       if (record.length < 4) continue;
       const status = record.slice(0, 2);
       const filePath = record.slice(3).replace(/\\/g, '/');
+      if (status === '??') untracked.add(filePath);
       if (!(status === '??' && !policy.includeUntracked)) paths.add(filePath);
 
       // Porcelain -z emits the second rename/copy path as the next NUL record.
@@ -4121,25 +4238,34 @@ function collectGitWorktreeEntries(
       }
     }
 
-    const entries = new Map<string, string>();
-    for (const filePath of Array.from(paths).sort()) {
-      if (isCoverageExcludedPath(filePath, policy)) continue;
-      const resolvedFile = resolveCachedGraphFilePath(rootDir, filePath);
-      if (!resolvedFile) continue;
-      try {
-        const stat = fs.statSync(resolvedFile);
-        if (!stat.isFile() || stat.size > policy.maxFileSize) continue;
-        const hash = createHash('sha256').update(fs.readFileSync(resolvedFile)).digest('hex');
-        entries.set(filePath, hash);
-      } catch {
-        entries.set(filePath, '<deleted>');
-      }
-    }
-
-    return entries;
+    return hashWorktreePaths(rootDir, policy, paths, untracked);
   } catch {
     return null;
   }
+}
+
+function hashWorktreePaths(
+  rootDir: string,
+  policy: NormalizedCoveragePolicy,
+  paths: Set<string>,
+  untracked: Set<string>
+): Map<string, string> {
+  const entries = new Map<string, string>();
+  for (const filePath of Array.from(paths).sort()) {
+    if (isCoverageExcludedPath(filePath, policy, !untracked.has(filePath))) continue;
+    const resolvedFile = resolveCachedGraphFilePath(rootDir, filePath);
+    if (!resolvedFile) continue;
+    try {
+      const stat = fs.statSync(resolvedFile);
+      if (!stat.isFile() || stat.size > policy.maxFileSize) continue;
+      const hash = createHash('sha256').update(fs.readFileSync(resolvedFile)).digest('hex');
+      entries.set(filePath, hash);
+    } catch {
+      entries.set(filePath, '<deleted>');
+    }
+  }
+
+  return entries;
 }
 
 function buildGitWorktreeFingerprint(
@@ -4173,6 +4299,11 @@ function buildCoverageAuthorityCaveats(coverage: GraphCoverageStatus): string[] 
   }
   if ((coverage.missingGraphFiles ?? 0) > 0) {
     caveats.push(`graph_missing_${coverage.missingGraphFiles}_selected_candidates`);
+  }
+  if (coverage.skippedFolders) {
+    caveats.push(
+      `Not read, because folders with these names usually hold output: ${coverage.skippedFolders.join(', ')}. If they hold source, absorb again with includeBuildArtifacts: true (for build, out and dist).`
+    );
   }
   return caveats;
 }
@@ -4588,13 +4719,17 @@ function buildSemanticIndexReadinessReceipt(
     message: graphRagReady
       ? 'HoloGraph cache and HoloEmbed semantic index are ready for this absorb result.'
       : !graphAuthoritative
-        ? 'HoloEmbed completed, but HoloGraph coverage is capped or incomplete, so semantic readiness is withheld for this absorb result.'
+        ? options.graphCoverage?.available === false
+          ? `HoloEmbed completed, but the project's files could not be listed (${options.graphCoverage.error}), so semantic readiness is withheld for this absorb result.`
+          : 'HoloEmbed completed, but HoloGraph coverage is capped or incomplete, so semantic readiness is withheld for this absorb result.'
         : 'HoloGraph cache was updated, but no HoloEmbed semantic index is ready for this absorb result.',
     nextStep: graphRagReady
       ? 'Use holo_semantic_search or holo_ask_codebase with the current GraphRAG index.'
-      : !graphAuthoritative
-        ? 'Rerun holo_absorb_repo without an explicit maxFiles cap (or set maxFiles to the full Git-visible candidate count) before relying on semantic tools.'
-        : 'Run holo_absorb_repo with outputFormat "graph" or "holo" and verify semanticIndexReady before relying on semantic tools.',
+      : !graphAuthoritative && options.graphCoverage?.available === false
+        ? 'Make sure `git status` works in this folder and that respectGitIgnore is not false, then rerun holo_absorb_repo.'
+        : !graphAuthoritative
+          ? 'Rerun holo_absorb_repo without an explicit maxFiles cap (or set maxFiles to the full Git-visible candidate count) before relying on semantic tools.'
+          : 'Run holo_absorb_repo with outputFormat "graph" or "holo" and verify semanticIndexReady before relying on semantic tools.',
     createdAt: new Date().toISOString(),
   };
 }
@@ -4630,25 +4765,6 @@ function buildLocalAdapterRecommendation(
     ],
     note: 'Set --agent/--surface for the active HoloShell seat, or export HOLOSHELL_AGENT_ID/HOLOSHELL_AGENT_SURFACE. Pass the emitted receipt as localCodebaseSnapshotReceipt; if the receipt is hash-only, include matching sourceFiles in the same holo_absorb_repo call.',
   };
-}
-
-function fsyncDirectoryBestEffort(directory: string): void {
-  let descriptor: number | undefined;
-  try {
-    descriptor = fs.openSync(directory, 'r');
-    fs.fsyncSync(descriptor);
-  } catch {
-    // Windows may reject directory handles. File fsync + atomic rename still
-    // preserves process-crash safety; POSIX gets the stronger power-loss fence.
-  } finally {
-    if (descriptor !== undefined) {
-      try {
-        fs.closeSync(descriptor);
-      } catch {
-        // Best-effort durability fence only.
-      }
-    }
-  }
 }
 
 function atomicWriteFileSync(
@@ -4849,10 +4965,6 @@ function saveGraphCache(
   }
 }
 
-function embeddingCacheSha256(buffer: Buffer): string {
-  return createHash('sha256').update(buffer).digest('hex');
-}
-
 function fileHashMapsMatch(
   left: Record<string, string> | undefined,
   right: Record<string, string> | undefined
@@ -4880,13 +4992,10 @@ function readEmbeddingsCacheIdentity(
   try {
     const embeddingsFile = getEmbeddingsFile(rootDir, rootDirs);
     if (!fs.existsSync(embeddingsFile)) return null;
-    const buffer = fs.readFileSync(embeddingsFile);
+    const hash = createHash('sha256');
+    for (const part of readFileParts(embeddingsFile)) hash.update(part);
     const stat = fs.statSync(embeddingsFile);
-    return {
-      sha256: embeddingCacheSha256(buffer),
-      bytes: stat.size,
-      mtimeMs: stat.mtimeMs,
-    };
+    return { sha256: hash.digest('hex'), bytes: stat.size, mtimeMs: stat.mtimeMs };
   } catch {
     return null;
   }
@@ -4898,17 +5007,7 @@ function saveEmbeddingsCache(
   targetPath?: string
 ): EmbeddingCacheIdentity | null {
   try {
-    if (typeof index.serializeBinary === 'function') {
-      const buffer = index.serializeBinary();
-      const embeddingsFile = targetPath ?? getEmbeddingsFile(rootDir);
-      atomicWriteFileSync(embeddingsFile, buffer);
-      const stat = fs.statSync(embeddingsFile);
-      return {
-        sha256: embeddingCacheSha256(buffer),
-        bytes: stat.size,
-        mtimeMs: stat.mtimeMs,
-      };
-    }
+    return atomicWritePartsSync(targetPath ?? getEmbeddingsFile(rootDir), index.binaryParts());
   } catch (err) {
     console.warn(
       `[CacheDebug][codebase] save embeddings miss path=${targetPath ?? getEmbeddingsFile(rootDir)} error=${(err as Error)?.message}`
@@ -5023,14 +5122,10 @@ function publishCacheGeneration(
     } else if (options.reuseCurrentEmbeddings) {
       const currentEmbeddingsFile = getEmbeddingsFile(options.rootDir, options.rootDirs);
       if (fs.existsSync(currentEmbeddingsFile)) {
-        const buffer = fs.readFileSync(currentEmbeddingsFile);
-        atomicWriteFileSync(embeddingsFile, buffer);
-        const stat = fs.statSync(embeddingsFile);
-        embeddingIdentity = {
-          sha256: embeddingCacheSha256(buffer),
-          bytes: stat.size,
-          mtimeMs: stat.mtimeMs,
-        };
+        embeddingIdentity = atomicWritePartsSync(
+          embeddingsFile,
+          readFileParts(currentEmbeddingsFile)
+        );
         publishedEmbeddingsFile = embeddingsFile;
       }
     }
@@ -5172,8 +5267,14 @@ async function loadEmbeddingsCache(
     if (expectedSha256 === null) return null;
     const embeddingsFile = getEmbeddingsFile(rootDir, rootDirs);
     if (!fs.existsSync(embeddingsFile)) return null;
-    const buffer = fs.readFileSync(embeddingsFile);
-    if (expectedSha256 && embeddingCacheSha256(buffer) !== expectedSha256) {
+    const buffer = Buffer.allocUnsafeSlow(fs.statSync(embeddingsFile).size);
+    const hash = createHash('sha256');
+    let loaded = 0;
+    for (const part of readFileParts(embeddingsFile)) {
+      hash.update(part);
+      loaded += part.copy(buffer, loaded);
+    }
+    if (expectedSha256 && hash.digest('hex') !== expectedSha256) {
       console.warn(
         `[CacheDebug][codebase] embeddings generation does not match graph cache — discarding to avoid mixed graph/vector state.`
       );
@@ -5263,18 +5364,14 @@ function readGraphCache(
     const { cacheFile, generationId, graphSha256, graphBytes, embeddingSha256 } = candidate;
     if (!fs.existsSync(cacheFile)) continue;
     try {
-      const raw = fs.readFileSync(cacheFile, 'utf-8');
-      if (
-        graphSha256 &&
-        (Buffer.byteLength(raw, 'utf-8') !== graphBytes ||
-          createHash('sha256').update(raw, 'utf-8').digest('hex') !== graphSha256)
-      ) {
+      const read = readGraphEnvelope(cacheFile);
+      if (graphSha256 && (read.bytes !== graphBytes || read.sha256 !== graphSha256)) {
         console.warn(
           `[CacheDebug][codebase] selected generation ${generationId} graph bytes do not match its manifest`
         );
         continue;
       }
-      const envelope: GraphCacheEnvelope = JSON.parse(raw);
+      const envelope = read.envelope as unknown as GraphCacheEnvelope;
       if (envelope.version !== 1 && envelope.version !== 2) continue;
       const extractorVersion = envelope.extractorVersion ?? 1;
       if (extractorVersion !== GRAPH_EXTRACTOR_VERSION) {
@@ -5581,7 +5678,7 @@ function validateSourceFiles(
 }
 
 function writeSourceFilesToTemp(files: SourceFileEntry[]): string {
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'holoscript-absorb-'));
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), UPLOAD_FOLDER_PREFIX));
   for (const file of files) {
     const filePath = path.join(tmpDir, file.path);
     const dir = path.dirname(filePath);
@@ -5995,7 +6092,8 @@ export const codebaseTools: Tool[] = [
         },
         maxFiles: {
           type: 'number',
-          description: 'Maximum number of files to process. Defaults to 20000.',
+          description:
+            'Maximum number of files to process. Defaults to 20000, or to the number of files in the project when that is up to 40000. A project with more files than this cannot be searched until maxFiles covers them all.',
         },
         maxFileSize: {
           type: 'number',
@@ -6766,8 +6864,7 @@ async function ensureCachedGraph(options: { warmGraphRAG?: boolean } = {}): Prom
       !authoritative &&
       memoryRootDirs.length === 1 &&
       freshByAge &&
-      memoryGitCommitHash &&
-      currentGitCommitHash === memoryGitCommitHash &&
+      currentGitCommitHash === (memoryGitCommitHash ?? null) &&
       memoryGraph.worktreeFingerprint &&
       currentWorktreeFingerprint === memoryGraph.worktreeFingerprint &&
       coverage &&
@@ -7195,6 +7292,7 @@ async function runFullScan(
     CodebaseSceneCompiler,
     GitChangeDetector,
     BrainCoordNodeMapper,
+    readPackageDomains,
   } = mod;
 
   const rootDirs = rootDirsRaw && rootDirsRaw.length > 0 ? rootDirsRaw : [];
@@ -7410,7 +7508,7 @@ async function runFullScan(
           scanPlan: scanPlan as ScanPlan,
           targetGitCommitHash: effectiveTargetGitCommitHash,
           targetWorktreeFingerprint: effectiveTargetWorktreeFingerprint,
-          scanPolicyHash: scanPolicyKey(effectiveScanPolicy),
+          scanPolicyHash: checkpointScanPolicyHash(effectiveScanPolicy),
           maxFiles: effectiveMaxFiles,
           workspaceCandidateFiles: coverage.selectedCandidateCount ?? undefined,
           reuseLatest: true,
@@ -7523,7 +7621,7 @@ async function runFullScan(
   // HoloGraph Phase 2: map every symbol to its MNI152 brain coordinate.
   // Populates graph.nodePositions for spatial visualisation + hot/cold routing.
   if (jobId) trackAbsorbProgress(jobId, 'Mapping brain coordinates', 68);
-  const brainMapper = new BrainCoordNodeMapper();
+  const brainMapper = new BrainCoordNodeMapper(readPackageDomains(primaryRootDir));
   brainMapper.populate(graph);
   recordPhaseMetric('brain-coordinate-map');
 
@@ -7563,8 +7661,11 @@ async function runFullScan(
     fileHashes = hashInlineSourceFiles(inlineSourceFiles);
   } else {
     const detector = new GitChangeDetector(primaryRootDir);
-    if (detector.isGitRepo()) {
+    const inGit = detector.isGitRepo();
+    if (inGit) {
       gitCommitHash = effectiveTargetGitCommitHash ?? detector.getHeadCommit() ?? undefined;
+    }
+    if (inGit || isOutsideGit(primaryRootDir)) {
       const hashes = detector.computeFileHashes(scannedFilePaths);
       fileHashes = Object.fromEntries(hashes.map((h: any) => [h.filePath, h.hash]));
     }
@@ -7656,6 +7757,8 @@ async function runFullScan(
     const result = {
       rootDir: primaryRootDir,
       stats,
+      ...secretRedactionFields(scanResult?.stats),
+      ...textCoverageFields(graph),
       embeddingPolicy,
       scanPolicy: effectiveScanPolicy,
       scanPlan: scanPlanReceipt,
@@ -7861,6 +7964,8 @@ async function runFullScan(
     result = {
       rootDir: primaryRootDir,
       stats,
+      ...secretRedactionFields(scanResult?.stats),
+      ...textCoverageFields(graph),
       graphPayload: {
         inline: false,
         stored: true,
@@ -7912,6 +8017,8 @@ async function runFullScan(
 
     result = {
       stats,
+      ...secretRedactionFields(scanResult?.stats),
+      ...textCoverageFields(graph),
       holoSource,
       interactiveScene: scene,
       embeddingPolicy,
@@ -8175,7 +8282,10 @@ async function runIncrementalPatch(
   );
   const filesToRescan = [...changes.added, ...modifiedFiltered.trulyChanged].filter(
     (filePath) =>
-      !isCoverageExcludedPath(filePath, coveragePolicy) && candidateFileIsSelected(filePath)
+      // The census already applied the rules, knowing what git tracks.
+      (selectedCandidateIdentities !== undefined ||
+        !isCoverageExcludedPath(filePath, coveragePolicy)) &&
+      candidateFileIsSelected(filePath)
   );
 
   if (jobId) trackAbsorbProgress(jobId, `Rescanning ${filesToRescan.length} changed files`, 30);
@@ -8317,6 +8427,8 @@ async function runIncrementalPatch(
       patchDurationMs,
       rootDir,
       stats: statsOnlyGraphStats,
+      ...secretRedactionFields(rescanResult?.stats),
+      ...textCoverageFields(graph),
       embeddingPolicy,
       scanPolicy: effectiveScanPolicy,
       gitCommitHash: changes.headCommit,
@@ -8563,6 +8675,8 @@ async function runIncrementalPatch(
     patchDurationMs,
     rootDir,
     stats: graphStats,
+    ...secretRedactionFields(rescanResult?.stats),
+    ...textCoverageFields(graph),
     embeddingPolicy,
     ...(embeddingRefreshReceipt && { embeddingRefresh: embeddingRefreshReceipt }),
     ...(embeddingRefreshFallback && { embeddingRefreshFallback }),
@@ -8802,7 +8916,10 @@ async function handleAbsorb(args: Record<string, unknown>): Promise<unknown> {
       errors: scanPolicyResult.errors,
     };
   }
-  const scanPolicy = scanPolicyResult.policy;
+  const scanPolicy =
+    maxFiles === undefined && !fromSourceFiles
+      ? raiseDefaultFileCap(effectiveRootDirs, scanPolicyResult.policy)
+      : scanPolicyResult.policy;
   const languages = scanPolicy.languages;
   const scanPolicyExplicit = scanPolicyArgsProvided(args);
   const maxFilesExplicit = args.maxFiles !== undefined;
@@ -9505,7 +9622,7 @@ async function prepareDurableRefreshCheckpoint(
     scanPlan: scanPlan as ScanPlan,
     targetGitCommitHash,
     targetWorktreeFingerprint,
-    scanPolicyHash: scanPolicyKey(plan.scanPolicy),
+    scanPolicyHash: checkpointScanPolicyHash(plan.scanPolicy),
     maxFiles: plan.maxFiles ?? plan.scanPolicy.maxFiles ?? DEFAULT_SCAN_MAX_FILES,
     workspaceCandidateFiles: coverage.selectedCandidateCount ?? undefined,
     resumeToken: plan.resumeToken,
@@ -10379,6 +10496,7 @@ async function executeAbsorbPlan(plan: AbsorbExecutionPlan): Promise<unknown> {
       filesChanged: 0,
       rootDir,
       stats: envelope.stats,
+      ...textCoverageFields(cachedGraph),
       embeddingPolicy: envelope.embeddingPolicy ?? buildGraphRAGEmbeddingPolicyReceipt(),
       scanPolicy: normalizeScanPolicy(envelope.scanPolicy),
       gitCommitHash: changes.headCommit,
@@ -10740,7 +10858,7 @@ async function handleDetectChanges(args: Record<string, unknown>): Promise<unkno
   const currentGraph = new CodebaseGraph();
   currentGraph.buildFromScanResult(scanResult);
   // HoloGraph Phase 2: populate brain-coord positions on the diff graph too
-  new mod.BrainCoordNodeMapper().populate(currentGraph);
+  new mod.BrainCoordNodeMapper(mod.readPackageDomains(rootDir)).populate(currentGraph);
   const currentStats = currentGraph.getStats();
   const currentFiles = new Set<string>(currentGraph.getFilePaths());
 
@@ -11873,11 +11991,13 @@ async function handleResolveSymbol(args: Record<string, unknown>): Promise<unkno
   }
 
   // 2. FEDERATED: augment with cross-repo matches from the orchestrator (best-effort).
-  const orchestratorUrl =
-    process.env.MCP_ORCHESTRATOR_URL || 'https://mcp-orchestrator-production-45f9.up.railway.app';
+  const orchestratorUrl = resolveOrchestratorUrl();
   const federatedResults: Array<Record<string, unknown>> = [];
   let federatedError: string | undefined;
   try {
+    if (!orchestratorUrl) {
+      throw new Error('Federated lookup is off; set MCP_ORCHESTRATOR_URL to turn it on');
+    }
     const authHeaders = await resolveMeshAuthHeaders();
     if (!hasMeshAuthHeaders(authHeaders)) {
       throw new Error('HoloKey MCP auth unavailable');
@@ -11942,8 +12062,8 @@ export async function syncWithMesh(
     if (signal.reason instanceof Error) throw signal.reason;
     throw new Error('Mesh sync cancelled');
   }
-  const orchestratorUrl =
-    process.env.MCP_ORCHESTRATOR_URL || 'https://mcp-orchestrator-production-45f9.up.railway.app';
+  const orchestratorUrl = resolveOrchestratorUrl();
+  if (!orchestratorUrl) return;
   const workspaceId = rootDir.split(/[/\\]/).pop() || 'unknown';
 
   const symbols = graph.getAllSymbols().filter((s: any) => s.visibility === 'public');

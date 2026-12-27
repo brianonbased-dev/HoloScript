@@ -78,6 +78,16 @@ export interface ExternalSymbolDefinition extends Omit<SymbolDefinition, 'type'>
   owner?: string;
   /** Number of lines of code */
   lineCount?: number;
+  /** For passages of an unparsed text file: the passage itself, starting at `line` */
+  text?: string;
+  /** For a code file: its distinct words, separated by spaces */
+  words?: string;
+}
+
+/** A passage of a text file, starting at a 1-based line. */
+export interface TextChunk {
+  line: number;
+  text: string;
 }
 
 // =============================================================================
@@ -347,6 +357,12 @@ export interface ScannedFile {
   sizeBytes: number;
   /** File-level module doc comment (e.g. the top-of-file /** ... *\/ block) */
   docComment?: string;
+  /** Contents of a file no parser covers, with secrets already masked */
+  textChunks?: TextChunk[];
+  /** The distinct words of a code file, masked, so search can find it by what is inside */
+  words?: string;
+  /** The file was too long, so textChunks stops before its end */
+  textCutShort?: true;
 }
 
 export interface ScanStats {
@@ -359,6 +375,16 @@ export interface ScanStats {
   totalLoc: number;
   durationMs: number;
   errors: ScanError[];
+  /** Keys masked before parsing. Absent when nothing was masked. */
+  secretRedactions?: SecretRedaction[];
+}
+
+/** Where a key was masked. Never holds the key itself. */
+export interface SecretRedaction {
+  file: string;
+  /** 1-based line where the secret starts. */
+  line: number;
+  rule: string;
 }
 
 export interface ScanError {
