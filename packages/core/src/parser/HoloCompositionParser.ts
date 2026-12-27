@@ -151,6 +151,11 @@ import {
 } from './composition/tokens';
 import { HoloLexer } from './composition/lexer';
 import { findUnknownTraits, UNKNOWN_TRAIT_CODE } from '../validation/KnownTraits';
+import {
+  checkImpossibleValues,
+  impossibleValuePosition,
+  IMPOSSIBLE_VALUE_CODE,
+} from '../validation/ImpossibleValueCheck';
 // W1-T2: Expression rules extracted to composition/ subdirectory.
 // Thin delegates in the parser class call through to these pure functions,
 // maintaining the original public API while keeping the rule logic modular.
@@ -8675,7 +8680,27 @@ export function parseHolo(source: string, options?: HoloParserOptions): HoloPars
   // function, not in HoloCompositionParser.parse, because validateCanonicalSource calls the class
   // and adds its own HS1006 with the caller's vocabulary; doing it in both would report twice.
   if (result.ast && typeof source === 'string') {
-    result.warnings.push(...unknownTraitWarnings(source, result.ast, options?.knownTraits));
+    const errorsBefore = result.errors.length;
+    const unknown = unknownTraitWarnings(source, result.ast, options?.knownTraits);
+    // `unknownTraits: 'error'` is the caller's opt-in refusal (the same option as the strict
+    // layer's); the default stays a warning, per the 2026-10-07 ruling in ERROR_CONTRACT.md.
+    if (options?.unknownTraits === 'error') {
+      result.errors.push(...unknown.map((w) => ({ ...w, severity: 'error' as const })));
+    } else {
+      result.warnings.push(...unknown);
+    }
+    // HS1012 (error): a number outside its trait schema's range, or a plain `mass:` below zero,
+    // anywhere in the AST (scene blocks included). The ranges are ConfabulationValidator's.
+    for (const finding of checkImpossibleValues(result.ast)) {
+      result.errors.push({
+        message: finding.message,
+        code: IMPOSSIBLE_VALUE_CODE,
+        severity: 'error',
+        loc: impossibleValuePosition(source, finding),
+        suggestion: finding.hint,
+      });
+    }
+    if (result.errors.length > errorsBefore) result.success = false;
   }
   return result;
 }

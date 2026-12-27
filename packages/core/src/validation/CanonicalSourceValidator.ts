@@ -6,6 +6,11 @@ import {
 } from '../parser/HoloScriptPlusParser';
 import { checkLikeness, LIKENESS_CODE, type ConsentRules } from './LikenessCheck';
 import { findUnknownTraits, isKnownTrait, UNKNOWN_TRAIT_CODE } from './KnownTraits';
+import {
+  checkImpossibleValues,
+  impossibleValuePosition,
+  IMPOSSIBLE_VALUE_CODE,
+} from './ImpossibleValueCheck';
 
 export type CanonicalSourceSurface = 'holo' | 'hsplus' | 'hs';
 
@@ -290,6 +295,21 @@ function hsplusDeclaredTraits(source: string): string[] {
   return [...source.matchAll(/(?:^|[^\w@])trait\s+@?([A-Za-z_]\w*)\s*\{/g)].map((m) => m[1]);
 }
 
+/** HS1012 diagnostics (error): out-of-range numbers, at the property that holds them. */
+function impossibleValueDiagnostics(source: string, ast: unknown): CanonicalDiagnostic[] {
+  return checkImpossibleValues(ast).map((finding) => {
+    const { line, column } = impossibleValuePosition(source, finding);
+    return {
+      severity: 'error' as const,
+      code: IMPOSSIBLE_VALUE_CODE,
+      message: finding.message,
+      line,
+      column,
+      suggestion: finding.hint,
+    };
+  });
+}
+
 /** HS1011 diagnostics, each at the k-th written `@name` of its trait, else at its object. */
 function likenessDiagnostics(
   source: string,
@@ -331,6 +351,7 @@ function validateHolo(
     const errors = [
       ...normalizeDiagnosticList(result.errors, 'error'),
       ...likenessDiagnostics(source, result.ast, consentRules),
+      ...impossibleValueDiagnostics(source, result.ast),
     ];
     const warnings = [
       ...normalizeDiagnosticList(result.warnings, 'warning'),
@@ -379,7 +400,10 @@ function validateHsplus(
     }
 
     const result = new HoloScriptPlusParser({ strict: preprocessedAgentBrain }).parse(parserSource);
-    let errors = normalizeDiagnosticList(result.errors, 'error');
+    let errors = [
+      ...normalizeDiagnosticList(result.errors, 'error'),
+      ...impossibleValueDiagnostics(parserSource, result.ast),
+    ];
     const known = [...(knownTraits ?? []), ...hsplusDeclaredTraits(parserSource)];
     const reconciled = reconcileHsp001(
       parserSource,
