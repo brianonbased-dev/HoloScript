@@ -195,13 +195,18 @@ export function graphRAGState(): {
   return { index: cachedEmbeddingIndex, engine: cachedGraphRAGEngine };
 }
 
-/** Load the saved index when this process has none. Returns a refusal, or null to go on. */
-export async function prepareGraphSearch(): Promise<unknown | null> {
+/**
+ * Load the saved index when this process has none. Returns a refusal, or null to go on.
+ * A caller that brings its own index (`ownIndex`) needs none of this project's.
+ */
+export async function prepareGraphSearch(ownIndex = false): Promise<unknown | null> {
   const { refuseNestedWorkspaceSliceForSemanticTools } = await import('./codebase-tools');
   const nestedSliceRefuse = await refuseNestedWorkspaceSliceForSemanticTools();
   if (nestedSliceRefuse) return nestedSliceRefuse;
-  if (!isGraphRAGReady()) await hydrateCachedGraphRAGStateFromCodebaseTools();
-  return null;
+  if (isGraphRAGReady()) return null;
+  const refusal = await hydrateCachedGraphRAGStateFromCodebaseTools();
+  // Said here, so that a project that changed is not answered from some other index.
+  return isGraphRAGReady() || ownIndex ? null : refusal;
 }
 
 export async function handleGraphSearchTool(
@@ -210,7 +215,14 @@ export async function handleGraphSearchTool(
 ): Promise<unknown | null> {
   switch (name) {
     case 'holo_semantic_search':
-      return (await prepareGraphSearch()) ?? handleSemanticSearch(args);
+      return (
+        (await prepareGraphSearch(
+          Boolean(
+            stringArg(args.holoGraphHoloEmbedManifest) ??
+            stringArg(process.env.HOLOGRAPH_HOLOEMBED_MANIFEST)
+          )
+        )) ?? handleSemanticSearch(args)
+      );
     case 'holo_visual_graph_context': {
       const { refuseNestedWorkspaceSliceForSemanticTools } = await import('./codebase-tools');
       const nestedSliceRefuse = await refuseNestedWorkspaceSliceForSemanticTools();
@@ -225,14 +237,15 @@ export async function handleGraphSearchTool(
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
 
-async function hydrateCachedGraphRAGStateFromCodebaseTools(): Promise<void> {
-  if (isGraphRAGReady()) return;
+async function hydrateCachedGraphRAGStateFromCodebaseTools(): Promise<unknown | null> {
+  if (isGraphRAGReady()) return null;
 
   try {
     const { ensureCachedGraphRAGStateFromCodebaseTools } = await import('./codebase-tools');
-    await ensureCachedGraphRAGStateFromCodebaseTools();
+    return (await ensureCachedGraphRAGStateFromCodebaseTools()).refusal ?? null;
   } catch (err) {
     console.warn(`[GraphRAG] cached graph hydrate skipped: ${String(err)}`);
+    return null;
   }
 }
 
@@ -277,8 +290,11 @@ async function handleSemanticSearch(args: Record<string, unknown>): Promise<unkn
   try {
     const includeWeak = args.includeWeak === true;
     let weak = 0;
-    const options = { includeWeak, onWeak: (count: number) => (weak = count) };
     const { index } = resolvedIndex;
+    // Read with the project, so only true of the project's own index.
+    const read = index === cachedEmbeddingIndex ? cachedGraphRAGEngine?.graph?.fileHashes : null;
+    const fingerprint = (file: string): string | undefined => read?.[file];
+    const options = { includeWeak, fingerprint, onWeak: (count: number) => (weak = count) };
     const find = async (count: number, how: HybridSearchOptions): Promise<SearchResult[]> =>
       index.searchHybridWithFilters
         ? index.searchHybridWithFilters(query, count, hasFilters ? filters : undefined, how)
@@ -291,11 +307,11 @@ async function handleSemanticSearch(args: Record<string, unknown>): Promise<unkn
       ? {}
       : await searchByPlaces(
           async () => {
-            const picked = index.pickFiles?.(query, PLACE_FILES, filters) ?? [];
+            const picked = index.pickFiles?.(query, PLACE_FILES, filters, fingerprint) ?? [];
             if (picked.length === PLACE_FILES) return picked;
             // Few files share a word with the question: add what is closest otherwise.
             const seen = new Set(picked.flatMap(({ file, alsoIn = [] }) => [file, ...alsoIn]));
-            const more = await find(PLACE_FILES, { includeWeak: true });
+            const more = await find(PLACE_FILES, { includeWeak: true, fingerprint });
             return [...picked, ...more.filter(({ file }) => !seen.has(file))].slice(0, PLACE_FILES);
           },
           query,
@@ -311,7 +327,8 @@ async function handleSemanticSearch(args: Record<string, unknown>): Promise<unkn
     };
     const results = byPlaces.results ?? (await byWords(options));
     // The project does not speak of this: say how much was held back, as the search by words does.
-    if (byPlaces.results?.length === 0) weak = (await byWords({ includeWeak: true })).length;
+    if (byPlaces.results?.length === 0)
+      weak = (await byWords({ includeWeak: true, fingerprint })).length;
 
     return {
       query,

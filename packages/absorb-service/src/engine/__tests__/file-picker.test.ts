@@ -36,7 +36,7 @@ it('holds long files back, and lets the path speak too', () => {
   expect(pick(byPath, 'parcel for the courier')[0]).toBe('courier/bb.ts');
 });
 
-it('names copies of a text once, by the shortest path, and never folds code', () => {
+it('names copies of a text once, by the shortest path, and folds code only when told', () => {
   const body = 'The parcel desk opens at nine.';
   const entries = [
     text('old/desk.md', body),
@@ -49,7 +49,10 @@ it('names copies of a text once, by the shortest path, and never folds code', ()
   expect(entries[second.entry].filePath).toBe('other.md');
   expect(rest).toEqual([]);
   const twins = [code('a.ts', 'parcel desk'), code('b.ts', 'parcel desk')];
+  // The same words can be another program, so code needs a fingerprint of the whole file.
   expect(pick(twins, 'parcel desk')).toEqual(['a.ts', 'b.ts']);
+  const told = new FilePicker(twins).pick('parcel desk', 10, {}, () => 'same bytes');
+  expect(told).toMatchObject([{ entry: 0, alsoIn: ['b.ts'] }]);
 });
 
 it('joins the parts of a file, and keeps to the limit and the filters', () => {
