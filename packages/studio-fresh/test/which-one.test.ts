@@ -14,6 +14,8 @@ export const SCENES: Record<string, string> = {
     object "Honey Jar" { geometry: "cylinder" position: [-1, 1, 0] color: "#ffaa22" } object "Jam Jar" { geometry: "cylinder" position: [1, 1, 0] color: "#aa1133" } object "Chest" { geometry: "box" position: [0, 0, 2] color: "#553311" } }`,
   room: `composition "Room" { object "Window Stool" { geometry: "cylinder" position: [-2, 0, 0] color: "#aa7744" } object "Hall Stool" { geometry: "cylinder" position: [0, 0, 0] color: "#336699" } object "Door Stool" { geometry: "cylinder" position: [2, 0, 0] color: "#dd2222" } }`,
   windowed: `composition "Windowed" { object "Window Stool" { geometry: "cylinder" position: [-2, 0, 0] color: "#aa7744" } object "Hall Stool" { geometry: "cylinder" position: [0, 0, 0] color: "#336699" } object "Door Stool" { geometry: "cylinder" position: [2, 0, 0] color: "#dd2222" } object "Window" { geometry: "box" position: [2, 1, -1] color: "#99ccff" } }`,
+  tied: `composition "Tied" { object "Drum" { geometry: "cylinder" position: [0, 0, 0] color: "#775533" } object "Red Bell" { geometry: "sphere" position: [-1, 0, 0] color: "#dd2222" }
+    object "Blue Bell" { geometry: "sphere" position: [1, 0, 0] color: "#2255dd" } object "Far Bell" { geometry: "sphere" position: [-1, 3, -4] color: "#ffffff" } }`,
 };
 export function ask(scene: string, words: string, just?: Just) {
   const read = readScene(SCENES[scene]);
@@ -83,7 +85,9 @@ it.each<[string, Just | undefined, string, unknown]>([
   ['garden', undefined, 'make roses 2 and 4 white', does(...roses(2, 4))],
   ['garden', undefined, 'make the first two roses white', does(...roses(1, 2))],
   ['garden', undefined, 'remove all the roses except the first one', does(...roses(2, 3, 4, 5))],
-  ['garden', undefined, 'make the rose closest to the dog white', does('Rose 4')],
+  // The dog stands just between two of them. This said Rose 4 until 2026-12-27: a tie taken unsaid.
+  ['garden', undefined, 'make the rose closest to the dog white', expect.objectContaining({ kind: 'guess', all: ['Rose 4', 'Rose 5'] })],
+  ['garden', undefined, 'make the rose closest to the pond white', does('Rose 1')],
   ['garden', undefined, 'make the dogg brown', expect.objectContaining({ kind: 'do', things: ['Dog'], took: 'dogg' })],
   ['garden', undefined, 'remove the rose', guess(roses(1, 2, 3, 4, 5), 'Rose 3')],
   ['street', undefined, 'make two of the lamps red', guess(lamps, 'Lamp 1', 'Lamp 2')],
@@ -202,5 +206,33 @@ describe('a place that only a name has', () => {
   });
   it.each(['make the stool by the fireplace blue', 'move the stool to the window', 'put the stool by the window', 'make the stool bigger than the door', 'make the stool like the window'])('and is not when it says something else: %s', (words) => {
     expect(ask('room', words)).toMatchObject({ kind: 'guess', all: stools });
+  });
+});
+
+/** Harbor's fourth run (2026-12-27): two that stand just as near were not told apart, and the first was taken unsaid. */
+describe('a tie is never settled quietly', () => {
+  const [near, left, front] = [['Red Bell', 'Blue Bell'], ['Red Bell', 'Far Bell'], ['Red Bell', 'Blue Bell']];
+  it.each<[string, string, string[]]>([
+    ['guess', 'make the bell near the drum green', near],
+    ['guess', 'turn the bell near the drum green', near],
+    ['guess', 'change the bell next to the drum to green', near],
+    ['ask', 'smash the bell near the drum', near],
+    ['guess', 'make the left bell bigger', left],
+    ['ask', 'get rid of the left bell', left],
+    ['guess', 'make the bell on the left bigger', left],
+    ['guess', 'make the front bell bigger', front],
+    ['guess', 'make the biggest bell green', ['Red Bell', 'Blue Bell', 'Far Bell']],
+    ['guess', 'make the middle bell bigger', left],
+    ['ask', 'get rid of the first bell', left],
+    ['guess', 'make the second bell bigger', left],
+    // Which two is the question: one of them is sure, and the other is not.
+    ['guess', 'make the last two bells bigger', ['Red Bell', 'Far Bell', 'Blue Bell']],
+    // "in the drum" does not say which, however near one of them is.
+    ['ask', 'smash the bell in the drum', ['Red Bell', 'Blue Bell', 'Far Bell']],
+  ])('%s: %s', (kind, words, all) => {
+    expect(ask('tied', words)).toMatchObject({ kind, all });
+  });
+  it.each([['make the right bell bigger', 'Blue Bell'], ['make the last bell bigger', 'Blue Bell'], ['make the back bell bigger', 'Far Bell'], ['make the red bell near the drum bigger', 'Red Bell']])('and no tie is made up: %s', (words, thing) => {
+    expect(ask('tied', words)).toEqual(does(thing));
   });
 });

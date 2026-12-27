@@ -107,22 +107,25 @@ export function whichOne(scene: unknown, request: string, just: Just = { paths: 
   const text = ` ${request} `.toLowerCase().replace(/[’`]/g, "'").replace(/colour/g, 'color').replace(/\bgrey\b/g, 'gray').replace(/\b(the|that|this|my) ([\w -]+?)'s ([a-z]+)/g, '$1 $3 of the $2').replace(/(?:[^\p{L}\d',.]|\bplease\b)+/gu, ' ').replace(/\b(one|two|three|four|five|both|all|any|each|every|some) of (?=the|them|these|those|my)/g, '$1 ').replace(/\b(?:the )?same (?:to|for|with|on)\b/, 'change').replace(ONTO, 'overwrite ').trim();
   const related = (a: Thing, b: Thing) => a.path === b.path || a.path.startsWith(`${b.path}/`) || b.path.startsWith(`${a.path}/`);
   const known = new Set(things.flatMap(({ heads }) => heads));
-  const row = (list: Thing[]) => (list.every(({ number }) => number) ? [...list].sort((a, b) => a.number - b.number) : [...list].sort((a, b) => a.at[0] - b.at[0]));
   const kindOf = (list: Thing[]) => things.filter(({ heads, path }) => list.some((other) => other.heads[0] === heads[0] && other.path.split('/').length === path.split('/').length));
+
+  const across = ({ at }: Thing) => at[0];
+  const rank = (list: Thing[]) => (list.every(({ number }) => number) ? ({ number }: Thing) => number : across);
+  const row = (list: Thing[], by = rank(list)) => [...list].sort((a, b) => by(a) - by(b));
+  /** `count` of them from place `from` on, by their numbers or from the left. More when some are level, so that a tie is said. */
+  const nth = (list: Thing[], from: number, count = 1, by = rank(list)) => row(list, by).filter((thing) => row(list, by).slice(from).slice(0, count).some((other) => Math.abs(by(other) - by(thing)) < 1e-6));
 
   /** Those of `list` that a word before the name leaves. */
   const narrowed = (list: Thing[], word: string): Thing[] | null => {
-    const [across, deep] = [[...list].sort((a, b) => a.at[0] - b.at[0]), [...list].sort((a, b) => b.at[2] - a.at[2])];
     const named = list.filter(({ words }) => words.includes(word));
     if (named.length && named.length < list.length) return named;
-    if (/^(?:left|right)(?:most)?$/.test(word)) return word.startsWith('left') ? across.slice(0, 1) : across.slice(-1);
-    if (/^(?:middle|center|centre)$/.test(word)) return across.slice(Math.ceil(list.length / 2) - 1, Math.floor(list.length / 2) + 1);
-    if (/^(?:front|nearest|closest|back|farthest|furthest)$/.test(word)) return /^[bf][au]/.test(word) ? deep.slice(-1) : deep.slice(0, 1);
+    if (/^(?:left|right)(?:most)?$/.test(word)) return nth(list, word.startsWith('left') ? 0 : -1, 1, across);
+    if (/^(?:middle|center|centre)$/.test(word)) return nth(list, Math.ceil(list.length / 2) - 1, list.length % 2 || 2, across);
+    if (/^(?:front|nearest|closest|back|farthest|furthest)$/.test(word)) return nth(list, /^[bf][au]/.test(word) ? 0 : -1, 1, ({ at }) => at[2]);
     if (/^(?:others?|rest)$/.test(word)) return list.filter((thing) => !recent.some((was) => related(was, thing)));
-    if (ORDER.has(word)) return row(list).slice(ORDER.get(word)).slice(0, 1);
+    if (ORDER.has(word)) return nth(list, ORDER.get(word)!);
     if (/^\d+$/.test(word)) return list.filter(({ number }) => number === Number(word));
-    const size = HERE.has(word) && (/^(?:small|little|tiny|short)/.test(word) ? -1 : 1);
-    if (size) return list.filter(({ reach }) => reach * size === Math.max(...list.map((one) => one.reach * size)));
+    if (HERE.has(word)) return nth(list, /^(?:small|little|tiny|short)/.test(word) ? 0 : -1, 1, ({ reach }) => reach);
     return COLOUR.has(word) && !named.length ? [] : null; // a word that says nothing here
   };
 
@@ -176,8 +179,9 @@ export function whichOne(scene: unknown, request: string, just: Just = { paths: 
     const what = [...extra.filter((word) => TELLS.has(word) || /^\d/.test(word)), took ? head : words.at(Math.max(at, says))].join(' ');
     const some = words.slice(0, Math.max(at, says)).map((word) => COUNT.get(word)).find(Boolean);
     const end = some && some < list.length ? extra.find((word) => word === 'first' || word === 'last') : undefined;
-    if (end) return { things: end === 'first' ? row(list).slice(0, some) : row(list).slice(-some!), sure: true, what, took };
-    for (const word of extra) list = narrowed(list, word) ?? list;
+    if (end) list = nth(list, end === 'first' ? 0 : -some!, some);
+    if (end && list.length === some) return { things: list, sure: true, what, took };
+    for (const word of end ? [] : extra) list = narrowed(list, word) ?? list;
     const many = words.slice(0, Math.max(at, says)).some((word) => /^(?:all|every|each|both|everything)$/.test(word)) || (at >= 0 && one(words.at(at)!) !== words.at(at));
     // "the lamp on the left", "the flame of the middle lamp", "the cup near the kettle". Where to move it is not one of these.
     if (list.length > 1 && after && !/^(?:move|put|place|bring|push|slide|hang|stand|hide|lay|set|drop|lean)\b/.test(part) && !/^(?:into|onto|to|towards?|with|from|than|like|against|over)$/.test(place![0])) {
@@ -191,7 +195,7 @@ export function whichOne(scene: unknown, request: string, just: Just = { paths: 
         const far = ({ at: a }: Thing) => Math.min(...beside.things.map(({ at: b }) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])));
         if (inside.length) list = inside;
         // "in the chest" is where it goes or stands, and does not say which.
-        else if (!many && !/^(?:in|on|inside)$/.test(place![0])) list = [...list].sort((a, b) => far(a) - far(b)).slice(0, 1);
+        else if (!many && !/^(?:in|on|inside)$/.test(place![0])) list = nth(list, 0, 1, far);
       }
     }
     if (!list.length) return { things: [], sure: false, what, missing: true };
@@ -236,10 +240,8 @@ export function whichOne(scene: unknown, request: string, just: Just = { paths: 
     let now = !found.sure && near.length ? near : found.things;
     if (!found.sure && now.length > 1 && now.length === found.things.length) {
       if ((loses || found.marked) && new Set(now.map(({ look }) => look)).size > 1) return { kind: 'ask', all: now.map(({ path }) => path), what: found.what };
-      else {
-        [guessed, what] = [now, found.what];
-        now = found.some ? row(now).slice(0, found.some) : row(now).slice(Math.ceil(now.length / 2) - 1, Math.ceil(now.length / 2));
-      }
+      [guessed, what] = [now, found.what];
+      now = found.some ? row(now).slice(0, found.some) : row(now).slice(Math.ceil(now.length / 2) - 1, Math.ceil(now.length / 2));
     }
     picked = [...picked, ...now.filter((thing) => !picked.includes(thing))];
   }
