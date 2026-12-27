@@ -10,7 +10,12 @@
 import { describe, it, expect } from 'vitest';
 import { parseHolo } from '../../parser/HoloCompositionParser';
 import { validateCanonicalSource } from '../CanonicalSourceValidator';
-import { checkImpossibleValues, IMPOSSIBLE_VALUE_CODE } from '../ImpossibleValueCheck';
+import {
+  checkImpossibleValues,
+  IMPOSSIBLE_VALUE_CODE,
+  PHYSICAL_BOUNDS,
+} from '../ImpossibleValueCheck';
+import { ConfabulationValidator } from '../../compiler/identity/ConfabulationValidator';
 
 const codes = (list: { code?: string }[]) => list.map((d) => d.code);
 const hs1012 = (list: { code?: string }[]) => list.filter((d) => d.code === 'HS1012');
@@ -188,5 +193,108 @@ describe('clean controls stay clean', () => {
     const r = parseHolo(CLEAN.replace('@grabbable', '@transparent(opacity: 1.5)'));
     expect(r.success).toBe(false);
     expect(hs1012(r.errors)[0].message).toMatch(/opacity.*1\.5.*maximum is 1/);
+  });
+});
+
+/** Ranges that only say what is usual: speeds, scales, thresholds and game values. */
+const USUAL_ONLY = [
+  'animated.speed',
+  'breakable.break_velocity',
+  'character.speed',
+  'day_night.start_time',
+  'destructible.health',
+  'grabbable.haptic_on_grab',
+  'hoverable.scale_on_hover',
+  'particle_system.speed',
+  'rotatable.speed',
+  'scalable.max_scale',
+  'scalable.min_scale',
+  'scale.x',
+  'scale.y',
+  'scale.z',
+  'throwable.max_velocity',
+  'throwable.velocity_multiplier',
+  'voice_activated.threshold',
+  'weather.intensity',
+];
+
+describe('unusual is not impossible: these exist in reality, so the scene opens with a warning', () => {
+  const unusual = [
+    ['an animation played backwards', '@animated(animation: "rotate", speed: -0.4)', 'speed'],
+    ['a thing turning the other way', '@rotatable(speed: -2)', 'speed'],
+    ['particles drawn inwards', '@particle_system(speed: -1)', 'speed'],
+    ['rubber on dry concrete', '@physics(mass: 1, friction: 1.15)', 'friction'],
+    ['a body moving through treacle', '@physics(mass: 1, linear_damping: 4)', 'linear_damping'],
+    ['a mirrored object', '@scale(x: -1)', 'x'],
+    ['an update every two seconds', '@networked(syncRate: 0.5)', 'syncRate'],
+    ['a microphone threshold in decibels', '@voice_activated(threshold: -40)', 'threshold'],
+    ['a sound turned up past its recording', '@spatial_audio(volume: 1.5)', 'volume'],
+  ] as const;
+  for (const [name, trait, property] of unusual) {
+    it(name, () => {
+      const src = CLEAN.replace('@grabbable\n    @physics(mass: 1)', trait);
+      expect(src).toContain(trait);
+      const r = parseHolo(src);
+      expect(hs1012(r.errors)).toEqual([]);
+      expect(r.success).toBe(true);
+      const w = hs1012(r.warnings);
+      expect(w).toHaveLength(1);
+      expect(w[0].message).toContain(`"${property}"`);
+      expect(w[0].loc?.line).toBe(3);
+      const v = validateCanonicalSource({ source: src, surface: 'holo' });
+      expect(v.valid).toBe(true);
+      expect(hs1012(v.errors)).toEqual([]);
+      expect(hs1012(v.warnings)).toHaveLength(1);
+    });
+  }
+
+  it('.hsplus: a backwards animation is a warning there too', () => {
+    const source = 'object Cube {\n  @animated(speed: -0.4)\n}\n';
+    const v = validateCanonicalSource({ source, surface: 'hsplus' });
+    expect(hs1012(v.errors)).toEqual([]);
+    expect(hs1012(v.warnings)).toHaveLength(1);
+  });
+});
+
+describe('impossible stays refused, one case for each kind of bound', () => {
+  const impossible = [
+    ['a weight below zero', '@rigid(mass: -1)'],
+    ['friction below zero', '@physics(friction: -0.1)'],
+    ['a bounce that adds energy', '@physics(restitution: 1.2)'],
+    ['less than no opacity', '@transparent(opacity: -0.1)'],
+    ['more than fully rough', '@material(roughness: 2)'],
+    ['a length below zero', '@portal(size: -1)'],
+    ['a time below zero', '@haptic(duration: -1)'],
+    ['a count below zero', '@particle_system(count: -5)'],
+    ['a volume below zero', '@sound(volume: -0.2)'],
+    ['light below zero', '@glowing(intensity: -1)'],
+  ] as const;
+  for (const [name, trait] of impossible) {
+    it(name, () => {
+      const src = CLEAN.replace('@grabbable\n    @physics(mass: 1)', trait);
+      const r = parseHolo(src);
+      expect(r.success).toBe(false);
+      expect(hs1012(r.errors)).toHaveLength(1);
+      expect(hs1012(r.warnings)).toEqual([]);
+    });
+  }
+
+  // Both lists are written out, so dropping a bound or adding a schema range needs a decision here.
+  it('every range in the schemas is judged: a bound, or usual-only', () => {
+    const registry = (
+      new ConfabulationValidator() as unknown as {
+        schemaRegistry: Map<string, { properties: { name: string; min?: number; max?: number }[] }>;
+      }
+    ).schemaRegistry;
+    const ranged = [...registry].flatMap(([trait, schema]) =>
+      schema.properties
+        .filter((p) => p.min !== undefined || p.max !== undefined)
+        .map((p) => `${trait}.${p.name}`)
+    );
+    const bounds = Object.entries(PHYSICAL_BOUNDS).flatMap(([trait, props]) =>
+      Object.keys(props).map((p) => `${trait}.${p}`)
+    );
+    expect(bounds.filter((b) => !ranged.includes(b))).toEqual([]);
+    expect(ranged.filter((r) => !bounds.includes(r)).sort()).toEqual(USUAL_ONLY);
   });
 });

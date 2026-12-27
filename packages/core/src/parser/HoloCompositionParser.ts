@@ -8689,16 +8689,17 @@ export function parseHolo(source: string, options?: HoloParserOptions): HoloPars
     } else {
       result.warnings.push(...unknown);
     }
-    // HS1012 (error): a number outside its trait schema's range, or a plain `mass:` below zero,
-    // anywhere in the AST (scene blocks included). The ranges are ConfabulationValidator's.
+    // HS1012: a number outside its trait schema's range, or a plain `mass:` below zero, anywhere in
+    // the AST (scene blocks included). An error when no real thing could have it, else a warning.
     for (const finding of checkImpossibleValues(result.ast)) {
-      result.errors.push({
+      const report = {
         message: finding.message,
         code: IMPOSSIBLE_VALUE_CODE,
-        severity: 'error',
         loc: impossibleValuePosition(source, finding),
         suggestion: finding.hint,
-      });
+      };
+      if (finding.severity === 'error') result.errors.push({ ...report, severity: 'error' });
+      else result.warnings.push(report);
     }
     if (result.errors.length > errorsBefore) result.success = false;
   }

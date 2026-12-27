@@ -5,7 +5,12 @@
  * The ranges are not new: they are `ConfabulationValidator`'s built-in schemas, which already
  * flagged these as errors (`CONFAB_VALUE_OUT_OF_RANGE`) but which nothing ran when a scene was
  * read. This module runs that same range check on a parsed AST, at every depth (top-level
- * objects, `scene` blocks, children), so `parseHolo` and the canonical validator can refuse it.
+ * objects, `scene` blocks, children), so `parseHolo` and the canonical validator can report it.
+ *
+ * A schema range is a normal range, not always a law of nature: `@animated(speed: -0.4)` plays
+ * backwards and rubber's friction passes 1. So a value is refused (`error`) only when it is
+ * outside `PHYSICAL_BOUNDS`; anything else outside its schema's range is a `warning` and the
+ * scene still opens.
  *
  * Only the range check is used. Unknown traits stay `HS1006` (a warning by the 2026-10-07 ruling
  * in strict/ERROR_CONTRACT.md), and unknown properties and type mismatches are not reported here:
@@ -28,7 +33,71 @@ export const PLAIN_PROPERTY_RANGES: Readonly<Record<string, string>> = Object.fr
   mass: 'physics',
 });
 
+const NOT_BELOW_ZERO = { min: 0 } as const;
+const FRACTION = { min: 0, max: 1 } as const;
+
+/**
+ * What cannot exist, by trait and property: a weight, length, time, count or amount of light or
+ * sound below zero, and a fraction outside 0 to 1. Deliberately a list: a property joins only when
+ * no real thing could have the value, so a range added to a schema later warns until it is judged.
+ */
+export const PHYSICAL_BOUNDS: Readonly<
+  Record<string, Readonly<Record<string, { readonly min: number; readonly max?: number }>>>
+> = Object.freeze({
+  physics: {
+    mass: NOT_BELOW_ZERO,
+    // Above 1 a bounce would return more energy than it was given.
+    restitution: FRACTION,
+    friction: NOT_BELOW_ZERO,
+    linear_damping: NOT_BELOW_ZERO,
+    angular_damping: NOT_BELOW_ZERO,
+  },
+  rigid: { mass: NOT_BELOW_ZERO },
+  transparent: { opacity: FRACTION },
+  reflective: { roughness: FRACTION, metalness: FRACTION },
+  material: {
+    metallic: FRACTION,
+    roughness: FRACTION,
+    opacity: FRACTION,
+    emissive_intensity: NOT_BELOW_ZERO,
+  },
+  glowing: { intensity: NOT_BELOW_ZERO, radius: NOT_BELOW_ZERO },
+  emissive: { intensity: NOT_BELOW_ZERO },
+  clickable: { debounce: NOT_BELOW_ZERO },
+  snappable: { snap_distance: NOT_BELOW_ZERO },
+  stackable: { max_stack: NOT_BELOW_ZERO, snap_distance: NOT_BELOW_ZERO },
+  consumable: { uses: NOT_BELOW_ZERO },
+  destructible: { fragments: NOT_BELOW_ZERO },
+  breakable: { fragments: NOT_BELOW_ZERO, respawn_time: NOT_BELOW_ZERO },
+  character: { height: NOT_BELOW_ZERO },
+  eye_tracked: { dwell_time: NOT_BELOW_ZERO },
+  spatial_audio: {
+    volume: NOT_BELOW_ZERO,
+    refDistance: NOT_BELOW_ZERO,
+    maxDistance: NOT_BELOW_ZERO,
+  },
+  ambient: { volume: NOT_BELOW_ZERO },
+  sound: { volume: NOT_BELOW_ZERO },
+  teleport: { fade_duration: NOT_BELOW_ZERO },
+  ui_panel: { width: NOT_BELOW_ZERO, height: NOT_BELOW_ZERO },
+  particle_system: { count: NOT_BELOW_ZERO, lifetime: NOT_BELOW_ZERO },
+  networked: { syncRate: NOT_BELOW_ZERO },
+  synced: { rate: NOT_BELOW_ZERO },
+  day_night: { cycle_duration: NOT_BELOW_ZERO },
+  haptic: { intensity: NOT_BELOW_ZERO, duration: NOT_BELOW_ZERO },
+  portal: { size: NOT_BELOW_ZERO },
+  mirror: { size: NOT_BELOW_ZERO },
+});
+
+function severityOf(traitName: string, property: string, value: number): 'error' | 'warning' {
+  const bound = PHYSICAL_BOUNDS[traitName]?.[property];
+  if (!bound) return 'warning';
+  return value < bound.min || (bound.max !== undefined && value > bound.max) ? 'error' : 'warning';
+}
+
 export interface ImpossibleValueFinding {
+  /** `error`: no real thing has this value. `warning`: outside the usual range, but possible. */
+  severity: 'error' | 'warning';
   /** The trait the range comes from (without `@`). */
   traitName: string;
   /** The property holding the value. */
@@ -75,10 +144,14 @@ export function checkImpossibleValues(ast: unknown): ImpossibleValueFinding[] {
     }
     if (Object.keys(numeric).length === 0) continue;
     for (const e of outOfRange(use.name, numeric)) {
+      const traitName = e.traitName ?? use.name;
+      const property = e.propertyName ?? '';
+      const value = numeric[property] as number;
       findings.push({
-        traitName: e.traitName ?? use.name,
-        property: e.propertyName ?? '',
-        value: numeric[e.propertyName ?? ''] as number,
+        severity: severityOf(traitName, property, value),
+        traitName,
+        property,
+        value,
         kind: 'trait',
         useIndex: k,
         owner: use.owner,
@@ -103,6 +176,7 @@ export function checkImpossibleValues(ast: unknown): ImpossibleValueFinding[] {
       if (traitName) {
         for (const e of outOfRange(traitName, { [n.key]: n.value })) {
           findings.push({
+            severity: severityOf(traitName, n.key, n.value),
             traitName,
             property: n.key,
             value: n.value,
