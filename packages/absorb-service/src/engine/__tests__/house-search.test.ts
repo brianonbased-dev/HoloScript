@@ -3,8 +3,13 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { afterEach, expect, it } from 'vitest';
-import { placesByHouse } from '../house-search';
+import { readProjectLines } from '../code-lines';
+import { FilePicker } from '../file-picker';
+import { placesByHouse, unknownName } from '../house-search';
+import { distinctWords } from '../HybridRetrieval';
 import type { ProjectWords } from '../is-it-here';
+import { chunkText } from '../text-chunks';
+import type { ExternalSymbolDefinition } from '../types';
 
 const made: string[] = [];
 afterEach(() => {
@@ -29,7 +34,8 @@ it('shows a setting by itself, though its passage is about other things', async 
     'mail.ts': [...walks(40), 'const RETRY_LIMIT = 4;', ...walks(40, 'lane')],
     'notes.md': ['A retry is a second try.', '', ...walks(60, 'road')],
   });
-  const found = await ask('how many times does it retry');
+  // Room for one passage, and the notes take it: only the line itself can show the setting.
+  const found = await ask('how many times does it retry', 1);
   expect(found).toContainEqual(
     expect.objectContaining({ file: 'mail.ts', line: 41, text: 'const RETRY_LIMIT = 4;' })
   );
@@ -41,7 +47,7 @@ it('follows words the project uses together', async () => {
     'notes.md': [pair, ...walks(20), pair, ...walks(20, 'lane'), pair, ...walks(1200, 'road')],
     'keys.ts': [...walks(30, 'track'), 'const TOKEN_HOURS = 8;', ...walks(30, 'trail')],
   });
-  const texts = (await ask('when does my badge expire')).map(({ text }) => text);
+  const texts = (await ask('when does my badge expire', 1)).map(({ text }) => text);
   expect(texts).toContain('const TOKEN_HOURS = 8;');
 });
 
@@ -108,7 +114,7 @@ it('of two equal lines, puts the one whose file fits the question first', async 
     'aa.ts': [...walks(40), line, ...walks(40, 'lane')],
     'bb.ts': ['// The courier weighs every parcel.', ...walks(39), line, ...walks(40, 'lane')],
   });
-  const found = await ask('parcel limit for the courier');
+  const found = await ask('parcel limit for the courier', 1);
   expect(found.filter(({ text }) => text === line).map(({ file }) => file)).toEqual([
     'bb.ts',
     'aa.ts',
@@ -130,4 +136,79 @@ it('gives no answer when words match by chance, judged by the whole project if k
   expect(await ask(question, 10, true, words(['parcel', 'stamp']))).not.toEqual([]);
   // Unknown: the files at hand stand in for the project.
   expect(await ask(question)).not.toEqual([]);
+});
+
+it('shows no line of a file twice', async () => {
+  const ask = project({
+    'post.ts': [...walks(5), '// The parcel desk', 'const PARCEL_LIMIT = 4;', ...walks(60)],
+  });
+  const found = await ask('parcel limit at the desk');
+  const at = found.flatMap(({ line, text }) => text.split('\n').map((_, i) => line + i));
+  expect(at).toContain(7);
+  expect(new Set(at).size).toBe(at.length);
+});
+
+it('keeps read files for the next question, but never a stale, unmasked or unbounded one', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'holoabsorb-kept-'));
+  made.push(root);
+  const file = path.join(root, 'a.ts');
+  const secret = 'sk' + '-ant-' + 'qz7k'.repeat(10);
+  fs.writeFileSync(file, `parcel one\nconst key = '${secret}';`);
+  const date = new Date(1_700_000_000_000);
+  fs.utimesSync(file, date, date);
+  const first = await readProjectLines(root, 'a.ts');
+  expect(await readProjectLines(root, 'a.ts')).toBe(first);
+  expect(first.join('')).not.toContain(secret);
+
+  // Same length and same date: only the file system's own mark tells.
+  fs.writeFileSync(file, `parcel two\nconst key = '${secret}';`);
+  fs.utimesSync(file, date, date);
+  const second = await readProjectLines(root, 'a.ts');
+  expect(second[0]).toBe('parcel two');
+
+  for (let i = 0; i < 10; i++) {
+    fs.writeFileSync(path.join(root, `big${i}.ts`), 'x '.repeat(500_000));
+    await readProjectLines(root, `big${i}.ts`);
+  }
+  const again = await readProjectLines(root, 'a.ts');
+  expect(again).toEqual(second);
+  expect(again).not.toBe(second);
+  fs.rmSync(file);
+  expect(await readProjectLines(root, 'a.ts')).toEqual([]);
+});
+
+it('names what the project never uses, and never a name it does', async () => {
+  const files: Record<string, string> = {
+    'src/app/run.ts': 'const show_args = 1; const lastFailed = 2; const GRPOConfig = 3;',
+    'src/pkg/__init__.py': 'shardcount = 4',
+    'src/OPLoRAConfig.ts': 'const max_2024_rows = 5;',
+    'notes.md': 'Pass --dry-run first.',
+    'data.csv': `${'parcel,1\n'.repeat(8000)}late_column,2\n`,
+  };
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'holoabsorb-names-'));
+  made.push(root);
+  const symbols = Object.entries(files).flatMap(([filePath, text]) => {
+    fs.mkdirSync(path.dirname(path.join(root, filePath)), { recursive: true });
+    fs.writeFileSync(path.join(root, filePath), text);
+    const node = { name: filePath, type: 'file', filePath, line: 1, column: 0 };
+    if (/\.(ts|py)$/.test(filePath)) return [{ ...node, words: distinctWords(text) }];
+    return (chunkText(text, filePath).textChunks ?? []).map((chunk) => ({ ...node, ...chunk }));
+  });
+  const words = new FilePicker(symbols as ExternalSymbolDefinition[]).words();
+  const ask = (name: string) => unknownName(root, `what does ${name} do here`, words);
+
+  for (const name of ['show_args', '--show-args', 'last_failed', 'shard_count', '--dry-run'])
+    expect(await ask(name), name).toBeUndefined();
+  for (const name of ['src/pkg/__init__.py', 'src/OPLoRAConfig.ts', 'max_2024_rows'])
+    expect(await ask(name), name).toBeUndefined();
+  // Only the start of this long file is indexed, so the file itself is looked at.
+  expect(await ask('late_column')).toBeUndefined();
+  expect(await ask('your_table')).toBeUndefined();
+
+  for (const name of ['show_rows', '--last-args', 'src/app/walk.ts', 'args_show'])
+    expect(await ask(name), name).toBe(name);
+  // Unknown without the project's words: say nothing.
+  expect(await unknownName(root, 'what is show_rows', { files: 5, holding: () => 0 })).toBe(
+    undefined
+  );
 });

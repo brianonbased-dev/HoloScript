@@ -29,16 +29,54 @@ export async function matchingLines(
   return bestBlocks(lines, scoreLines(query, lines, file), max);
 }
 
-/** The file's lines with keys masked; none when it is gone, too big, or outside the project. */
-export async function readProjectLines(rootDir: string, file: string): Promise<string[]> {
+interface KeptFile {
+  /** Changes whenever the file is written, even when its size and date are put back. */
+  stamp: string;
+  lines: string[];
+  chars: number;
+}
+
+/** Files read for earlier questions, least recently used first; only masked text is kept. */
+const kept = new Map<string, KeptFile>();
+let keptChars = 0;
+/** About one large project's worth of files that questions really open. */
+const MAX_KEPT_CHARS = 8 * 1024 * 1024;
+
+/**
+ * The file's lines with keys masked; none when it is gone, too big, or outside the project.
+ * An unchanged file gives the same array again, so callers can keep what they made of it.
+ */
+export async function readProjectLines(rootDir: string, file: string): Promise<readonly string[]> {
   try {
     const root = await fs.promises.realpath(rootDir);
     const target = await fs.promises.realpath(path.resolve(root, file));
     if (!target.startsWith(root + path.sep)) return [];
-    if ((await fs.promises.stat(target)).size > MAX_BYTES) return [];
-    return maskSecrets(await fs.promises.readFile(target, 'utf-8')).content.split(/\r?\n/);
+    const { size, mtimeNs, ctimeNs, ino } = await fs.promises.stat(target, { bigint: true });
+    if (size > MAX_BYTES) return [];
+    const stamp = `${size} ${mtimeNs} ${ctimeNs} ${ino}`;
+    const before = kept.get(target);
+    if (before?.stamp === stamp) {
+      kept.delete(target);
+      kept.set(target, before);
+      return before.lines;
+    }
+    const { content } = maskSecrets(await fs.promises.readFile(target, 'utf-8'));
+    const lines = content.split(/\r?\n/);
+    keep(target, { stamp, lines, chars: content.length });
+    return lines;
   } catch {
     return [];
+  }
+}
+
+function keep(target: string, file: KeptFile): void {
+  keptChars += file.chars - (kept.get(target)?.chars ?? 0);
+  kept.delete(target);
+  kept.set(target, file);
+  for (const [oldest, { chars }] of kept) {
+    if (keptChars <= MAX_KEPT_CHARS) return;
+    kept.delete(oldest);
+    keptChars -= chars;
   }
 }
 
@@ -46,7 +84,7 @@ export async function readProjectLines(rootDir: string, file: string): Promise<s
  * An answer often stands a line away from the words that lead to it, so a line also
  * counts what its neighbours match, and is shown with the line before and after.
  */
-function bestBlocks(lines: string[], scores: number[], max: number): TextChunk[] {
+function bestBlocks(lines: readonly string[], scores: number[], max: number): TextChunk[] {
   const near = (i: number, away: number): number =>
     NEIGHBOUR_SHARE ** away * Math.max(scores[i - away] ?? 0, scores[i + away] ?? 0);
   const ranked = lines

@@ -38,7 +38,7 @@ interface TellingLine extends TextChunk {
 }
 
 /** Lines that give a name a plain value or raise an error, tests left out. On their own they are findable; inside a block they drown. */
-export function tellingLines(file: string, lines: string[]): TellingLine[] {
+export function tellingLines(file: string, lines: readonly string[]): TellingLine[] {
   if (!CODE_FILE.test(file) || isTest(file)) return [];
   const found: TellingLine[] = [];
   const stem = path.basename(file).replace(/\.\w+$/, '');
@@ -86,7 +86,10 @@ function plainWords(text: string): string {
 }
 
 /** Passages of a file; each starts before the last one ends. */
-export function cutBlocks(file: string, lines: string[]): Array<TextChunk & { file: string }> {
+export function cutBlocks(
+  file: string,
+  lines: readonly string[]
+): Array<TextChunk & { file: string }> {
   const blocks: Array<TextChunk & { file: string }> = [];
   for (let at = 0; at < lines.length; at += BLOCK_STEP) {
     const text = lines

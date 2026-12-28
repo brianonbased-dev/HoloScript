@@ -35,3 +35,4 @@ This repository is public. Put nothing private here: no keys, indexes, customer 
 | [HABS.G.15](g-one-place-to-plug-in-online-parts.md)    | EXPIRE | Local search asks one place for anything online                     |
 | [HABS.G.16](g-no-commit-no-change-seen.md)             | EXPIRE | In a git project with no commit, edits go unseen                    |
 | [HABS.G.17](g-copies-are-the-same-bytes.md)            | EXPIRE | Show copied code once; a copy is the same bytes, not the same words |
+| [HABS.G.18](g-a-missing-name-is-a-sure-no.md) | EXPIRE | A name no file uses is a sure "not here"; keep work between questions |

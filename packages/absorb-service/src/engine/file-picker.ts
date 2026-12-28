@@ -3,9 +3,10 @@
  * rare words counting most. Each word counts once per file, so a long file gains
  * nothing by repeating itself, and it is held back a little for its length.
  */
-import { QUESTION_FILLER, wordRoots } from './HybridRetrieval';
+import { distinctWords, QUESTION_FILLER, splitCase, wordRoots } from './HybridRetrieval';
 import type { ProjectWords } from './is-it-here';
 import type { FileFingerprint } from './SearchIndex';
+import { mayBeCutShort } from './text-chunks';
 import type { ExternalSymbolDefinition } from './types';
 
 export interface PickedFile {
@@ -25,6 +26,9 @@ interface Known {
   inPath: Set<string>;
   /** Of a text file, to tell copies; a code file needs its fingerprint for that. */
   text: string;
+  /** How much of it is known: its words, so many passages, or only its path. */
+  hasWords: boolean;
+  passages: number;
 }
 
 /** What a word in the path adds, next to one in the file. */
@@ -51,12 +55,20 @@ export class FilePicker {
           roots: new Set(),
           inPath: new Set(wordRoots(symbol.filePath)),
           text: '',
+          hasWords: false,
+          passages: 0,
         };
         byPath.set(symbol.filePath, known);
         this.files.push(known);
       }
-      if (symbol.words) known.entry = entry;
-      if (symbol.text) known.text += `${symbol.text}\n`;
+      if (symbol.words) {
+        known.entry = entry;
+        known.hasWords = true;
+      }
+      if (symbol.text) {
+        known.text += `${symbol.text}\n`;
+        known.passages++;
+      }
       for (const root of wordRoots(symbol.words ?? symbol.text ?? symbol.name))
         known.roots.add(root);
     });
@@ -76,7 +88,30 @@ export class FilePicker {
     return {
       files: this.files.length,
       holding: (word) => this.holders.get(word)?.length ?? 0,
+      filesNaming: (name) => this.naming(name),
     };
+  }
+
+  private naming(name: string): string[] {
+    // Words of code are kept without their plural s, words of text as they are.
+    const at = (word: string): number[] =>
+      [...new Set([...wordRoots(word), ...wordRoots(distinctWords(word))])].flatMap(
+        (root) => this.holders.get(root) ?? []
+      );
+    const words = splitCase(name).split(/[^a-z\d]+/);
+    // Numbers, single letters and very long words are not kept, so they rule no file out.
+    const [first, ...others] = words.filter(distinctWords).map((word) => new Set(at(word)));
+    const inAll = [...(first ?? this.files.keys())].filter((file) =>
+      others.every((files) => files.has(file))
+    );
+    const unread = this.files.flatMap((known, file) =>
+      known.hasWords || (known.passages > 0 && !mayBeCutShort(known.file, known.passages))
+        ? []
+        : [file]
+    );
+    return [...new Set([...inAll, ...at(words.join('')), ...unread])].map(
+      (file) => this.files[file].file
+    );
   }
 
   pick(

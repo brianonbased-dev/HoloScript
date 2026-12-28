@@ -8,7 +8,14 @@
 import { readProjectLines } from './code-lines';
 import { FILLER, subjectWords } from './file-picker';
 import { wordRoots } from './HybridRetrieval';
-import { ENOUGH_PASSAGES, isItHere, type ProjectWords } from './is-it-here';
+import {
+  ENOUGH_PASSAGES,
+  exactNames,
+  isItHere,
+  nameFinder,
+  type ProjectWords,
+  pathEnd,
+} from './is-it-here';
 import { cutBlocks, tellingLines, type Place } from './telling-lines';
 
 interface Unit {
@@ -22,7 +29,7 @@ interface Unit {
 
 /** Telling lines a reply may add to its passages. */
 const TELLING_SHOWN = 8;
-/** The best passage is shown whole; later ones only in part. */
+/** The best passage is shown whole; later ones only in part. Smaller sizes lost right answers. */
 const LATER_LINES = 8;
 const REPLY_CHARS = 2400;
 /** The project must know this share of the question, rare words counting most. */
@@ -40,42 +47,40 @@ export async function placesByHouse(
   query: string,
   max: number,
   includeWeak = false,
-  project?: ProjectWords
+  project?: ProjectWords,
+  /** Told what is held back, when the project does not seem to speak of the question. */
+  onHeld?: (places: Place[]) => void
 ): Promise<Place[]> {
   const asked = subjectWords(query);
   if (asked.length === 0) return [];
-  const read = await Promise.all(files.map((file) => readProjectLines(rootDir, file)));
-  const blocks = files.flatMap((file, i) =>
-    cutBlocks(file, read[i]).map(({ line, text }) => unit(file, line, text, ''))
-  );
-  const telling = files.flatMap((file, i) =>
-    tellingLines(file, read[i]).map(({ line, text, says }) => unit(file, line, text, says))
-  );
-  const inBlocks = countUnits(blocks);
-  const rarity = (word: string): number =>
-    Math.log(1 + blocks.length / (1 + (inBlocks.get(word) ?? 0)));
+  const read = await Promise.all(files.map(async (file) => cutFile(rootDir, file)));
+  const blocks = read.flatMap((file) => file.blocks);
+  const telling = read.flatMap((file) => file.telling);
+  const inBlocks = counter(read.map((file) => file.inBlocks));
+  const rarity = (word: string): number => Math.log(1 + blocks.length / (1 + inBlocks(word)));
   const weigh = (words: string[]): number => words.reduce((sum, word) => sum + rarity(word), 0);
   const total = weigh(asked);
-  const known = asked.filter((word) => inBlocks.has(word));
+  const known = asked.filter((word) => inBlocks(word) > 0);
   if (known.length === 0) return [];
   const enough = total * Math.min(1, blocks.length / ENOUGH_PASSAGES);
-  if (!includeWeak && weigh(known) < MIN_KNOWN * enough) return [];
+  const isKnown = weigh(known) >= MIN_KNOWN * enough;
+  if (!isKnown && !includeWeak && !onHeld) return [];
 
   const wanted = withLinks(asked, blocks, inBlocks);
   const usual = blocks.reduce((sum, { size }) => sum + size, 0) / Math.max(1, blocks.length);
+  const fitBlock = fitter(wanted, inBlocks, blocks.length, usual);
   const passages = blocks
-    .map((one) => ({ one, value: fit(one, wanted, inBlocks, blocks.length, usual) / total }))
+    .map((one) => ({ one, value: fitBlock(one) / total }))
     .filter(({ value }) => value > 0);
   const bestInFile = new Map<string, number>();
   for (const { one, value } of passages)
     bestInFile.set(one.file, Math.max(bestInFile.get(one.file) ?? 0, value));
-  const inTelling = countUnits(telling);
+  const inTelling = counter(read.map((file) => file.inTelling));
+  const fitLine = fitter(wanted, inTelling, telling.length, TELLING_WORDS);
   const lines = telling
     .map((one) => ({
       one,
-      value:
-        fit(one, wanted, inTelling, telling.length, TELLING_WORDS) / total +
-        FILE_SHARE * (bestInFile.get(one.file) ?? 0),
+      value: fitLine(one) / total + FILE_SHARE * (bestInFile.get(one.file) ?? 0),
     }))
     .filter(({ value }) => value > 0);
 
@@ -92,20 +97,99 @@ export async function placesByHouse(
       place(one, value, one.lines.length, lineValue)
     ),
   ].sort((a, b) => b.value - a.value);
+  if (includeWeak) return shorten(places);
   const all = project ?? wordsOf(files, blocks);
-  if (!includeWeak && !isItHere(query, blocks, files, places[0]?.file, all)) return [];
+  if (isKnown && isItHere(query, blocks, files, places[0]?.file, all)) return shorten(places);
+  onHeld?.(shorten(places));
+  return [];
+}
+
+/** Leaves out what is shown already and what does not fit in a reply. */
+function shorten(places: Place[]): Place[] {
   let room = REPLY_CHARS;
-  return places.filter((one, i) => {
-    if (i > 0 && one.text.length > room) return false;
-    room -= one.text.length;
-    return true;
+  const shown = new Map<string, Set<number>>();
+  return places.flatMap((one, i) => {
+    const seen = shown.get(one.file) ?? new Set();
+    const rest = withoutSeen(one, seen);
+    if (!rest || (i > 0 && rest.text.length > room)) return [];
+    room -= rest.text.length;
+    rest.text.split('\n').forEach((_, at) => seen.add(rest.line + at));
+    shown.set(one.file, seen);
+    return [rest];
   });
+}
+
+/** Passages overlap, so a line at either end may already be shown by a better one. */
+function withoutSeen(one: Place, seen: Set<number>): Place | undefined {
+  const lines = one.text.split('\n');
+  const isNew = lines.map((text, at) => Boolean(text.trim()) && !seen.has(one.line + at));
+  const from = isNew.indexOf(true);
+  if (from < 0) return undefined;
+  const text = lines.slice(from, isNew.lastIndexOf(true) + 1).join('\n');
+  return { ...one, line: one.line + from, text };
+}
+
+/** Files opened to look for a name; one whose words stand in more than these is taken as known. */
+const MAX_NAME_FILES = 200;
+const NAME_FILES_AT_ONCE = 20;
+
+/** The first exact name in the question that no file of the project uses. */
+export async function unknownName(
+  rootDir: string,
+  query: string,
+  project: ProjectWords
+): Promise<string | undefined> {
+  for (const name of exactNames(query)) {
+    const files = project.filesNaming?.(pathEnd(name));
+    if (!files || files.length > MAX_NAME_FILES) continue;
+    const isNamed = nameFinder(pathEnd(name));
+    const uses = async (file: string): Promise<boolean> => {
+      if (isNamed(file)) return true;
+      const lines = await readProjectLines(rootDir, file);
+      // A file that cannot be read may well use it.
+      return lines.length === 0 || lines.some((line) => isNamed(line));
+    };
+    let found = false;
+    // A name in use turns up in the first few, so only an unknown one opens them all.
+    for (let at = 0; at < files.length && !found; at += NAME_FILES_AT_ONCE)
+      found = (await Promise.all(files.slice(at, at + NAME_FILES_AT_ONCE).map(uses))).includes(
+        true
+      );
+    if (!found) return name;
+  }
+  return undefined;
 }
 
 /** Whether these files hold too little text for missing words to mean anything. */
 export async function tooLittleToJudge(rootDir: string, files: string[]): Promise<boolean> {
-  const read = await Promise.all(files.map((file) => readProjectLines(rootDir, file)));
-  return files.flatMap((file, i) => cutBlocks(file, read[i])).length < ENOUGH_PASSAGES;
+  const read = await Promise.all(files.map(async (file) => cutFile(rootDir, file)));
+  return read.flatMap(({ blocks }) => blocks).length < ENOUGH_PASSAGES;
+}
+
+interface CutFile {
+  file: string;
+  blocks: Unit[];
+  telling: Unit[];
+  /** In how many of them each word stands. */
+  inBlocks: Map<string, number>;
+  inTelling: Map<string, number>;
+}
+
+/** Cutting files into words is most of the work of a question, and the same for every question. */
+const cut = new WeakMap<readonly string[], CutFile>();
+
+async function cutFile(rootDir: string, file: string): Promise<CutFile> {
+  const lines = await readProjectLines(rootDir, file);
+  const before = cut.get(lines);
+  if (before?.file === file) return before;
+  const blocks = cutBlocks(file, lines).map(({ line, text }) => unit(file, line, text, ''));
+  const telling = tellingLines(file, lines).map(({ line, text, says }) =>
+    unit(file, line, text, says)
+  );
+  const inBlocks = countUnits(blocks);
+  const made = { file, blocks, telling, inBlocks, inTelling: countUnits(telling) };
+  cut.set(lines, made);
+  return made;
 }
 
 function unit(file: string, line: number, text: string, more: string): Unit {
@@ -122,6 +206,19 @@ function countUnits(units: Unit[]): Map<string, number> {
   return counts;
 }
 
+/** Adds up the files' counts, for the words that are asked for. */
+function counter(files: Map<string, number>[]): (word: string) => number {
+  const known = new Map<string, number>();
+  return (word) => {
+    let count = known.get(word);
+    if (count === undefined) {
+      count = files.reduce((sum, file) => sum + (file.get(word) ?? 0), 0);
+      known.set(word, count);
+    }
+    return count;
+  };
+}
+
 /** Stands in for the whole project when only these files are known. */
 function wordsOf(files: string[], blocks: Unit[]): ProjectWords {
   return {
@@ -135,11 +232,11 @@ function wordsOf(files: string[], blocks: Unit[]): ProjectWords {
 function withLinks(
   asked: string[],
   blocks: Unit[],
-  counts: Map<string, number>
+  counts: (word: string) => number
 ): Map<string, number> {
   const wanted = new Map(asked.map((word) => [word, 1]));
   for (const word of asked) {
-    const own = counts.get(word) ?? 0;
+    const own = counts(word);
     if (own === 0 || own > blocks.length * 0.2) continue;
     const near = new Map<string, number>();
     for (const { words } of blocks)
@@ -147,8 +244,8 @@ function withLinks(
         for (const other of words.keys()) near.set(other, (near.get(other) ?? 0) + 1);
     [...near]
       .filter(([other, n]) => other !== word && n >= 2 && !FILLER.has(other))
-      .filter(([other]) => (counts.get(other) ?? 0) < blocks.length * 0.1)
-      .map(([other, n]) => ({ other, link: n / Math.sqrt(own * (counts.get(other) ?? 1)) }))
+      .filter(([other]) => counts(other) < blocks.length * 0.1)
+      .map(([other, n]) => ({ other, link: n / Math.sqrt(own * counts(other)) }))
       .sort((a, b) => b.link - a.link)
       .slice(0, LINKS)
       .forEach(({ other, link }) =>
@@ -159,21 +256,23 @@ function withLinks(
 }
 
 /** BM25: rare words count most, repeats count less and less, long passages a little less. */
-function fit(
-  { words, size }: Unit,
+function fitter(
   wanted: Map<string, number>,
-  counts: Map<string, number>,
+  counts: (word: string) => number,
   units: number,
   usual: number
-): number {
-  let sum = 0;
-  for (const [word, weight] of wanted) {
-    const n = words.get(word);
-    if (!n) continue;
-    const rare = Math.log(1 + units / (1 + (counts.get(word) ?? 0)));
-    sum += (weight * rare * n * 2.2) / (n + 1.2 * (0.4 + (0.6 * size) / usual)) / 1.4;
-  }
-  return sum;
+): (unit: Unit) => number {
+  const worth = [...wanted].map(
+    ([word, weight]) => [word, weight * Math.log(1 + units / (1 + counts(word)))] as const
+  );
+  return ({ words, size }) => {
+    let sum = 0;
+    for (const [word, value] of worth) {
+      const n = words.get(word);
+      if (n) sum += (value * n * 2.2) / (n + 1.2 * (0.4 + (0.6 * size) / usual)) / 1.4;
+    }
+    return sum;
+  };
 }
 
 function best<T extends { value: number }>(all: T[], max: number): T[] {
