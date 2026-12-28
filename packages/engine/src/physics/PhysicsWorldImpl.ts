@@ -12,6 +12,7 @@ import {
   IVector3,
   IQuaternion,
   ITransform,
+  IPhysicsMaterial,
   IRigidBodyConfig,
   IRigidBodyState,
   IPhysicsWorld,
@@ -895,6 +896,13 @@ interface IConstraintInstance {
   enabled: boolean;
 }
 
+/** How much of their speed two things keep when they meet: the softer decides, when both say how stiff they are. */
+function restitutionOf(a: IPhysicsMaterial, b: IPhysicsMaterial): number {
+  const both = (a.stiffness ?? 0) + (b.stiffness ?? 0);
+  if (a.stiffness === undefined || b.stiffness === undefined || !both) return Math.min(a.restitution, b.restitution);
+  return (a.restitution * b.stiffness + b.restitution * a.stiffness) / both;
+}
+
 /**
  * Physics world implementation
  */
@@ -1731,7 +1739,7 @@ export class PhysicsWorldImpl implements IPhysicsWorld {
       const restitution =
         Math.abs(normalVelocity) < 0.5
           ? 0
-          : Math.min(bodyA.material.restitution, bodyB.material.restitution);
+          : restitutionOf(bodyA.material, bodyB.material);
 
       // Denominator: linear terms + rotational terms for each body
       const invMassSum = bodyA.inverseMass + bodyB.inverseMass;

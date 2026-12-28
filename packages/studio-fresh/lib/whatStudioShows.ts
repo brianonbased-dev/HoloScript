@@ -33,11 +33,12 @@ const isLamp = (word: string) => LIGHTS.includes(word.replace(/_light$/, ''));
 /** `shadows:` for a whole scene (core's SceneIRCompiler.ts, SHADOW_STYLES). */
 const SCENE_SHADOWS = new Set(['true', 'false', 'pcf', 'pcf_soft', 'soft']);
 /**
- * Core's MATERIAL_PRESETS that change the picture (each seen in a browser, 2026-12-22). Wood and
- * rubber do not: the shape looks the same as without them.
+ * What a thing can be made of. Those in the first row change the picture (each seen in a browser,
+ * 2026-12-22). Every one decides how a thing falls (core's material-registry.ts).
  */
 export const MATERIALS = [
   'metal', 'chrome', 'gold', 'copper', 'glass', 'plastic', 'fabric', 'leather', 'stone', 'marble', 'cotton',
+  'steel', 'wood', 'rubber', 'ice', 'clay', 'foam',
 ];
 /** Words in a sky's name the renderer has a sky for (r3f-renderer skies.ts). A colour works too. */
 export const SKIES = [
@@ -570,7 +571,7 @@ export function studioGuide(): string {
     '- text "Name" { text: "HELLO" position: [0, 2, 0] font_size: 0.5 color: "#222222" } for a sign',
     '- environment { skybox: "night" } (or sunset, dawn, overcast, day, studio), and in it fog: { color: "#cccccc", near: 5, far: 30 }',
     '- camera "perspective" { position: [0, 6, 8] look_at: [0, 1, 0] } only if asked where to look from',
-    `- material: ${MATERIALS.join(', ')}`,
+    `- material: ${MATERIALS.join(', ')} (with @physics it decides the weight, how it bounces and how it slides, so leave mass, friction and restitution out unless asked; give color too)`,
     `- animate: ${MOTIONS.join(', ')}, with animSpeed`,
     `- lights: ${LIGHTS.join(', ')}`,
     '- @physics on an object that should fall when the scene opens and be pushed along when someone walks into it, or @physics(mass: 2, restitution: 0.7) where restitution is how much it bounces, 0 to 1. Only spheres roll; other shapes never tip over. Put something solid under it.',

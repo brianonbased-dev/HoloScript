@@ -21,6 +21,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 
 import { SCENE_MOTIONS } from '../../core/src/compiler/SceneMotion';
 import { MATERIAL_PRESETS } from '../../core/src/compiler/SceneIRCompiler';
+import { resolveMaterial } from '../../core/src/compiler/render-modules/material-registry';
 import { sceneIRRenderableKind } from '../../r3f-renderer/src/components/HoloSceneIRRenderer';
 import { getGeometry } from '../../r3f-renderer/src/utils/materialUtils';
 import { bodyOf } from '../../r3f-renderer/src/utils/sceneBodies';
@@ -122,7 +123,7 @@ describe('rule 2: a word is named unless the list says the window draws it', () 
     ['a block nobody listed', `volcano "v" { heat: 3 }\n${ball()}`, 'the word "volcano"'],
     ['a block inside an object', ball('lava { heat: 3 }'), 'the word "lava"'],
     ['a material nobody listed', ball('material: "cheese"'), 'the material "cheese"'],
-    ['a material that changes nothing', ball('material: "wood"'), 'the material "wood"'],
+    ['a material that changes nothing', ball('material: "velvet"'), 'the material "velvet"'],
     ['a setting inside a material', ball('material: { color: "#fff", bumpy: 1 }'), 'the setting "bumpy"'],
     ['something inside a group', `spatial_group "g" {\n  position: [1, 0, 0]\n  ${shape('dragon')}\n}`, 'a dragon'],
     ['something inside a scene block', `scene "s" {\n  ${shape('dragon')}\n}`, 'a dragon'],
@@ -357,6 +358,7 @@ describe('rule 3: the list is what the renderer draws', () => {
   it('every material on it is one the compiler knows', () => {
     for (const word of MATERIALS) {
       expect(MATERIAL_PRESETS[word], word).toBeTruthy();
+      expect(resolveMaterial(word).defaulted, word).toBe(false);
     }
   });
 });

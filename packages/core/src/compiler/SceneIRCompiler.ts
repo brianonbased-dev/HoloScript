@@ -60,6 +60,7 @@ import {
   type StaggerableNode,
 } from '../animation/stagger';
 import type { HolomapPointCloudPayload } from './HolomapExportPayload';
+import { resolveMaterial } from './render-modules/material-registry';
 import type { AssetMaturity } from '../traits/DraftTrait';
 import {
   createBotanicalLotusRenderProfile,
@@ -184,6 +185,8 @@ export interface R3FNode {
 export const MATERIAL_PRESETS: Record<string, Record<string, unknown>> = {
   plastic: { roughness: 0.5, metalness: 0.0, clearcoat: 0.1 },
   metal: { roughness: 0.2, metalness: 1.0 },
+  steel: { roughness: 0.28, metalness: 1.0 },
+  clay: { roughness: 0.92, metalness: 0.0 },
   chrome: { roughness: 0.05, metalness: 1.0, envMapIntensity: 1.5 },
   gold: { roughness: 0.3, metalness: 1.0, color: '#ffd700' },
   copper: { roughness: 0.4, metalness: 1.0, color: '#b87333' },
@@ -3606,6 +3609,10 @@ export class SceneIRCompiler {
           props.fontSize = value;
         } else if (key === 'material') {
           const currentMaterialProps = (props.materialProps || {}) as Record<string, unknown>;
+          // What it is made of, for whoever draws it to work out its weight, bounce and grip.
+          const { material, defaulted } = resolveMaterial((value as { preset?: unknown } | null)?.preset ?? value);
+          const { name, density, restitution, friction, youngsModulus } = material;
+          if (!defaulted) props.madeOf = { name, density, restitution, friction, youngsModulus };
           const own = typeof value === 'string' ? this._sceneMaterials.get(value) : undefined;
           if (own) {
             props.materialProps = { ...own, ...currentMaterialProps };
