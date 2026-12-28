@@ -2,8 +2,8 @@
 import { expect, it } from 'vitest';
 import { HoloScriptRuntime } from '../../HoloScriptRuntime';
 import { parseHolo } from '../../parser/HoloCompositionParser';
-import type { HoloStatement } from '../../parser/HoloCompositionTypes';
-import { evaluateHoloExpression } from '../holo-expression';
+import type { HoloExpression, HoloStatement } from '../../parser/HoloCompositionTypes';
+import { evaluateHoloExpression, placeToWrite } from '../holo-expression';
 
 function steps(body: string): HoloStatement[] {
   const result = parseHolo(`composition "T" {\nlogic {\naction go() {\n${body}\n}\n}\n}`);
@@ -112,3 +112,49 @@ it('an item that has such a name of its own is read', async () => {
   const read = steps('let x = o["constructor"]')[0] as unknown as { value: never };
   expect(await evaluateHoloExpression(read.value, undefined, ctx)).toBe(5);
 });
+
+/** Runs `act`, then says whether it changed what every object shares, and puts that right. */
+async function leaks(act: () => unknown): Promise<boolean> {
+  try {
+    await act();
+  } catch {
+    // Refused, as it should be.
+  }
+  const shared = [Object.prototype, Object, Array.prototype] as { leaked?: unknown }[];
+  const leaked = shared.some((o) => Object.prototype.hasOwnProperty.call(o, 'leaked'));
+  shared.forEach((o) => delete o.leaked);
+  return leaked;
+}
+
+const member = (object: HoloExpression, property: string): HoloExpression =>
+  ({ type: 'MemberExpression', object, property }) as HoloExpression;
+
+it.each(['__proto__', 'constructor', 'prototype'])(
+  'a place that is written with a dot, x.%s, is refused before anything is changed',
+  async (key) => {
+    const place = member(member({ type: 'Identifier', name: 'xs' }, key), 'leaked');
+    await expect(placeToWrite(place, async () => null)).rejects.toThrow(/not a name/);
+  }
+);
+
+it('no path leads the runtime to what every object shares', async () => {
+  const runtime = new HoloScriptRuntime();
+  runtime.setVariable('o', { a: { b: 1 } });
+  for (const path of ['o.__proto__.leaked', 'o.a.constructor.leaked', 'o.a.__proto__.leaked']) {
+    expect(await leaks(() => runtime.setVariable(path, 1))).toBe(false);
+    expect(() => runtime.setVariable(path, 1)).toThrow(/not a name/);
+    expect(runtime.getVariable(path.replace('.leaked', ''))).toBeUndefined();
+  }
+  expect(runtime.getVariable('o')).toEqual({ a: { b: 1 } });
+  expect(runtime.getVariable('o.a.b')).toBe(1);
+});
+
+it.each(['__defineGetter__', '__lookupGetter__', 'hasOwnProperty', 'toString', 'valueOf'])(
+  'what every object can do, %s, is not an item',
+  async (key) => {
+    expect((await run(`let x = by["${key}"]`)).x).toBeUndefined();
+    const runtime = new HoloScriptRuntime();
+    runtime.setVariable('o', {});
+    expect(runtime.getVariable(`o.${key}`)).toBeUndefined();
+  }
+);
