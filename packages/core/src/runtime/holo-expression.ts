@@ -129,6 +129,12 @@ export function addValues(left: HoloScriptValue, right: HoloScriptValue): HoloSc
     : Number(left) + Number(right);
 }
 
+/** Reads `obj[key]`. What every object shares is not there: a change to it would reach the host. */
+function readKey(obj: object, key: string): HoloScriptValue {
+  if (INHERITED.has(key) && !Object.prototype.hasOwnProperty.call(obj, key)) return undefined;
+  return (obj as Record<string, HoloScriptValue>)[key];
+}
+
 /** Test-only: clear the getMemberPath memo cache. */
 export function __clearGetMemberPathCache(): void {
   GET_MEMBER_PATH_CACHE.clear();
@@ -158,7 +164,7 @@ export async function evaluateHoloExpression(
         const key = expr.index
           ? await evaluateHoloExpression(expr.index, scopeOverride, ctx)
           : expr.property;
-        return (obj as Record<string, unknown>)[String(key)] as HoloScriptValue;
+        return readKey(obj, String(key));
       }
       return undefined;
     }
