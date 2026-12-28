@@ -274,6 +274,16 @@ interface DirectiveState {
   gltf: unknown;
 }
 
+/** The names that lead to what every object shares, where a change would reach the page. */
+const SHARED_NAMES = new Set(['__proto__', 'constructor', 'prototype']);
+
+/** Reads `value[key]`. What every object shares, such as `toString`, is not there. */
+function readKey(value: object, key: string): unknown {
+  const shared = key in Object.prototype || SHARED_NAMES.has(key);
+  if (shared && !Object.prototype.hasOwnProperty.call(value, key)) return undefined;
+  return (value as Record<string, unknown>)[key];
+}
+
 // Minimal composition loader
 function loadComposition(source: string, fileType: 'holo' | 'hsplus'): LoadedComposition {
   const result = fileType === 'holo' ? parseHolo(source) : parseHoloScriptPlus(source);
@@ -1299,6 +1309,10 @@ class BrowserRuntime implements HoloScriptRuntime {
 
   setState(key: string, value: unknown): void {
     const keys = key.split('.');
+    if (keys.some((name) => SHARED_NAMES.has(name))) {
+      console.error(`[HoloScript] '${key}' is not a name that can be changed`);
+      return;
+    }
     let current: Record<string, unknown> = this.state;
 
     for (let i = 0; i < keys.length - 1; i++) {
@@ -2349,7 +2363,7 @@ class BrowserRuntime implements HoloScriptRuntime {
     let current: unknown = this.state;
     for (const key of keys) {
       if (current === undefined || current === null) return undefined;
-      current = (current as Record<string, unknown>)[key];
+      current = readKey(Object(current), key);
     }
     return current;
   }
@@ -2548,18 +2562,43 @@ class BrowserRuntime implements HoloScriptRuntime {
     }
   }
 
+  /**
+   * The dotted path that a change of an item goes to, with every a[b] worked out once. Undefined for
+   * what is no place, and for an item of a local list, which this runtime does not change yet.
+   */
+  private placeToWrite(place: unknown, context: Record<string, unknown>): string | undefined {
+    const path = (expr: Record<string, unknown>): string | undefined => {
+      if (expr.type === 'Identifier') return expr.name as string;
+      if (expr.type !== 'MemberExpression') return undefined;
+      const parent = path(expr.object as Record<string, unknown>);
+      const key = expr.index ? this.evaluateExpression(expr.index, context) : expr.property;
+      const isPlace =
+        typeof key === 'number'
+          ? Number.isInteger(key) && key >= 0
+          : typeof key === 'string' && key !== '' && !key.includes('.') && !SHARED_NAMES.has(key);
+      return parent !== undefined && isPlace ? `${parent}.${key}` : undefined;
+    };
+    const whole = path(place as Record<string, unknown>);
+    const root = whole?.split('.')[0] ?? '';
+    return root === 'state' || this.objectMap.has(root) ? whole : undefined;
+  }
+
   private executeAssignment(
     stmt: Record<string, unknown>,
     context: Record<string, unknown>
   ): unknown {
-    const target = stmt.target as string;
+    const target = stmt.place ? this.placeToWrite(stmt.place, context) : (stmt.target as string);
+    if (target === undefined) {
+      console.error('[HoloScript] This is not an item that can be changed:', stmt.target);
+      return undefined;
+    }
     const operator = stmt.operator as string;
     const value = this.evaluateExpression(stmt.value, context);
 
     // Handle state mutations (e.g., "state.score")
     if (target.startsWith('state.')) {
       const key = target.slice(6);
-      const currentValue = this.state[key];
+      const currentValue = this.getStatePath(key);
       let newValue: unknown;
 
       switch (operator) {
@@ -2712,10 +2751,7 @@ class BrowserRuntime implements HoloScriptRuntime {
           ? String(this.evaluateExpression(e.index, context))
           : (e.property as string);
         if (obj && typeof obj === 'object') {
-          // What every object shares is not there: a change to it would reach the page.
-          const shared = ['__proto__', 'constructor', 'prototype'].includes(prop);
-          if (shared && !Object.prototype.hasOwnProperty.call(obj, prop)) return undefined;
-          return (obj as Record<string, unknown>)[prop];
+          return readKey(obj, prop);
         }
         return undefined;
 

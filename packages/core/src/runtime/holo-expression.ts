@@ -110,7 +110,10 @@ export async function placeToWrite(
   if (expr.type !== 'MemberExpression') return getMemberPath(expr);
   const parent = await placeToWrite(expr.object, evaluate);
   if (parent === null) return null;
-  if (!expr.index) return `${parent}.${expr.property}`;
+  if (!expr.index) {
+    refuseShared(expr.property);
+    return `${parent}.${expr.property}`;
+  }
   const key = await evaluate(expr.index);
   const isPlace =
     typeof key === 'number'
@@ -122,9 +125,15 @@ export async function placeToWrite(
 
 const INHERITED = new Set(['__proto__', 'constructor', 'prototype']);
 
-/** Reads `obj[key]`. What every object shares is not there: a change to it would reach the host. */
-function readKey(obj: object, key: string): HoloScriptValue {
-  if (INHERITED.has(key) && !Object.prototype.hasOwnProperty.call(obj, key)) return undefined;
+/** Throws for a name that leads to what every object shares, where a change would reach the host. */
+export function refuseShared(key: string): void {
+  if (INHERITED.has(key)) throw new Error(`'${key}' is not a name that can be changed`);
+}
+
+/** Reads `obj[key]`. What every object shares, such as `toString`, is not there. */
+export function readKey(obj: object, key: string): HoloScriptValue {
+  const shared = key in Object.prototype || INHERITED.has(key);
+  if (shared && !Object.prototype.hasOwnProperty.call(obj, key)) return undefined;
   return (obj as Record<string, HoloScriptValue>)[key];
 }
 
