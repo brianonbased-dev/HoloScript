@@ -97,6 +97,7 @@ import type {
   HoloTalentNode,
   HoloShape,
   HoloShapeProperty,
+  HoloBorrowStatement,
   HoloOnErrorStatement,
   HoloSubOrb,
   HoloWhileStatement,
@@ -160,6 +161,7 @@ import {
   IMPOSSIBLE_VALUE_CODE,
 } from '../validation/ImpossibleValueCheck';
 import { VAULT_CODE, checkVaults } from '../validation/VaultCheck';
+import { BORROW_CODE, checkBorrows } from '../validation/BorrowCheck';
 import { PASTED_KEY_CODE, findPastedKeys } from '../validation/PastedKeyCheck';
 import { CUSTODY_CODE, checkCustody, custodyPosition } from '../validation/CustodyCheck';
 // W1-T2: Expression rules extracted to composition/ subdirectory.
@@ -3149,10 +3151,47 @@ export class HoloCompositionParser {
     if (this.check('EMIT')) return this.parseEmitStatement();
     if (this.check('ANIMATE')) return this.parseAnimateStatement();
     if (this.check('ON_ERROR')) return this.parseOnErrorStatement();
+    if (this.startsBorrow()) return this.parseBorrowStatement();
     if (this.check(['LET', 'VAR', 'CONST'])) return this.parseVariableDeclaration();
 
     // Assignment or expression
     return this.parseAssignmentOrExpression();
+  }
+
+  /** `borrow` begins a loan only when a word or a text follows it; else it is a plain name. */
+  private startsBorrow(): boolean {
+    const next = this.peek(1);
+    return (
+      this.check('IDENTIFIER') &&
+      this.current().value === 'borrow' &&
+      (next.type === 'STRING' || /^[A-Za-z_]/.test(next.value))
+    );
+  }
+
+  private parseBorrowStatement(): HoloBorrowStatement {
+    const startLoc = this.currentLocation();
+    this.advance();
+    const name = this.check(['STRING', 'FROM']) ? '' : this.expectIdentifier();
+    const from = this.match('FROM') ? this.parseExpression() : undefined;
+    const operations: string[] = [];
+    if (this.match('FOR')) {
+      do {
+        let operation = this.expectIdentifier();
+        while (this.match('DOT')) operation += `.${this.expectIdentifier()}`;
+        operations.push(operation);
+      } while (this.match('COMMA'));
+    }
+    let until: HoloExpression | undefined;
+    if (this.check('IDENTIFIER') && this.current().value === 'until') {
+      this.advance();
+      until = this.parseExpression();
+    }
+    this.expect('LBRACE');
+    this.skipNewlines();
+    const body = this.parseStatementBlock();
+    const loc = { start: startLoc, end: this.currentLocation() };
+    this.expect('RBRACE');
+    return { loc, type: 'BorrowStatement', name, from, operations, until, body };
   }
 
   private parseIfStatement(): HoloStatement {
@@ -8956,6 +8995,16 @@ export function parseHolo(source: string, options?: HoloParserOptions): HoloPars
       result.errors.push({
         message,
         code: VAULT_CODE,
+        loc: { line, column },
+        severity: 'error',
+        suggestion: hint,
+      });
+    }
+    // HS1018: a `borrow` that does not say what it lends and for what, or lets the key out.
+    for (const { line, column, message, hint } of checkBorrows(result.ast, source)) {
+      result.errors.push({
+        message,
+        code: BORROW_CODE,
         loc: { line, column },
         severity: 'error',
         suggestion: hint,

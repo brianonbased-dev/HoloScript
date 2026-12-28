@@ -383,6 +383,7 @@ export class UaalBehaviorCompiler {
           }
           break;
         case 'OnErrorStatement':
+        case 'BorrowStatement':
           expected.push(
             ...this.collectExpectedStatementConstructs(statement.body, `${constructId}/body`)
           );
@@ -500,6 +501,7 @@ export class UaalBehaviorCompiler {
           }
           break;
         case 'OnErrorStatement':
+        case 'BorrowStatement':
           entries.push(
             ...this.collectStatementClosureEntries(
               statement.body,
@@ -760,9 +762,10 @@ export class UaalBehaviorCompiler {
         return;
       }
       // Deferred to a later G3 slice: animate/on-error need domain ops this
-      // pass has no lowering for yet. Recorded honestly rather than faked.
+      // pass has no lowering for yet, and a borrow needs a lender. Recorded honestly rather than faked.
       case 'AnimateStatement':
-      case 'OnErrorStatement': {
+      case 'OnErrorStatement':
+      case 'BorrowStatement': {
         this.stats.unhandled[stmt.type] = (this.stats.unhandled[stmt.type] ?? 0) + 1;
         return;
       }

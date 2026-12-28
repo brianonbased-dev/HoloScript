@@ -653,6 +653,24 @@ function validateStatements(
         evidence = combineEvidence(bodyEvidence);
         break;
       }
+      case 'BorrowStatement': {
+        const lentScope = new Map(scope);
+        lentScope.set(statement.name, 'unknown');
+        allEvidence.push(
+          ...validateStatements(
+            statement.body,
+            `${constructId}/body`,
+            lentScope,
+            context,
+            evidenceByConstruct
+          )
+        );
+        evidence = deferred(
+          'HS-HOLO-TYPE-BORROW-001',
+          'borrow needs a lender at run time, and there is none yet'
+        );
+        break;
+      }
       case 'AnimateStatement':
         evidence = deferred(
           'HS-HOLO-TYPE-ANIMATE-001',
