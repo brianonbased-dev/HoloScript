@@ -4,7 +4,7 @@ class: DATE
 provenance:
   type: document
   ref: 'docs/MODULARIZATION-PLAN.md on PR #740 (32dbc45e), step 4; PRs #745 and #667; this package read at a932b78d'
-  date: 2026-12-26
+  date: 2026-12-28
 trigger:
   kind: date
   detail: '2027-01-07'
@@ -30,9 +30,15 @@ status: active
   gate already refused after an edit, but said nothing had been read; it now names the files. Limit:
   an edit that keeps a file's size and date is not seen, because git does not report it.
 - **In open PRs, not on main:** end-to-end seam test and cache fingerprint (#745); install crash (#667).
-- **Not started:** one contract module; field-drift test;
-  the before-measurement; the sealed rerun; the compatibility package.
-- **Bar for the rerun:** accuracy no worse, citations at least 95% right, and 40% less context or 30%
-  less time, with every planted fault caught.
+- **Not started:** one contract module; field-drift test; the compatibility package.
+- **Sealed runs, plan step 5 (bar then: 40% less context _or_ 30% less time):** pytest 9.2.0 failed on
+  "lighter". Scrapy passed on time alone; its replies were 1.98 times as long as plain search's.
+  Harbor graded both. Both projects are open now and cannot be a sealed test again.
+- **Bar for later sealed runs (Joseph, 2026-12-28: "Lighter and faster but also leave heavy if
+  needed."):** accuracy no worse than plain search, citations at least 95% right, every planted fault
+  caught, and 40% less context _and_ 30% less time. Time is the median of three asks; the first ask is
+  reported beside it. The grader may excuse a long reply whose answer needs the length, one reply at
+  a time and with a reason, never all of them. Earlier results keep the bar they were run under.
+  `scripts/embed-scoreboard.mjs` checks this; `--heavy` takes the excused replies.
 - **Joseph's call:** the owner, name and visibility of the new repository.
 - **Apply:** read the PRs again before trusting this list.
