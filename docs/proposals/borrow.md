@@ -29,7 +29,7 @@ composition "Shop" {
 - no name, pointer, operation or time limit, or a time outside those limits
 - a key that no `@needs_key` in the program asks for
 - the key anywhere but straight in a call of what it was borrowed for: copied, stored, returned, sent, put in a text, or put in a list or an object
-- lending it to `emit`, `log`, `print`, `alert`, `console` or `state`, which show or keep what they get
+- lending it to something whose name says it shows or keeps what it gets, such as `emit`, `log`, `Console.log`, `logger.info`, `window.alert` or `state.set`. This is an early warning: no list of names can be whole, so a harmless-looking name still passes
 - its name anywhere else in the same action
 - a borrow where nothing reads it, such as in a `.hsplus` file
 

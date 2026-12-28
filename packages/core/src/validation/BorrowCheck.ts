@@ -27,8 +27,19 @@ export const BORROW_CODE = 'HS1018' as const;
 /** The limits secrets-broker's grant.ts holds every grant to. */
 const SHORTEST_SECONDS = 60;
 const LONGEST_SECONDS = 60 * 60;
-/** Operations that show or keep what they are given. */
-const LETS_OUT = /^(?:emit|log|print|alert|console\..*|state\..*)$/;
+/**
+ * Common names of things that show or keep what they are given. It is only an early warning: no
+ * list of names can be whole, so what may really be handed a key is for the host to say.
+ */
+const LETS_OUT = new Set(
+  (
+    'emit log logs logger logging print println printf alert console debug trace warn ' +
+    'stdout stderr state localstorage sessionstorage'
+  ).split(' ')
+);
+/** Any part of the name counts, in capitals or not: `Console.log`, `window.alert`, `this.logger.info`. */
+const letsOut = (operation: string): boolean =>
+  operation.split('.').some((part) => LETS_OUT.has(part.toLowerCase().replace(/[_$]/g, '')));
 const EXAMPLE = 'borrow key from "vault:KEY_NAME" for ask until "5m" { ask(key) }';
 
 export interface BorrowFinding {
@@ -168,7 +179,7 @@ export function checkBorrows(ast: unknown, source: string): BorrowFinding[] {
     }
     if (operations.length === 0) {
       report('This borrow does not say what the key is for.');
-    } else if (operations.some((operation) => LETS_OUT.test(operation))) {
+    } else if (operations.some(letsOut)) {
       report(
         'This borrow is for something that would show or keep the key.',
         'Lend it only to the operation that needs it.'
