@@ -611,7 +611,10 @@ const TOOL_SCOPE_MAP: Record<string, OAuthScope[]> = {
   negotiation_reject: ['tools:write'],
   negotiation_request_quote: ['tools:write'],
   visualize_query_result: ['tools:write'],
+  // Rented jobs: check and cancel only. Who may touch which job is decided in compute-job-tools.ts.
+  compute_job_cancel: ['tools:write'],
   // read:
+  compute_job_status: ['tools:read'],
   holo_compute_trace_stats: ['tools:read'],
   holo_get_daemon: ['tools:read'],
   holo_list_daemons: ['tools:read'],
@@ -756,6 +759,8 @@ const TOOL_RISK_MAP: Record<string, ToolRiskLevel> = {
   manage_plugin: 'high',
   holo_memory_graduate: 'high',
   holo_memory_store: 'medium',
+  compute_job_cancel: 'medium',
+  compute_job_status: 'low',
   compile_to_daimon_seed: 'medium',
   hololand_provision_player: 'high',
   hololand_provision_agent: 'high',

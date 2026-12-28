@@ -27,7 +27,11 @@ import {
   createComputeJobUserService,
   type ComputeCapacityBindingConfig,
 } from '../compute-job-service';
-import type { TeamFleetSnapshotRecord } from '../rooms';
+import { keyRegistry } from '../../holomesh-door';
+import { createComputeJobRouteService } from '../compute-job-route-service';
+import { configureComputeJobUserService } from '../compute-job-routes';
+import { handleComputeJobTool } from '../compute-job-tools';
+import { teamStore, type TeamFleetSnapshotRecord } from '../rooms';
 
 const NOW = '2026-08-01T12:00:30.000Z';
 const CAPTURED_AT = '2026-08-01T12:00:00.000Z';
@@ -605,6 +609,48 @@ describe('compute-job-service', () => {
         at: NOW,
       })
     ).toMatchObject({ valid: true });
+  });
+
+  it('is checked, cancelled and checked again by the owner through the agent tools', async () => {
+    const harness = createHarness();
+    const { command, ownerStore } = await submitOwner(harness);
+    const { agentId, walletAddress } = OWNER;
+    configureComputeJobUserService(createComputeJobRouteService(harness.service));
+    keyRegistry.set('owner-key', {
+      key: 'owner-key',
+      agentId,
+      walletAddress,
+      agentName: agentId,
+      scopes: [],
+      createdAt: NOW,
+      rotationCount: 0,
+      lastRotatedAt: null,
+      isFounder: false,
+    });
+    teamStore.set(TEAM_ID, {
+      id: TEAM_ID,
+      members: [{ agentId, role: 'member' }],
+    } as unknown as Parameters<typeof teamStore.set>[1]);
+    const call = (name: string, extra = {}) =>
+      handleComputeJobTool(
+        name,
+        { team_id: TEAM_ID, job_id: command.job.receipt.jobId, ...extra },
+        { signingValid: true, signer: agentId }
+      ) as Promise<Record<string, unknown>>;
+    try {
+      const seen = await call('compute_job_status');
+      expect(seen.state).toBe('preflighted');
+      const receipt = { job_receipt_id: seen.jobReceiptId };
+      expect((await call('compute_job_cancel', receipt)).state).toBe('cancelled');
+      expect((await call('compute_job_status')).state).toBe('cancelled');
+      // The first receipt is out of date now, and nothing is cancelled twice.
+      expect(await call('compute_job_cancel', receipt)).toMatchObject({ isError: true });
+      expect(ownerStore.transitionCommands).toHaveLength(1);
+    } finally {
+      configureComputeJobUserService(null);
+      keyRegistry.delete('owner-key');
+      teamStore.delete(TEAM_ID);
+    }
   });
 
   it('routes a cross-principal operator cancellation through the job principal store', async () => {
