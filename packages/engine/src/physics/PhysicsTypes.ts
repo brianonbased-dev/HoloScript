@@ -553,6 +553,8 @@ export interface IPhysicsWorldConfig {
   solverIterations?: number;
   allowSleep?: boolean;
   broadphase?: 'naive' | 'aabb' | 'sap' | 'bvh';
+  /** How far things may rest inside each other, in metres. 0.01 unless a world of small things says less. */
+  contactSlop?: number;
 }
 
 /**

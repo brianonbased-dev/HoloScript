@@ -151,6 +151,10 @@ export interface HoloComposition extends HoloNode {
   waypointSets?: HoloWaypoints[];
   constraints?: HoloConstraintBlock[];
   terrains?: HoloTerrainBlock[];
+  /** The Ways a visitor may be in this world (validation/WayCheck.ts says which are whole). */
+  ways?: HoloWay[];
+  /** `start_way: "Baker"`: the Way people arrive in. The first one, without it. */
+  startWay?: string;
   // Domain-specific blocks (v4.1 — March 2026)
   domainBlocks?: HoloDomainBlock[];
   // Norm lifecycle blocks (v4.5 — March 2026, CRSEC model)
@@ -164,6 +168,19 @@ export interface HoloComposition extends HoloNode {
   channels?: HoloChannel[];
   /** Declarative natural-language graph connections (v6.4) */
   connections?: HoloConnection[];
+}
+
+/** One designed way of being in a world: `way "Baker" { icon @body {} @view {} @moves {} }`. */
+export interface HoloWay extends HoloNode {
+  type: 'Way';
+  name: string;
+  icon?: HoloValue;
+  body?: Record<string, HoloValue>;
+  view?: Record<string, HoloValue>;
+  /** What has to happen first: `"reach:Shell"`, `"use:Bell"` or `"move:jump"`. */
+  lockedUntil?: HoloValue;
+  /** In the order written, which is the order people meet them. */
+  moves: { name: string; props: Record<string, HoloValue> }[];
 }
 
 // =============================================================================
@@ -763,9 +780,13 @@ export interface HoloTemplate extends HoloNode {
   state?: HoloState;
   actions: HoloAction[];
   traits: HoloObjectTrait[];
+  /** The parts everything made with it has. */
+  children?: HoloObjectDecl[];
   directives?: unknown[]; // For lifecycle hooks, etc.
   /** @platform() conditional compilation constraint */
   platformConstraint?: PlatformConstraint;
+  /** As on HoloObjectDecl. */
+  keptHandlers?: HoloEventHandler[];
 }
 
 export interface HoloMigration extends HoloNode {
@@ -805,10 +826,18 @@ export interface HoloObjectDecl extends HoloNode {
   instanceMetadata?: HoloInstancedObjectMetadata;
   __holo_id?: string; // Stable identity for hot-reload reference preservation
   template?: string; // "using" clause
+  /** It changes a part this template does not have, so there is nothing of it to see. */
+  notAPartOf?: string;
   properties: HoloObjectProperty[];
   state?: HoloState;
   traits: HoloObjectTrait[];
   directives?: unknown[]; // for compatibility with newer runtime
+  /**
+   * `on_click() { ... }` and the like, with what is inside, for those the reader could read. Beside
+   * the old entry in `properties` or `directives`, which stays empty. An unreadable one is here
+   * with an empty body. Absent when there are none.
+   */
+  keptHandlers?: HoloEventHandler[];
   children?: HoloObjectDecl[];
   subOrbs?: HoloSubOrb[];
   /** @platform() conditional compilation constraint */
@@ -1225,6 +1254,7 @@ export interface HoloParseError {
 
 export interface HoloParseWarning {
   message: string;
+  suggestion?: string;
   loc?: SourceLocation;
   code?: string;
 }

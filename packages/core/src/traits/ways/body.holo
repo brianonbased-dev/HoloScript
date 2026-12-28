@@ -1,0 +1,11 @@
+@trait {
+  name: "@body",
+  category: "ways",
+  description: "The body a Way takes over. of names a thing in the scene, or the visitor's own body without it; of_any is every thing with that trait. drive steers it with the Way's moves, ride only sees from it. Checked by validation/WayCheck.ts.",
+  props: {
+    of: string,
+    of_any: string,
+    control: enum("drive" | "ride") = "drive"
+  },
+  behaviors: []
+}

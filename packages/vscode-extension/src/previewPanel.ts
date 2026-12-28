@@ -767,16 +767,22 @@ export class HoloScriptPreviewPanel {
         switch (anim.type) {
           case 'spin':
           case 'rotate':
-            mesh.rotation.y += (anim.speed || 1) * 0.02;
+            mesh.rotation.y = item.baseTurnY + elapsed * anim.speed * 2;
             break;
           case 'float':
           case 'hover':
-            mesh.position.y = item.baseY + Math.sin(elapsed * (anim.speed || 1)) * (anim.amplitude || 0.3);
+            mesh.position.y = item.baseY + Math.sin(elapsed * anim.speed * 2) * anim.amplitude;
             break;
           case 'pulse':
           case 'breathe':
-            const scale = 1 + Math.sin(elapsed * (anim.speed || 2)) * (anim.amplitude || 0.1);
+            const scale = 1 + Math.sin(elapsed * anim.speed * 3) * anim.amplitude;
             mesh.scale.setScalar(item.baseScale * scale);
+            break;
+          case 'grow-shrink':
+            mesh.scale.setScalar(item.baseScale * (1 + Math.sin(elapsed * anim.speed) * anim.amplitude));
+            break;
+          case 'oscillate':
+            mesh.position.x = item.baseX + Math.sin(elapsed * anim.speed * 2) * anim.amplitude;
             break;
           case 'orbit':
             const angle = elapsed * (anim.speed || 1);
@@ -784,9 +790,19 @@ export class HoloScriptPreviewPanel {
             mesh.position.x = item.baseX + Math.cos(angle) * radius;
             mesh.position.z = item.baseZ + Math.sin(angle) * radius;
             break;
-          case 'sway':
-            mesh.rotation.z = Math.sin(elapsed * (anim.speed || 1)) * (anim.amplitude || 0.1);
+          // every motion here but orbit, bob, flicker and rainbow follows core's compiler/SceneMotion.ts; preview-component's
+          // motion test holds these lines to it.
+          case 'bounce': {
+            const part = (elapsed * anim.speed) - Math.floor(elapsed * anim.speed);
+            mesh.position.y = item.baseY + 4 * anim.amplitude * part * (1 - part);
             break;
+          }
+          case 'sway': {
+            const lean = Math.sin(elapsed * anim.speed * 2) * anim.amplitude;
+            mesh.rotation.z = lean;
+            mesh.position.x = item.baseX - lean;
+            break;
+          }
           case 'bob':
             mesh.position.y = item.baseY + Math.abs(Math.sin(elapsed * (anim.speed || 2))) * (anim.amplitude || 0.5);
             break;
@@ -2138,7 +2154,7 @@ export class HoloScriptPreviewPanel {
           objects.push(mesh);
           
           // Parse animation properties
-          const animateMatch = props.match(/animate\\s*:\\s*["']([\\w]+)["']/);
+          const animateMatch = props.match(/animate\\s*:\\s*["']([\\w-]+)["']/);
           const animSpeedMatch = props.match(/animSpeed\\s*:\\s*([\\d.]+)/);
           const animAmplitudeMatch = props.match(/animAmplitude\\s*:\\s*([\\d.]+)/);
           const animRadiusMatch = props.match(/animRadius\\s*:\\s*([\\d.]+)/);
@@ -2150,10 +2166,13 @@ export class HoloScriptPreviewPanel {
               baseX: position[0],
               baseZ: position[2],
               baseScale: scale[0],
+              baseTurnY: rotation[1],
               animation: {
                 type: animateMatch[1].toLowerCase(),
                 speed: animSpeedMatch ? parseFloat(animSpeedMatch[1]) : 1,
-                amplitude: animAmplitudeMatch ? parseFloat(animAmplitudeMatch[1]) : 0.3,
+                amplitude: animAmplitudeMatch
+                  ? parseFloat(animAmplitudeMatch[1])
+                  : ({ bounce: 1, oscillate: 1, pulse: 0.15, 'grow-shrink': 0.4 })[animateMatch[1].toLowerCase()] || 0.3,
                 radius: animRadiusMatch ? parseFloat(animRadiusMatch[1]) : 2
               }
             });

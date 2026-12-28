@@ -3,6 +3,7 @@
  */
 
 import type { HoloComposition } from '../parser/HoloCompositionTypes';
+import { fillTemplates } from './fillTemplates';
 import { USDZPipeline } from './USDZPipeline';
 
 export class USDZExportCompiler {
@@ -11,7 +12,7 @@ export class USDZExportCompiler {
   compile(composition: HoloComposition, ..._rest: unknown[]): string {
     void this.options;
     const pipeline = new USDZPipeline();
-    const bytes = pipeline.generateUSDZ(composition);
+    const bytes = pipeline.generateUSDZ(fillTemplates(composition));
     if (typeof Buffer !== 'undefined') {
       return Buffer.from(bytes).toString('base64');
     }

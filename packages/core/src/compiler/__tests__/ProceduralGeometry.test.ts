@@ -96,6 +96,19 @@ describe('ProceduralGeometry', () => {
       expect(geometry.indices.length).toBeGreaterThan(0);
     });
 
+    it('is seen from outside: what its faces close in is a volume, whichever way it runs', () => {
+      for (const top of [[0, 2, 0], [0, -2, 0], [2, 0.3, 0]]) {
+        const { positions, indices } = generateSplineGeometry([[0, 0, 0], top], [0.2, 0.2]);
+        const [at, size] = [(n: number) => positions.subarray(indices[n] * 3, indices[n] * 3 + 3), Math.hypot(...top)];
+        let volume = 0;
+        for (let i = 0; i < indices.length; i += 3) {
+          const [[a, b, c], [d, e, f], [g, h, j]] = [at(i), at(i + 1), at(i + 2)];
+          volume += (a * (e * j - f * h) + b * (f * g - d * j) + c * (d * h - e * g)) / 6;
+        }
+        expect(volume / size).toBeCloseTo(Math.PI * 0.2 ** 2, 2);
+      }
+    });
+
     it('should use Uint16Array for normal splines', () => {
       const points = [
         [0, 0, 0],
