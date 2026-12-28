@@ -32,6 +32,8 @@
 
 import type { HoloExpression } from '../parser/HoloCompositionTypes';
 import type { HoloScriptValue, ExecutionResult } from '../types';
+import { calledName } from '../validation/BorrowCheck';
+import { callHost } from './key-loan';
 
 /**
  * Structural mirror of HoloScriptRuntime's `Scope`. Duplicated (not
@@ -140,7 +142,9 @@ export async function evaluateHoloExpression(
       );
 
       if (typeof callee === 'function') {
-        return (callee as (...a: HoloScriptValue[]) => HoloScriptValue)(...args);
+        return (await callHost(calledName(expr.callee), args, (real) =>
+          (callee as (...a: HoloScriptValue[]) => HoloScriptValue)(...real)
+        )) as HoloScriptValue;
       }
       if (expr.callee.type === 'Identifier') {
         const result = await ctx.callFunction(expr.callee.name, args);

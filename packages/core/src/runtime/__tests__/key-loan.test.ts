@@ -1,0 +1,226 @@
+/** What the runner does with a `borrow` (src/runtime/key-loan.ts). Every key here is made up. */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { HoloScriptRuntime } from '../../HoloScriptRuntime';
+import { parseHolo } from '../../parser/HoloCompositionParser';
+import type { HoloScriptValue } from '../../types';
+import type { KeyLender, KeyLoanRequest } from '../key-loan';
+
+const KEY = 'made-up-key-for-a-test';
+const LOAN = 'borrow key from "vault:A" for ask until "5m" {\nlet reply = ask(key, "hello")\n}';
+const steps = (body: string) =>
+  parseHolo(`composition "T" {\nlogic {\naction go() {\n${body}\n}\n}\n}`).ast!.logic!.actions[0]
+    .body;
+
+let asked: KeyLoanRequest[];
+let ended: string[];
+let got: unknown[][];
+let said: string;
+let lender: KeyLender;
+let runtime: HoloScriptRuntime;
+const printed: string[] = [];
+
+/** Runs `body`, and returns what the runner reports for each step. */
+const run = async (body: string) => {
+  const results = await runtime.executeHoloProgram(steps(body));
+  printed.push(JSON.stringify(results));
+  return results;
+};
+const host = (name: string, answer: (args: HoloScriptValue[]) => unknown) =>
+  runtime.registerFunction(name, (args) => {
+    got.push([name, ...args]);
+    return answer(args) as HoloScriptValue;
+  });
+
+beforeEach(() => {
+  asked = [];
+  ended = [];
+  got = [];
+  said = '';
+  printed.length = 0;
+  for (const way of ['log', 'warn', 'error', 'info'] as const) {
+    vi.spyOn(console, way).mockImplementation(
+      (...all) => void printed.push(all.map(String).join(' '))
+    );
+  }
+  lender = {
+    lend: async (request) => {
+      asked.push(request);
+      return {
+        use: (operation) => {
+          if (!request.operations.includes(operation)) throw new Error(`no: ${KEY}`);
+          return KEY;
+        },
+        end: (how) => void ended.push(how),
+      };
+    },
+  };
+  runtime = new HoloScriptRuntime();
+  runtime.setKeyLender(lender);
+  host('ask', () => 'hi');
+  host('tell', () => 'told');
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  said = printed.join('\n') + JSON.stringify([...runtime.getContext().variables]);
+  expect(said).not.toContain(KEY);
+});
+
+it('the operation gets the key, the program gets the answer, and the key goes back', async () => {
+  const results = await run(LOAN);
+  expect(results).toEqual([{ success: true }]);
+  expect(asked).toEqual([{ ref: 'vault:A', operations: ['ask'], seconds: 300 }]);
+  expect(got).toEqual([['ask', KEY, 'hello']]);
+  expect(ended).toEqual(['finished']);
+  expect(runtime.getVariable('reply')).toBe('hi');
+  expect(runtime.getVariable('key')).toBeUndefined();
+});
+
+it('a function kept in an object gets it too, by the name the loan gives it', async () => {
+  const send = vi.fn(() => 'sent');
+  runtime.setVariable('helper', { send } as unknown as HoloScriptValue);
+  await run('borrow key from "vault:A" for helper.send until "5m" {\nhelper.send(key)\n}');
+  expect(send).toHaveBeenCalledWith(KEY);
+});
+
+describe('no block runs', () => {
+  it.each([
+    ['nobody lends', LOAN, () => runtime.setKeyLender(null), /Nothing here can lend/],
+    [
+      'the lender refuses',
+      LOAN,
+      () => runtime.setKeyLender({ lend: () => Promise.reject(new Error(`no: ${KEY}`)) }),
+      /lender refused/,
+    ],
+    ['it is for too long', LOAN.replace('5m', '2h'), () => {}, /does not say/],
+    ['it names no operation', LOAN.replace('for ask ', ''), () => {}, /does not say/],
+    ['it does not point to a key', LOAN.replace('vault:A', KEY), () => {}, /does not say/],
+    ['it is for something that shows it', LOAN.replace('for ask', 'for log'), () => {}, /does not/],
+  ])('when %s', async (_, body, set, says) => {
+    set();
+    const [result] = await run(body);
+    expect(result).toMatchObject({ success: false, error: expect.stringMatching(says) });
+    expect(got).toEqual([]);
+    expect(ended).toEqual([]);
+  });
+});
+
+describe('a program nobody checked still gets no key', () => {
+  it.each([
+    ['a copy', 'let copy = key', 'copy'],
+    ['a store', 'store.copy = key', 'store'],
+  ])('%s is only the stand-in', async (_, step, name) => {
+    await run(LOAN.replace('let reply', `${step}\nlet reply`));
+    expect(JSON.stringify(runtime.getVariable(name))).toContain('[borrowed key]');
+  });
+
+  it('an event carries only the stand-in', async () => {
+    const heard: unknown[] = [];
+    runtime.on('out', (data) => void heard.push(data));
+    await run(LOAN.replace('let reply', 'emit("out", key)\nlet reply'));
+    expect(heard).toHaveLength(1);
+    expect(JSON.stringify(heard)).not.toContain(KEY);
+  });
+
+  it('another operation is not called at all', async () => {
+    const [result] = await run(LOAN.replace('let reply', 'tell(key)\nlet reply'));
+    expect(result).toMatchObject({ success: false, error: expect.stringMatching(/refused to/) });
+    expect(got.map(([name]) => name)).toEqual(['ask']);
+    expect(ended).toEqual(['failed']);
+  });
+
+  it('a stand-in kept past its block is refused', async () => {
+    await run(LOAN.replace('let reply', 'let copy = key\nlet reply'));
+    got = [];
+    await run('ask(copy)');
+    expect(got).toEqual([]);
+  });
+
+  it('a function written in the program gets only the stand-in', async () => {
+    runtime.getContext().functions.set('mine', {
+      type: 'method',
+      name: 'mine',
+      parameters: [{ name: 'given' }],
+      body: [],
+    } as never);
+    const seen: unknown[] = [];
+    const original = runtime.executeProgram.bind(runtime);
+    runtime.executeProgram = async (...all) => {
+      seen.push(runtime.getVariable('given'));
+      return original(...all);
+    };
+    await run('borrow key from "vault:A" for mine until "5m" {\nmine(key)\n}');
+    expect(seen).toHaveLength(1);
+    expect(String(seen[0])).toBe('[borrowed key]');
+  });
+});
+
+describe('the key goes back however the block ends', () => {
+  it('on a return, which also ends the action with its value', async () => {
+    const results = await run(`${LOAN.replace('let reply =', 'return')}\ntell("after")`);
+    expect(results).toEqual([{ success: true, output: 'hi' }]);
+    expect(ended).toEqual(['returned']);
+    expect(got.map(([name]) => name)).toEqual(['ask']);
+  });
+
+  it('when the operation fails, whose own words do not get out', async () => {
+    host('ask', () => {
+      throw new Error(`bad key ${KEY}`);
+    });
+    const [result] = await run(LOAN);
+    expect(result).toMatchObject({ success: false, error: expect.stringMatching(/failed while/) });
+    expect(ended).toEqual(['failed']);
+  });
+
+  it.each([
+    ['a text', `it is ${KEY}`],
+    ['an object', { deep: [{ key: KEY }] }],
+    ['a name in an object', { [KEY]: 1 }],
+    ['a map', new Map([['x', KEY]])],
+    ['an error', new Error(KEY)],
+  ])('when the operation hands the key back in %s, which is refused', async (_, answer) => {
+    host('ask', () => answer);
+    const [result] = await run(LOAN);
+    expect(result).toMatchObject({
+      success: false,
+      error: expect.stringMatching(/give a borrowed/),
+    });
+    expect(runtime.getVariable('reply')).toBeUndefined();
+    expect(ended).toEqual(['failed']);
+  });
+
+  it('only once the operation is done with it', async () => {
+    const order: string[] = [];
+    lender.lend = async () => ({ use: () => KEY, end: () => void order.push('back') });
+    host('ask', async () => {
+      await new Promise((done) => setTimeout(done, 5));
+      order.push('asked');
+    });
+    await run(LOAN);
+    expect(order).toEqual(['asked', 'back']);
+  });
+
+  it('and says so when the lender cannot record it', async () => {
+    lender.lend = async () => ({
+      use: () => KEY,
+      end: () => {
+        throw new Error(KEY);
+      },
+    });
+    const [result] = await run(LOAN);
+    expect(result).toMatchObject({
+      success: false,
+      error: expect.stringMatching(/could not record/),
+    });
+  });
+});
+
+it('two loans of one name, one inside the other, each give their own key', async () => {
+  lender.lend = async ({ ref }) => ({ use: () => `${KEY} ${ref}`, end: () => {} });
+  const inner = LOAN.replace('vault:A', 'vault:B');
+  await run(LOAN.replace('\n}', `\n${inner}\nask(key, "again")\n}`));
+  expect(got.map((call) => call[1])).toEqual([
+    `${KEY} vault:A`,
+    `${KEY} vault:B`,
+    `${KEY} vault:A`,
+  ]);
+});

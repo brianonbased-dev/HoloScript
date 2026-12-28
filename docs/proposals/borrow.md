@@ -35,11 +35,23 @@ composition "Shop" {
 
 No message repeats what was written, because it may be a key.
 
+## How a key is lent
+
+The program never holds the key, only a stand-in with nothing in it. When it calls an operation the loan names, the runner puts the real key in, on the way into a function the host gave it. So a stand-in that is copied, stored or sent is worth nothing, in a program nobody checked as well.
+
+- The host names a lender with `setKeyLender`. Without one, no block runs. HoloKey's is `createKeyLender` in `packages/secrets-broker`.
+- The key goes back when the block ends: at its end, on a return, or on a failure. Once the time is up, no further use gets it.
+- An operation that fails, or hands the key back, does not get its words or the key to the program.
+- Each loan leaves two receipts on one chain, lent and returned, and a refused one leaves a refusal. They say who, which pointer, what for, how long and how it ended, never the key.
+- A function written in the program gets the stand-in, not the key.
+
 ## What Remains After This Plan
 
-- It is checked, not lent. Nothing at run time lends a key yet. Until something does, the main runner refuses the block and does not run it. Exporters leave the block out or refuse it.
-- Giving the key back at the end of the block, and the receipt for it, are run-time work still to build.
-- The check cannot see what an operation does with the key it is given, or whether a call is still running when the block ends.
-- What an operation gives back is not checked. An operation that returns its key would let it out.
+- No product names a lender yet. It has run only with made-up keys, in tests.
+- Only the main runner lends. The browser runner and the others leave the block out or refuse it, and so do exporters.
+- An operation that has the key keeps it as long as it likes, and a use already under way when the time is up is not stopped.
+- The runner sees a key handed back as it is, not one that was changed or encoded first.
+- Receipts are kept in memory unless the host gives a place to keep them.
+- A loan is held by the signed-in owner. Naming the device or robot that borrows is still to build.
 - `.hsplus` action bodies are kept as plain text by the parser, so a borrow there is refused until they are read. `.hs` files do not know the word.
 - `revoke` and `burn` are the next steps of the design. Each is a new word and needs its own yes.

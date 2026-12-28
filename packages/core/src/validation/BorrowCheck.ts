@@ -71,7 +71,7 @@ function collectLoans(ast: unknown): Loan[] {
 }
 
 /** `ask` or `helper.ask`, or nothing for a call of anything else. */
-function calledName(callee: unknown): string {
+export function calledName(callee: unknown): string {
   if (!isNode(callee)) return '';
   if (callee.type === 'Identifier') return String(callee.name);
   if (callee.type !== 'MemberExpression' || callee.computed) return '';
@@ -97,6 +97,25 @@ function seconds(until: unknown): number {
   const value = isNode(until) && until.type === 'Literal' ? until.value : undefined;
   const parts = typeof value === 'string' ? /^(\d{1,4})([smh])$/.exec(value) : null;
   return parts ? Number(parts[1]) * { s: 1, m: 60, h: 3600 }[parts[2] as 's' | 'm' | 'h'] : 0;
+}
+
+/** What a `borrow` asks a lender for, or nothing when it does not say it in full. */
+export function loanTerms(
+  step: object
+): { ref: string; operations: string[]; seconds: number } | undefined {
+  const node = step as Node;
+  const ref = isNode(node.from) && node.from.type === 'Literal' ? node.from.value : undefined;
+  const operations = Array.isArray(node.operations) ? (node.operations as string[]) : [];
+  const time = seconds(node.until);
+  const full =
+    Boolean(node.name) &&
+    typeof ref === 'string' &&
+    POINTER.test(ref) &&
+    operations.length > 0 &&
+    !operations.some((operation) => LETS_OUT.test(operation)) &&
+    time >= SHORTEST_SECONDS &&
+    time <= LONGEST_SECONDS;
+  return full ? { ref, operations: [...operations], seconds: time } : undefined;
 }
 
 export function checkBorrows(ast: unknown, source: string): BorrowFinding[] {

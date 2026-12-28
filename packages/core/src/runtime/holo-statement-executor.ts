@@ -33,8 +33,10 @@
  *         LOC 1541-1659, ~119 LOC total)
  */
 
-import type { HoloStatement } from '../parser/HoloCompositionTypes';
+import type { HoloBorrowStatement, HoloStatement } from '../parser/HoloCompositionTypes';
 import type { HoloScriptValue, ExecutionResult } from '../types';
+import { loanTerms } from '../validation/BorrowCheck';
+import { closeStandIn, openStandIn, type KeyLender, type KeyLoan, type LoanEnd } from './key-loan';
 
 /**
  * Structural mirror of HoloScriptRuntime's `Scope`; see holo-expression.ts.
@@ -77,10 +79,15 @@ export interface HoloStatementContext {
   evaluateHoloExpression(expr: unknown, scopeOverride?: Scope): Promise<HoloScriptValue>;
   /** Telemetry seam — module delegates timing to the runtime's harness. */
   readonly telemetry: StatementTelemetry;
+  /** Who lends the keys a `borrow` asks for. Without one, no `borrow` block runs. */
+  readonly keyLender?: KeyLender | null;
 }
 
 /** Bound after which While / ClassicFor loops self-abort. Mirrors HSR original. */
 export const MAX_ITERATIONS = 1000;
+
+/** A `borrow` has an output only when its block returned one. */
+const ENDS_THE_ACTION = new Set(['ReturnStatement', 'BorrowStatement']);
 
 /**
  * Execute a sequence of HoloStatements in order. Short-circuits on the
@@ -100,11 +107,63 @@ export async function executeHoloProgram(
     );
     results.push(res);
     const last = results[results.length - 1];
-    if (last.success && last.output !== undefined && stmt.type === 'ReturnStatement') {
+    if (last.success && last.output !== undefined && ENDS_THE_ACTION.has(stmt.type)) {
       break;
     }
   }
   return results;
+}
+
+/** Runs a `borrow` block with a stand-in for the key, and gives the key back however it ends. */
+async function runBorrow(
+  stmt: HoloBorrowStatement,
+  scopeOverride: Scope | undefined,
+  ctx: HoloStatementContext
+): Promise<ExecutionResult> {
+  const notRun = (why: string) => ({ success: false, error: `${why}, so its block was not run` });
+  const terms = loanTerms(stmt);
+  if (!terms) return notRun('This borrow does not say what it lends, for what and for how long');
+  if (!ctx.keyLender) return notRun('Nothing here can lend a borrow its key');
+  let loan: KeyLoan;
+  try {
+    loan = await ctx.keyLender.lend(terms);
+  } catch {
+    return notRun('The lender refused this borrow');
+  }
+
+  const outer = scopeOverride ?? ctx.currentScope;
+  const standIn = openStandIn(loan);
+  const inner: Scope = {
+    variables: new Map([[stmt.name, standIn as HoloScriptValue]]),
+    parent: outer,
+  };
+  let how: LoanEnd = 'failed';
+  let fault: string | undefined;
+  let results: ExecutionResult[] = [];
+  try {
+    results = await executeHoloProgram(stmt.body, inner, ctx);
+    const last = stmt.body[results.length - 1];
+    how = last && ENDS_THE_ACTION.has(last.type) ? 'returned' : 'finished';
+  } catch {
+    fault = 'A borrow block stopped partway';
+  } finally {
+    fault = closeStandIn(standIn) ?? fault;
+    if (fault || results.some((result) => !result.success)) how = 'failed';
+    // What the block named stays, as it does after an `if`. The key's name does not.
+    for (const [name, value] of inner.variables) {
+      if (name !== stmt.name) outer.variables.set(name, value);
+    }
+  }
+  try {
+    await loan.end(how);
+  } catch {
+    fault ??= 'The lender could not record that a borrowed key was given back';
+  }
+  const error = fault ?? results.find((result) => !result.success)?.error;
+  if (error) return { success: false, error };
+  return how === 'returned'
+    ? { success: true, output: results[results.length - 1].output }
+    : { success: true };
 }
 
 /**
@@ -195,8 +254,7 @@ export async function executeHoloStatement(
         return { success: true, output: val };
       }
       case 'BorrowStatement':
-        // Nothing lends a key yet, so the block does not run: it must not run without one.
-        return { success: false, error: 'borrow cannot lend a key yet, so its block was not run' };
+        return await runBorrow(stmt, scopeOverride, ctx);
       default:
         return {
           success: false,

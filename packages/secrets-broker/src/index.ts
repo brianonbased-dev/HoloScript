@@ -711,6 +711,17 @@ export {
   type NeedsKeyTraitHandler,
 } from './needs-key-trait';
 export {
+  createKeyLender,
+  createKeyLoanReceipts,
+  KeyLoanError,
+  type HoloKeyLender,
+  type KeyLenderDeps,
+  type KeyLoanEvent,
+  type KeyLoanReceipt,
+  type KeyLoanReceipts,
+  type LentKey,
+} from './key-lender';
+export {
   createHoloKeyVault,
   PROD_KEK_CURRENT_ENV,
   type HoloKeyVault,
