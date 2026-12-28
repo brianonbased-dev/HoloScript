@@ -11,9 +11,9 @@ question as open is superseded by this plan.
 
 Prior art: `INVENTORY-AND-PLAN.md` (the 2026-12-26 inventory of the two
 existing vaults, the bridge, and the Jetson instance, from the code at
-HoloScript main `3af69dfb` and a firsthand look at the Jetson). This
-plan names what gets built and in what order; the inventory is its
-evidence.
+HoloScript main `3af69dfb` and a firsthand look at the Jetson) — a house
+record held by Harbor, not a file in this repo. This plan names what
+gets built and in what order; the inventory is its evidence.
 
 ## 1. One app, one door
 
@@ -49,10 +49,12 @@ one store** — their guarantees differ, and the difference is the point.
   localhost :5433): **89 encrypted secrets, 5 owners** at inventory.
   For keys services and nodes resolve at runtime.
 
-Resolution order behind the door stays as built: store tier → sealed
-bootstrap env (the KEK-class secret only) → device tier as last resort,
-per `holokeyd-source.ts`. The door's job is that no caller manages this
-order itself.
+Resolution order behind the door stays as built: store tier →
+`process.env` fallback for the named secret → device tier as last
+resort, per `holokeyd-source.ts` and `service-secret-resolver.ts`. The
+env step is a fallback of convenience, not a custody tier: a secret
+resolved from env is held by the process, not by a vault. The door's
+job is that no caller manages this order itself.
 
 ## 3. The Jetson is the house vault
 
