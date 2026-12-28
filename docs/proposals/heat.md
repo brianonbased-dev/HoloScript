@@ -48,7 +48,7 @@ True, and dull to watch. With `clock: 60` an hour goes by in a minute, and every
 
 ## How it would be worked out
 
-One temperature for each thing or part, and heat going between those that touch. That is fair for metal, stone, glass and ice at the sizes people make. It is not for a thick log or a loaf, where the outside is hot long before the middle: there the thing is too even. The house has a finer way (`ThermalSolver`, a grid inside one thing), which knows no melting either. It is left for things somebody wants to look into.
+One temperature for each thing or part, and heat going between those that touch. That is fair for metal, stone, glass and ice at the sizes people make. It is not for a thick log or a loaf, where the outside is hot long before the middle: there the thing is too even. The house has a finer way (`ThermalSolver`, a grid inside one thing). It is not used here: it knows no melting, and Harbor's desk found on 2026-12-27 that a side nobody has described stays cold for ever and drains the rest. That wants curing before anything leans on it.
 
 200 things with 800 touches took under a hundredth of a millisecond a step in a bare trial of the sums on a computer. A phone has not been tried, and drawing the change will cost more than the sums.
 
