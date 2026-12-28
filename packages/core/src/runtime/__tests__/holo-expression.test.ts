@@ -295,7 +295,7 @@ describe('evaluateHoloExpression — BinaryExpression', () => {
   it('returns undefined for unknown operator', async () => {
     const ctx = makeCtx();
     const result = await evaluateHoloExpression(
-      binary('%', literal(10), literal(3)),
+      binary('**', literal(10), literal(3)),
       undefined,
       ctx
     );

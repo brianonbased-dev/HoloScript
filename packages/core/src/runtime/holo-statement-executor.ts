@@ -35,7 +35,7 @@
 
 import type { HoloStatement } from '../parser/HoloCompositionTypes';
 import type { HoloScriptValue, ExecutionResult } from '../types';
-import { placeToWrite } from './holo-expression';
+import { addValues, placeToWrite } from './holo-expression';
 
 /**
  * Structural mirror of HoloScriptRuntime's `Scope`; see holo-expression.ts.
@@ -156,8 +156,7 @@ async function runStep(
         let finalValue = value;
         if (stmt.operator !== '=') {
           const current = ctx.getVariable(target, scopeOverride);
-          if (stmt.operator === '+=')
-            finalValue = (Number(current) + Number(value)) as HoloScriptValue;
+          if (stmt.operator === '+=') finalValue = addValues(current, value);
           else if (stmt.operator === '-=')
             finalValue = (Number(current) - Number(value)) as HoloScriptValue;
           else if (stmt.operator === '*=')
