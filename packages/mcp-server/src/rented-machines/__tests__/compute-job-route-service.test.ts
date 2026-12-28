@@ -5,7 +5,7 @@ import {
   type ComputeJobUserService as TrustedComputeJobUserService,
 } from '../compute-job-service';
 import { createComputeJobRouteService } from '../compute-job-route-service';
-import type { ComputeJobUserServiceStatus } from '../routes/compute-job-routes';
+import type { ComputeJobUserServiceStatus } from '../compute-job-routes';
 
 const TEAM_ID = 'team_compute_adapter';
 const AGENT_ID = 'agent_compute_adapter';

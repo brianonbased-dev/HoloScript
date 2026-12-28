@@ -27,7 +27,7 @@ import {
   createComputeJobUserService,
   type ComputeCapacityBindingConfig,
 } from '../compute-job-service';
-import type { TeamFleetSnapshotRecord } from '../types';
+import type { TeamFleetSnapshotRecord } from '../rooms';
 
 const NOW = '2026-08-01T12:00:30.000Z';
 const CAPTURED_AT = '2026-08-01T12:00:00.000Z';

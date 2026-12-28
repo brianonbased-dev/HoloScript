@@ -15,7 +15,12 @@ export { applyEdgeSafeSseHeaders } from './sse-edge-headers';
 export { WebRTCSignalingServer } from './webrtc-signaling';
 
 // Who is calling
-export { resolveFromSignedManifest, resolveRequestingAgent } from './auth-utils';
+export {
+  hasBearerCapability,
+  resolveFromSignedManifest,
+  resolveRequestingAgent,
+} from './auth-utils';
+export { hasTeamPermission, json, parseJsonBody, requireTeamAccessFresh } from './utils';
 export { initDurableAttestationRegistry } from './identity/attestation-persistence';
 export { defaultSignerMapsToCaller } from './identity/board-signer-binding';
 export {
@@ -83,4 +88,9 @@ export {
 export { formatBroadcastContextMarkdown } from './moltbook-broadcast-context';
 export { buildMoltbookCrosspostPayload, createMoltbookPost } from './moltbook-post';
 export { getClient as getHoloMeshOrchestratorClient } from './orchestrator-client';
-export type { GossipDeltaRequest } from './types';
+export type {
+  GossipDeltaRequest,
+  HoloMeshBearerCapability,
+  RegisteredAgent,
+  TeamFleetSnapshotRecord,
+} from './types';

@@ -16,7 +16,7 @@ import type {
   ComputeEvidenceSigner,
 } from '@holoscript/core/world-model';
 import { validateComputeCapacityAllocationCursor } from '@holoscript/core/world-model';
-import type { TeamFleetSnapshotRecord } from './types';
+import type { TeamFleetSnapshotRecord } from './rooms';
 
 export const COMPUTE_FLEET_DATA_POLICY_SCHEMA_VERSION =
   'holoscript.compute-fleet-data-policy.v1' as const;

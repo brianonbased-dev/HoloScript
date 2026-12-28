@@ -44,9 +44,7 @@ export async function POST(
   return proxyUserComputeRequest({
     ownerId: auth.user.id,
     method: 'POST',
-    upstreamPath:
-      `/api/holomesh/team/${encodeURIComponent(teamId)}/compute/jobs/` +
-      `${encodeURIComponent(jobId)}/cancel`,
+    upstreamPath: `/api/holomesh/team/${teamId}/compute/jobs/${jobId}/cancel`,
     body: {
       attempt,
       expected_job_receipt_id: expectedJobReceiptId,

@@ -70,7 +70,7 @@ import {
   type ComputeFleetDataPolicy,
   type ComputeFleetResourceEligibilityBinding,
 } from './compute-fleet-adapter';
-import { createHoloMeshPostgresPoolOptions, guardPostgresPool } from './postgres-pool-options';
+import { createRailwayPostgresPoolOptions, guardPostgresPool } from '../postgres-pool-options';
 
 export const COMPUTE_JOB_PUBLIC_RESPONSE_SCHEMA_VERSION =
   'holoscript.compute-job-public-response.v1' as const;
@@ -3063,11 +3063,11 @@ export class PostgresComputeJobStore {
         // eslint-disable-next-line @typescript-eslint/no-var-requires
         const { Pool } = require('pg') as {
           Pool: new (
-            options: ReturnType<typeof createHoloMeshPostgresPoolOptions>
+            options: ReturnType<typeof createRailwayPostgresPoolOptions>
           ) => ComputeJobStorePool;
         };
         pool = guardPostgresPool(
-          new Pool(createHoloMeshPostgresPoolOptions(databaseUrl)),
+          new Pool(createRailwayPostgresPoolOptions(databaseUrl)),
           'ComputeJobStore'
         );
         ownsPool = true;

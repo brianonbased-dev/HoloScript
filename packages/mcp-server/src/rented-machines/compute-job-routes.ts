@@ -8,11 +8,17 @@
  */
 
 import type http from 'http';
-import type { HoloMeshBearerCapability, RegisteredAgent } from '../types';
-import { hasBearerCapability } from '../auth-utils';
-import { getDefaultComputeJobRouteService } from '../compute-job-route-service';
-import { teamStore } from '../state';
-import { hasTeamPermission, json, parseJsonBody, requireTeamAccessFresh } from '../utils';
+import { getDefaultComputeJobRouteService } from './compute-job-route-service';
+import {
+  hasBearerCapability,
+  hasTeamPermission,
+  json,
+  parseJsonBody,
+  requireTeamAccessFresh,
+  teamStore,
+  type HoloMeshBearerCapability,
+  type RegisteredAgent,
+} from './rooms';
 
 export type ComputeJobUserServiceStatus = 200 | 201 | 202 | 400 | 401 | 403 | 404 | 409 | 422 | 503;
 

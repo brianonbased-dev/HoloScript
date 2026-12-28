@@ -15,7 +15,7 @@ import type {
   ComputeJobUserService as RouteComputeJobUserService,
   ComputeJobUserServiceResponse,
   ComputeJobUserServiceStatus,
-} from './routes/compute-job-routes';
+} from './compute-job-routes';
 
 function publicError(
   status: ComputeJobUserServiceStatus,
