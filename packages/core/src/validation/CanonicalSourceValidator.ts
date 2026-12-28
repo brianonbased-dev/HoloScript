@@ -7,6 +7,11 @@ import {
 import { checkLikeness, LIKENESS_CODE, type ConsentRules } from './LikenessCheck';
 import { WAY_CODE, checkWays } from './WayCheck';
 import { findUnknownTraits, isKnownTrait, UNKNOWN_TRAIT_CODE } from './KnownTraits';
+import {
+  checkImpossibleValues,
+  impossibleValuePosition,
+  IMPOSSIBLE_VALUE_CODE,
+} from './ImpossibleValueCheck';
 
 export type CanonicalSourceSurface = 'holo' | 'hsplus' | 'hs';
 
@@ -204,7 +209,7 @@ function traitPosition(
     return source.lastIndexOf('/*', index) > source.lastIndexOf('*/', index);
   };
   let match: RegExpExecArray | null = null;
-  for (let i = 0; i <= k; ) {
+  for (let i = 0; i <= k;) {
     match = re.exec(source);
     if (!match) break;
     if (!inComment(match.index)) i++;
@@ -291,6 +296,29 @@ function hsplusDeclaredTraits(source: string): string[] {
   return [...source.matchAll(/(?:^|[^\w@])trait\s+@?([A-Za-z_]\w*)\s*\{/g)].map((m) => m[1]);
 }
 
+/**
+ * HS1012 diagnostics of one severity, at the property that holds the number: `error` for a value no
+ * real thing could have, `warning` for one that is only outside the usual range.
+ */
+function impossibleValueDiagnostics(
+  source: string,
+  ast: unknown,
+  severity: 'error' | 'warning'
+): CanonicalDiagnostic[] {
+  const findings = checkImpossibleValues(ast).filter((finding) => finding.severity === severity);
+  return findings.map((finding) => {
+    const { line, column } = impossibleValuePosition(source, finding);
+    return {
+      severity,
+      code: IMPOSSIBLE_VALUE_CODE,
+      message: finding.message,
+      line,
+      column,
+      suggestion: finding.hint,
+    };
+  });
+}
+
 /** HS1011 diagnostics, each at the k-th written `@name` of its trait, else at its object. */
 function likenessDiagnostics(
   source: string,
@@ -332,6 +360,7 @@ function validateHolo(
     const errors = [
       ...normalizeDiagnosticList(result.errors, 'error'),
       ...likenessDiagnostics(source, result.ast, consentRules),
+      ...impossibleValueDiagnostics(source, result.ast, 'error'),
       ...checkWays(result.ast).map(({ message, hint, loc }) => ({
         severity: 'error' as const,
         code: WAY_CODE,
@@ -344,6 +373,7 @@ function validateHolo(
     const warnings = [
       ...normalizeDiagnosticList(result.warnings, 'warning'),
       ...unknownTraitDiagnostics(source, result.ast, knownTraits),
+      ...impossibleValueDiagnostics(source, result.ast, 'warning'),
     ];
     return {
       valid: result.success === true && errors.length === 0,
@@ -388,7 +418,10 @@ function validateHsplus(
     }
 
     const result = new HoloScriptPlusParser({ strict: preprocessedAgentBrain }).parse(parserSource);
-    let errors = normalizeDiagnosticList(result.errors, 'error');
+    let errors = [
+      ...normalizeDiagnosticList(result.errors, 'error'),
+      ...impossibleValueDiagnostics(parserSource, result.ast, 'error'),
+    ];
     const known = [...(knownTraits ?? []), ...hsplusDeclaredTraits(parserSource)];
     const reconciled = reconcileHsp001(
       parserSource,
@@ -396,7 +429,11 @@ function validateHsplus(
       unknownTraitDiagnostics(parserSource, result.ast, known),
       known
     );
-    let warnings = [...reconciled.warnings, ...reconciled.unknown];
+    let warnings = [
+      ...reconciled.warnings,
+      ...reconciled.unknown,
+      ...impossibleValueDiagnostics(parserSource, result.ast, 'warning'),
+    ];
     if (agentBrainLocationMap) {
       const locationMap = agentBrainLocationMap;
       errors = errors.map((diagnostic) => remapAgentBrainDiagnostic(diagnostic, locationMap));

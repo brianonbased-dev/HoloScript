@@ -2,6 +2,15 @@
 /* eslint-disable */
 
 /**
+ * Compile functions of a `.hs` file, with everything it imports, to UAAL bytecode packets.
+ *
+ * `request` is JSON: `{"entry": "a.hs", "sources": {"a.hs": "..."}, "functions": ["main"]}`.
+ * Paths are relative to the entry's folder. The reply is JSON with either `needs` (a module the
+ * host must read and pass in next time), `error`, or `functions`, `skipped` and `programs`.
+ */
+export function compile_hs_project(request: string): string;
+
+/**
  * Compile the top-level `function`s in a `.hs` source string to Kotlin.
  *
  * This is the first target-language backend in the crate: it parses `source` with the

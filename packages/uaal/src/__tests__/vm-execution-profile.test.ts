@@ -33,6 +33,23 @@ describe('UAALVirtualMachine execution profile', () => {
     expect(Object.isFrozen(profile.registeredHandlerOpcodes)).toBe(true);
   });
 
+  it('says why a run ended with ERROR, and only then', async () => {
+    const spin = { version: 1, instructions: [{ opCode: UAALOpCode.JUMP, operands: [0] }] };
+    const capped = await new UAALVirtualMachine({ maxInstructions: 16 }).execute(spin);
+    expect(capped).toMatchObject({ taskStatus: 'ERROR', error: 'stopped after 16 steps' });
+
+    const vm = new UAALVirtualMachine();
+    vm.registerHandler(UAALOpCode.EXEC, () => {
+      throw new Error('division by zero');
+    });
+    const refused = await vm.execute({ version: 1, instructions: [{ opCode: UAALOpCode.EXEC }] });
+    expect(refused).toMatchObject({ taskStatus: 'ERROR', error: 'division by zero' });
+
+    const clean = await vm.execute({ version: 1, instructions: [{ opCode: UAALOpCode.HALT }] });
+    expect(clean.taskStatus).toBe('HALTED');
+    expect(clean).not.toHaveProperty('error');
+  });
+
   it('pins the canonical bytecode hash algorithm with a golden kernel vector', () => {
     expect(UAAL_BYTECODE_HASH_ALGORITHM).toBe('sha256-uaal-bytecode-canonical-v1');
     expect(

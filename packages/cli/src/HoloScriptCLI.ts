@@ -108,6 +108,14 @@ export class HoloScriptCLI {
     const pipelineExitCode = await this.tryRunPipelineSource(content);
     if (pipelineExitCode !== null) return pipelineExitCode;
 
+    if (this.options.input?.endsWith('.hs')) {
+      const { hsRunCommand } = await import('./hs/run-command');
+      return hsRunCommand(this.options.input, {
+        json: this.options.json,
+        maxSteps: this.options.maxSteps,
+      });
+    }
+
     let ast: any[];
 
     // Use composition parser for .holo files
@@ -136,7 +144,13 @@ export class HoloScriptCLI {
     }
 
     const results = await this.runtime.executeProgram(ast);
-    const allSuccessful = results.every((r) => r.success);
+    // The runtime reports a node it does not know as `executed: false` without calling it a
+    // failure. A run in which nothing executed is not a success.
+    const nothingRan = results.every(({ output }) => {
+      const reported = output as { executed?: unknown } | null | undefined;
+      return typeof reported === 'object' && reported?.executed === false;
+    });
+    const allSuccessful = !nothingRan && results.every((r) => r.success);
     const lastResult = results[results.length - 1];
 
     if (this.options.json) {
