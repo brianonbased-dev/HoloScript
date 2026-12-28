@@ -4001,8 +4001,17 @@ export class HoloCompositionParser {
     );
   }
 
+  /**
+   * `from` is the import keyword (FROM token) but is also an ordinary key in config objects,
+   * e.g. `on_ok: { remove: { from: "apps", where: "id" } }`. It only counts as a key when a
+   * colon follows, so `import x from "y"` is untouched.
+   */
+  private isFromKey(): boolean {
+    return this.check('FROM') && this.peek(1).type === 'COLON';
+  }
+
   private isPropertyAssignmentStart(): boolean {
-    if (!this.isPropertyName()) return false;
+    if (!this.isPropertyName() && !this.isFromKey()) return false;
     let index = this.pos + 1;
     if (this.tokens[index]?.type === 'QUESTION') index++;
 
@@ -4017,7 +4026,10 @@ export class HoloCompositionParser {
   private parsePropertyKey(): string {
     const parts: string[] = [];
     // `of: "Joe"`: a word the grammar keeps, and a name wherever a colon follows it.
-    const named = this.isPropertyName() || (this.check('OF') && this.peek(1).type === 'COLON');
+    const named =
+      this.isPropertyName() ||
+      this.isFromKey() ||
+      (this.check('OF') && this.peek(1).type === 'COLON');
     parts.push(named ? this.advance().value : this.expectIdentifier());
 
     while (this.match('DOT')) {
