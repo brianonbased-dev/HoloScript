@@ -3411,12 +3411,16 @@ export class SceneIRCompiler {
     }
 
     // Shadows for the whole scene. Kept on the Environment node, for the renderer to follow.
-    const shadows: { shadows?: boolean } =
+    const kept: { shadows?: boolean; temperature?: number; clock?: number } =
       typeof envProps.shadows === 'boolean'
         ? { shadows: envProps.shadows }
         : SHADOW_STYLES.has(envProps.shadows)
           ? { shadows: true }
           : {};
+
+    // How warm the air is, and how fast heat goes in this scene (r3f-renderer's heat.ts).
+    if (typeof envProps.temperature === 'number') kept.temperature = envProps.temperature;
+    if (typeof envProps.clock === 'number') kept.clock = envProps.clock;
 
     // Environment preset (skybox or preset name)
     const presetName = (envProps.skybox || envProps.preset) as string | undefined;
@@ -3427,7 +3431,7 @@ export class SceneIRCompiler {
           this.createNode('Environment', {
             background: true,
             preset: preset.envPreset || presetName,
-            ...shadows,
+            ...kept,
           })
         );
 
@@ -3495,7 +3499,7 @@ export class SceneIRCompiler {
           );
         }
       } else {
-        nodes.push(this.createNode('Environment', { background: true, preset: presetName, ...shadows }));
+        nodes.push(this.createNode('Environment', { background: true, preset: presetName, ...kept }));
       }
     } else {
       // No skybox or preset: the block still sets the scene's lighting. The
@@ -3504,7 +3508,7 @@ export class SceneIRCompiler {
       // a node with its default HDRI preset ("studio"), where a tree without one
       // gets the viewport's own fallback ("apartment") instead. Emit the same
       // node, so both readings light the scene the same way.
-      nodes.push(this.createNode('Environment', { ...shadows }));
+      nodes.push(this.createNode('Environment', { ...kept }));
     }
 
     // Explicit ambient_light
@@ -3609,10 +3613,10 @@ export class SceneIRCompiler {
           props.fontSize = value;
         } else if (key === 'material') {
           const currentMaterialProps = (props.materialProps || {}) as Record<string, unknown>;
-          // What it is made of, for whoever draws it to work out its weight, bounce and grip.
+          // What it is made of, for whoever draws it to work out its weight, bounce, grip and warmth.
           const { material, defaulted } = resolveMaterial((value as { preset?: unknown } | null)?.preset ?? value);
-          const { name, density, restitution, friction, youngsModulus } = material;
-          if (!defaulted) props.madeOf = { name, density, restitution, friction, youngsModulus };
+          const { name, density, restitution, friction, youngsModulus, conductivity, specificHeat } = material;
+          if (!defaulted) props.madeOf = { name, density, restitution, friction, youngsModulus, conductivity, specificHeat };
           const own = typeof value === 'string' ? this._sceneMaterials.get(value) : undefined;
           if (own) {
             props.materialProps = { ...own, ...currentMaterialProps };

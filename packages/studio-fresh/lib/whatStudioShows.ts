@@ -57,6 +57,8 @@ const TRAITS = new Set([
  * have settings; any other setting is named.
  */
 const FALLING = new Set(['physics', 'collidable']);
+/** How warm a thing is, and that it stays so (r3f-renderer's heat.ts). */
+const HEAT = ['temperature', 'stays_at'];
 const FALLING_SETTINGS = new Set([
   'type', 'mass', 'friction', 'restitution', 'bounciness', 'enabled', 'gravity', 'useGravity',
   'static', 'isStatic', 'kinematic', 'isKinematic',
@@ -118,7 +120,7 @@ type Place = 'own_material' | 'repeat' | 'cut' | 'root' | 'portal' | 'object' | 
 /** The settings each kind of block may hold. */
 const SETTINGS: ReadonlyMap<Place, ReadonlySet<string>> = new Map<Place, ReadonlySet<string>>([
   ['root', new Set<string>()],
-  ['object', new Set(['geometry', 'mesh', 'material', ...PLACE, ...BY_NAME, ...SURFACE, ...MOTION, ...SIZE, ...PROCEDURAL, ...SHADOW, ...FALLING, 'visible'])],
+  ['object', new Set(['geometry', 'mesh', 'material', ...PLACE, ...BY_NAME, ...SURFACE, ...MOTION, ...SIZE, ...PROCEDURAL, ...SHADOW, ...FALLING, ...HEAT, 'visible'])],
   ['text', new Set(['geometry', 'text', 'font_size', 'fontSize', 'size', 'color', ...PLACE, ...MOTION, 'visible'])],
   ['group', new Set([...PLACE, ...MOTION])],
   ['repeat', new Set(['turn', 'move'])],
@@ -129,7 +131,7 @@ const SETTINGS: ReadonlyMap<Place, ReadonlySet<string>> = new Map<Place, Readonl
   ['own_material', OWN_MATERIAL],
   // A door (core's SceneDoors.ts). sceneFromCode.ts names one that leads nowhere.
   ['portal', new Set([...PLACE, 'destination', 'label', 'color'])],
-  ['environment', new Set(['ambient_light', 'skybox', 'preset', 'fog', 'render_mode', 'shadows'])],
+  ['environment', new Set(['ambient_light', 'skybox', 'preset', 'fog', 'render_mode', 'shadows', 'temperature', 'clock'])],
   ['camera', new Set([...AIM, ...LOOK, 'position', 'look_at', 'lookAt', 'fov', 'field_of_view'])],
   ['fog', new Set(['color', 'near', 'far'])],
 ]);
@@ -326,6 +328,11 @@ export function notShown(code: string): string[] {
       return;
     }
     if (FALLING.has(key)) return falling(key, tokensOfValue);
+    // A warmth is a number, and it stays or it does not.
+    if (HEAT.includes(key) || key === 'clock') {
+      if (key === 'stays_at' ? !/^(?:true|false)$/.test(word) : word || !first) found.add(`the ${plain(key)} "${tidy(plain(word || first?.text || ''))}"`);
+      return;
+    }
     if (key === 'render_mode' && word !== 'world') missing(key, 'the setting');
     else if (key === 'shadows' && !SCENE_SHADOWS.has(word)) missing(key, 'the setting');
     else if (key === 'animate' && !MOTIONS.includes(word.toLowerCase())) {
@@ -572,6 +579,7 @@ export function studioGuide(): string {
     '- environment { skybox: "night" } (or sunset, dawn, overcast, day, studio), and in it fog: { color: "#cccccc", near: 5, far: 30 }',
     '- camera "perspective" { position: [0, 6, 8] look_at: [0, 1, 0] } only if asked where to look from',
     `- material: ${MATERIALS.join(', ')} (with @physics it decides the weight, how it bounces and how it slides, so leave mass, friction and restitution out unless asked; give color too)`,
+    '- only if the request is about heat: temperature: 400 on an object, in degrees Celsius, and stays_at: true with it on what keeps its heat, such as a stove or a fire. Heat goes to what it touches and into the air, and above 500 a thing glows by itself. Give those things a material. In environment, temperature: 5 is the air, and clock: 60 makes heat go 60 times faster than real life, only if asked. Nothing melts, burns or boils',
     `- animate: ${MOTIONS.join(', ')}, with animSpeed`,
     `- lights: ${LIGHTS.join(', ')}`,
     '- @physics on an object that should fall when the scene opens and be pushed along when someone walks into it, or @physics(mass: 2, restitution: 0.7) where restitution is how much it bounces, 0 to 1. Only spheres roll; other shapes never tip over. Put something solid under it.',

@@ -25,6 +25,7 @@ import { resolveMaterial } from '../../core/src/compiler/render-modules/material
 import { sceneIRRenderableKind } from '../../r3f-renderer/src/components/HoloSceneIRRenderer';
 import { getGeometry } from '../../r3f-renderer/src/utils/materialUtils';
 import { bodyOf } from '../../r3f-renderer/src/utils/sceneBodies';
+import { airOf, warmthOf } from '../../r3f-renderer/src/utils/heat';
 import { sceneForWindow } from '../../r3f-renderer/src/utils/sceneForWindow';
 import { SKY_WORDS, skyNamed } from '../../r3f-renderer/src/utils/skies';
 import { readScene } from '../lib/sceneFromCode';
@@ -410,6 +411,36 @@ describe('falling and being solid', () => {
     expect(studioGuide()).toMatch(/@physics on an object that should fall/);
     expect(studioGuide()).toMatch(/physics: false/);
     expect(studioGuide()).not.toMatch(/Do not use files, physics/);
+  });
+});
+
+describe('being warm', () => {
+  it.each([
+    ['temperature: 400', []],
+    ['temperature: -5', []],
+    ['temperature: 400 stays_at: true', []],
+    ['stays_at: false', []],
+    ['temperature: "hot"', ['the temperature "hot"']],
+    ['stays_at: 400', ['the stays at "400"']],
+  ])('%s', (words, said) => {
+    expect(notShown(scene(ball(words)))).toEqual(said);
+  });
+  it.each([
+    ['temperature: 5 clock: 60', []],
+    ['clock: "fast"', ['the clock "fast"']],
+    ['stays_at: true', ['the setting "stays at"']],
+  ])('environment { %s }', (words, said) => {
+    expect(notShown(scene(`environment { ${words} }\n${ball()}`))).toEqual(said);
+  });
+  it('the renderer takes them, from a scene as Studio reads it', () => {
+    const read = readScene(scene(`environment { skybox: "day" temperature: 5 clock: 60 }\n${ball('material: "copper" temperature: 400 stays_at: true')}`));
+    const nodes = (read.ok ? (read.scene as unknown as { children: { id?: string; type: string; props: Record<string, unknown> }[] }) : { children: [] }).children;
+    expect(airOf(nodes.find(({ type }) => type === 'Environment')!.props)).toEqual({ temperature: 5, clock: 60 });
+    expect(warmthOf(nodes.find(({ id }) => id === 'Ball')!.props)).toMatchObject({ temperature: 400, stays: true, conductivity: 385 });
+  });
+  it('the house AI is told, and told what does not happen', () => {
+    expect(studioGuide()).toMatch(/only if the request is about heat: temperature: 400/);
+    expect(studioGuide()).toMatch(/Nothing melts, burns or boils/);
   });
 });
 

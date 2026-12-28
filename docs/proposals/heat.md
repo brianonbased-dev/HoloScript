@@ -1,6 +1,6 @@
 # Heat: things have a temperature, and it changes them
 
-Status: a proposal, 2026-12-28. **Nothing of it is built.** It adds three words to the language, so it waits for Joseph's yes. It stands on `material` deciding how a thing falls (private trial, same day).
+Status: **part 1 is a private trial**, 2026-12-28 (temperature, touching, air, glow). Joseph said yes to building it on one machine, with a clock of 1 unless said. Parts 2 and 3, where things melt, boil and burn, are not built. Landing it needs a yes of its own. It stands on `material` deciding how a thing falls (private trial, same day).
 
 ```holo
 composition "Breakfast" {
@@ -13,7 +13,7 @@ composition "Breakfast" {
 }
 ```
 
-The pan gets hot, its wooden handle stays cool for a good while, and the ice melts.
+The pan gets hot and its wooden handle stays cool for a good while. The ice warms; it melts only once part 2 is built.
 
 ## The three words
 
@@ -50,11 +50,11 @@ True, and dull to watch. With `clock: 60` an hour goes by in a minute, and every
 
 One temperature for each thing or part, and heat going between those that touch. That is fair for metal, stone, glass and ice at the sizes people make. It is not for a thick log or a loaf, where the outside is hot long before the middle: there the thing is too even. The house has a finer way (`ThermalSolver`, a grid inside one thing). It is not used here: it knows no melting, and Harbor's desk found on 2026-12-27 that a side nobody has described stays cold for ever and drains the rest. That wants curing before anything leans on it.
 
-200 things with 800 touches took under a hundredth of a millisecond a step in a bare trial of the sums on a computer. A phone has not been tried, and drawing the change will cost more than the sums.
+As built, 200 things with one of them hot take 1 ms, ten times a second, on a computer, and a scene that says no temperature next to nothing. A phone has not been measured.
 
 ## Size and order
 
-A guess, before anything is built: about 200 lines, in three parts, each of use alone.
+In three parts, each of use alone. The guess was 200 lines for all three; part 1 alone came to 234, about 30 of them numbers in the table. So the guess was too low.
 
 1. Temperature, touching, air and glow, with `stays_at` and `clock`.
 2. Ice melts, water steams and boils down.
@@ -66,12 +66,12 @@ Tests take what is expected from the physics: heat is neither made nor lost betw
 
 - Water does not flow or fill a cup, and molten metal does not run. That is the next step, and a harder one.
 - Nothing swells, cracks or bends from heat, and hot air does not rise.
-- Fire does not jump through the air to what it does not touch.
+- Heat does not cross the air to what is near and not touching: a hot stove does not warm a wall beside it.
 - Nobody is hurt by heat, and nothing here is fit for cooking safely or for engineering.
 - Other targets (Unity, Unreal, Quest) would not follow the words, and would have to say so.
 - Whether the house AI writes the words well is not known until it is tried.
 
-## To choose
+## Settled, and still open
 
-- **`clock`:** 1 unless said (suggested, because it is true), or 60 unless said (more to see at once).
-- **`stays_at`:** this word, or another for "it keeps its temperature".
+- **`clock`** is 1 unless said, because that is true (Joseph, 2026-12-28).
+- **`stays_at: true`** is easy to take for `stays_at: 400`. Studio says so when it is written that way. Another word may be better before this lands.
