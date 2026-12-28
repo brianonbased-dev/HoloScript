@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseHolo } from '@holoscript/core';
-import { HoloScriptRuntime, type KeyLender } from '@holoscript/core/runtime';
+import { HoloScriptRuntime, takesKey, type KeyLender } from '@holoscript/core/runtime';
 import {
   createEnvKekProvider,
   createInMemorySecretBackend,
@@ -36,10 +36,11 @@ async function shop(authenticatedOwnerId: string | null) {
   const fits: KeyLender = lender;
   runtime.setKeyLender(fits);
   const asked: unknown[] = [];
-  runtime.registerFunction('ask', (args) => {
+  const ask = takesKey((args: unknown[]) => {
     asked.push(args[0]);
     return 'blue';
   });
+  runtime.registerFunction('ask', ask);
   const heard: unknown[] = [];
   runtime.on('answered', (data) => void heard.push(data));
   const result = parseHolo(source);

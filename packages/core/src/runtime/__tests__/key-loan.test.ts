@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HoloScriptRuntime } from '../../HoloScriptRuntime';
 import { parseHolo } from '../../parser/HoloCompositionParser';
 import type { HoloScriptValue } from '../../types';
-import type { KeyLender, KeyLoanRequest } from '../key-loan';
+import { takesKey, type KeyLender, type KeyLoanRequest } from '../key-loan';
 
 const KEY = 'made-up-key-for-a-test';
 const LOAN = 'borrow key from "vault:A" for ask until "5m" {\nlet reply = ask(key, "hello")\n}';
@@ -26,10 +26,13 @@ const run = async (body: string) => {
   return results;
 };
 const host = (name: string, answer: (args: HoloScriptValue[]) => unknown) =>
-  runtime.registerFunction(name, (args) => {
-    got.push([name, ...args]);
-    return answer(args) as HoloScriptValue;
-  });
+  runtime.registerFunction(
+    name,
+    takesKey((args: HoloScriptValue[]) => {
+      got.push([name, ...args]);
+      return answer(args) as HoloScriptValue;
+    })
+  );
 
 beforeEach(() => {
   asked = [];
@@ -76,7 +79,7 @@ it('the operation gets the key, the program gets the answer, and the key goes ba
 });
 
 it('a function kept in an object gets it too, by the name the loan gives it', async () => {
-  const send = vi.fn(() => 'sent');
+  const send = takesKey(vi.fn(() => 'sent'));
   runtime.setVariable('helper', { send } as unknown as HoloScriptValue);
   await run('borrow key from "vault:A" for helper.send until "5m" {\nhelper.send(key)\n}');
   expect(send).toHaveBeenCalledWith(KEY);
@@ -151,6 +154,49 @@ describe('a program nobody checked still gets no key', () => {
     await run('borrow key from "vault:A" for mine until "5m" {\nmine(key)\n}');
     expect(seen).toHaveLength(1);
     expect(String(seen[0])).toBe('[borrowed key]');
+  });
+});
+
+describe('a function the host has not said may take a key is not called with one', () => {
+  const refused = { success: false, error: expect.stringMatching(/has not said/) };
+  const borrowFor = (name: string) =>
+    `borrow key from "vault:A" for ${name} until "5m" {\n${name}(key)\n}`;
+
+  it('whatever it is called', async () => {
+    const plain = vi.fn();
+    runtime.registerFunction('assist', plain);
+    expect(await run(borrowFor('assist'))).toMatchObject([refused]);
+    expect(plain).not.toHaveBeenCalled();
+    expect(ended).toEqual(['failed']);
+    await run('assist("hello")');
+    expect(plain).toHaveBeenCalledWith(['hello']);
+  });
+
+  it('nor one in an object, nor one beside a trusted one', async () => {
+    const show = vi.fn();
+    const send = takesKey(vi.fn());
+    runtime.setVariable('helper', { show, send } as unknown as HoloScriptValue);
+    expect(await run(borrowFor('helper.show'))).toMatchObject([refused]);
+    expect(show).not.toHaveBeenCalled();
+  });
+
+  it('nor one the program puts under a trusted name', async () => {
+    const show = vi.fn();
+    const send = takesKey(vi.fn());
+    runtime.setVariable('helper', { send } as unknown as HoloScriptValue);
+    runtime.setVariable('other', { show } as unknown as HoloScriptValue);
+    const swap = 'helper.send = other.show';
+    const results = await run(`${swap}\n${borrowFor('helper.send')}`);
+    expect(results.at(-1)).toMatchObject(refused);
+    expect(show).not.toHaveBeenCalled();
+  });
+
+  it('nor one of the runner itself', async () => {
+    for (const name of runtime['builtinFunctions'].keys()) {
+      if (name === 'ask' || name === 'tell') continue;
+      const [result] = await run(borrowFor(name));
+      expect(result.success, name).toBe(false);
+    }
   });
 });
 

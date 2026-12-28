@@ -40,6 +40,7 @@ No message repeats what was written, because it may be a key.
 The program never holds the key, only a stand-in with nothing in it. When it calls an operation the loan names, the runner puts the real key in, on the way into a function the host gave it. So a stand-in that is copied, stored or sent is worth nothing, in a program nobody checked as well.
 
 - The host names a lender with `setKeyLender`. Without one, no block runs. HoloKey's is `createKeyLender` in `packages/secrets-broker`.
+- **The host says which of its functions may take a key**, with `takesKey`. Any other is refused, whatever its name, and is not called. It is the function that is trusted, not the name, so a program cannot say it, or put something else under a trusted name.
 - The key goes back when the block ends: at its end, on a return, or on a failure. Once the time is up, no further use gets it.
 - An operation that fails, or hands the key back, does not get its words or the key to the program.
 - Each loan leaves two receipts on one chain, lent and returned, and a refused one leaves a refusal. They say who, which pointer, what for, how long and how it ended, never the key.
@@ -49,6 +50,8 @@ The program never holds the key, only a stand-in with nothing in it. When it cal
 
 - No product names a lender yet. It has run only with made-up keys, in tests.
 - Only the main runner lends. The browser runner and the others leave the block out or refuse it, and so do exporters.
+- The check reads a program without its host, so it cannot say that an operation is not trusted. That shows when the program runs.
+- A host can trust the wrong function. Nothing checks what a trusted one does with a key.
 - An operation that has the key keeps it as long as it likes, and a use already under way when the time is up is not stopped.
 - The runner sees a key handed back as it is, not one that was changed or encoded first.
 - Receipts are kept in memory unless the host gives a place to keep them.

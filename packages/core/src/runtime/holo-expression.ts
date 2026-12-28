@@ -142,7 +142,7 @@ export async function evaluateHoloExpression(
       );
 
       if (typeof callee === 'function') {
-        return (await callHost(calledName(expr.callee), args, (real) =>
+        return (await callHost(calledName(expr.callee), callee, args, (real) =>
           (callee as (...a: HoloScriptValue[]) => HoloScriptValue)(...real)
         )) as HoloScriptValue;
       }

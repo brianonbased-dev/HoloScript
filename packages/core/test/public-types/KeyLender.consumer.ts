@@ -2,7 +2,7 @@
  * Built-package declaration canary for lending a `borrow` its key. The declarations of
  * `@holoscript/core/runtime` are written by hand, and a host needs these to turn lending on.
  */
-import { HoloScriptRuntime } from '@holoscript/core/runtime';
+import { HoloScriptRuntime, takesKey } from '@holoscript/core/runtime';
 import type { KeyLender, KeyLoan, KeyLoanRequest, LoanEnd } from '@holoscript/core/runtime';
 
 const loan: KeyLoan = {
@@ -16,7 +16,10 @@ const lender: KeyLender = {
   },
 };
 const runtime = new HoloScriptRuntime();
-runtime.registerFunction('ask', (args) => args.length);
+runtime.registerFunction(
+  'ask',
+  takesKey((args: unknown[]) => args.length)
+);
 runtime.setKeyLender(lender);
 runtime.setKeyLender(null);
 void runtime.executeHoloProgram([]);

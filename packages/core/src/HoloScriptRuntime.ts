@@ -735,7 +735,9 @@ export class HoloScriptRuntime implements IParentRuntime {
     const builtin = this.builtinFunctions.get(name);
     if (builtin) {
       try {
-        const result = (await callHost(name, args, (real) => builtin(real))) as HoloScriptValue;
+        const result = (await callHost(name, builtin, args, (real) =>
+          builtin(real)
+        )) as HoloScriptValue;
         return {
           success: true,
           output: result,
@@ -764,7 +766,7 @@ export class HoloScriptRuntime implements IParentRuntime {
         // We need to unwrap or call it correctly.
         // Wait, initBuiltins wraps it as: ((...spreadArgs: unknown[]) => fn(spreadArgs))
         // So we should call it as func(...args)
-        const result = (await callHost(name, args, (real) =>
+        const result = (await callHost(name, func as Function, args, (real) =>
           (func as Function)(...real)
         )) as HoloScriptValue;
         return {
@@ -1147,6 +1149,7 @@ export class HoloScriptRuntime implements IParentRuntime {
 
   /**
    * Who lends the keys a `borrow` asks for. Until the host gives one, no `borrow` block runs.
+   * A lent key goes only to a function marked with `takesKey` (runtime/key-loan.ts).
    */
   setKeyLender(lender: KeyLender | null): void {
     this.keyLender = lender;

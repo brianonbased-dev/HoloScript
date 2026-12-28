@@ -27,6 +27,7 @@ import { lazyPeerSymbol } from './barrel/lazy-peer';
 // peers internally (see that file), so this re-export is cold-safe.
 export * from './HoloScriptRuntime';
 // What a host gives `setKeyLender`, so a `borrow` can run.
+export { takesKey } from './runtime/key-loan';
 export type { KeyLender, KeyLoan, KeyLoanRequest, LoanEnd } from './runtime/key-loan';
 // Shared plugin trait registrar (cold-safe, no optional peers) — premortem P1.
 export {
