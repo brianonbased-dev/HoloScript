@@ -80,3 +80,10 @@ it('keeps the plain form as it was, without a place or an index', () => {
   expect(step).not.toHaveProperty('place');
   expect(step.value).not.toHaveProperty('index');
 });
+
+it('items are changed inside a loop, until a return', async () => {
+  const { xs } = await run(
+    'for n in [0, 1, 2] {\nif (n == 2) { return n }\nxs[n] += n + 1\n}\nxs[2] = 0'
+  );
+  expect(xs).toEqual([11, 22, 30]);
+});
