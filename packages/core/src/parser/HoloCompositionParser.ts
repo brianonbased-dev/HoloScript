@@ -159,6 +159,7 @@ import {
   impossibleValuePosition,
   IMPOSSIBLE_VALUE_CODE,
 } from '../validation/ImpossibleValueCheck';
+import { CUSTODY_CODE, checkCustody, custodyPosition } from '../validation/CustodyCheck';
 // W1-T2: Expression rules extracted to composition/ subdirectory.
 // Thin delegates in the parser class call through to these pure functions,
 // maintaining the original public API while keeping the rule logic modular.
@@ -8937,6 +8938,16 @@ export function parseHolo(source: string, options?: HoloParserOptions): HoloPars
       };
       if (finding.severity === 'error') result.errors.push({ ...report, severity: 'error' });
       else result.warnings.push(report);
+    }
+    // HS1015: a `@needs_key` that holds something other than a pointer to a key.
+    for (const finding of checkCustody(result.ast, source)) {
+      result.errors.push({
+        message: finding.message,
+        code: CUSTODY_CODE,
+        loc: custodyPosition(source, finding),
+        severity: 'error',
+        suggestion: finding.hint,
+      });
     }
     if (result.errors.length > errorsBefore) result.success = false;
   }

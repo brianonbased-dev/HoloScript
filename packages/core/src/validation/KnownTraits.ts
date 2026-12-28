@@ -8,9 +8,10 @@
  *   1. VR_TRAITS
  *   2. trait-registry.json (every id)
  *   3. buildKnownTraitSet() (VR_TRAITS + Native2D panel, code-graph, runtime-directive names)
- *   4. DERIVED_TRAIT_SCHEMAS names (traits declared by `.holo` `@trait { ... }` files in core)
- *   5. declared in the source: `@trait { name: "@x" }` or `trait X { ... }`; `trait` itself
- *   6. caller-passed names (plugin vocabularies)
+ *   4. RUNTIME_TRAIT_NAMES (registered by a runtime, and checked by core)
+ *   5. DERIVED_TRAIT_SCHEMAS names (traits declared by `.holo` `@trait { ... }` files in core)
+ *   6. declared in the source: `@trait { name: "@x" }` or `trait X { ... }`; `trait` itself
+ *   7. caller-passed names (plugin vocabularies)
  * Names compare across spellings: `@fooBar`, `@foo-bar` and `@foo_bar` are one trait, and a
  * registry id that splits an acronym (`AIDriver` -> `a_i_driver`) also matches without separators.
  *
@@ -27,6 +28,9 @@ import { normalizeTraitName } from './TraitName';
 
 export { normalizeTraitName };
 export const UNKNOWN_TRAIT_CODE = 'HS1006' as const;
+
+/** `@needs_key`: packages/secrets-broker registers its handler; CustodyCheck.ts checks its use. */
+const RUNTIME_TRAIT_NAMES = ['needs_key'] as const;
 
 /** Same folding as TraitName.traitNameKey, applied to an already-normalized name. */
 const squash = (normalized: string) => normalized.replace(/_/g, '');
@@ -52,18 +56,20 @@ function core(): Index {
     const index = indexOf(VR_TRAITS);
     indexOf(Object.keys(TRAIT_REGISTRY as Record<string, unknown>), index);
     indexOf(buildKnownTraitSet(), index);
+    indexOf(RUNTIME_TRAIT_NAMES, index);
     indexOf(DERIVED_TRAIT_NAMES, index);
     coreIndex = index;
   }
   return coreIndex;
 }
 
-/** Every trait name core itself knows (raw spellings from all four vocabularies). */
+/** Every trait name core itself knows (raw spellings from every vocabulary). */
 export function coreKnownTraitNames(): ReadonlySet<string> {
   return new Set<string>([
     ...VR_TRAITS,
     ...Object.keys(TRAIT_REGISTRY as Record<string, unknown>),
     ...buildKnownTraitSet(),
+    ...RUNTIME_TRAIT_NAMES,
     ...DERIVED_TRAIT_NAMES,
   ]);
 }
