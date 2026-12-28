@@ -3,6 +3,7 @@ import { expect, it } from 'vitest';
 import { HoloScriptRuntime } from '../../HoloScriptRuntime';
 import { parseHolo } from '../../parser/HoloCompositionParser';
 import type { HoloStatement } from '../../parser/HoloCompositionTypes';
+import { evaluateHoloExpression } from '../holo-expression';
 
 function steps(body: string): HoloStatement[] {
   const result = parseHolo(`composition "T" {\nlogic {\naction go() {\n${body}\n}\n}\n}`);
@@ -16,7 +17,14 @@ async function run(body: string) {
     steps(`let xs = [10, 20, 30]\nlet i = 1\nlet by = { i: "wrong", red: 7 }\nlet out = 0\n${body}`)
   );
   const get = (name: string) => runtime.getVariable(name);
-  return { out: get('out'), xs: get('xs'), by: get('by'), i: get('i'), last: results.at(-1) };
+  return {
+    out: get('out'),
+    xs: get('xs'),
+    by: get('by'),
+    i: get('i'),
+    last: results.at(-1),
+    x: get('x'),
+  };
 }
 
 it.each([
@@ -86,4 +94,21 @@ it('items are changed inside a loop, until a return', async () => {
     'for n in [0, 1, 2] {\nif (n == 2) { return n }\nxs[n] += n + 1\n}\nxs[2] = 0'
   );
   expect(xs).toEqual([11, 22, 30]);
+});
+
+it.each(['__proto__', 'constructor', 'prototype'])(
+  'what every object shares, %s, cannot be read or changed through',
+  async (key) => {
+    const { x } = await run(`let k = "${key}"\nlet x = xs[k]\nlet p = xs["${key}"]\np.leaked = 1`);
+    const leaked = 'leaked' in {};
+    delete (Object.prototype as { leaked?: unknown }).leaked;
+    expect([x, leaked]).toEqual([undefined, false]);
+  }
+);
+
+it('an item that has such a name of its own is read', async () => {
+  const own = JSON.parse('{ "constructor": 5 }');
+  const ctx = { getVariable: () => own, setVariable: () => {}, callFunction: undefined as never };
+  const read = steps('let x = o["constructor"]')[0] as unknown as { value: never };
+  expect(await evaluateHoloExpression(read.value, undefined, ctx)).toBe(5);
 });

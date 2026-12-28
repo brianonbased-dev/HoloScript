@@ -2712,6 +2712,9 @@ class BrowserRuntime implements HoloScriptRuntime {
           ? String(this.evaluateExpression(e.index, context))
           : (e.property as string);
         if (obj && typeof obj === 'object') {
+          // What every object shares is not there: a change to it would reach the page.
+          const shared = ['__proto__', 'constructor', 'prototype'].includes(prop);
+          if (shared && !Object.prototype.hasOwnProperty.call(obj, prop)) return undefined;
           return (obj as Record<string, unknown>)[prop];
         }
         return undefined;

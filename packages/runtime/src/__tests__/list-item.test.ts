@@ -10,6 +10,8 @@ it.each([
   ['by a name that holds the number', 'list[i]', 20],
   ['by a sum', 'list[i + 1]', 30],
   ['past the end', 'list[9]', undefined],
+  ['by a name every object shares', 'list["__proto__"]', undefined],
+  ['by another such name', 'list["constructor"]', undefined],
 ])('an item %s is read', async (_, item, value) => {
   vi.stubGlobal('window', new EventTarget());
   const runtime = createRuntime({
