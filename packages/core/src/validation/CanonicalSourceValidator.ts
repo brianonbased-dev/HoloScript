@@ -6,6 +6,7 @@ import {
 } from '../parser/HoloScriptPlusParser';
 import { checkLikeness, LIKENESS_CODE, type ConsentRules } from './LikenessCheck';
 import { WAY_CODE, checkWays } from './WayCheck';
+import { VAULT_CODE, checkVaults } from './VaultCheck';
 import { PASTED_KEY_CODE, findPastedKeys } from './PastedKeyCheck';
 import { CUSTODY_CODE, checkCustody, custodyPosition } from './CustodyCheck';
 import { findUnknownTraits, isKnownTrait, UNKNOWN_TRAIT_CODE } from './KnownTraits';
@@ -321,15 +322,22 @@ function impossibleValueDiagnostics(
   });
 }
 
-/** HS1015 diagnostics, each at the setting that is not a pointer. */
+/** HS1015 diagnostics, each at the setting that is not a pointer, then HS1017, each at its vault. */
 function custodyDiagnostics(source: string, ast: unknown): CanonicalDiagnostic[] {
-  return checkCustody(ast, source).map((finding) => ({
+  const vaults = checkVaults(ast, source).map(({ hint, ...finding }) => ({
+    severity: 'error' as const,
+    code: VAULT_CODE,
+    ...finding,
+    suggestion: hint,
+  }));
+  const needs = checkCustody(ast, source).map((finding) => ({
     severity: 'error' as const,
     code: CUSTODY_CODE,
     message: finding.message,
     ...custodyPosition(source, finding),
     suggestion: finding.hint,
   }));
+  return [...needs, ...vaults];
 }
 
 /** HS1011 diagnostics, each at the k-th written `@name` of its trait, else at its object. */

@@ -71,6 +71,7 @@ minor release; renaming or removing one is a major release.
 | `HS1014` | error or warning | A number outside its trait's listed range. An error when nothing real could have it (a weight below zero, a fraction above 1), else a warning and the scene opens. Core only (`src/validation/ImpossibleValueCheck.ts`) | `@physics(mass: -5)` |
 | `HS1015` | error | A `@needs_key` that is not a plain pointer: a pasted, encoded, joined or looked-up value, no `ref`, or a setting nothing reads. The message never repeats the value. Core only (`src/validation/CustodyCheck.ts`) | `@needs_key { ref: "my-real-key" }` |
 | `HS1016` | error | A real key pasted anywhere in the program, comments included, known by its maker's shape. The message names the kind and place, never the key. Core only (`src/validation/PastedKeyCheck.ts`) | `headers: "Bearer <a GitHub token>"` |
+| `HS1017` | error | A `vault` without a name, tier, owner or list of pointers, with anything else in it, with a key already listed, or where nothing reads it; or a `@needs_key` for a key no vault in the program serves. The message never repeats a value. Core only (`src/validation/VaultCheck.ts`) | `vault "House" { serves: ["my-real-key"] }` |
 
 `HS1003` works from a deliberately short denylist of tokens that cannot begin a
 top-level item in any reading of the grammar. A token missing from that list is

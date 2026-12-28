@@ -25,7 +25,8 @@ import { normalizeTraitName } from './TraitName';
 export const CUSTODY_CODE = 'HS1015' as const;
 
 const NAME = '[A-Z][A-Z0-9_]*';
-const POINTER = new RegExp(`^(?:vault:${NAME}|infra://(?:[a-z0-9][a-z0-9_-]*/)*${NAME})$`);
+/** A pointer to a key, written out in full. */
+export const POINTER = new RegExp(`^(?:vault:${NAME}|infra://(?:[a-z0-9][a-z0-9_-]*/)*${NAME})$`);
 const OWNER_SETTINGS = new Set(['owner', 'ownerid', 'authenticatedownerid']);
 const HINT =
   'Write @needs_key { ref: "vault:KEY_NAME", purpose: "why" } and keep the key in HoloKey.';
@@ -89,7 +90,7 @@ export function checkCustody(ast: unknown, source: string): CustodyFinding[] {
 }
 
 /** `source` with comments and quoted values blanked out, every offset and line kept. */
-function codeOnly(source: string): string {
+export function codeOnly(source: string): string {
   return source.replace(
     /\/\/[^\n]*|\/\*[\s\S]*?\*\/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\\n])*'/g,
     (text, at: number) => {
@@ -108,10 +109,14 @@ function writtenUses(code: string): RegExpMatchArray[] {
 /** The setting names written directly inside the `@needs_key` at `at`, repeats included. */
 function writtenSettings(code: string, at: number | undefined): string[] {
   const open = at === undefined ? null : /^@\w+\s*[({]/.exec(code.slice(at));
-  if (at === undefined || !open) return [];
+  return at === undefined || !open ? [] : settingsInBlock(code, at + open[0].length);
+}
+
+/** The setting names written directly inside the block whose bracket ends at `start`, repeats included. */
+export function settingsInBlock(code: string, start: number): string[] {
   let depth = 1;
   let own = '';
-  for (let i = at + open[0].length; i < code.length && depth > 0; i++) {
+  for (let i = start; i < code.length && depth > 0; i++) {
     if ('({['.includes(code[i])) depth++;
     else if (')}]'.includes(code[i])) depth--;
     else if (depth === 1) own += code[i];

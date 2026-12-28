@@ -4789,6 +4789,7 @@ export class HoloScriptPlusParser {
       'page',
       'include',
       'react',
+      'vault',
     ];
 
     while (!this.check('RBRACE') && !this.check('EOF')) {
