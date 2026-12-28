@@ -2658,8 +2658,9 @@ interface GraphRootAuthorityPin {
  * 3: keys and passwords are masked before parsing (engine/secret-guard.ts).
  * 4: files no parser covers carry their text in passages (engine/text-chunks.ts).
  * 5: code files carry their distinct words, so search finds them by what is inside.
+ * 6: Amazon secret keys, and any name ending in "secret", are masked too.
  */
-export const GRAPH_EXTRACTOR_VERSION = 5;
+export const GRAPH_EXTRACTOR_VERSION = 6;
 
 /** The last cache refused for an older extractor, so status can say why it found none. */
 let lastOutdatedGraphCache: { cacheFile: string; found: number; required: number } | null = null;
