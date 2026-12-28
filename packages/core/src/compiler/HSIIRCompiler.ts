@@ -424,6 +424,12 @@ function lowerStatements(
             `${id}: assignment operator "${stmt.operator}"`
           );
         }
+        if (stmt.place) {
+          throw new HSIAdmissionError(
+            'unsupported-expression',
+            `${id}: computed member assignment`
+          );
+        }
         const target = stmt.target.startsWith('state.')
           ? stmt.target.slice('state.'.length)
           : stmt.target;

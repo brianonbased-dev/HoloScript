@@ -35,6 +35,7 @@
 
 import type { HoloStatement } from '../parser/HoloCompositionTypes';
 import type { HoloScriptValue, ExecutionResult } from '../types';
+import { placeToWrite } from './holo-expression';
 
 /**
  * Structural mirror of HoloScriptRuntime's `Scope`; see holo-expression.ts.
@@ -122,9 +123,15 @@ export async function executeHoloStatement(
     switch (stmt.type) {
       case 'Assignment': {
         const value = await ctx.evaluateHoloExpression(stmt.value, scopeOverride);
+        const target = stmt.place
+          ? await placeToWrite(stmt.place, (e) => ctx.evaluateHoloExpression(e, scopeOverride))
+          : stmt.target;
+        if (target === null) {
+          return { success: false, error: 'This is not a place a value can be kept in' };
+        }
         let finalValue = value;
         if (stmt.operator !== '=') {
-          const current = ctx.getVariable(stmt.target, scopeOverride);
+          const current = ctx.getVariable(target, scopeOverride);
           if (stmt.operator === '+=')
             finalValue = (Number(current) + Number(value)) as HoloScriptValue;
           else if (stmt.operator === '-=')
@@ -134,7 +141,7 @@ export async function executeHoloStatement(
           else if (stmt.operator === '/=')
             finalValue = (Number(current) / Number(value)) as HoloScriptValue;
         }
-        ctx.setVariable(stmt.target, finalValue, scopeOverride);
+        ctx.setVariable(target, finalValue, scopeOverride);
         return { success: true };
       }
       case 'IfStatement': {

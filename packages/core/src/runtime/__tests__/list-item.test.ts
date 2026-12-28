@@ -1,0 +1,82 @@
+/** One item of a list, `list[0]`: read, changed and exported as it is written. */
+import { expect, it } from 'vitest';
+import { HoloScriptRuntime } from '../../HoloScriptRuntime';
+import { parseHolo } from '../../parser/HoloCompositionParser';
+import type { HoloStatement } from '../../parser/HoloCompositionTypes';
+
+function steps(body: string): HoloStatement[] {
+  const result = parseHolo(`composition "T" {\nlogic {\naction go() {\n${body}\n}\n}\n}`);
+  expect(result.errors).toEqual([]);
+  return result.ast!.logic!.actions[0].body;
+}
+
+async function run(body: string) {
+  const runtime = new HoloScriptRuntime();
+  const results = await runtime.executeHoloProgram(
+    steps(`let xs = [10, 20, 30]\nlet i = 1\nlet by = { i: "wrong", red: 7 }\nlet out = 0\n${body}`)
+  );
+  const get = (name: string) => runtime.getVariable(name);
+  return { out: get('out'), xs: get('xs'), by: get('by'), i: get('i'), last: results.at(-1) };
+}
+
+it.each([
+  ['by number', 'xs[0]', 10],
+  ['by a name that holds the number', 'xs[i]', 20],
+  ['by a sum', 'xs[i + 1]', 30],
+  ['by an item of another list', 'xs[[2, 1][0]]', 30],
+  ['of a list written there', '[4, 5][1]', 5],
+  ['of a list in a list', '[[1, 2], [3, 4]][1][0]', 3],
+  ['by a text', 'by["red"]', 7],
+  ['by the text "i", not by what i holds', 'by["i"]', 'wrong'],
+  ['past the end', 'xs[9]', undefined],
+  ['and more after it', '[{ a: 6 }][0].a', 6],
+])('an item %s is read', async (_, item, value) => {
+  expect((await run(`out = ${item}`)).out).toEqual(value);
+});
+
+it.each([
+  ['by number', 'xs[0] = 1', [1, 20, 30]],
+  ['by a name', 'xs[i] = 1', [10, 1, 30]],
+  ['by a sum', 'xs[i + 1] = 1', [10, 20, 1]],
+  ['with +=', 'xs[i] += 5', [10, 25, 30]],
+  ['with ++', 'xs[i]++', [10, 21, 30]],
+  ['with --', 'xs[2]--', [10, 20, 29]],
+  ['at the end', 'xs[3] = 40', [10, 20, 30, 40]],
+])('an item %s is changed, and no other', async (_, step, xs) => {
+  const result = await run(step);
+  expect(result.xs).toEqual(xs);
+  expect(result.last).toMatchObject({ success: true });
+});
+
+it('an item by a text is changed', async () => {
+  expect((await run('let k = "red"\nby[k] = 8')).by).toEqual({ i: 'wrong', red: 8 });
+});
+
+it('what stands in the brackets is worked out once', async () => {
+  const { xs, i } = await run('xs[i++] += 1\nxs[i++]++');
+  expect([xs, i]).toEqual([[10, 21, 31], 3]);
+});
+
+it.each(['0 - 1', '0.5', '"__proto__"', '"constructor"', '"a.b"', '""', 'nothing', 'xs'])(
+  'a change of item %s is refused',
+  async (index) => {
+    for (const step of [`xs[${index}] = 1`, `xs[${index}]++`]) {
+      const result = await run(step);
+      expect(result.last).toMatchObject({ success: false, error: expect.stringMatching(/item/) });
+      expect(result.xs).toEqual([10, 20, 30]);
+    }
+  }
+);
+
+it('a change of an item of no name is refused', async () => {
+  expect((await run('[1, 2][0] = 3')).last).toMatchObject({
+    success: false,
+    error: expect.stringMatching(/not a place/),
+  });
+});
+
+it('keeps the plain form as it was, without a place or an index', () => {
+  const [step] = steps('a.b = c.d') as [Record<string, unknown>];
+  expect(step).not.toHaveProperty('place');
+  expect(step.value).not.toHaveProperty('index');
+});

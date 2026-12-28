@@ -2708,7 +2708,9 @@ class BrowserRuntime implements HoloScriptRuntime {
 
       case 'MemberExpression':
         const obj = this.evaluateExpression(e.object, context);
-        const prop = e.property as string;
+        const prop = e.index
+          ? String(this.evaluateExpression(e.index, context))
+          : (e.property as string);
         if (obj && typeof obj === 'object') {
           return (obj as Record<string, unknown>)[prop];
         }

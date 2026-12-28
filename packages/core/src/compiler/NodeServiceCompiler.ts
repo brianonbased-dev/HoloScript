@@ -820,7 +820,7 @@ export class NodeServiceCompiler extends CompilerBase {
   private emitHoloStatement(statement: HoloStatement): string | undefined {
     switch (statement.type) {
       case 'Assignment':
-        return `${statement.target} ${statement.operator} ${this.emitHoloExpression(statement.value)};`;
+        return `${statement.place ? this.emitHoloExpression(statement.place) : statement.target} ${statement.operator} ${this.emitHoloExpression(statement.value)};`;
       case 'VariableDeclaration':
         return `${statement.kind} ${statement.name}${statement.value ? ` = ${this.emitHoloExpression(statement.value)}` : ''};`;
       case 'ReturnStatement':
@@ -850,7 +850,7 @@ export class NodeServiceCompiler extends CompilerBase {
         return `(${expression.operator}${this.emitHoloExpression(expression.argument)})`;
       case 'MemberExpression':
         return expression.computed
-          ? `${this.emitHoloExpression(expression.object)}[${JSON.stringify(expression.property)}]`
+          ? `${this.emitHoloExpression(expression.object)}[${expression.index ? this.emitHoloExpression(expression.index) : JSON.stringify(expression.property)}]`
           : `${this.emitHoloExpression(expression.object)}.${expression.property}`;
       case 'CallExpression':
         return `${this.emitHoloExpression(expression.callee)}(${expression.arguments.map((arg) => this.emitHoloExpression(arg)).join(', ')})`;

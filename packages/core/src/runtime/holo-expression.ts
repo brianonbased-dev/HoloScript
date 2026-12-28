@@ -99,6 +99,29 @@ export function getMemberPath(expr: HoloExpression): string | null {
   return result;
 }
 
+/**
+ * The dotted path that a write to `expr` goes to, with every a[b] worked out once; null for anything
+ * that is no place. The key can come from data, so it may not reach what every object inherits.
+ */
+export async function placeToWrite(
+  expr: HoloExpression,
+  evaluate: (expr: HoloExpression) => Promise<HoloScriptValue>
+): Promise<string | null> {
+  if (expr.type !== 'MemberExpression') return getMemberPath(expr);
+  const parent = await placeToWrite(expr.object, evaluate);
+  if (parent === null) return null;
+  if (!expr.index) return `${parent}.${expr.property}`;
+  const key = await evaluate(expr.index);
+  const isPlace =
+    typeof key === 'number'
+      ? Number.isInteger(key) && key >= 0
+      : typeof key === 'string' && key !== '' && !key.includes('.') && !INHERITED.has(key);
+  if (!isPlace) throw new Error('An item to change needs a whole number from 0, or a plain name');
+  return `${parent}.${key}`;
+}
+
+const INHERITED = new Set(['__proto__', 'constructor', 'prototype']);
+
 /** Test-only: clear the getMemberPath memo cache. */
 export function __clearGetMemberPathCache(): void {
   GET_MEMBER_PATH_CACHE.clear();
@@ -125,7 +148,10 @@ export async function evaluateHoloExpression(
     case 'MemberExpression': {
       const obj = await evaluateHoloExpression(expr.object, scopeOverride, ctx);
       if (obj && typeof obj === 'object') {
-        return (obj as Record<string, unknown>)[expr.property] as HoloScriptValue;
+        const key = expr.index
+          ? await evaluateHoloExpression(expr.index, scopeOverride, ctx)
+          : expr.property;
+        return (obj as Record<string, unknown>)[String(key)] as HoloScriptValue;
       }
       return undefined;
     }
@@ -191,9 +217,13 @@ export async function evaluateHoloExpression(
         : await evaluateHoloExpression(expr.alternate, scopeOverride, ctx);
     }
     case 'UpdateExpression': {
-      const val = await evaluateHoloExpression(expr.argument, scopeOverride, ctx);
+      const path = await placeToWrite(expr.argument, (e) =>
+        evaluateHoloExpression(e, scopeOverride, ctx)
+      );
+      const val = path?.includes('.')
+        ? ctx.getVariable(path, scopeOverride)
+        : await evaluateHoloExpression(expr.argument, scopeOverride, ctx);
       const newVal = expr.operator === '++' ? (val as number) + 1 : (val as number) - 1;
-      const path = getMemberPath(expr.argument);
       if (path) {
         ctx.setVariable(path, newVal as HoloScriptValue, scopeOverride);
       }
