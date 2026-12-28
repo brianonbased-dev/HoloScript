@@ -4755,10 +4755,19 @@ export class HoloScriptRuntime {
   execute(ast: any, context?: any): Promise<any>;
   executeProgram(nodes: ASTNode[], depth?: number): Promise<ExecutionResult[]>;
   getContext(): RuntimeContext;
+  executeHoloProgram(statements: any[], scope?: any): Promise<ExecutionResult[]>;
+  registerFunction(name: string, handler: (args: any[]) => any): void;
   registerTrait(name: string, handler: unknown): void;
+  setKeyLender(lender: KeyLender | null): void;
   startVisualizationServer(port?: number): void;
   reset(): void;
 }
+
+// --- key-loan: what a host gives setKeyLender, so a \`borrow\` can run ---
+export type LoanEnd = 'finished' | 'returned' | 'failed';
+export interface KeyLoan { use(operation: string): string; end(how: LoanEnd): void | Promise<void>; }
+export interface KeyLoanRequest { readonly ref: string; readonly operations: readonly string[]; readonly seconds: number; }
+export interface KeyLender { lend(request: KeyLoanRequest): Promise<KeyLoan>; }
 
 export interface RuntimeContext { [key: string]: any; }
 export interface RuntimeOptions { [key: string]: any; }
