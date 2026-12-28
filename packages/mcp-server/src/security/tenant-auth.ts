@@ -9,7 +9,7 @@
 
 import { Pool } from 'pg';
 import type { TokenIntrospection } from './oauth21';
-import { createRailwayPostgresPoolOptions } from '../postgres-pool-options';
+import { guardPostgresPool, createRailwayPostgresPoolOptions } from '../postgres-pool-options';
 
 export interface TenantContext {
   tenantId: string;
@@ -70,7 +70,10 @@ export async function validateTenantKey(
         // Same pool options as the other Railway Postgres pools in this server
         // (http-server, holokey-resolver): DATABASE_SSL=false disables TLS,
         // otherwise TLS without certificate verification on the private network.
-        pgPool = new Pool(createRailwayPostgresPoolOptions(process.env.DATABASE_URL));
+        pgPool = guardPostgresPool(
+          new Pool(createRailwayPostgresPoolOptions(process.env.DATABASE_URL)),
+          'TenantAuth'
+        );
       }
       const res = await pgPool.query(
         'SELECT tenant_id, tier, limits FROM api_keys WHERE key = $1 AND revoked = false',

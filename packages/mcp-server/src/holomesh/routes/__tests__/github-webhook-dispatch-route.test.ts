@@ -6,17 +6,17 @@ import { createHmac } from 'node:crypto';
 import { PassThrough } from 'node:stream';
 import type * as http from 'http';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { connectHoloMesh } from '../../connections';
 import { handleGithubWebhookRoutes } from '../github-webhook-routes';
 
-vi.mock('../../../holo-ci-tools', () => ({
-  buildWorkload: vi.fn(() => ({
-    workload: { id: 'w', jobs: [] },
-    contexts: ['holo-ci/type-check'],
-  })),
-  postGithubStatuses: vi.fn(async () => undefined),
-  submitWorkload: vi.fn(async () => ({ ok: true, workloadId: 'w', jobIdToGate: {} })),
-  pollWorkloadAndReport: vi.fn(async () => undefined),
-}));
+connectHoloMesh({
+  checkRunner: {
+    build: () => ({ workload: { id: 'w', jobs: [] }, contexts: ['holo-ci/type-check'] }),
+    postStatuses: async () => undefined,
+    submit: async () => ({ ok: true, workloadId: 'w', jobIdToGate: {} }),
+    pollAndReport: async () => undefined,
+  },
+});
 
 const SHA = '0123456789abcdef0123456789abcdef01234567';
 

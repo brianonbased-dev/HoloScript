@@ -21,6 +21,7 @@ import type {
   ScannedFile,
   ScanStats,
   ScanError,
+  SecretRedaction,
   SupportedLanguage,
   ImportEdge,
   WorkerParseJobResult,
@@ -33,6 +34,10 @@ import { extractFileDocComment } from './adapters/BaseAdapter';
 import { isNativeAdapter, type HoloAdapter } from './adapters/HoloAdapter';
 import { WorkerPool } from './workers/WorkerPool';
 import { serverStateDirs } from './absorb-root-policy';
+import { namesSkippedWhenTracked } from './project-files';
+import { guardedReader, sortRedactions } from './secret-guard';
+import { chunkText } from './text-chunks';
+import { distinctWords } from './HybridRetrieval';
 
 const DEFAULT_EXCLUDE = [
   'node_modules',
@@ -189,6 +194,8 @@ export interface ScanPlan {
 
 interface ExcludePolicy {
   names: Set<string>;
+  /** The same for files that git tracks. */
+  trackedNames: Set<string>;
   suffixes: string[];
   pathFragments: string[];
   nameFragments: string[];
@@ -200,6 +207,25 @@ interface ExcludePolicy {
 interface CollectedFiles {
   files: string[];
   selectionMode: Exclude<NonNullable<ScanPlan['selectionMode']>, 'mixed'>;
+}
+
+/** Keeps the distinct words of every code file that is read; text files keep passages instead. */
+function rememberWords(
+  readFile: (filePath: string) => Promise<string>,
+  words: Map<string, string>
+): (filePath: string) => Promise<string> {
+  return async (filePath) => {
+    const content = await readFile(filePath);
+    if (getAdapterForFile(filePath)) words.set(path.resolve(filePath), distinctWords(content));
+    return content;
+  };
+}
+
+function addWords(files: ScannedFile[], rootDir: string, words: Map<string, string>): void {
+  for (const file of files) {
+    const own = words.get(path.resolve(rootDir, file.path));
+    if (own && !file.textChunks) file.words = own;
+  }
 }
 
 function yieldToEventLoop(): Promise<void> {
@@ -291,7 +317,16 @@ export class CodebaseScanner {
     const maxFiles = options.maxFiles ?? DEFAULT_MAX_FILES;
     const maxFileSize = options.maxFileSize ?? DEFAULT_MAX_FILE_SIZE;
     const exclude = this.buildExcludePolicy(options);
-    const readFile = options.readFile ?? ((p: string) => fs.promises.readFile(p, 'utf-8'));
+    const secretRedactions: SecretRedaction[] = [];
+    const words = new Map<string, string>();
+    const readFile = rememberWords(
+      guardedReader(
+        options.readFile ?? ((p: string) => fs.promises.readFile(p, 'utf-8')),
+        secretRedactions,
+        (p) => path.relative(rootDir, p).replace(/\\/g, '/')
+      ),
+      words
+    );
     const onProgress = options.onProgress;
 
     // 1. Collect files
@@ -437,6 +472,7 @@ export class CodebaseScanner {
             loc,
             sizeBytes,
             docComment: undefined,
+            ...chunkText(content, relPath),
           });
 
           filesByLanguage[language] = (filesByLanguage[language] ?? 0) + 1;
@@ -539,8 +575,12 @@ export class CodebaseScanner {
       totalLoc,
       durationMs: Date.now() - startTime,
       errors,
+      ...(secretRedactions.length > 0 && {
+        secretRedactions: sortRedactions(secretRedactions),
+      }),
     };
 
+    addWords(files, rootDir, words);
     return { rootDir, rootDirs, files, stats };
   }
 
@@ -620,6 +660,7 @@ export class CodebaseScanner {
     const plan = options.scanPlan ?? this.planScan(options, options.scanBatchSize);
     const files: ScannedFile[] = [];
     const errors: ScanError[] = [];
+    const secretRedactions: SecretRedaction[] = [];
     const filesByLanguage: Record<string, number> = {};
     const symbolsByType: Record<string, number> = {};
     let totalSymbols = 0;
@@ -651,6 +692,7 @@ export class CodebaseScanner {
 
       files.push(...batchResult.files);
       errors.push(...batchResult.stats.errors);
+      secretRedactions.push(...(batchResult.stats.secretRedactions ?? []));
       totalSymbols += batchResult.stats.totalSymbols;
       totalImports += batchResult.stats.totalImports;
       totalCalls += batchResult.stats.totalCalls;
@@ -683,6 +725,9 @@ export class CodebaseScanner {
       totalLoc,
       durationMs: Date.now() - startTime,
       errors,
+      ...(secretRedactions.length > 0 && {
+        secretRedactions: sortRedactions(secretRedactions),
+      }),
     };
 
     return { rootDir: plan.rootDir, rootDirs: plan.rootDirs, files, stats };
@@ -704,7 +749,16 @@ export class CodebaseScanner {
     const startTime = Date.now();
     const resolvedRootDir = path.resolve(rootDir);
     const maxFileSize = options?.maxFileSize ?? DEFAULT_MAX_FILE_SIZE;
-    const readFile = options?.readFile ?? ((p: string) => fs.promises.readFile(p, 'utf-8'));
+    const secretRedactions: SecretRedaction[] = [];
+    const words = new Map<string, string>();
+    const readFile = rememberWords(
+      guardedReader(
+        options?.readFile ?? ((p: string) => fs.promises.readFile(p, 'utf-8')),
+        secretRedactions,
+        (p) => path.relative(resolvedRootDir, p).replace(/\\/g, '/')
+      ),
+      words
+    );
     const onProgress = options?.onProgress;
     const includeBuildArtifacts = options?.includeBuildArtifacts ?? false;
 
@@ -792,8 +846,12 @@ export class CodebaseScanner {
       totalLoc,
       durationMs: Date.now() - startTime,
       errors,
+      ...(secretRedactions.length > 0 && {
+        secretRedactions: sortRedactions(secretRedactions),
+      }),
     };
 
+    addWords(files, resolvedRootDir, words);
     return { rootDir: resolvedRootDir, rootDirs: [resolvedRootDir], files, stats };
   }
 
@@ -855,6 +913,7 @@ export class CodebaseScanner {
             loc: item.content.split('\n').length,
             sizeBytes: item.sizeBytes,
             docComment: undefined,
+            ...chunkText(item.content, relPath),
           },
         });
         continue;
@@ -930,6 +989,7 @@ export class CodebaseScanner {
           loc,
           sizeBytes,
           docComment: undefined,
+          ...chunkText(content, relPath),
         },
       };
     }
@@ -1211,24 +1271,25 @@ export class CodebaseScanner {
       const relativeRoot = path.relative(gitRoot, rootDir).replace(/\\/g, '/');
       if (relativeRoot === '..' || relativeRoot.startsWith('../')) return null;
 
-      const args = ['-C', gitRoot, 'ls-files', '--cached'];
-      if (includeUntracked) args.push('--others', '--exclude-standard');
-      args.push('-z', '--');
-      if (relativeRoot && relativeRoot !== '.') args.push(relativeRoot);
-
-      const output = execFileSync('git', args, {
-        encoding: 'buffer',
-        windowsHide: true,
-        stdio: ['ignore', 'pipe', 'ignore'],
-        maxBuffer: 128 * 1024 * 1024,
-      });
+      const list = (...which: string[]): string[] => {
+        const args = ['-C', gitRoot, 'ls-files', ...which, '-z', '--'];
+        if (relativeRoot && relativeRoot !== '.') args.push(relativeRoot);
+        return execFileSync('git', args, {
+          encoding: 'buffer',
+          windowsHide: true,
+          stdio: ['ignore', 'pipe', 'ignore'],
+          maxBuffer: 128 * 1024 * 1024,
+        })
+          .toString('utf-8')
+          .split('\0')
+          .filter((entry) => entry.length > 0);
+      };
+      const tracked = new Set(list('--cached'));
+      const others = includeUntracked ? list('--others', '--exclude-standard') : [];
+      const excludeTracked = { ...exclude, names: exclude.trackedNames };
       const rootProbe = path.resolve(rootDir);
       const files: string[] = [];
-      const entries = output
-        .toString('utf-8')
-        .split('\0')
-        .filter((entry) => entry.length > 0)
-        .sort();
+      const entries = [...tracked, ...others].sort();
       for (const entry of entries) {
         if (files.length >= hardLimit) break;
         const fullPath = path.resolve(gitRoot, entry);
@@ -1242,7 +1303,8 @@ export class CodebaseScanner {
         }
 
         const name = path.basename(fullPath);
-        if (this.pathTreeExcludedByPolicy(fullPath, rootProbe, exclude)) continue;
+        const rules = tracked.has(entry) ? excludeTracked : exclude;
+        if (this.pathTreeExcludedByPolicy(fullPath, rootProbe, rules)) continue;
         const dot = name.lastIndexOf('.');
         const ext = dot >= 0 ? name.slice(dot + 1).toLowerCase() : '';
         if (NON_ABSORBABLE_EXT.has(ext)) continue;
@@ -1312,6 +1374,7 @@ export class CodebaseScanner {
 
     return {
       names,
+      trackedNames: namesSkippedWhenTracked(names, options.exclude),
       suffixes: Array.from(new Set(suffixes)),
       pathFragments: Array.from(new Set(pathFragments)),
       nameFragments: Array.from(new Set(nameFragments)),

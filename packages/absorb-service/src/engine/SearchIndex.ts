@@ -1,4 +1,5 @@
 import type { SearchResult } from './EmbeddingIndex';
+import type { ProjectWords } from './is-it-here';
 
 export interface SymbolSearchFilters {
   language?: string;
@@ -26,6 +27,18 @@ export interface SymbolSearchIndex {
   searchHybridWithFilters?(
     query: string,
     topK: number,
-    filters?: SymbolSearchFilters
+    filters?: SymbolSearchFilters,
+    options?: HybridSearchOptions
   ): Promise<SearchResult[]>;
+  /** The files most worth reading for a question, best first, one result each. */
+  pickFiles?(query: string, max: number, filters?: SymbolSearchFilters): SearchResult[];
+  /** In how many files of the whole project each word stands, to tell chance matches from answers. */
+  projectWords?(): ProjectWords;
+}
+
+export interface HybridSearchOptions {
+  /** Also return results that share too few of the question's words */
+  includeWeak?: boolean;
+  /** Told how many results were held back for that reason */
+  onWeak?: (count: number) => void;
 }

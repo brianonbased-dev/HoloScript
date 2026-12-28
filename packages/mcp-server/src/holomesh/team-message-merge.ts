@@ -1,31 +1,14 @@
 /**
- * Union process-local teamMessageStore rows with durable team.messages by id.
- *
- * HTTP POST writes the side map and may leave team.messages stale. MCP send
- * writes both, then persistTeamDurable. After reloadTeam/getFresh, a warm
- * replica's side map can still be non-empty from boot — preferring either
- * side wholesale drops the other (HTTP clobber vs silent non-delivery).
+ * Team messages live in two places on each server: the process-local
+ * teamMessageStore and the copy inside the cached team. Either can hold a
+ * message the other lacks, so reads and saves always use the union by id.
+ * On PostgreSQL a save changes only the messages of the shared row.
  */
 import { persistTeamDurable, teamMessageStore, teamStore } from './state';
+import { TEAM_MESSAGE_CAP, mergeTeamMessagesById } from './team-message-union';
 import type { TeamMessage } from './types';
 
-export const TEAM_MESSAGE_CAP = 500;
-
-export function mergeTeamMessagesById(
-  processLocal: TeamMessage[] | undefined,
-  durable: TeamMessage[] | undefined
-): TeamMessage[] {
-  const byId = new Map<string, TeamMessage>();
-  for (const msg of processLocal || []) {
-    if (msg && typeof msg.id === 'string' && msg.id) byId.set(msg.id, msg);
-  }
-  for (const msg of durable || []) {
-    if (msg && typeof msg.id === 'string' && msg.id) byId.set(msg.id, msg);
-  }
-  return [...byId.values()]
-    .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
-    .slice(-TEAM_MESSAGE_CAP);
-}
+export { TEAM_MESSAGE_CAP, mergeTeamMessagesById };
 
 type TeamWithMessages = { messages?: TeamMessage[] };
 
@@ -44,6 +27,18 @@ export async function persistTeamMessages(
   teamMessageStore.set(teamId, capped);
   const team = teamStore.get(teamId) as TeamWithMessages | undefined;
   if (team) team.messages = capped;
-  await persistTeamDurable(teamId);
-  return capped;
+  if (!teamStore.usesPostgres) {
+    await persistTeamDurable(teamId);
+    return capped;
+  }
+  const saved = await teamStore.saveMessages(teamId, capped);
+  // Another request may have added a message while this one was saving.
+  const current = mergeTeamMessagesById(saved, teamMessageStore.get(teamId));
+  teamMessageStore.set(teamId, current);
+  return current;
+}
+
+/** Add one message and save it, without saving the rest of the team. */
+export async function addTeamMessage(teamId: string, message: TeamMessage): Promise<void> {
+  await persistTeamMessages(teamId, [...hydrateTeamMessageStore(teamId), message]);
 }

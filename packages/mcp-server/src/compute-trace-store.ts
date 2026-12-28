@@ -50,6 +50,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 import {
+  guardPostgresPool,
   createRailwayPostgresPoolOptions,
   type RailwayPostgresPoolOptions,
 } from './postgres-pool-options';
@@ -183,7 +184,10 @@ function maybeInitPg(): void {
     const { Pool } = require('pg') as {
       Pool: new (cfg: ComputeTracePostgresPoolOptions) => PgLike;
     };
-    const pool = new Pool(createComputeTracePostgresPoolOptions(databaseUrl));
+    const pool = guardPostgresPool(
+      new Pool(createComputeTracePostgresPoolOptions(databaseUrl)),
+      'ComputeTraceStore'
+    );
     pgPool = pool;
     pgReady = pool
       .query(COMPUTE_SCHEMA_SQL)

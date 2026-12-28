@@ -7,7 +7,7 @@
  */
 
 import type { Pool } from 'pg';
-import { createHoloMeshPostgresPoolOptions } from './postgres-pool-options';
+import { createHoloMeshPostgresPoolOptions, guardPostgresPool } from './postgres-pool-options';
 
 export interface GeoAnchorSafetyEnvelope {
   targetingUseProhibited: true;
@@ -82,11 +82,10 @@ export class InMemoryGeoAnchorStoreBackend implements GeoAnchorStoreBackend {
 
 export class PostgresGeoAnchorStoreBackend implements GeoAnchorStoreBackend {
   private pool: Pool;
-  private ready: Promise<void>;
+  private ready: Promise<void> | null = null;
 
   constructor(pool: Pool) {
     this.pool = pool;
-    this.ready = this.ensureSchema();
   }
 
   private async ensureSchema(): Promise<void> {
@@ -98,8 +97,17 @@ export class PostgresGeoAnchorStoreBackend implements GeoAnchorStoreBackend {
     }
   }
 
+  /** Re-armable: a database that was down at the first call is tried again at the next. */
+  private ensureReady(): Promise<void> {
+    this.ready ??= this.ensureSchema().catch((error: unknown) => {
+      this.ready = null;
+      throw error;
+    });
+    return this.ready;
+  }
+
   async get(anchorId: string): Promise<StoredGeoAnchor | undefined> {
-    await this.ready;
+    await this.ensureReady();
     const result = await this.pool.query('SELECT data FROM hololand_geo_anchors WHERE id = $1', [
       anchorId,
     ]);
@@ -108,7 +116,7 @@ export class PostgresGeoAnchorStoreBackend implements GeoAnchorStoreBackend {
   }
 
   async set(anchorId: string, anchor: StoredGeoAnchor): Promise<void> {
-    await this.ready;
+    await this.ensureReady();
     await this.pool.query(
       `INSERT INTO hololand_geo_anchors (id, data, lat, lng, place_id, zone_id, updated_at)
        VALUES ($1, $2, $3, $4, $5, $6, NOW())
@@ -131,12 +139,12 @@ export class PostgresGeoAnchorStoreBackend implements GeoAnchorStoreBackend {
   }
 
   async delete(anchorId: string): Promise<void> {
-    await this.ready;
+    await this.ensureReady();
     await this.pool.query('DELETE FROM hololand_geo_anchors WHERE id = $1', [anchorId]);
   }
 
   async getAll(): Promise<Map<string, StoredGeoAnchor>> {
-    await this.ready;
+    await this.ensureReady();
     const result = await this.pool.query('SELECT id, data FROM hololand_geo_anchors');
     const map = new Map<string, StoredGeoAnchor>();
     for (const row of result.rows) {
@@ -146,7 +154,7 @@ export class PostgresGeoAnchorStoreBackend implements GeoAnchorStoreBackend {
   }
 
   async clear(): Promise<void> {
-    await this.ready;
+    await this.ensureReady();
     await this.pool.query('DELETE FROM hololand_geo_anchors');
   }
 
@@ -155,11 +163,15 @@ export class PostgresGeoAnchorStoreBackend implements GeoAnchorStoreBackend {
   }
 }
 
+/**
+ * A failed database call is reported or logged. It never moves the store to
+ * process memory, where later changes would be lost at the next restart.
+ */
 export class GeoAnchorStore {
   readonly [Symbol.toStringTag] = 'GeoAnchorStore';
-  private backend: GeoAnchorStoreBackend;
+  private readonly backend: GeoAnchorStoreBackend;
   private local: Map<string, StoredGeoAnchor> = new Map();
-  private usePostgres: boolean;
+  private readonly usePostgres: boolean;
 
   constructor(backend: GeoAnchorStoreBackend, usePostgres: boolean) {
     this.backend = backend;
@@ -168,17 +180,6 @@ export class GeoAnchorStore {
 
   get usesPostgres(): boolean {
     return this.usePostgres;
-  }
-
-  fallbackToMemory(): void {
-    const memory = new InMemoryGeoAnchorStoreBackend();
-    for (const [anchorId, anchor] of this.local.entries()) {
-      memory.set(anchorId, anchor).catch((e) => {
-        console.error('[GeoAnchorStore] memory fallback seed failed:', e);
-      });
-    }
-    this.backend = memory;
-    this.usePostgres = false;
   }
 
   get size(): number {
@@ -190,18 +191,7 @@ export class GeoAnchorStore {
   }
 
   async getFresh(anchorId: string): Promise<StoredGeoAnchor | undefined> {
-    let anchor: StoredGeoAnchor | undefined;
-    try {
-      anchor = await this.backend.get(anchorId);
-    } catch (e) {
-      if (this.usePostgres) {
-        console.warn('[GeoAnchorStore] PostgreSQL read failed; using in-memory backend:', e);
-        this.fallbackToMemory();
-        anchor = await this.backend.get(anchorId);
-      } else {
-        throw e;
-      }
-    }
+    const anchor = await this.backend.get(anchorId);
     if (anchor) {
       this.local.set(anchorId, anchor);
       return anchor;
@@ -218,18 +208,8 @@ export class GeoAnchorStore {
   }
 
   async setDurable(anchorId: string, anchor: StoredGeoAnchor): Promise<this> {
+    await this.backend.set(anchorId, anchor);
     this.local.set(anchorId, anchor);
-    try {
-      await this.backend.set(anchorId, anchor);
-    } catch (e) {
-      if (this.usePostgres) {
-        console.warn('[GeoAnchorStore] PostgreSQL write failed; using in-memory backend:', e);
-        this.fallbackToMemory();
-        await this.backend.set(anchorId, anchor);
-      } else {
-        throw e;
-      }
-    }
     return this;
   }
 
@@ -237,7 +217,6 @@ export class GeoAnchorStore {
     const had = this.local.delete(anchorId);
     this.backend.delete(anchorId).catch((e) => {
       console.error('[GeoAnchorStore] backend delete failed:', e);
-      if (this.usePostgres) this.fallbackToMemory();
     });
     return had;
   }
@@ -250,7 +229,6 @@ export class GeoAnchorStore {
     this.local.clear();
     this.backend.clear().catch((e) => {
       console.error('[GeoAnchorStore] backend clear failed:', e);
-      if (this.usePostgres) this.fallbackToMemory();
     });
   }
 
@@ -271,21 +249,10 @@ export class GeoAnchorStore {
   }
 
   async loadAll(): Promise<void> {
+    const all = await this.backend.getAll();
     const ephemeral = Array.from(this.local.entries()).filter(
       ([, anchor]) => anchor.persistent === false
     );
-    let all: Map<string, StoredGeoAnchor>;
-    try {
-      all = await this.backend.getAll();
-    } catch (e) {
-      if (this.usePostgres) {
-        console.warn('[GeoAnchorStore] PostgreSQL load failed; using in-memory backend:', e);
-        this.fallbackToMemory();
-        all = await this.backend.getAll();
-      } else {
-        throw e;
-      }
-    }
     for (const [id, anchor] of ephemeral) {
       all.set(id, anchor);
     }
@@ -299,12 +266,16 @@ export function createGeoAnchorStore(): GeoAnchorStore {
     try {
       // eslint-disable-next-line @typescript-eslint/no-var-requires
       const { Pool } = require('pg');
-      const pool = new Pool(createHoloMeshPostgresPoolOptions(databaseUrl));
+      const pool = guardPostgresPool(
+        new Pool(createHoloMeshPostgresPoolOptions(databaseUrl)),
+        'GeoAnchorStore'
+      );
       const backend = new PostgresGeoAnchorStoreBackend(pool);
       console.error('[GeoAnchorStore] PostgreSQL backend active (multi-instance)');
       return new GeoAnchorStore(backend, true);
     } catch (e) {
-      console.warn('[GeoAnchorStore] DATABASE_URL set but pg failed to load:', e);
+      console.error('[GeoAnchorStore] DATABASE_URL set but pg failed to load:', e);
+      throw e;
     }
   }
   console.error('[GeoAnchorStore] In-memory backend (single-instance / dev)');

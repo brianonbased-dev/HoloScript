@@ -33,7 +33,7 @@ const deleteMock = vi.fn(async (namespace: string, handle: string) => {
   fakeStore.delete(fakeKey(namespace, handle));
 });
 
-vi.mock('../../holomesh/state', () => ({
+vi.mock('../../holomesh-door', () => ({
   stateStore: {
     append: (...args: [string, string, unknown]) => appendMock(...args),
     getAll: (...args: [string, string]) => getAllMock(...args),

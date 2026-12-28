@@ -52,8 +52,9 @@ import {
   type AdvanceNegotiationResult,
   type Negotiation,
   type NegotiationQuote,
-} from './holomesh/agent-negotiation';
-import { MockSigner, type Signer } from './holomesh/signing/signer';
+  MockSigner,
+  type Signer,
+} from './holomesh-door';
 
 // =============================================================================
 // JSON Schemas

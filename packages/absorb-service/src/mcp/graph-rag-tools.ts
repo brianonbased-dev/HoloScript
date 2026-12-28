@@ -11,7 +11,12 @@
 
 import { Tool } from '@modelcontextprotocol/sdk/types.js';
 import type { SearchResult } from '../engine/EmbeddingIndex';
-import type { SymbolSearchIndex } from '../engine/SearchIndex';
+import { matchingLines } from '../engine/code-lines';
+import { placesByHouse, tooLittleToJudge } from '../engine/house-search';
+import type { ProjectWords } from '../engine/is-it-here';
+import { languageModelFolder, placesByMeaning } from '../engine/meaning';
+import type { TextChunk } from '../engine/types';
+import type { HybridSearchOptions, SymbolSearchIndex } from '../engine/SearchIndex';
 import { GraphRAGEngine, type EnrichedResult, type LLMProvider } from '../engine/GraphRAGEngine';
 import {
   GraphSelectionManager,
@@ -89,7 +94,7 @@ export const graphRagTools: Tool[] = [
   {
     name: 'holo_semantic_search',
     description:
-      'Hybrid search over an absorbed codebase. Fuses exact symbol/file names and lexical path evidence with HoloEmbed similarity, including parser-light files such as shell scripts. Returns ranked results with score receipts. Requires a prior holo_absorb_repo call in the same session.',
+      'Hybrid search over an absorbed codebase. Fuses exact symbol/file names and lexical path evidence with HoloEmbed similarity, including parser-light files such as shell scripts. Returns ranked results; notes, settings and scripts come with the matching lines. Requires a prior holo_absorb_repo call in the same session.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -118,6 +123,16 @@ export const graphRagTools: Tool[] = [
           type: 'string',
           description:
             'Optional path to a canonical HoloGraph/HoloEmbed two-tower manifest. It names a file on the server, so it is refused unless the server operator set HOLOGRAPH_HOLOEMBED_MANIFEST_ARG=allow (a single-user local server). When omitted, search uses HOLOGRAPH_HOLOEMBED_MANIFEST or the promoted local ai-ecosystem HoloGraph/HoloEmbed release when present, then falls back to cached absorb state.',
+        },
+        includeWeak: {
+          type: 'boolean',
+          description:
+            'Also return results that share few of the words in the question. By default they are held back and counted in weakResultsHeldBack, and an empty list means the project does not seem to hold the answer.',
+        },
+        includeScores: {
+          type: 'boolean',
+          description:
+            'Add language, vectorScore, lexicalScore, exactMatch and matchKind to each result, for debugging a ranking.',
         },
         useCachedAbsorbIndex: {
           type: 'boolean',
@@ -660,13 +675,43 @@ async function handleSemanticSearch(args: Record<string, unknown>): Promise<unkn
   const hasFilters = filters.language || filters.type || filters.file;
 
   try {
-    const results = hasFilters
-      ? resolvedIndex.index.searchHybridWithFilters
-        ? await resolvedIndex.index.searchHybridWithFilters(query, topK, filters)
-        : await resolvedIndex.index.searchWithFilters(query, topK, filters)
-      : resolvedIndex.index.searchHybrid
-        ? await resolvedIndex.index.searchHybrid(query, topK)
-        : await resolvedIndex.index.search(query, topK);
+    const includeWeak = args.includeWeak === true;
+    let weak = 0;
+    const options = { includeWeak, onWeak: (count: number) => (weak = count) };
+    const { index } = resolvedIndex;
+    const find = async (count: number, how: HybridSearchOptions): Promise<SearchResult[]> =>
+      index.searchHybridWithFilters
+        ? index.searchHybridWithFilters(query, count, hasFilters ? filters : undefined, how)
+        : hasFilters
+          ? index.searchWithFilters(query, count, filters)
+          : index.searchHybrid
+            ? index.searchHybrid(query, count)
+            : index.search(query, count);
+    const byPlaces = filters.type
+      ? {}
+      : await searchByPlaces(
+          async () => {
+            const picked = index.pickFiles?.(query, PLACE_FILES, filters) ?? [];
+            if (picked.length === PLACE_FILES) return picked;
+            // Few files share a word with the question: add what is closest otherwise.
+            const seen = new Set(picked.flatMap(({ file, alsoIn = [] }) => [file, ...alsoIn]));
+            const more = await find(PLACE_FILES, { includeWeak: true });
+            return [...picked, ...more.filter(({ file }) => !seen.has(file))].slice(0, PLACE_FILES);
+          },
+          query,
+          topK,
+          includeWeak,
+          index.projectWords?.()
+        );
+    const byWords = async (how: HybridSearchOptions): Promise<SearchResult[]> => {
+      const hits = await find(topK, how);
+      await addMatchingLines(hits, query);
+      // A code file as a whole is only worth a place for the lines it can show.
+      return hits.filter((hit) => !hit.symbol.words || hit.excerpt || hit.exactMatch);
+    };
+    const results = byPlaces.results ?? (await byWords(options));
+    // The project does not speak of this: say how much was held back, as the search by words does.
+    if (byPlaces.results?.length === 0) weak = (await byWords({ includeWeak: true })).length;
 
     return {
       query,
@@ -675,21 +720,13 @@ async function handleSemanticSearch(args: Record<string, unknown>): Promise<unkn
         ? { holoGraphHoloEmbedManifest: resolvedIndex.manifestPath }
         : {}),
       ...(resolvedIndex.warning ? { warning: resolvedIndex.warning } : {}),
-      results: results.map((r: SearchResult) => ({
-        name: r.symbol.owner ? `${r.symbol.owner}.${r.symbol.name}` : r.symbol.name,
-        type: r.type,
-        file: r.file,
-        line: r.symbol.line,
-        language: r.symbol.language,
-        score: r.score,
-        vectorScore: r.vectorScore ?? null,
-        lexicalScore: r.lexicalScore ?? null,
-        exactMatch: r.exactMatch ?? false,
-        matchKind: r.matchKind ?? 'semantic',
-        signature: r.symbol.signature ?? null,
-        docComment: r.symbol.docComment?.split('\n')[0] ?? null,
-      })),
+      ...(byPlaces.problem && { languageModel: byPlaces.problem }),
+      results: results.map((r: SearchResult) => describeHit(r, args.includeScores === true)),
       count: results.length,
+      ...(weak > 0 && {
+        weakResultsHeldBack: weak,
+        hint: `${results.length === 0 ? 'Nothing here shares enough of the question. ' : ''}Try the project's own words, or pass includeWeak: true to see the rest.`,
+      }),
       filters: hasFilters ? filters : undefined,
     };
   } catch (err: unknown) {
@@ -698,6 +735,122 @@ async function handleSemanticSearch(args: Record<string, unknown>): Promise<unkn
       hint: 'Embedding search failed. Shared GraphRAG uses HoloEmbed (structural is a legacy alias) with no API key. For exact structural code intelligence prefer HoloGraph (holo_query_codebase). OpenAI/Ollama/Xenova providers are low-level experiments only and are not valid shared GraphRAG embedding providers.',
     };
   }
+}
+
+/** Words find the files; the house search, or a language model when one is set up, picks the places in them. */
+async function searchByPlaces(
+  pick: () => Promise<SearchResult[]>,
+  query: string,
+  topK: number,
+  includeWeak: boolean,
+  project?: ProjectWords
+): Promise<{ results?: SearchResult[]; problem?: string }> {
+  const folder = languageModelFolder();
+  const rootDir = cachedGraphRAGRootDir;
+  // One or two words are a name to look up, not a question.
+  if (!rootDir || query.trim().split(/\s+/).length < 3) return {};
+  const byFile = new Map<string, SearchResult>();
+  for (const hit of await pick()) if (!byFile.has(hit.file)) byFile.set(hit.file, hit);
+  const files = [...byFile.keys()];
+  let problem: string | undefined;
+  let places = await placesByHouse(rootDir, files, query, topK, includeWeak, project);
+  // A model finds something close to every question, so whether it is here at all stays with
+  // the house, unless there is too little text to tell "not here" from "in other words".
+  const here = places.length > 0 || includeWeak;
+  if (folder && (here || (await tooLittleToJudge(rootDir, files)))) {
+    try {
+      places = await placesByMeaning(folder, rootDir, files, query, topK);
+    } catch (err: unknown) {
+      const why = err instanceof Error ? err.message : String(err);
+      problem = `Not used, so results come from the search without a model: ${why}`;
+    }
+  }
+  if (places.length === 0 && includeWeak) return { problem };
+  const shown = new Map<string, SearchResult>();
+  for (const { file, line, text, value } of places) {
+    const hit = shown.get(file);
+    if (hit) {
+      hit.moreLines = [...(hit.moreLines ?? []), { line, text }];
+      continue;
+    }
+    shown.set(file, {
+      ...(byFile.get(file) as SearchResult),
+      excerpt: { line, text },
+      score: Math.round(value * 10_000) / 10_000,
+    });
+  }
+  return { results: [...shown.values()], problem };
+}
+
+/** How many files, found by words, are read for places. */
+const PLACE_FILES = 40;
+
+/** Adds the best lines: most for the first result, fewer for the rest, to keep replies short. */
+async function addMatchingLines(results: SearchResult[], query: string): Promise<void> {
+  const rootDir = cachedGraphRAGRootDir;
+  if (!rootDir) return;
+  const seen = new Set<string>();
+  await Promise.all(
+    results.map(async (hit, rank) => {
+      if (seen.has(hit.file)) return;
+      seen.add(hit.file);
+      if (hit.excerpt) {
+        if (rank >= TAIL) return;
+        // A text file already shows its best passage; the answer may stand in another one.
+        const found = await matchingLines(rootDir, hit.file, query, MORE_BLOCKS + 2);
+        const shown = hit.excerpt;
+        const more = found.filter((block) => !overlap(block, shown)).slice(0, MORE_BLOCKS);
+        if (more.length > 0) hit.moreLines = more;
+        return;
+      }
+      const max = rank === 0 ? FIRST_BLOCKS : rank < TAIL ? MORE_BLOCKS : 1;
+      const [best, ...more] = await matchingLines(rootDir, hit.file, query, max);
+      if (!best) return;
+      hit.excerpt = best;
+      if (more.length > 0) hit.moreLines = more;
+    })
+  );
+}
+
+const FIRST_BLOCKS = 4;
+const MORE_BLOCKS = 2;
+/** From this rank on, one block is enough. */
+const TAIL = 5;
+
+function overlap(a: TextChunk, b: TextChunk): boolean {
+  const end = ({ line, text }: TextChunk): number => line + text.split('\n').length;
+  return a.line < end(b) && b.line < end(a);
+}
+
+/** One result, holding only what helps the reader; empty fields are left out. */
+function describeHit(r: SearchResult, includeScores: boolean): Record<string, unknown> {
+  const { symbol, excerpt } = r;
+  const doc = symbol.docComment?.split('\n')[0];
+  return {
+    name: symbol.owner ? `${symbol.owner}.${symbol.name}` : symbol.name,
+    type: r.type,
+    file: r.file,
+    line: excerpt?.line ?? symbol.line,
+    ...(excerpt
+      ? { text: excerpt.text }
+      : {
+          ...(symbol.signature && { signature: symbol.signature }),
+          ...(doc && { docComment: doc }),
+        }),
+    ...(r.moreLines && { moreLines: r.moreLines }),
+    ...(r.alsoIn && {
+      alsoIn: r.alsoIn.slice(0, 5),
+      ...(r.alsoIn.length > 5 && { alsoInOmitted: r.alsoIn.length - 5 }),
+    }),
+    score: r.score,
+    ...(includeScores && {
+      language: symbol.language,
+      vectorScore: r.vectorScore ?? null,
+      lexicalScore: r.lexicalScore ?? null,
+      exactMatch: r.exactMatch ?? false,
+      matchKind: r.matchKind ?? 'semantic',
+    }),
+  };
 }
 
 async function resolveSemanticSearchIndex(
@@ -953,7 +1106,8 @@ async function buildExtractiveCodebaseAnswer(options: {
 
   const citedLines = context.slice(0, 5).map((r, index) => {
     const signature = r.symbol.signature ? ` ${r.symbol.signature}` : '';
-    return `${index + 1}. ${contextName(r)} (${r.symbol.type}) at ${r.file}:${r.symbol.line}.${signature}`;
+    const text = r.symbol.text ? `\n${r.symbol.text}` : '';
+    return `${index + 1}. ${contextName(r)} (${r.symbol.type}) at ${r.file}:${r.symbol.line}.${signature}${text}`;
   });
 
   return {

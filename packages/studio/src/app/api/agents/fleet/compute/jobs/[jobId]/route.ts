@@ -26,7 +26,6 @@ export async function GET(
     ownerId: auth.user.id,
     method: 'GET',
     upstreamPath:
-      `/api/holomesh/team/${encodeURIComponent(query.teamId)}/compute/jobs/` +
-      `${encodeURIComponent(jobId)}?attempt=${query.attempt}`,
+      `/api/holomesh/team/${query.teamId}/compute/jobs/` + `${jobId}?attempt=${query.attempt}`,
   });
 }

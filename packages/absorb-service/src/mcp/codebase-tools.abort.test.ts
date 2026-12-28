@@ -14,12 +14,14 @@ const originalCacheLayout = process.env.HOLOSCRIPT_CACHE_LAYOUT;
 const originalMcpKey = process.env.HOLOSCRIPT_API_KEY;
 const originalLegacyMcpKey = process.env.MCP_API_KEY;
 const originalHoloscriptMcpKey = process.env.HOLOSCRIPT_MCP_API_KEY;
+const originalOrchestratorUrl = process.env.MCP_ORCHESTRATOR_URL;
 const originalMcpClientId = process.env.HOLOSCRIPT_MCP_CLIENT_ID;
 const originalMcpClientSecret = process.env.HOLOSCRIPT_MCP_CLIENT_SECRET;
 
 describe('codebase MCP abort behavior', () => {
   beforeEach(() => {
     process.env.HOLOSCRIPT_CACHE_LAYOUT = 'flat';
+    process.env.MCP_ORCHESTRATOR_URL = 'https://orchestrator.test';
     delete process.env.MCP_API_KEY;
     delete process.env.HOLOSCRIPT_MCP_API_KEY;
     configureConfigSecretResolver({
@@ -42,6 +44,8 @@ describe('codebase MCP abort behavior', () => {
     }
     if (originalCacheLayout === undefined) delete process.env.HOLOSCRIPT_CACHE_LAYOUT;
     else process.env.HOLOSCRIPT_CACHE_LAYOUT = originalCacheLayout;
+    if (originalOrchestratorUrl === undefined) delete process.env.MCP_ORCHESTRATOR_URL;
+    else process.env.MCP_ORCHESTRATOR_URL = originalOrchestratorUrl;
     if (originalMcpKey === undefined) {
       delete process.env.HOLOSCRIPT_API_KEY;
     } else {
@@ -71,7 +75,7 @@ describe('codebase MCP abort behavior', () => {
 
   it('aborts stalled mesh sync fetches instead of leaving the process open', async () => {
     vi.useFakeTimers();
-    process.env.HOLOSCRIPT_API_KEY = 'test-holokey-token';
+    process.env.HOLOSCRIPT_MCP_API_KEY = 'test-holokey-token';
     delete process.env.HOLOSCRIPT_MCP_CLIENT_ID;
     delete process.env.HOLOSCRIPT_MCP_CLIENT_SECRET;
 
@@ -109,7 +113,7 @@ describe('codebase MCP abort behavior', () => {
   it('publishes symbol entries using the orchestrator knowledge schema', async () => {
     let observedBody: unknown;
     let observedHeaders: HeadersInit | undefined;
-    process.env.HOLOSCRIPT_API_KEY = 'test-holokey-token';
+    process.env.HOLOSCRIPT_MCP_API_KEY = 'test-holokey-token';
     delete process.env.HOLOSCRIPT_MCP_CLIENT_ID;
     delete process.env.HOLOSCRIPT_MCP_CLIENT_SECRET;
     const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
@@ -173,7 +177,7 @@ describe('codebase MCP abort behavior', () => {
   it('queries federated symbols as pattern entries', async () => {
     const cacheDir = fs.mkdtempSync(path.join(os.tmpdir(), 'holoscript-resolve-symbol-cache-'));
     process.env.HOLOSCRIPT_CACHE_DIR = cacheDir;
-    process.env.HOLOSCRIPT_API_KEY = 'test-holokey-token';
+    process.env.HOLOSCRIPT_MCP_API_KEY = 'test-holokey-token';
     delete process.env.HOLOSCRIPT_MCP_CLIENT_ID;
     delete process.env.HOLOSCRIPT_MCP_CLIENT_SECRET;
     resetCodebaseToolStateForTests();

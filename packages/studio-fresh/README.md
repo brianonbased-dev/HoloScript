@@ -1,5 +1,7 @@
 # Studio, started over (`@holoscript/studio-fresh`)
 
+**This package is the Studio.** It succeeds the legacy `@holoscript/studio` (archived at tag `archive/legacy-studio-2026-12`), which is kept in git history for the record and receives no further work.
+
 One job first: **describe it, see it, share it.** Joseph picked this start-over on
 2026-12-20 (option A: a new small Studio inside the HoloScript repo, written in HoloScript).
 Old Studio (`packages/studio`) is untouched and keeps running until this one passes the

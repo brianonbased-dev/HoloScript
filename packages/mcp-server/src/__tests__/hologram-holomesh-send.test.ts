@@ -6,9 +6,9 @@ import {
   fetchTeamMemberIds,
   HologramSendError,
   publishHologramTeamFeed,
-  resolveHolomeshApiBase,
   sendHologramTeamMessage,
 } from '../hologram-holomesh-send';
+import { resolveHolomeshApiBase } from '../holomesh-door';
 
 describe('hologram-holomesh-send', () => {
   const prevFetch = globalThis.fetch;

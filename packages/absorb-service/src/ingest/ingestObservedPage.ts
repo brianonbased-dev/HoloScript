@@ -11,6 +11,7 @@
 
 import { createHash } from 'node:crypto';
 import { CodebaseGraph } from '../engine/CodebaseGraph';
+import { maskSecrets } from '../engine/secret-guard';
 import type { ExternalSymbolDefinition, ScanResult, ScannedFile } from '../engine/types';
 import { ingestHoloSource, type IngestHoloSourceResult } from './ingestHoloSource';
 import type { IngestExtractedChunk, IngestExtractedDocument, IngestSourceRef } from './types';
@@ -376,11 +377,16 @@ function asObserveExtract(value: unknown): BrowserSessionObserveExtract | undefi
 function finalizeNormalizedPage(
   input: Omit<NormalizedObservedPage, 'sha256' | 'charCount'>
 ): NormalizedObservedPage {
-  const text = input.text.slice(0, PAGE_EXTRACT_MAX_CHARS);
+  // Mask before cutting to length, or a key split by the cut would no longer look like one.
+  const clean = (value: string): string =>
+    maskSecrets(value).content.slice(0, PAGE_EXTRACT_MAX_CHARS);
+  const text = clean(input.text);
   return {
     ...input,
-    markdown: (input.markdown || text).slice(0, PAGE_EXTRACT_MAX_CHARS),
-    bodyText: (input.bodyText || text).slice(0, PAGE_EXTRACT_MAX_CHARS),
+    url: clean(input.url),
+    title: clean(input.title),
+    markdown: input.markdown ? clean(input.markdown) : text,
+    bodyText: input.bodyText ? clean(input.bodyText) : text,
     text,
     charCount: text.length,
     sha256: createHash('sha256').update(text).digest('hex'),
