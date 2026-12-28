@@ -2,7 +2,7 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { readProjectLines } from '../code-lines';
 import { FilePicker } from '../file-picker';
 import { placesByHouse, unknownName } from '../house-search';
@@ -25,8 +25,12 @@ function project(files: Record<string, string[]>) {
   made.push(root);
   for (const [name, lines] of Object.entries(files))
     fs.writeFileSync(path.join(root, name), lines.join('\n'));
-  return (query: string, max = 10, includeWeak = false, words?: ProjectWords) =>
-    placesByHouse(root, Object.keys(files), query, max, includeWeak, words);
+  const ask =
+    (whole: boolean) =>
+    (query: string, max = 10, includeWeak = false, words?: ProjectWords) =>
+      placesByHouse(root, Object.keys(files), query, max, includeWeak, words, undefined, whole);
+  // How passages are chosen shows best when they are shown whole.
+  return Object.assign(ask(true), { short: ask(false) });
 }
 
 it('shows a setting by itself, though its passage is about other things', async () => {
@@ -106,6 +110,97 @@ it('shows the best passage whole and only the fitting part of the others', async
   expect(second.file).toBe('yard.md');
   expect(second.text).toContain('A parcel desk.');
   expect(second.text.split('\n')).toHaveLength(8);
+});
+
+describe('a short reply', () => {
+  const desk = (n: number) => `// parcel desk ${n} ${'waits quietly '.repeat(4)}`;
+
+  it('shows the lines that answer, not the passages around them', async () => {
+    const ask = project({
+      'post.md': ['The parcel desk opens for a parcel at nine.', ...walks(15)],
+      'yard.md': [...walks(5, 'lane'), 'A parcel desk.', ...walks(10, 'road')],
+      'mail.ts': [...walks(40), 'const PARCEL_DESK_LIMIT = 4;', ...walks(40, 'lane')],
+    });
+    const found = await ask.short('where is the parcel desk');
+    const at = (name: string) => found.find(({ file }) => file === name);
+    expect(at('post.md')?.text).toContain('The parcel desk opens for a parcel at nine.');
+    expect(at('yard.md')?.text).toContain('A parcel desk.');
+    expect(at('mail.ts')?.text).toContain('const PARCEL_DESK_LIMIT = 4;');
+    // At most the two lines on either side, which may complete the answer.
+    for (const { text } of found) expect(text.split('\n').length).toBeLessThanOrEqual(5);
+    expect(found.every(({ value }, i) => i === 0 || value <= found[0].value + 0.3)).toBe(true);
+  });
+
+  it('stays within its size, shows no text twice and no more files than asked for', async () => {
+    const files = Object.fromEntries(
+      Array.from({ length: 6 }, (_, f) => [
+        `post${f}.ts`,
+        ['// The parcel desk is here.', ...Array.from({ length: 40 }, (_, i) => desk(f * 40 + i))],
+      ])
+    );
+    const ask = project(files);
+    const found = await ask.short('parcel desk', 3);
+    const texts = found.flatMap(({ text }) => text.split('\n'));
+    expect(texts.length).toBeGreaterThan(3);
+    expect(new Set(texts).size).toBe(texts.length);
+    expect(texts.join('').length).toBeLessThanOrEqual(800);
+    expect(new Set(found.map(({ file }) => file)).size).toBeLessThanOrEqual(3);
+    expect((await ask('parcel desk', 3)).map(({ text }) => text).join('').length).toBeGreaterThan(
+      1600
+    );
+  });
+
+  it('joins lines that follow each other, each at its own place', async () => {
+    const lines = [...walks(30), '// The parcel desk', 'const PARCEL_DESK = 4;', ...walks(30, 'b')];
+    const ask = project({ 'post.ts': lines });
+    const found = await ask.short('parcel desk');
+    expect(found).toHaveLength(1);
+    expect(found[0].text).toContain('// The parcel desk\nconst PARCEL_DESK = 4;');
+    for (const { line, text } of found)
+      expect(lines.slice(line - 1, line - 1 + text.split('\n').length).join('\n')).toBe(text);
+  });
+
+  it('shows where a near copy differs, but not the line they share twice', async () => {
+    const shared = '// The parcel desk closes early.';
+    const ask = project({
+      'one.ts': [shared, 'const hour = 9;', ...walks(20)],
+      'two.ts': [shared, 'const hour = 7;', ...walks(20)],
+    });
+    const texts = (await ask.short('when does the parcel desk close')).map(({ text }) => text);
+    expect(texts.join('\n')).toContain('hour = 9');
+    expect(texts.join('\n')).toContain('hour = 7');
+    expect(texts.filter((text) => text.includes(shared))).toHaveLength(1);
+    expect(await ask.short('when does the parcel desk close', 1)).toHaveLength(1);
+  });
+
+  it('shows a setting whose own passage fits worse than many others', async () => {
+    const note = [
+      'How a retry works: a retry is a second try, and each retry waits.',
+      ...walks(11),
+    ];
+    const ask = project({
+      'notes.md': Array.from({ length: 30 }, () => note).flat(),
+      'mail.ts': [...walks(40), 'const RETRY_LIMIT = 4;', ...walks(40, 'lane')],
+    });
+    const found = await ask.short('how many times does it retry');
+    expect(found.map(({ text }) => text).join('\n')).toContain('RETRY_LIMIT = 4');
+  });
+
+  it('keeps a heading with the text below it', async () => {
+    const ask = project({ 'post.md': ['# Parcel desk', '', 'The desk opens at nine.'] });
+    expect(await ask.short('when does the parcel desk open')).toMatchObject([
+      { line: 1, text: '# Parcel desk\n\nThe desk opens at nine.' },
+    ]);
+  });
+
+  it('cuts a very long line to the part that answers', async () => {
+    const pad = 'the road goes on and on '.repeat(30);
+    const line = `${pad}the parcel desk opens at nine ${pad}`.trim();
+    const [found] = await project({ 'post.md': [line] }).short('when does the parcel desk open');
+    expect(found.text).toContain('parcel desk opens at nine');
+    expect(found.text.length).toBeLessThanOrEqual(200);
+    expect(line).toContain(found.text);
+  });
 });
 
 it('of two equal lines, puts the one whose file fits the question first', async () => {

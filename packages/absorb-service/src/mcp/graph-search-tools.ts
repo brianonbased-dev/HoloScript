@@ -73,6 +73,11 @@ export const graphSearchTools: Tool[] = [
           description:
             'Also return results that share few of the words in the question. By default they are held back and counted in weakResultsHeldBack, and an empty list means the project does not seem to hold the answer.',
         },
+        whole: {
+          type: 'boolean',
+          description:
+            'Show whole passages instead of only the lines that fit the question best. The reply is about three times as long; use it when the lines alone do not settle the question.',
+        },
         includeScores: {
           type: 'boolean',
           description:
@@ -290,6 +295,7 @@ async function handleSemanticSearch(args: Record<string, unknown>): Promise<unkn
 
   try {
     const includeWeak = args.includeWeak === true;
+    const scores = args.includeScores === true;
     let weak = 0;
     const { index } = resolvedIndex;
     // Read with the project, so only true of the project's own index.
@@ -318,7 +324,8 @@ async function handleSemanticSearch(args: Record<string, unknown>): Promise<unkn
           query,
           topK,
           includeWeak,
-          index.projectWords?.()
+          index.projectWords?.(),
+          args.whole === true
         );
     const byWords = async (how: HybridSearchOptions): Promise<SearchResult[]> => {
       const hits = await find(topK, how);
@@ -331,13 +338,16 @@ async function handleSemanticSearch(args: Record<string, unknown>): Promise<unkn
       weak = byPlaces.held || (await byWords({ includeWeak: true, fingerprint })).length;
 
     return {
-      indexSource: resolvedIndex.source,
+      // Lines name their file, so where the index came from only matters when it is not this one.
+      ...(!(byPlaces.results && index === cachedEmbeddingIndex) && {
+        indexSource: resolvedIndex.source,
+      }),
       ...(resolvedIndex.manifestPath
         ? { holoGraphHoloEmbedManifest: resolvedIndex.manifestPath }
         : {}),
       ...(resolvedIndex.warning ? { warning: resolvedIndex.warning } : {}),
       ...(byPlaces.problem && { languageModel: byPlaces.problem }),
-      results: results.map((r: SearchResult) => describeHit(r, args.includeScores === true)),
+      results: results.map((r) => (byPlaces.results ? describePlace : describeHit)(r, scores)),
       count: results.length,
       ...(byPlaces.unknown && {
         hint: `No indexed file uses the name ${byPlaces.unknown} (files over 1 MB are not indexed). Pass includeWeak: true to see what comes closest.`,
@@ -362,7 +372,8 @@ async function searchByPlaces(
   query: string,
   topK: number,
   includeWeak: boolean,
-  project?: ProjectWords
+  project?: ProjectWords,
+  whole = false
 ): Promise<{ results?: SearchResult[]; problem?: string; held?: number; unknown?: string }> {
   const folder = languageModelFolder();
   const rootDir = cachedGraphRAGRootDir;
@@ -379,7 +390,8 @@ async function searchByPlaces(
   // Counted as the same question shows them with includeWeak.
   let held = 0;
   const count = (weak: Place[]): void => void (held = new Set(weak.map(({ file }) => file)).size);
-  let places = await placesByHouse(rootDir, files, query, topK, includeWeak, project, count);
+  const more = [includeWeak, project, count, whole] as const;
+  let places = await placesByHouse(rootDir, files, query, topK, ...more);
   // A model finds something close to every question, so whether it is here at all stays with
   // the house, unless there is too little text to tell "not here" from "in other words".
   const here = places.length > 0 || includeWeak;
@@ -463,19 +475,43 @@ function describeHit(r: SearchResult, includeScores: boolean): Record<string, un
           ...(symbol.signature && { signature: symbol.signature }),
           ...(doc && { docComment: doc }),
         }),
-    ...(r.moreLines && { moreLines: r.moreLines }),
-    ...(r.alsoIn && {
-      alsoIn: r.alsoIn.slice(0, 5),
-      ...(r.alsoIn.length > 5 && { alsoInOmitted: r.alsoIn.length - 5 }),
-    }),
+    ...moreLines(r),
+    ...copies(r),
     score: r.score,
-    ...(includeScores && {
-      language: symbol.language,
-      vectorScore: r.vectorScore ?? null,
-      lexicalScore: r.lexicalScore ?? null,
-      exactMatch: r.exactMatch ?? false,
-      matchKind: r.matchKind ?? 'semantic',
-    }),
+    ...(includeScores && scoresOf(r)),
+  };
+}
+
+/** Lines of a file. They speak for themselves, so the reply spends nothing on labels. */
+function describePlace(r: SearchResult, includeScores: boolean): Record<string, unknown> {
+  return {
+    file: r.file,
+    line: r.excerpt?.line,
+    text: r.excerpt?.text,
+    ...moreLines(r),
+    ...copies(r),
+    ...(includeScores && { score: r.score, ...scoresOf(r) }),
+  };
+}
+
+/** Other places in the same file: line number to text. */
+function moreLines({ moreLines: more }: SearchResult): Record<string, unknown> {
+  return more ? { moreLines: Object.fromEntries(more.map(({ line, text }) => [line, text])) } : {};
+}
+
+function copies({ alsoIn }: SearchResult): Record<string, unknown> {
+  if (!alsoIn) return {};
+  const omitted = alsoIn.length - 5;
+  return { alsoIn: alsoIn.slice(0, 5), ...(omitted > 0 && { alsoInOmitted: omitted }) };
+}
+
+function scoresOf(r: SearchResult): Record<string, unknown> {
+  return {
+    language: r.symbol.language,
+    vectorScore: r.vectorScore ?? null,
+    lexicalScore: r.lexicalScore ?? null,
+    exactMatch: r.exactMatch ?? false,
+    matchKind: r.matchKind ?? 'semantic',
   };
 }
 

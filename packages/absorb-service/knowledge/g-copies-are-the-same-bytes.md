@@ -2,7 +2,7 @@
 id: HABS.G.17
 class: EXPIRE
 provenance:
-  type: experiment
+  type: observation
   ref: 'the 35 open Marshmallow 3.21.3 questions on a clean copy and on one holding three more copies of its src and tests; src/mcp/codebase-tools.changed-or-copied.test.ts'
   date: 2026-12-27
 trigger:

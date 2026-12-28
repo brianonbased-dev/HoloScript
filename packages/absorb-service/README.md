@@ -279,6 +279,7 @@ holo_semantic_search({ query: "compiler", type: "class" })        → only compi
 holo_semantic_search({ query: "validate", type: "function" })     → only validation functions
 holo_semantic_search({ query: "shader", language: "typescript" }) → only TS shader code
 holo_semantic_search({ query: "test helper", file: "__tests__" }) → only test utilities
+holo_semantic_search({ query: "retry limit", whole: true })       → whole passages, about 3x as long
 ```
 
 ### Edge Cases & Tricky Questions
