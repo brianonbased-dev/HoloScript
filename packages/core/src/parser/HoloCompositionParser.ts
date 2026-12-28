@@ -159,6 +159,7 @@ import {
   impossibleValuePosition,
   IMPOSSIBLE_VALUE_CODE,
 } from '../validation/ImpossibleValueCheck';
+import { PASTED_KEY_CODE, findPastedKeys } from '../validation/PastedKeyCheck';
 import { CUSTODY_CODE, checkCustody, custodyPosition } from '../validation/CustodyCheck';
 // W1-T2: Expression rules extracted to composition/ subdirectory.
 // Thin delegates in the parser class call through to these pure functions,
@@ -8938,6 +8939,16 @@ export function parseHolo(source: string, options?: HoloParserOptions): HoloPars
       };
       if (finding.severity === 'error') result.errors.push({ ...report, severity: 'error' });
       else result.warnings.push(report);
+    }
+    // HS1016: a real key pasted anywhere in the text.
+    for (const { line, column, message, hint } of findPastedKeys(source)) {
+      result.errors.push({
+        message,
+        code: PASTED_KEY_CODE,
+        loc: { line, column },
+        severity: 'error',
+        suggestion: hint,
+      });
     }
     // HS1015: a `@needs_key` that holds something other than a pointer to a key.
     for (const finding of checkCustody(result.ast, source)) {
