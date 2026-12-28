@@ -228,7 +228,7 @@ describe('evaluateHoloExpression — CallExpression', () => {
     expect(result).toBe('returned');
   });
 
-  it('returns undefined when callee is not function and not Identifier', async () => {
+  it('refuses a callee that is neither a function nor an Identifier', async () => {
     const ctx = makeCtx({ getVariable: vi.fn().mockReturnValue(undefined) });
     // Use MemberExpression as callee — not an Identifier, not a function
     const expr = {
@@ -236,8 +236,7 @@ describe('evaluateHoloExpression — CallExpression', () => {
       callee: memberExpr(identifier('obj'), 'method'),
       arguments: [],
     } as unknown as HoloExpression;
-    const result = await evaluateHoloExpression(expr, undefined, ctx);
-    expect(result).toBeUndefined();
+    await expect(evaluateHoloExpression(expr, undefined, ctx)).rejects.toThrow(/obj\.method/);
   });
 });
 

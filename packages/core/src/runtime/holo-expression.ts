@@ -183,9 +183,11 @@ export async function evaluateHoloExpression(
       }
       if (expr.callee.type === 'Identifier') {
         const result = await ctx.callFunction(expr.callee.name, args);
+        if (!result.success) throw new Error(result.error ?? `${expr.callee.name} failed`);
         return result.output;
       }
-      return undefined;
+      const name = getMemberPath(expr.callee);
+      throw new Error(name ? `There is no '${name}' to call` : 'This is not something to call');
     }
     case 'UnaryExpression': {
       const value = await evaluateHoloExpression(expr.argument, scopeOverride, ctx);

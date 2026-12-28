@@ -814,6 +814,7 @@ export class HoloScriptRuntime implements IParentRuntime {
 
       return {
         success: results.every((r) => r.success),
+        error: results.find((r) => !r.success)?.error,
         output: returnValue as HoloScriptValue,
         hologram: func.hologram,
         spatialPosition: func.position,
