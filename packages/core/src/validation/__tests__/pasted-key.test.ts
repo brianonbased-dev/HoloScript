@@ -9,6 +9,7 @@ import { findPastedKeys } from '../PastedKeyCheck';
 
 const body = (length: number) => 'q7Rt2Wm9Zk4Lx8Vb3Nc6'.repeat(8).slice(0, length);
 const caps = (length: number) => body(length).toUpperCase();
+const hex = (length: number) => '9f8e7d6c5b4a3210'.repeat(8).slice(0, length);
 const join = (...parts: string[]) => parts.join('');
 
 const keys: [string, string][] = [
@@ -23,6 +24,15 @@ const keys: [string, string][] = [
   ['a Stripe key', join('sk', '_live_', body(24))],
   ['a Stripe key', join('wh', 'sec_', body(24))],
   ['an AI service key', join('s', 'k-', body(40))],
+  ['an AI service key', join('s', 'k-', 'proj-', body(12), '_', body(12), '-', body(12))],
+  ['an AI service key', join('s', 'k-', hex(32))],
+  ['an AI service key', join('s', 'k-', 'ant-api03-', body(40))],
+  ['an AI service key', join('s', 'k-', 'or-v1-', 'q7Rt2', hex(59))],
+  ['an AI service key', join('s', 'k-', 'newmaker-', body(40))],
+  ['a Telegram bot token', join('123456789', ':AA', body(33))],
+  ['a Telegram bot token', join('bot1234567890', ':AA', body(33))],
+  ['a Twilio key', join('S', 'K', hex(32))],
+  ['a SendGrid key', join('S', 'G.', body(22), '.', body(43))],
   ['a Slack token', join('xo', 'xb-', body(24))],
   ['a Google key', join('AI', 'za', body(35))],
   ['a HoloScript key', join('holomesh', '_sk_', body(24))],
@@ -46,7 +56,7 @@ describe.each(['holo', 'hsplus', 'hs'] as const)('.%s', (surface) => {
     const result = check(programs[surface](key), surface);
     expect(result.valid).toBe(false);
     expect(found(result.errors)).toMatchObject([{ message: expect.stringContaining(`${name},`) }]);
-    expect(JSON.stringify([result.errors, result.warnings])).not.toMatch(/q7Rt2|Q7RT2/);
+    expect(JSON.stringify([result.errors, result.warnings])).not.toMatch(/q7Rt2|Q7RT2|9f8e7d/);
   });
 
   it('the same program without the key passes', () => {
@@ -83,6 +93,11 @@ describe('what is not a key', () => {
     ['a lookup', '${env.OPENAI_API_KEY}'],
     ['a file hash', '4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945'],
     ['a name of words', join('s', 'k-', 'learn-about-the-solar-system-in-school')],
+    ['the id of an item', join('s', 'k-', 'item-', hex(32))],
+    ['the id of an item, with a longer name', join('s', 'k-', 'shop-item-', hex(64))],
+    ['a time and a long name', '12:30:a-long-name-with-0123456789-in-it-abc'],
+    ['a number and a longer text', join('123456789', ':', body(36))],
+    ['a Twilio account, which is a name', join('A', 'C', hex(32))],
     ['a stand-in of one letter', join('gh', 'p_', 'x'.repeat(36))],
     ['a stand-in of zeros', join('gh', 'p_', '0'.repeat(36))],
     ['a stand-in in words', join('s', 'k-', 'your-key-goes-here-0123456789-abcdefgh')],
@@ -92,4 +107,16 @@ describe('what is not a key', () => {
   ])('%s passes', (_, text) => {
     expect(findPastedKeys(text)).toEqual([]);
   });
+});
+
+it('a long text made to slow it down is read at once', () => {
+  const texts = [
+    'sk-' + 'a'.repeat(2e5),
+    'sk-' + 'a-'.repeat(1e5),
+    'sk-'.repeat(7e4),
+    '1'.repeat(2e5),
+  ];
+  const start = performance.now();
+  for (const text of texts) expect(findPastedKeys(text)).toEqual([]);
+  expect(performance.now() - start).toBeLessThan(2000);
 });
