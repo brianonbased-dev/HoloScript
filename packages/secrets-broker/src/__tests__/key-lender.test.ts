@@ -133,3 +133,81 @@ it('a receipt changed afterwards breaks the chain, whichever part it is', async 
   }
   expect(receipts.verify().ok).toBe(true);
 });
+
+describe('revoke', () => {
+  const events = (holoKey: ReturnType<typeof lender>) =>
+    holoKey.receipts.chain().map((r) => [r.event, r.how]);
+
+  it.each(['vault:A', 'infra://A', 'infra://mcp/A'])('%s ends every loan of key A', async (ref) => {
+    const holoKey = lender();
+    const loans = [await holoKey.lend(TERMS), await holoKey.lend(TERMS)];
+    holoKey.revoke(ref);
+    for (const loan of loans) expect(() => loan.use('ask')).toThrow(/over/);
+    loans[0].end('finished');
+    expect(events(holoKey)).toEqual([
+      ['key.lent', null],
+      ['key.lent', null],
+      ['key.returned', 'revoked'],
+      ['key.returned', 'revoked'],
+      ['key.revoked', '2 loans'],
+    ]);
+    expect(holoKey.receipts.verify().ok).toBe(true);
+    expect(holoKey.receipts.chain().at(-1)).toMatchObject({ ownerId: 'infra', ref });
+  });
+
+  it('leaves another key lent, and a later loan is a new one', async () => {
+    const holoKey = lender();
+    const loan = await holoKey.lend(TERMS);
+    holoKey.revoke('vault:AA');
+    expect(loan.use('ask')).toBe(KEY);
+    expect(events(holoKey).at(-1)).toEqual(['key.revoked', '0 loans']);
+    holoKey.revoke('vault:A');
+    expect((await holoKey.lend(TERMS)).use('ask')).toBe(KEY);
+  });
+
+  it('a loan that ended before is not counted', async () => {
+    const holoKey = lender();
+    (await holoKey.lend(TERMS)).end('finished');
+    holoKey.revoke('vault:A');
+    expect(events(holoKey).at(-1)).toEqual(['key.revoked', '0 loans']);
+  });
+
+  it('a loan being made meanwhile is not made', async () => {
+    const holoKey = lender();
+    const making = holoKey.lend(TERMS);
+    holoKey.revoke('infra://A');
+    await expect(making).rejects.toThrow(/taken back/);
+    expect(events(holoKey)).toEqual([
+      ['key.revoked', '0 loans'],
+      ['key.refused', 'KeyLoanError'],
+    ]);
+  });
+
+  it.each([
+    ['nobody signed in', null, 'vault:A', 'AuthRequiredError'],
+    ['no pointer', 'infra', KEY, 'KeyLoanError'],
+  ])('%s is refused, with a receipt that repeats nothing', (_, owner, ref, how) => {
+    const holoKey = lender(owner);
+    expect(() => holoKey.revoke(ref)).toThrow();
+    expect(events(holoKey)).toEqual([['key.refused', how]]);
+    expect(JSON.stringify(holoKey.receipts.chain())).not.toContain(KEY);
+  });
+
+  it('ends every loan although a receipt cannot be kept, and says so', async () => {
+    const receipts = createKeyLoanReceipts();
+    const append = receipts.append;
+    const holoKey = createKeyLender({
+      resolver: createSecretResolver({ store: store as never, now }),
+      authenticatedOwnerId: 'infra',
+      receipts,
+      now,
+    });
+    const loans = [await holoKey.lend(TERMS), await holoKey.lend(TERMS)];
+    receipts.append = (event) => {
+      if (event.event === 'key.returned') throw new Error('full');
+      return append(event);
+    };
+    expect(() => holoKey.revoke('vault:A')).toThrow(/without its receipt/);
+    for (const loan of loans) expect(() => loan.use('ask')).toThrow(/over/);
+  });
+});

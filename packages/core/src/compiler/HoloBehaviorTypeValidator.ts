@@ -671,6 +671,12 @@ function validateStatements(
         );
         break;
       }
+      case 'RevokeStatement':
+        evidence = deferred(
+          'HS-HOLO-TYPE-REVOKE-001',
+          'revoke needs a lender at run time, and there is none here'
+        );
+        break;
       case 'AnimateStatement':
         evidence = deferred(
           'HS-HOLO-TYPE-ANIMATE-001',

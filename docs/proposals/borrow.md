@@ -59,4 +59,4 @@ The program never holds the key, only a stand-in with nothing in it. When it cal
 - Receipts are kept in memory unless the host gives a place to keep them.
 - A loan is held by the signed-in owner. Naming the device or robot that borrows is still to build.
 - `.hsplus` action bodies are kept as plain text by the parser, so a borrow there is refused until they are read. `.hs` files do not know the word.
-- `revoke` and `burn` are the next steps of the design. Each is a new word and needs its own yes.
+- `revoke` (`revoke.md`) ends a loan early. `burn` is the last step of the design. It is a new word and needs its own yes.

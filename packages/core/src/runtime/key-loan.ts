@@ -16,7 +16,7 @@
  */
 
 /** How a loan ended, for its receipt. */
-export type LoanEnd = 'finished' | 'returned' | 'failed';
+export type LoanEnd = 'finished' | 'returned' | 'failed' | 'revoked';
 
 /** One key, lent. The lender decides at each use whether the loan still stands. */
 export interface KeyLoan {
@@ -35,10 +35,17 @@ export interface KeyLoanRequest {
 export interface KeyLender {
   /** Lends the key, or throws. What it throws must not hold the key. */
   lend(request: KeyLoanRequest): Promise<KeyLoan>;
+  /**
+   * Takes the key back from every loan of it, however its pointer is spelled, and from one that is
+   * being made. Throws unless it did. Without this, `revoke "vault:NAME"` fails.
+   */
+  revoke?(ref: string): void | Promise<void>;
 }
 
 interface OpenLoan {
   loan: KeyLoan;
+  /** Given back, though its block may still run. */
+  over?: boolean;
   /** The first thing that went wrong with the key, in words that do not hold it. */
   fault?: string;
 }
@@ -56,11 +63,17 @@ export function openStandIn(loan: KeyLoan): object {
   return standIn;
 }
 
-/** Ends the stand-in's life, and says what went wrong while it lasted. */
-export function closeStandIn(standIn: object): string | undefined {
-  const fault = open.get(standIn)?.fault;
-  open.delete(standIn);
-  return fault;
+/** What went wrong while the stand-in lasted. */
+export const faultOf = (standIn: object): string | undefined => open.get(standIn)?.fault;
+
+/** Gives the key back, once. False when it is no borrowed key, or was given back before. */
+export async function giveBack(standIn: unknown, how: LoanEnd): Promise<boolean> {
+  const lent = isStandIn(standIn) ? open.get(standIn) : undefined;
+  if (!lent || lent.over) return false;
+  // Before the lender is told, so no use slips in while it writes that down.
+  lent.over = true;
+  await lent.loan.end(how);
+  return true;
 }
 
 /** The functions a host said may take a key. */
@@ -156,7 +169,9 @@ export async function callHost<Value>(
   try {
     real = real.map((arg) => {
       if (!isStandIn(arg)) return arg;
-      const key = (open.get(arg) as OpenLoan).loan.use(operation);
+      const lent = open.get(arg) as OpenLoan;
+      if (lent.over) throw new Error('given back');
+      const key = lent.loan.use(operation);
       keys.push(key);
       return key as Value;
     });

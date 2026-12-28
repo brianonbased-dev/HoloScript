@@ -318,6 +318,68 @@ describe('the key goes back however the block ends', () => {
   });
 });
 
+describe('revoke', () => {
+  const after = (step: string) => LOAN.replace('"hello")', `"hello")\n${step}`);
+
+  it('of the name gives the key back once, and the rest of the block runs', async () => {
+    expect(await run(after('revoke key\ntell("on")'))).toEqual([{ success: true }]);
+    expect(ended).toEqual(['revoked']);
+    expect(got.map(([name]) => name)).toEqual(['ask', 'tell']);
+  });
+
+  it('of the name ends every later use, also through a copy', async () => {
+    const [result] = await run(after('let copy = key\nif (true) {\nrevoke copy\n}\nask(key)'));
+    expect(result).toMatchObject({ success: false, error: expect.stringMatching(/loan is over/) });
+    expect(got).toHaveLength(1);
+    expect(ended).toEqual(['revoked']);
+  });
+
+  it('twice, or of a thing that is no borrowed key, fails', async () => {
+    const failed = { success: false, error: expect.stringMatching(/no key was taken back/) };
+    expect(await run(after('revoke key\nrevoke key'))).toMatchObject([failed]);
+    expect(await run('let x = "hello"\nrevoke x')).toMatchObject([{ success: true }, failed]);
+    expect(await run('revoke "vault:" + "A"')).toMatchObject([failed]);
+  });
+
+  it('of a pointer asks the lender, wherever it stands', async () => {
+    const revoke = vi.fn();
+    lender.revoke = revoke;
+    expect(await run('revoke "vault:A"')).toEqual([{ success: true }]);
+    expect(revoke).toHaveBeenCalledWith('vault:A');
+  });
+
+  it('of a text that is no pointer does not reach the lender', async () => {
+    const revoke = vi.fn();
+    lender.revoke = revoke;
+    const [result] = await run(`revoke "${KEY}"`);
+    expect(result).toMatchObject({ success: false, error: expect.stringMatching(/which key/) });
+    expect(revoke).not.toHaveBeenCalled();
+  });
+
+  it('waits for the lender', async () => {
+    let over = false;
+    lender.revoke = async () => {
+      await new Promise((done) => setTimeout(done, 5));
+      over = true;
+    };
+    host('tell', () => over);
+    await run('revoke "vault:A"\nlet reply = tell()');
+    expect(runtime.getVariable('reply')).toBe(true);
+  });
+
+  it('says so when no lender can, or when it does not say it did', async () => {
+    expect(await run('revoke "vault:A"')).toMatchObject([
+      { success: false, error: expect.stringMatching(/Nothing here can take/) },
+    ]);
+    const fails = () => Promise.reject(new Error(KEY));
+    lender.revoke = fails;
+    const notSaid = { success: false, error: expect.stringMatching(/did not say/) };
+    expect(await run('revoke "vault:A"')).toMatchObject([notSaid]);
+    lender.lend = async () => ({ use: () => KEY, end: fails });
+    expect(await run(after('revoke key'))).toMatchObject([notSaid]);
+  });
+});
+
 describe('what goes in and out beside a key is a copy', () => {
   const WITH_BOX = LOAN.replace('"hello"', 'box');
 

@@ -33,10 +33,22 @@
  *         LOC 1541-1659, ~119 LOC total)
  */
 
-import type { HoloBorrowStatement, HoloStatement } from '../parser/HoloCompositionTypes';
+import type {
+  HoloBorrowStatement,
+  HoloRevokeStatement,
+  HoloStatement,
+} from '../parser/HoloCompositionTypes';
 import type { HoloScriptValue, ExecutionResult } from '../types';
 import { loanTerms } from '../validation/BorrowCheck';
-import { closeStandIn, openStandIn, type KeyLender, type KeyLoan, type LoanEnd } from './key-loan';
+import { POINTER } from '../validation/CustodyCheck';
+import {
+  faultOf,
+  giveBack,
+  openStandIn,
+  type KeyLender,
+  type KeyLoan,
+  type LoanEnd,
+} from './key-loan';
 
 /**
  * Structural mirror of HoloScriptRuntime's `Scope`; see holo-expression.ts.
@@ -114,6 +126,34 @@ export async function executeHoloProgram(
   return results;
 }
 
+/** `revoke key` gives back what this block borrowed; `revoke "vault:NAME"` ends every loan of it. */
+async function runRevoke(
+  { target }: HoloRevokeStatement,
+  scopeOverride: Scope | undefined,
+  ctx: HoloStatementContext
+): Promise<ExecutionResult> {
+  const notDone = (why: string) => ({ success: false, error: `${why}, so no key was taken back` });
+  const notSaid = 'The lender did not say it took the key back';
+  if (target.type === 'Identifier') {
+    const standIn = ctx.getVariable(target.name, scopeOverride);
+    try {
+      if (await giveBack(standIn, 'revoked')) return { success: true };
+    } catch {
+      return { success: false, error: notSaid };
+    }
+    return notDone('This is not a key borrowed here, or it was given back before');
+  }
+  const ref = target.type === 'Literal' ? target.value : undefined;
+  if (typeof ref !== 'string' || !POINTER.test(ref)) return notDone('This does not say which key');
+  if (!ctx.keyLender?.revoke) return notDone('Nothing here can take a key back');
+  try {
+    await ctx.keyLender.revoke(ref);
+    return { success: true };
+  } catch {
+    return { success: false, error: notSaid };
+  }
+}
+
 /** Runs a `borrow` block with a stand-in for the key, and gives the key back however it ends. */
 async function runBorrow(
   stmt: HoloBorrowStatement,
@@ -147,7 +187,7 @@ async function runBorrow(
   } catch {
     fault = 'A borrow block stopped partway';
   } finally {
-    fault = closeStandIn(standIn) ?? fault;
+    fault = faultOf(standIn) ?? fault;
     if (fault || results.some((result) => !result.success)) how = 'failed';
     // What the block named stays, as it does after an `if`. The key's name does not.
     for (const [name, value] of inner.variables) {
@@ -155,7 +195,7 @@ async function runBorrow(
     }
   }
   try {
-    await loan.end(how);
+    await giveBack(standIn, how);
   } catch {
     fault ??= 'The lender could not record that a borrowed key was given back';
   }
@@ -255,6 +295,8 @@ export async function executeHoloStatement(
       }
       case 'BorrowStatement':
         return await runBorrow(stmt, scopeOverride, ctx);
+      case 'RevokeStatement':
+        return await runRevoke(stmt, scopeOverride, ctx);
       default:
         return {
           success: false,

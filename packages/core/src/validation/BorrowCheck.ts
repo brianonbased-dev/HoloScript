@@ -93,6 +93,10 @@ export function calledName(callee: unknown): string {
 /** How often `name` is handed straight to one of `operations` in `value`. */
 function goodUses(value: unknown, name: string, operations: string[]): number {
   if (!isNode(value)) return 0;
+  // `revoke key` gives it back, which RevokeCheck.ts looks at.
+  if (value.type === 'RevokeStatement') {
+    return isNode(value.target) && value.target.name === name ? 1 : 0;
+  }
   let count = 0;
   if (value.type === 'CallExpression' && operations.includes(calledName(value.callee))) {
     const args = Array.isArray(value.arguments) ? (value.arguments as Node[]) : [];
@@ -129,6 +133,18 @@ export function loanTerms(
   return full ? { ref, operations: [...operations], seconds: time } : undefined;
 }
 
+/** The keys that some `@needs_key` in the program asks for. */
+export function neededKeys(ast: unknown): Set<string> {
+  const needed = new Set<string>();
+  for (const use of collectTraitUses(ast)) {
+    const ref = use.trait.config?.ref;
+    if (normalizeTraitName(use.name) === 'needs_key' && typeof ref === 'string') {
+      needed.add(keyOf(ref));
+    }
+  }
+  return needed;
+}
+
 export function checkBorrows(ast: unknown, source: string): BorrowFinding[] {
   if (!/\bborrow\b/.test(source)) return [];
   const code = codeOnly(source);
@@ -156,13 +172,7 @@ export function checkBorrows(ast: unknown, source: string): BorrowFinding[] {
 
   const findings: BorrowFinding[] = [];
   const loans = collectLoans(ast);
-  const needed = new Set<string>();
-  for (const use of collectTraitUses(ast)) {
-    const ref = use.trait.config?.ref;
-    if (normalizeTraitName(use.name) === 'needs_key' && typeof ref === 'string') {
-      needed.add(keyOf(ref));
-    }
-  }
+  const needed = neededKeys(ast);
 
   // Written as a loan, but not read as one.
   const read = new Set(loans.map(({ node }) => offset(node.loc?.start)));

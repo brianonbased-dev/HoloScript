@@ -4765,10 +4765,10 @@ export class HoloScriptRuntime {
 
 // --- key-loan: what a host gives setKeyLender, so a \`borrow\` can run ---
 export function takesKey<Host extends Function>(host: Host): Host;
-export type LoanEnd = 'finished' | 'returned' | 'failed';
+export type LoanEnd = 'finished' | 'returned' | 'failed' | 'revoked';
 export interface KeyLoan { use(operation: string): string; end(how: LoanEnd): void | Promise<void>; }
 export interface KeyLoanRequest { readonly ref: string; readonly operations: readonly string[]; readonly seconds: number; }
-export interface KeyLender { lend(request: KeyLoanRequest): Promise<KeyLoan>; }
+export interface KeyLender { lend(request: KeyLoanRequest): Promise<KeyLoan>; revoke?(ref: string): void | Promise<void>; }
 
 export interface RuntimeContext { [key: string]: any; }
 export interface RuntimeOptions { [key: string]: any; }
