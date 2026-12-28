@@ -6,7 +6,9 @@ use std::time::{Duration, Instant};
 
 use serde::Serialize;
 
-use crate::{compile_path_executable, NativeCompileOptions};
+use holoscript_wasm::hs_project::{lower_project, CheckReturn, ProjectError, RunnableProject};
+
+use crate::{compile_ast_executable, project, NativeCompileError, NativeCompileOptions};
 
 pub const HOLOTEST_FILE_SUFFIX: &str = ".test.hs";
 pub const DEFAULT_HOLOTEST_TIMEOUT: Duration = Duration::from_secs(30);
@@ -141,34 +143,33 @@ pub fn run_tests_with_options(
 
     let mut cases = Vec::with_capacity(tests.len());
     for (source_index, source) in tests.iter().enumerate() {
-        let source_text = fs::read_to_string(source)?;
-        let exported_tests = exported_test_functions(&source_text);
-        let cases_to_run = if exported_tests.is_empty() {
-            vec![None]
-        } else {
-            exported_tests.into_iter().map(Some).collect()
+        let source_name = source
+            .file_name()
+            .and_then(|value| value.to_str())
+            .unwrap_or("unnamed.test.hs");
+        let project = match load_test_project(source) {
+            Ok(project) => project,
+            Err(error) => {
+                cases.push(compile_error(source_name.to_owned(), source, &error));
+                continue;
+            }
         };
 
-        for (case_index, function) in cases_to_run.into_iter().enumerate() {
-            let source_name = source
-                .file_name()
-                .and_then(|value| value.to_str())
-                .unwrap_or("unnamed.test.hs");
-            let name = function
-                .as_ref()
-                .map(|function| format!("{source_name}::{}", function.name))
-                .unwrap_or_else(|| source_name.to_owned());
-            let (entry, harness) = match function.as_ref() {
-                Some(function) => {
-                    write_function_harness(source, function, source_index, case_index)?
-                }
-                None => (source.clone(), None),
+        for (case_index, check) in checks_in(&project).into_iter().enumerate() {
+            let name = if check.is_main {
+                source_name.to_owned()
+            } else {
+                format!("{source_name}::{}", check.function)
             };
             let executable = artifact_root.join(format!(
                 "case-{source_index}-{case_index}{}",
                 std::env::consts::EXE_SUFFIX
             ));
-            let result = match compile_path_executable(&entry, &executable, options) {
+            let compiled = project
+                .check_program(&check.function, check.returns)
+                .map_err(NativeCompileError::new)
+                .and_then(|ast| compile_ast_executable(ast, &executable, options));
+            let result = match compiled {
                 Ok(_) => match execute_case(&executable, run_options.timeout) {
                     Ok(CaseExecution::Completed { status, duration }) if status.success() => {
                         HoloTestCaseResult {
@@ -186,7 +187,12 @@ pub fn run_tests_with_options(
                         status: HoloTestStatus::Failed,
                         exit_code: status.code(),
                         duration_ms: duration.as_millis(),
-                        diagnostic: Some("test main returned a non-zero exit code".to_string()),
+                        diagnostic: Some(if status.code().is_some() {
+                            "the check did not hold".to_string()
+                        } else {
+                            "the check was stopped before it finished, as by a division by zero"
+                                .to_string()
+                        }),
                     },
                     Ok(CaseExecution::TimedOut { duration }) => HoloTestCaseResult {
                         name,
@@ -208,18 +214,8 @@ pub fn run_tests_with_options(
                         diagnostic: Some(format!("failed to execute test: {error}")),
                     },
                 },
-                Err(error) => HoloTestCaseResult {
-                    name,
-                    source: source.clone(),
-                    status: HoloTestStatus::CompileError,
-                    exit_code: None,
-                    duration_ms: 0,
-                    diagnostic: Some(error.to_string()),
-                },
+                Err(error) => compile_error(name, source, &error),
             };
-            if let Some(harness) = harness {
-                fs::remove_file(harness)?;
-            }
             cases.push(result);
         }
     }
@@ -299,82 +295,61 @@ fn execute_case(executable: &Path, timeout: Duration) -> io::Result<CaseExecutio
     }
 }
 
-#[derive(Debug, Clone)]
-struct ExportedTestFunction {
-    name: String,
-    return_type: TestReturnType,
-}
-
-#[derive(Debug, Clone, Copy)]
-enum TestReturnType {
-    I32,
-    Bool,
-}
-
-fn exported_test_functions(source: &str) -> Vec<ExportedTestFunction> {
-    let mut names = Vec::new();
-    for declaration in source.match_indices("export function test_") {
-        let remainder = &source[declaration.0 + "export function ".len()..];
-        let name: String = remainder
-            .chars()
-            .take_while(|character| character.is_ascii_alphanumeric() || *character == '_')
-            .collect();
-        let return_type = if remainder[name.len()..].starts_with("(): i32") {
-            Some(TestReturnType::I32)
-        } else if remainder[name.len()..].starts_with("(): bool") {
-            Some(TestReturnType::Bool)
-        } else {
-            None
-        };
-        if let Some(return_type) = return_type {
-            names.push(ExportedTestFunction { name, return_type });
-        }
+fn compile_error(name: String, source: &Path, error: &NativeCompileError) -> HoloTestCaseResult {
+    HoloTestCaseResult {
+        name,
+        source: source.to_path_buf(),
+        status: HoloTestStatus::CompileError,
+        exit_code: None,
+        duration_ms: 0,
+        diagnostic: Some(error.to_string()),
     }
-    names.sort_by(|left, right| left.name.cmp(&right.name));
-    names.dedup_by(|left, right| left.name == right.name);
-    names
 }
 
-fn write_function_harness(
-    source: &Path,
-    function: &ExportedTestFunction,
-    source_index: usize,
-    case_index: usize,
-) -> io::Result<(PathBuf, Option<PathBuf>)> {
-    let parent = source.parent().ok_or_else(|| {
-        io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "test source has no parent directory",
-        )
-    })?;
-    let source_name = source
-        .file_name()
-        .and_then(|name| name.to_str())
-        .ok_or_else(|| {
-            io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "test source is not valid UTF-8",
-            )
-        })?;
-    let harness = parent.join(format!(
-        ".holotest-harness-{}-{source_index}-{case_index}.hs",
-        std::process::id()
-    ));
-    let main = match function.return_type {
-        TestReturnType::I32 => format!("function main(): i32 {{ return {}() }}", function.name),
-        TestReturnType::Bool => format!(
-            "function main(): i32 {{ if ({}()) {{ return 0 }} return 1 }}",
-            function.name
-        ),
-    };
-    fs::write(
-        &harness,
-        format!(
-            "import {{ {} }} from \"./{source_name}\"\n{main}\n",
-            function.name
-        ),
-    )?;
-    Ok((harness.clone(), Some(harness)))
+/// Load a test file with its imports, in the same explicit forms the portable engine runs.
+fn load_test_project(source: &Path) -> Result<RunnableProject, NativeCompileError> {
+    let (entry, modules) = project::load_project_modules(source)?;
+    lower_project(&entry, modules).map_err(|error| {
+        NativeCompileError::new(match error {
+            ProjectError::Refused { message, path, .. } => format!("{path}: {message}"),
+            ProjectError::NeedsModule { path, importer } => {
+                format!("{importer} imports {path}, which was not found")
+            }
+        })
+    })
+}
+
+struct Check {
+    function: String,
+    returns: CheckReturn,
+    /// The file has no `test_*` functions, so its `main` is the one check.
+    is_main: bool,
+}
+
+/// The checks a file declares, taken from the parsed file so that one inside a comment is not
+/// mistaken for a real one.
+fn checks_in(project: &RunnableProject) -> Vec<Check> {
+    let mut checks = project
+        .functions
+        .iter()
+        .filter_map(|function| {
+            Some(Check {
+                function: function.name.clone(),
+                returns: function.check_return()?,
+                is_main: false,
+            })
+        })
+        .collect::<Vec<_>>();
+    checks.sort_by(|left, right| left.function.cmp(&right.function));
+    if checks.is_empty() {
+        // Without a usable `main` this check fails to compile, which reports the file as an error.
+        checks.push(Check {
+            function: "main".to_string(),
+            returns: CheckReturn::I32,
+            is_main: true,
+        });
+    }
+    checks
 }
 
 #[cfg(test)]
@@ -457,6 +432,45 @@ mod tests {
                 .file_name()
                 .to_string_lossy()
                 .starts_with(".holotest-harness-")));
+        fs::remove_dir_all(root).expect("remove test root");
+    }
+
+    #[test]
+    fn a_check_passes_only_by_returning_true_or_zero() {
+        let root = std::env::temp_dir().join(format!("holotest-verdict-{}", std::process::id()));
+        fs::create_dir_all(&root).expect("create test root");
+        fs::write(
+            root.join("main.test.hs"),
+            "function main(): i32 { return 256 }",
+        )
+        .expect("write main test");
+        fs::write(
+            root.join("verdict.test.hs"),
+            "// export function test_line_comment(): bool { return false }\n\
+             /* export function test_block_comment(): bool { return false } */\n\
+             export function test_one_byte_overflow(): i32 { return 256 }\n\
+             export function test_zero(): i32 { return 0 }",
+        )
+        .expect("write verdict tests");
+
+        let report = run_tests(&root, None, &NativeCompileOptions::host(), false)
+            .expect("run verdict tests");
+        let verdicts = report
+            .cases
+            .iter()
+            .map(|case| (case.name.as_str(), case.status))
+            .collect::<Vec<_>>();
+        assert_eq!(
+            verdicts,
+            vec![
+                ("main.test.hs", HoloTestStatus::Failed),
+                (
+                    "verdict.test.hs::test_one_byte_overflow",
+                    HoloTestStatus::Failed
+                ),
+                ("verdict.test.hs::test_zero", HoloTestStatus::Passed),
+            ]
+        );
         fs::remove_dir_all(root).expect("remove test root");
     }
 
