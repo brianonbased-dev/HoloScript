@@ -10,6 +10,7 @@ import {
   persistTeamDurable,
   reloadTeam,
 } from '../state';
+import { persistBoardUpkeep } from '../board-upkeep';
 import {
   INBOX_MESSAGE_TYPE_SET,
   hasExplicitRecipient,
@@ -288,7 +289,7 @@ function getClaimTtlMs(): number {
 async function runBoardMaintenance(teamId: string, board: TeamTask[]) {
   const maintenance = maintainBoard(board, { claimTtlMs: getClaimTtlMs() });
   if (maintenance.changed) {
-    await persistTeamDurable(teamId);
+    if (!(await persistBoardUpkeep(teamId))) return maintainBoard([]);
     console.log(
       `[board] maintenance on ${teamId}: priorityBackfilled=${maintenance.priorityBackfilled.length} ttlReleased=${maintenance.ttlReleased.length} ttlClockStarted=${maintenance.ttlClockStarted.length} blockedEscalated=${maintenance.blockedLifecycle.escalated.length} blockedReopened=${maintenance.blockedLifecycle.reopened.length}`
     );
