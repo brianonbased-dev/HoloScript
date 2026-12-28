@@ -1,5 +1,5 @@
 /**
- * HS1012, the impossible-value check: a number outside the range a trait's schema allows
+ * HS1014, the impossible-value check: a number outside the range a trait's schema allows
  * (`@physics(mass: -5)`, `@transparent(opacity: 1.5)`), or a plain `mass:` property below zero.
  *
  * The ranges are not new: they are `ConfabulationValidator`'s built-in schemas, which already
@@ -23,7 +23,7 @@ import {
 } from '../compiler/identity/ConfabulationValidator';
 import { collectTraitUses } from './KnownTraits';
 
-export const IMPOSSIBLE_VALUE_CODE = 'HS1012' as const;
+export const IMPOSSIBLE_VALUE_CODE = 'HS1014' as const;
 
 /**
  * Plain object properties that carry a trait's physical meaning, mapped to the trait whose schema
@@ -155,7 +155,7 @@ export function checkImpossibleValues(ast: unknown): ImpossibleValueFinding[] {
         kind: 'trait',
         useIndex: k,
         owner: use.owner,
-        message: `${e.message} (HS1012).`,
+        message: `${e.message} (HS1014).`,
         hint: e.suggestion,
       });
     }
@@ -187,7 +187,7 @@ export function checkImpossibleValues(ast: unknown): ImpossibleValueFinding[] {
               validator()
                 .getTraitSchema(traitName)
                 ?.properties.find((p) => p.name === n.key)?.min
-            } (HS1012).`,
+            } (HS1014).`,
             hint: e.suggestion,
           });
         }

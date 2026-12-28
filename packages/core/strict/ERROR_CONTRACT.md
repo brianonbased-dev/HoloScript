@@ -68,6 +68,7 @@ minor release; renaming or removing one is a major release.
 | `HS1011` | error | A likeness source (face, voice, body) without the `.hs` `render_likeness` rule's yes | `object "Ava" { @voice_print(grant: "g") }` |
 | `HS1012` | error | A `way` block nobody could step into: a move with no label or icon, a view with no body, a ride into a thing with no `@viewable`, two of one name. Core's canonical validator only (`src/validation/WayCheck.ts`) | `way "Tour" { @view { kind: "first_person" } }` |
 | `HS1013` | warning | A trait under an older name, read as the one it is now. Core's parsers (`src/validation/TraitAliases.ts`) | `@input_mapper` |
+| `HS1014` | error or warning | A number outside its trait's listed range. An error when nothing real could have it (a weight below zero, a fraction above 1), else a warning and the scene opens. Core only (`src/validation/ImpossibleValueCheck.ts`) | `@physics(mass: -5)` |
 
 `HS1003` works from a deliberately short denylist of tokens that cannot begin a
 top-level item in any reading of the grammar. A token missing from that list is

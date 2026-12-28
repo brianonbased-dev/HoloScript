@@ -297,7 +297,7 @@ function hsplusDeclaredTraits(source: string): string[] {
 }
 
 /**
- * HS1012 diagnostics of one severity, at the property that holds the number: `error` for a value no
+ * HS1014 diagnostics of one severity, at the property that holds the number: `error` for a value no
  * real thing could have, `warning` for one that is only outside the usual range.
  */
 function impossibleValueDiagnostics(

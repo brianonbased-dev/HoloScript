@@ -8926,7 +8926,7 @@ export function parseHolo(source: string, options?: HoloParserOptions): HoloPars
     } else {
       result.warnings.push(...unknown);
     }
-    // HS1012: a number outside its trait schema's range, or a plain `mass:` below zero, anywhere in
+    // HS1014: a number outside its trait schema's range, or a plain `mass:` below zero, anywhere in
     // the AST (scene blocks included). An error when no real thing could have it, else a warning.
     for (const finding of checkImpossibleValues(result.ast)) {
       const report = {
