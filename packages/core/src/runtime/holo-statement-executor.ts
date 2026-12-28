@@ -3,7 +3,7 @@
  *
  * Pure executors for HoloStatement AST nodes + the iterative driver.
  * Covers: Assignment (with += -= *= /= operators), IfStatement,
- * WhileStatement, ClassicForStatement, VariableDeclaration, EmitStatement,
+ * WhileStatement, ClassicForStatement, ForStatement, VariableDeclaration, EmitStatement,
  * AwaitStatement, ReturnStatement, ExpressionStatement.
  *
  * **Pattern**: multi-callback context (pattern 5 variant — same shape
@@ -83,28 +83,40 @@ export interface HoloStatementContext {
 export const MAX_ITERATIONS = 1000;
 
 /**
- * Execute a sequence of HoloStatements in order. Short-circuits on the
- * first ReturnStatement with a defined output — mirrors HSR behavior.
+ * Execute a sequence of HoloStatements in order. A ReturnStatement ends the
+ * sequence, wherever it stands: also inside an if or a loop, and also when what
+ * it returns is nothing. The last result then has what was returned.
  */
 export async function executeHoloProgram(
   statements: HoloStatement[],
   scopeOverride: Scope | undefined,
   ctx: HoloStatementContext
 ): Promise<ExecutionResult[]> {
+  return (await runSteps(statements, scopeOverride, ctx)).results;
+}
+
+/** What a step did, and whether it ends the steps around it. */
+interface Step {
+  result: ExecutionResult;
+  returned?: boolean;
+}
+
+async function runSteps(
+  statements: HoloStatement[],
+  scopeOverride: Scope | undefined,
+  ctx: HoloStatementContext
+): Promise<{ results: ExecutionResult[]; returned?: Step }> {
   const results: ExecutionResult[] = [];
   ctx.telemetry.setGauge('execution_depth', ctx.telemetry.executionDepth());
   for (const stmt of statements) {
     ctx.telemetry.incrementCounter('statements_executed', 1, { type: stmt.type });
-    const res = await ctx.telemetry.measureLatency(`execute_stmt_${stmt.type}`, () =>
-      executeHoloStatement(stmt, scopeOverride, ctx)
+    const step = await ctx.telemetry.measureLatency(`execute_stmt_${stmt.type}`, () =>
+      runStep(stmt, scopeOverride, ctx)
     );
-    results.push(res);
-    const last = results[results.length - 1];
-    if (last.success && last.output !== undefined && stmt.type === 'ReturnStatement') {
-      break;
-    }
+    results.push(step.result);
+    if (step.returned) return { results, returned: step };
   }
-  return results;
+  return { results };
 }
 
 /**
@@ -118,6 +130,16 @@ export async function executeHoloStatement(
   scopeOverride: Scope | undefined,
   ctx: HoloStatementContext
 ): Promise<ExecutionResult> {
+  return (await runStep(stmt, scopeOverride, ctx)).result;
+}
+
+async function runStep(
+  stmt: HoloStatement,
+  scopeOverride: Scope | undefined,
+  ctx: HoloStatementContext
+): Promise<Step> {
+  const done: Step = { result: { success: true } };
+  const failed = (error: string): Step => ({ result: { success: false, error } });
   try {
     switch (stmt.type) {
       case 'Assignment': {
@@ -135,34 +157,44 @@ export async function executeHoloStatement(
             finalValue = (Number(current) / Number(value)) as HoloScriptValue;
         }
         ctx.setVariable(stmt.target, finalValue, scopeOverride);
-        return { success: true };
+        return done;
       }
       case 'IfStatement': {
         const condition = await ctx.evaluateHoloExpression(stmt.condition, scopeOverride);
-        if (condition) {
-          await executeHoloProgram(stmt.consequent, scopeOverride, ctx);
-        } else if (stmt.alternate) {
-          await executeHoloProgram(stmt.alternate, scopeOverride, ctx);
-        }
-        return { success: true };
+        const branch = condition ? stmt.consequent : (stmt.alternate ?? []);
+        return (await runSteps(branch, scopeOverride, ctx)).returned ?? done;
       }
       case 'WhileStatement': {
         let iter = 0;
         while (await ctx.evaluateHoloExpression(stmt.condition, scopeOverride)) {
-          if (iter++ > MAX_ITERATIONS) return { success: false, error: 'Infinite loop' };
-          await executeHoloProgram(stmt.body, scopeOverride, ctx);
+          if (iter++ > MAX_ITERATIONS) return failed('Infinite loop');
+          const { returned } = await runSteps(stmt.body, scopeOverride, ctx);
+          if (returned) return returned;
         }
-        return { success: true };
+        return done;
       }
       case 'ClassicForStatement': {
         if (stmt.init) await executeHoloStatement(stmt.init, scopeOverride, ctx);
         let iter = 0;
         while (!stmt.test || (await ctx.evaluateHoloExpression(stmt.test, scopeOverride))) {
-          if (iter++ > MAX_ITERATIONS) return { success: false, error: 'Infinite loop' };
-          await executeHoloProgram(stmt.body, scopeOverride, ctx);
+          if (iter++ > MAX_ITERATIONS) return failed('Infinite loop');
+          const { returned } = await runSteps(stmt.body, scopeOverride, ctx);
+          if (returned) return returned;
           if (stmt.update) await executeHoloStatement(stmt.update, scopeOverride, ctx);
         }
-        return { success: true };
+        return done;
+      }
+      case 'ForStatement': {
+        const list = await ctx.evaluateHoloExpression(stmt.iterable, scopeOverride);
+        if (!Array.isArray(list)) return failed('A for loop needs a list to go through');
+        const scope = scopeOverride || ctx.currentScope;
+        // A copy, so a body that adds to the list cannot keep the loop going.
+        for (const item of [...list]) {
+          scope.variables.set(stmt.variable, item as HoloScriptValue);
+          const { returned } = await runSteps(stmt.body, scopeOverride, ctx);
+          if (returned) return returned;
+        }
+        return done;
       }
       case 'VariableDeclaration': {
         const value = stmt.value
@@ -170,40 +202,38 @@ export async function executeHoloStatement(
           : undefined;
         const scope = scopeOverride || ctx.currentScope;
         scope.variables.set(stmt.name, value as HoloScriptValue);
-        return { success: true };
+        return done;
       }
       case 'EmitStatement': {
         const data = stmt.data
           ? await ctx.evaluateHoloExpression(stmt.data, scopeOverride)
           : undefined;
         ctx.emit(stmt.event, data);
-        return { success: true };
+        return done;
       }
       case 'AwaitStatement': {
         const value = await ctx.evaluateHoloExpression(stmt.expression, scopeOverride);
         if (value instanceof Promise) await value;
-        return { success: true };
+        return done;
       }
       case 'ReturnStatement': {
         const value = stmt.value
           ? await ctx.evaluateHoloExpression(stmt.value, scopeOverride)
           : null;
-        return { success: true, output: value };
+        return { result: { success: true, output: value }, returned: true };
       }
       case 'ExpressionStatement': {
         const val = await ctx.evaluateHoloExpression(stmt.expression, scopeOverride);
-        return { success: true, output: val };
+        return { result: { success: true, output: val } };
       }
       default:
-        return {
-          success: false,
-          error: `Unknown stmt type: ${(stmt as { type?: string }).type}`,
-        };
+        return failed(`Unknown stmt type: ${(stmt as { type?: string }).type}`);
     }
   } catch (err: unknown) {
     const errMsg = err instanceof Error ? err.message : String(err);
     // eslint-disable-next-line no-console
     console.error(`[EXEC_ERROR] Statement ${stmt.type} failed:`, errMsg);
-    return { success: false, error: errMsg };
+    // A return that fails still ends the steps around it.
+    return { ...failed(errMsg), returned: stmt.type === 'ReturnStatement' };
   }
 }
