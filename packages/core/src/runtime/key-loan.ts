@@ -80,23 +80,54 @@ export function takesKey<Host extends Function>(host: Host): Host {
 const isStandIn = (value: unknown): value is object =>
   typeof value === 'object' && value !== null && standIns.has(value);
 
-/** Is `key` anywhere in what an operation gave back? */
+/**
+ * A fresh copy of `value`, which must be plain data: text, numbers, true, false, nothing, and lists
+ * and objects of these. Anything else throws, for a key can hide in it: a function can hold one, and
+ * so can bytes, a promise, a getter, or a part that does not show. A copy cannot be changed later by
+ * whoever has the original. Each part is read once, so what is checked is what is handed on.
+ */
+function plainCopy(value: unknown, copies = new Map<object, unknown>()): unknown {
+  if (value === null || ['undefined', 'string', 'number', 'boolean'].includes(typeof value)) {
+    return value;
+  }
+  if (typeof value !== 'object') throw new Error('not plain data');
+  const source = value as object;
+  if (copies.has(source)) return copies.get(source);
+  const isList = Array.isArray(source);
+  const kind: unknown = Object.getPrototypeOf(source);
+  if (kind !== (isList ? Array.prototype : Object.prototype) && (isList || kind !== null)) {
+    throw new Error('not plain data');
+  }
+  const copy: object = isList ? [] : {};
+  copies.set(source, copy);
+  for (const name of Reflect.ownKeys(source)) {
+    const part = Object.getOwnPropertyDescriptor(source, name);
+    if (isList && name === 'length') continue;
+    if (typeof name !== 'string' || !part?.enumerable || !('value' in part)) {
+      throw new Error('not plain data');
+    }
+    Object.defineProperty(copy, name, {
+      value: plainCopy(part.value, copies),
+      enumerable: true,
+      writable: true,
+      configurable: true,
+    });
+  }
+  return copy;
+}
+
+/** Is `key` anywhere in this plain data, as it is? */
 function holds(value: unknown, key: string, seen = new Set<unknown>()): boolean {
-  if (typeof value === 'string') return value.includes(key);
+  if (typeof value === 'string' || typeof value === 'number') return String(value).includes(key);
   if (typeof value !== 'object' || value === null || seen.has(value)) return false;
   seen.add(value);
-  const parts =
-    value instanceof Map || value instanceof Set
-      ? [...value].flat()
-      : value instanceof Error
-        ? [value.message, value.stack, (value as { cause?: unknown }).cause]
-        : [...Object.keys(value), ...Object.values(value)];
-  return parts.some((part) => holds(part, key, seen));
+  return Object.entries(value).some(([name, part]) => name.includes(key) || holds(part, key, seen));
 }
 
 /**
  * Calls `host`, a function of the host, through `call`, with the key in place of each stand-in handed straight to it.
- * What it throws, and an answer with the key in it, do not get back to the program.
+ * What it throws, and an answer with the key in it, do not get back to the program. Beside a key only
+ * copies of plain data go in, and only a copy of plain data comes out.
  */
 export async function callHost<Value>(
   operation: string,
@@ -114,10 +145,16 @@ export async function callHost<Value>(
 
   if (!trusted.has(host)) refuse('This host has not said that this operation may take a key.');
 
-  const keys: string[] = [];
   let real: Value[] = [];
   try {
-    real = args.map((arg) => {
+    const copies = new Map<object, unknown>();
+    real = args.map((arg) => (isStandIn(arg) ? arg : (plainCopy(arg, copies) as Value)));
+  } catch {
+    refuse('Only plain data, such as text, numbers and lists, can go along with a borrowed key.');
+  }
+  const keys: string[] = [];
+  try {
+    real = real.map((arg) => {
       if (!isStandIn(arg)) return arg;
       const key = (open.get(arg) as OpenLoan).loan.use(operation);
       keys.push(key);
@@ -132,6 +169,11 @@ export async function callHost<Value>(
   } catch {
     // Its own words could hold the key, so they stop here.
     refuse('An operation failed while it held a borrowed key.');
+  }
+  try {
+    answer = plainCopy(answer);
+  } catch {
+    refuse('An operation with a borrowed key can only answer with plain data, such as text.');
   }
   if (keys.some((key) => holds(answer, key))) {
     refuse('An operation tried to give a borrowed key back to the program.');

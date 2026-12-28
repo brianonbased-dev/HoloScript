@@ -221,8 +221,7 @@ describe('the key goes back however the block ends', () => {
     ['a text', `it is ${KEY}`],
     ['an object', { deep: [{ key: KEY }] }],
     ['a name in an object', { [KEY]: 1 }],
-    ['a map', new Map([['x', KEY]])],
-    ['an error', new Error(KEY)],
+    ['a list', [1, [KEY]]],
   ])('when the operation hands the key back in %s, which is refused', async (_, answer) => {
     host('ask', () => answer);
     const [result] = await run(LOAN);
@@ -232,6 +231,65 @@ describe('the key goes back however the block ends', () => {
     });
     expect(runtime.getVariable('reply')).toBeUndefined();
     expect(ended).toEqual(['failed']);
+  });
+
+  const DIGITS = '1234567890123456';
+  const hiding: [string, () => unknown][] = [
+    ['a function', () => () => KEY],
+    ['a symbol', () => ({ [Symbol('x')]: KEY })],
+    ['a symbol of its own', () => Symbol(KEY)],
+    ['a part that does not show', () => Object.defineProperty({}, 'x', { value: KEY })],
+    [
+      'a getter',
+      () => ({
+        get x() {
+          return KEY;
+        },
+      }),
+    ],
+    ['bytes', () => new TextEncoder().encode(KEY)],
+    ['a map', () => new Map([['x', KEY]])],
+    ['an error', () => new Error(KEY)],
+    [
+      'a thing with a private part',
+      () =>
+        new (class {
+          #key = KEY;
+          tell() {
+            return this.#key;
+          }
+        })(),
+    ],
+    ['a promise in an object', () => ({ later: Promise.resolve(KEY) })],
+    ['what an object inherits', () => Object.create({ x: KEY })],
+    ['a list that is more than a list', () => Object.assign([1], { [Symbol('x')]: KEY })],
+    ['a list with another parent', () => Object.setPrototypeOf([1], { x: KEY })],
+    ['a big number', () => BigInt(DIGITS)],
+    [
+      'an object that throws it',
+      () =>
+        new Proxy(
+          {},
+          {
+            ownKeys() {
+              throw new Error(KEY);
+            },
+          }
+        ),
+    ],
+  ];
+  it.each(hiding)('when the answer could hide it in %s, which is refused', async (_, answer) => {
+    host('ask', answer);
+    const [result] = await run(LOAN);
+    expect(result).toMatchObject({ success: false, error: expect.stringMatching(/plain data/) });
+    expect(runtime.getVariable('reply')).toBeUndefined();
+    expect(ended).toEqual(['failed']);
+  });
+
+  it('when a key of digits comes back as a number', async () => {
+    lender.lend = async () => ({ use: () => DIGITS, end: () => {} });
+    host('ask', () => ({ n: Number(DIGITS) }));
+    expect(await run(LOAN)).toMatchObject([{ error: expect.stringMatching(/give a borrowed/) }]);
   });
 
   it('only once the operation is done with it', async () => {
@@ -257,6 +315,56 @@ describe('the key goes back however the block ends', () => {
       success: false,
       error: expect.stringMatching(/could not record/),
     });
+  });
+});
+
+describe('what goes in and out beside a key is a copy', () => {
+  const WITH_BOX = LOAN.replace('"hello"', 'box');
+
+  it('an answer changed later does not change what the program has', async () => {
+    const answer = { x: 'fine', list: [1, null, true, undefined] };
+    host('ask', () => answer);
+    expect(await run(LOAN)).toEqual([{ success: true }]);
+    answer.x = KEY;
+    expect(runtime.getVariable('reply')).toEqual({ x: 'fine', list: [1, null, true, undefined] });
+  });
+
+  it('an answer that reads differently each time is read once', async () => {
+    let reads = 0;
+    const part = () => ({ value: reads++ ? KEY : 'fine', enumerable: true, configurable: true });
+    host('ask', () => new Proxy({ x: '' }, { getOwnPropertyDescriptor: part, get: () => KEY }));
+    await run(LOAN);
+    expect(runtime.getVariable('reply')).toEqual({ x: 'fine' });
+  });
+
+  it('an operation cannot leave the key in what it was given', async () => {
+    const box = { headers: {} as Record<string, string> };
+    runtime.setVariable('box', box as unknown as HoloScriptValue);
+    host('ask', ([key, given]) => {
+      (given as unknown as typeof box).headers.key = String(key);
+      return 'hi';
+    });
+    expect(await run(WITH_BOX)).toEqual([{ success: true }]);
+    expect(box).toEqual({ headers: {} });
+  });
+
+  it('a function given along with the key is refused, and nothing is called', async () => {
+    runtime.setVariable('box', { call: () => {} } as unknown as HoloScriptValue);
+    const [result] = await run(WITH_BOX);
+    expect(result).toMatchObject({ success: false, error: expect.stringMatching(/go along with/) });
+    expect(got).toEqual([]);
+  });
+
+  it('an object that holds itself is copied, and a name like __proto__ is only a name', async () => {
+    const answer = JSON.parse('{ "__proto__": { "x": 1 } }');
+    answer.self = answer;
+    host('ask', () => answer);
+    await run(LOAN);
+    const reply = runtime.getVariable('reply') as unknown as typeof answer;
+    expect(reply.self).toBe(reply);
+    expect(reply).not.toBe(answer);
+    expect(reply.x).toBeUndefined();
+    runtime.setVariable('reply', 'done');
   });
 });
 

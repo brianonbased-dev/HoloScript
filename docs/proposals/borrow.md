@@ -43,6 +43,7 @@ The program never holds the key, only a stand-in with nothing in it. When it cal
 - **The host says which of its functions may take a key**, with `takesKey`. Any other is refused, whatever its name, and is not called. It is the function that is trusted, not the name, so a program cannot say it, or put something else under a trusted name.
 - The key goes back when the block ends: at its end, on a return, or on a failure. Once the time is up, no further use gets it.
 - An operation that fails, or hands the key back, does not get its words or the key to the program.
+- **Beside a key, only copies of plain data go in and come out**: text, numbers, true, false, nothing, and lists and objects of these. Anything else is refused, because a key can hide in it, such as in a function or in bytes. A copy also means the operation cannot leave the key in something the program gave it, or change its answer later.
 - Each loan leaves two receipts on one chain, lent and returned, and a refused one leaves a refusal. They say who, which pointer, what for, how long and how it ended, never the key.
 - A function written in the program gets the stand-in, not the key.
 
@@ -53,7 +54,8 @@ The program never holds the key, only a stand-in with nothing in it. When it cal
 - The check reads a program without its host, so it cannot say that an operation is not trusted. That shows when the program runs.
 - A host can trust the wrong function. Nothing checks what a trusted one does with a key.
 - An operation that has the key keeps it as long as it likes, and a use already under way when the time is up is not stopped.
-- The runner sees a key handed back as it is, not one that was changed or encoded first.
+- The runner sees a key handed back as it is, not one that was changed, encoded or cut into pieces first.
+- An operation that needs more than plain data, such as a file or an image, must take a name for it and send a name back.
 - Receipts are kept in memory unless the host gives a place to keep them.
 - A loan is held by the signed-in owner. Naming the device or robot that borrows is still to build.
 - `.hsplus` action bodies are kept as plain text by the parser, so a borrow there is refused until they are read. `.hs` files do not know the word.
