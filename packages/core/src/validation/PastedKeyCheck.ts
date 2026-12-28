@@ -3,14 +3,15 @@
  * program is shared, remixed and saved in history, so a key in one is a key given away. HS1015
  * (CustodyCheck.ts) guards the one setting made for keys; this reads the whole text, comments too.
  *
- * It knows keys by the shape their maker gives them, the same shapes the scanner masks in
- * packages/absorb-service/src/engine/secret-guard.ts, and the house's own. It does not guess from a
+ * It knows keys by the shape their maker gives them: the shapes the scanner masks in
+ * packages/absorb-service/src/engine/secret-guard.ts, a few more, and the house's own. It does not guess from a
  * setting's name or a value's length: over the tracked programs those guesses are wrong every time
  * (`tokenizer`, `on_token`, 64-digit file hashes).
  *
  * No message repeats what was found.
  *
- * What it cannot see: a key with no known shape (a plain password), one split into pieces, one that
+ * What it cannot see: a key with no known shape (a plain password, a Twilio auth
+ * token), one split into pieces, one that
  * is encoded, and one with a name in place of its text (`process.env.K`), which is not a key.
  */
 
@@ -20,6 +21,19 @@ interface KeyShape {
   /** What the person would call it. */
   name: string;
   pattern: RegExp;
+  /** What the pattern alone cannot tell. */
+  accept?: (text: string) => boolean;
+}
+
+/**
+ * `sk-` starts other names too, such as `sk-item-` and a hash. A key has a prefix its maker uses, or
+ * an unbroken run right after `sk-`, or a long run that mixes capitals, small letters and digits.
+ */
+function isServiceKey(text: string): boolean {
+  if (/^sk-(?:(?:proj|svcacct|admin|ant|or|lf)-|[A-Za-z0-9]{32})/.test(text)) return true;
+  return text
+    .split(/[_-]/)
+    .some((run) => run.length >= 24 && [/[A-Z]/, /[a-z]/, /\d/].every((kind) => kind.test(run)));
 }
 
 const SHAPES: KeyShape[] = [
@@ -41,7 +55,10 @@ const SHAPES: KeyShape[] = [
     name: 'a Stripe key',
     pattern: /\b[sr]k_(?:live|test)_[A-Za-z0-9]{16,}|\bwhsec_[A-Za-z0-9]{16,}/g,
   },
-  { name: 'an AI service key', pattern: /\bsk-[A-Za-z0-9_-]{32,}/g },
+  { name: 'an AI service key', pattern: /\bsk-[A-Za-z0-9_-]{32,}/g, accept: isServiceKey },
+  { name: 'a Telegram bot token', pattern: /(?<!\d)\d{8,12}:[A-Za-z0-9_-]{35}(?![A-Za-z0-9_-])/g },
+  { name: 'a Twilio key', pattern: /\bSK[0-9a-f]{32}\b/g },
+  { name: 'a SendGrid key', pattern: /\bSG\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}/g },
   { name: 'a Slack token', pattern: /\bxox[baprs]-[A-Za-z0-9-]{10,}/g },
   { name: 'a Google key', pattern: /\bAIza[0-9A-Za-z_-]{35}/g },
   { name: 'a HoloScript key', pattern: /\bholo(?:mesh|script)_sk_[A-Za-z0-9_-]{16,}/g },
@@ -66,9 +83,9 @@ export interface PastedKeyFinding {
 
 /** Every key written in `source`, in order, named by kind and place and never by its text. */
 export function findPastedKeys(source: string): PastedKeyFinding[] {
-  const found = SHAPES.flatMap(({ name, pattern }) =>
+  const found = SHAPES.flatMap(({ name, pattern, accept }) =>
     [...source.matchAll(pattern)]
-      .filter((match) => !isStandIn(match[0]))
+      .filter((match) => !isStandIn(match[0]) && (accept?.(match[0]) ?? true))
       .map((match) => ({ name, at: match.index ?? 0 }))
   );
   return found

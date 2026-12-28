@@ -30,6 +30,7 @@ it.each([
   ['a loan inside an if', `if (question) {\n${LOAN}\n}`],
   ['the shortest and the longest', `${LOAN.replace('5m', '60s')}\n${LOAN.replace('5m', '1h')}`],
   ["another thing's part of the same name", withStep('state.last = question.key')],
+  ['names that only hold such a word', LOAN.replace(/ask/g, 'catalog.login')],
   ['the name in a comment and in a text', withStep('// key\nstate.last = "key"')],
 ])('%s passes, with no warning', (_, body) => {
   const result = check(program(body));
@@ -46,6 +47,21 @@ it.each([
   ['no operation', LOAN.replace('for ask ', ''), /what the key is for/],
   ['an operation that shows it', LOAN.replace(/ask/g, 'log'), /show or keep/],
   ['an operation that keeps it', LOAN.replace(/ask/g, 'state.set'), /show or keep/],
+  ...[
+    'Console.log',
+    'CONSOLE.LOG',
+    'LOG',
+    'logger.info',
+    'window.alert',
+    'helper.log',
+    'this.app._logger.info',
+    'process.stdout.write',
+    'app.state.set',
+  ].map((name): [string, string, RegExp] => [
+    `${name}, which shows or keeps it`,
+    LOAN.replace(/ask/g, name),
+    /show or keep/,
+  ]),
   ['no time', LOAN.replace('until "5m" ', ''), /when it ends/],
   ['too short a time', LOAN.replace('5m', '59s'), /when it ends/],
   ['too long a time', LOAN.replace('5m', '61m'), /when it ends/],
