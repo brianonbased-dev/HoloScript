@@ -165,6 +165,7 @@ function hasNativeContent(ast: any): boolean {
 function compileNativePanel(ast: any, id: string): string {
   const capitalized = id.charAt(0).toUpperCase() + id.slice(1);
   const compiler = new Native2DCompiler();
+  // @house_tape (R1): generateReactComponent runs the shared validator and only then stamps.
   const code = compiler.generateReactComponent(capitalized, ast.objects ?? [], ast, {
     format: 'react',
   });
@@ -183,6 +184,7 @@ function compileNativeFragment(ast: any, id: string): string {
   const hasFragmentTrait = (ast.traits ?? []).some((t: any) => t.name === 'native_fragment');
   if (!hasFragmentTrait) throw new Error(`${id}.holo: missing @native_fragment trait`);
   const compiler = new Native2DCompiler();
+  // @house_tape (R1): generateReactComponent runs the shared validator and only then stamps.
   const code = compiler.generateReactComponent(componentName, ast.objects ?? [], ast, {
     format: 'react',
   });

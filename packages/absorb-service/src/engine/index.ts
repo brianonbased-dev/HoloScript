@@ -27,6 +27,7 @@ export type {
   ScannedFile,
   ScanStats,
   ScanError,
+  SecretRedaction,
   ScanResult,
 } from './types';
 
@@ -55,6 +56,8 @@ export type { HoloParseTree } from './adapters/HoloAdapter';
 
 // Scanner + Graph
 export { CodebaseScanner } from './CodebaseScanner';
+export { maskSecrets } from './secret-guard';
+export type { SecretFinding } from './secret-guard';
 export type { PlannedScanBatch, ScanInBatchesOptions, ScanPlan } from './CodebaseScanner';
 export { CodebaseGraph } from './CodebaseGraph';
 export type {
@@ -207,6 +210,8 @@ export type { HoloDistillStudentProviderOptions } from './providers/HoloDistillS
 export { TraitCommunityDetector } from './TraitCommunityDetector';
 export type { TraitCommunityOptions } from './TraitCommunityDetector';
 export { BrainCoordNodeMapper } from './BrainCoordNodeMapper';
+export { readPackageDomains } from './package-domains';
+export type { PackageDomains } from './package-domains';
 export type {
   DomainBrainCoord,
   NodeBrainCoord,

@@ -347,10 +347,10 @@ const HOLOLAND_GATES: Record<string, GateSpec> = {
 /** Generic gate catalog for external (non-HoloScript, non-Hololand) repos registered via HOLOCI_EXTRA_REPOS. */
 const GENERIC_GATES: Record<string, GateSpec> = {
   install: {
-    description: 'Dependency install gate (pnpm install --frozen-lockfile or npm ci)',
+    description: 'Dependency install gate (pnpm install --frozen-lockfile --ignore-scripts or npm ci --ignore-scripts)',
     step: [
-      'if [ -f pnpm-lock.yaml ]; then corepack enable >/dev/null 2>&1 || npm i -g pnpm >/dev/null 2>&1; pnpm install --frozen-lockfile',
-      'elif [ -f package-lock.json ]; then npm ci',
+      'if [ -f pnpm-lock.yaml ]; then corepack enable >/dev/null 2>&1 || npm i -g pnpm >/dev/null 2>&1; pnpm install --frozen-lockfile --ignore-scripts',
+      'elif [ -f package-lock.json ]; then npm ci --ignore-scripts',
       'else echo "no lockfile — skipping install gate"; fi',
     ].join('\n'),
     profiles: ['quick', 'full'],
@@ -475,7 +475,12 @@ function prologue(repo: string, sha: string, workspaceRoot: string): string {
     `git fetch --quiet --depth 1 origin ${sha}`,
     `git checkout --quiet --force ${sha}`,
     'corepack enable >/dev/null 2>&1 || true',
-    'pnpm install --frozen-lockfile',
+    // --ignore-scripts: a dispatched job must not run the repo's install scripts (preinstall,
+    // postinstall, prepare) or a dependency's before any gate has looked at the commit.
+    // Gates here do not rebuild native addons, so a gate that needs one (for example
+    // better-sqlite3 or a tree-sitter grammar) skips or fails until it gets an explicit
+    // `pnpm rebuild <pkg>` step.
+    'pnpm install --frozen-lockfile --ignore-scripts',
   ].join('\n');
 }
 

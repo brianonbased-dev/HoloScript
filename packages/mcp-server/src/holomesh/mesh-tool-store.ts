@@ -22,7 +22,7 @@
 
 import type { Pool } from 'pg';
 import type { MeshToolManifest } from './mesh-tool-registry';
-import { createHoloMeshPostgresPoolOptions } from './postgres-pool-options';
+import { createHoloMeshPostgresPoolOptions, guardPostgresPool } from './postgres-pool-options';
 
 // ── Schema DDL ───────────────────────────────────────────────────────────────
 
@@ -178,7 +178,10 @@ export function createMeshToolStoreBackend(): MeshToolStoreBackend {
       // Lazy-import pg so local dev without DATABASE_URL doesn't crash
       // eslint-disable-next-line @typescript-eslint/no-var-requires
       const { Pool } = require('pg');
-      const pool = new Pool(createHoloMeshPostgresPoolOptions(databaseUrl));
+      const pool = guardPostgresPool(
+        new Pool(createHoloMeshPostgresPoolOptions(databaseUrl)),
+        'MeshToolStore'
+      );
       console.error('[MeshToolStore] PostgreSQL backend active (deploy-survivable)');
       return new PostgresMeshToolStoreBackend(pool);
     } catch (e) {

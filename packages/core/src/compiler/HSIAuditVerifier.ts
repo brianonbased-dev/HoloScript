@@ -263,6 +263,7 @@ export function behavioralProjection(trace: HSITrace): unknown {
       effects: s.effects,
       emitted: s.emitted,
       invariantViolations: s.invariantViolations,
+      refusals: s.refusals,
     })),
     final: { state: trace.final.state, machineStates: trace.final.machineStates },
     valid: trace.valid,

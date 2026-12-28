@@ -32,7 +32,7 @@ import type { ExpressionIR } from '../runtime/expression-ir';
 // =============================================================================
 
 export const HSI_IR_SCHEMA_VERSION = 'holoscript.hsi-ir.v0.1.0' as const;
-export const HSI_TRACE_SCHEMA_VERSION = 'holoscript.hsi-trace.v0.1.0' as const;
+export const HSI_TRACE_SCHEMA_VERSION = 'holoscript.hsi-trace.v0.2.0' as const;
 export const HSI_LEARNING_GRAPH_SCHEMA_VERSION = 'holoscript.learning-graph.v0.1.0' as const;
 export const HSI_AUDIT_SCHEMA_VERSION = 'holoscript.hsi-audit.v0.1.0' as const;
 
@@ -260,6 +260,14 @@ export interface HSITraceStep {
   effects: HSITraceEffectRecord[];
   emitted: string[];
   invariantViolations: string[];
+  /**
+   * Named contract refusals for this step, `contract:refused:<predicateId>`.
+   * Non-empty means the step did NOT happen: a failed precondition blocked it,
+   * or an invariant violation rolled the full world back (state, machine
+   * states, inputs, triggers) and suppressed its effects, transitions and
+   * emitted events. The refusal names also appear in `emitted`.
+   */
+  refusals: string[];
   /** sha256 over the canonical {state, machineStates} snapshot after the step. */
   stateDigest: string;
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { R3FNode } from '../scene-ir-types';
-import { emitSceneIRTsx } from '../SceneIRTsxEmitter';
+import { emitSceneIRTsx, toPlainSceneIR } from '../SceneIRTsxEmitter';
 
 describe('SceneIRTsxEmitter', () => {
   it('emits generated TSX from SceneIR', () => {
@@ -46,5 +46,38 @@ describe('SceneIRTsxEmitter', () => {
     expect(tsx).toContain('<HoloSceneIRRenderer node={LotusSceneIR} />');
     expect(tsx).toContain('__compiledMaterial');
     expect(tsx).not.toContain('<mesh');
+  });
+
+  // A scene leaves the compiler as text (baked into .tsx, or sent to a page). Trait maps must
+  // arrive as plain objects with their entries, never as an empty {} (2026-12-21 3D check).
+  const withTraits = (): R3FNode => ({
+    type: 'group',
+    id: 'Traited',
+    props: {},
+    children: [
+      {
+        type: 'mesh',
+        id: 'Wall',
+        props: { hsType: 'plane' },
+        traits: new Map([['displacement', { scale: 2, segments: 8 }]]) as R3FNode['traits'],
+      },
+    ],
+  });
+
+  it('keeps trait map entries in the baked scene text', () => {
+    const tsx = emitSceneIRTsx(withTraits(), { includeCanvas: false });
+    const baked = JSON.parse(tsx.slice(tsx.indexOf('= ') + 2, tsx.indexOf(';\n\nexport function')));
+    expect(baked.children[0].traits).toEqual({ displacement: { scale: 2, segments: 8 } });
+  });
+
+  it('toPlainSceneIR survives a JSON round trip with its traits', () => {
+    const plain = toPlainSceneIR(withTraits()) as { children: Array<{ traits: unknown }> };
+    expect(plain.children[0].traits).toEqual({ displacement: { scale: 2, segments: 8 } });
+    expect(JSON.parse(JSON.stringify(plain))).toEqual(plain);
+  });
+
+  it('toPlainSceneIR writes an empty trait map as an empty object, not a lost field', () => {
+    const scene: R3FNode = { type: 'mesh', id: 'Bare', props: {}, traits: new Map() as R3FNode['traits'] };
+    expect((toPlainSceneIR(scene) as { traits: unknown }).traits).toEqual({});
   });
 });

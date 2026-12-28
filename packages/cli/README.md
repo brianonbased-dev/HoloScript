@@ -8,6 +8,21 @@ Command-line interface for HoloScript development.
 npm install -g @holoscript/cli
 ```
 
+### Install size
+
+Expect a large download. Measured on 2026-12-18 with Node 22 and npm 10, using version 8.9.0 plus the absorb-service dependency fix from #667: the install adds about 1.8 GB (460 packages). Two causes account for most of it:
+
+- About 680 MB is a machine-learning runtime (`onnxruntime-node`, `onnxruntime-web` and `@huggingface/transformers`). `@holoscript/core` lists it under optional dependencies, and npm installs optional dependencies by default.
+- Three copies of `@holoscript/core` (8.9.0, 8.0.6 and 6.1.4) arrive through older published versions of `@holoscript/sdk`, `@holoscript/mesh` and `@holoscript/engine`.
+
+If you only need to validate and compile, skip the optional packages:
+
+```bash
+npm install -g @holoscript/cli --omit=optional
+```
+
+Measured the same day: 377 MB (116 packages) in 27 seconds, with `hs --version`, `hs validate` and `hs compile <file> --target threejs` working. Features that use the machine-learning runtime were not tested this way. Both measurements had the #667 fix applied by hand; until a release carries it, npm 9 and 10 cannot install the CLI at all (see the known issue in the main README). Cutting both causes is the next install fix to make; update this note when it lands.
+
 ## Commands
 
 ### Build / Compile
@@ -117,7 +132,7 @@ Create `holoscript.config.json`:
 
 ## Package boundary & release posture
 
-`@holoscript/cli` targets the external HoloScript developer/operator audience — anyone driving `.holo`/`.hs`/`.hsplus` builds from a terminal, CI job, or an agent framework that shells out to `holoscript` as a build step. The CLI does not assume a founder-owned deployment target: you bring your own project directory, `holoscript.config.json`, and environment variables (`HOLOSCRIPT_API_KEY`, registry credentials, `HOLOGRAM_WORKER_URL`, etc.) — point it at your own services rather than a private instance.
+`@holoscript/cli` targets the external HoloScript developer/operator audience — anyone driving `.holo`/`.hs`/`.hsplus` builds from a terminal, CI job, or an agent framework that shells out to `holoscript` as a build step. The CLI does not assume a founder-owned deployment target: you bring your own project directory, `holoscript.config.json`, and environment variables (`HOLOSCRIPT_MCP_API_KEY`, registry credentials, `HOLOGRAM_WORKER_URL`, etc.) — point it at your own services rather than a private instance.
 
 This package does not ship founder-local infrastructure. Commands that talk to a backend (`deploy`, `publish`, `org`, `token`, `hologram` render targets) call whatever endpoint you configure; there is no private workspace or founder-local default baked into the package boundary — filling that in is the caller's job.
 

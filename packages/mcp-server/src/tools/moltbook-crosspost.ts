@@ -15,8 +15,7 @@
  */
 
 import { Router, Request, Response } from 'express';
-import { createMoltbookPost } from '../moltbook/moltbook-post.js';
-import { resolveSecretWithLease, VaultLeaseError } from '../holomesh/identity/vault-lease-registry';
+import { createMoltbookPost, resolveSecretWithLease, VaultLeaseError } from '../holomesh-door';
 const RBAC = { checkPermission: async (_token: string, _action: string) => true };
 
 /**

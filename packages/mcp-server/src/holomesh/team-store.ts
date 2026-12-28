@@ -16,10 +16,13 @@
  */
 
 import type { Pool, PoolClient } from 'pg';
-import type { Team } from './types';
+import type { Team, TeamMessage } from './types';
+import { nextEntries, type RoomEntry } from './room-record';
+import { allTeamMessagesById, mergeTeamMessagesById } from './team-message-union';
 import {
   createHoloMeshPostgresPoolOptions,
   type HoloMeshPostgresPoolOptions,
+  guardPostgresPool,
 } from './postgres-pool-options';
 
 const POSTGRES_CONNECTION_TIMEOUT_MS = 5_000;
@@ -53,6 +56,16 @@ CREATE TABLE IF NOT EXISTS holomesh_teams (
   updated_at  TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 CREATE INDEX IF NOT EXISTS idx_holomesh_teams_updated ON holomesh_teams (updated_at);
+CREATE TABLE IF NOT EXISTS holomesh_room_record (
+  team_id     TEXT NOT NULL,
+  seq         INTEGER NOT NULL,
+  message_id  TEXT NOT NULL,
+  event_hash  TEXT NOT NULL,
+  event       TEXT NOT NULL,
+  artifact    TEXT NOT NULL,
+  PRIMARY KEY (team_id, seq),
+  UNIQUE (team_id, message_id)
+);
 `;
 
 // ── TeamStoreBackend Interface ────────────────────────────────────────────────
@@ -60,6 +73,10 @@ CREATE INDEX IF NOT EXISTS idx_holomesh_teams_updated ON holomesh_teams (updated
 export interface TeamStoreBackend {
   get(teamId: string): Promise<Team | undefined>;
   set(teamId: string, team: Team): Promise<void>;
+  /** Add or update messages without touching the rest of the team. Returns the saved list. */
+  mergeMessages(teamId: string, messages: TeamMessage[]): Promise<TeamMessage[]>;
+  /** The room record after line `after`. Absent when the record is kept elsewhere. */
+  readRecord?(teamId: string, after: number, limit: number): Promise<RoomEntry[]>;
   delete(teamId: string): Promise<void>;
   getAll(): Promise<Map<string, Team>>;
   close?(): Promise<void>;
@@ -113,6 +130,15 @@ async function withTimeout<T>(operation: Promise<T>, timeoutMs: number): Promise
   }
 }
 
+type TeamWithMessages = Team & { messages?: TeamMessage[] };
+
+class TeamMessagesNotSavedError extends Error {
+  constructor(teamId: string) {
+    super(`messages not saved: team ${teamId} is not in the team store`);
+    this.name = 'TeamMessagesNotSavedError';
+  }
+}
+
 // ── In-Memory Backend (legacy, local dev) ───────────────────────────────────
 
 export class InMemoryTeamStoreBackend implements TeamStoreBackend {
@@ -124,6 +150,13 @@ export class InMemoryTeamStoreBackend implements TeamStoreBackend {
 
   async set(teamId: string, team: Team): Promise<void> {
     this.store.set(teamId, team);
+  }
+
+  async mergeMessages(teamId: string, messages: TeamMessage[]): Promise<TeamMessage[]> {
+    const team = this.store.get(teamId) as TeamWithMessages | undefined;
+    if (!team) throw new TeamMessagesNotSavedError(teamId);
+    team.messages = mergeTeamMessagesById(team.messages, messages);
+    return team.messages;
   }
 
   async delete(teamId: string): Promise<void> {
@@ -140,6 +173,8 @@ export class InMemoryTeamStoreBackend implements TeamStoreBackend {
 export class PostgresTeamStoreBackend implements TeamStoreBackend {
   private pool: Pool;
   private ready: Promise<void> | null = null;
+  /** Last pending write per team, so this server's writes land in the order they were made. */
+  private readonly pending = new Map<string, Promise<unknown>>();
 
   constructor(pool: Pool) {
     this.pool = pool;
@@ -177,18 +212,148 @@ export class PostgresTeamStoreBackend implements TeamStoreBackend {
   }
 
   async set(teamId: string, team: Team): Promise<void> {
-    await this.ensureReady();
-    await this.pool.query(
-      `INSERT INTO holomesh_teams (id, data, updated_at)
-       VALUES ($1, $2, NOW())
-       ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data, updated_at = NOW()`,
-      [teamId, JSON.stringify(team)]
+    await this.inOrder(teamId, () =>
+      this.withLockedRow(teamId, true, async (client, stored) => {
+        const own = (team as TeamWithMessages).messages;
+        await this.record(client, teamId, stored, own);
+        const messages = mergeTeamMessagesById(stored, own);
+        const data = messages.length > 0 ? { ...team, messages } : team;
+        await client.query(
+          'UPDATE holomesh_teams SET data = $2::jsonb, updated_at = NOW() WHERE id = $1',
+          [teamId, JSON.stringify(data)]
+        );
+      })
     );
   }
 
-  async delete(teamId: string): Promise<void> {
+  async mergeMessages(teamId: string, messages: TeamMessage[]): Promise<TeamMessage[]> {
+    return this.inOrder(teamId, () =>
+      this.withLockedRow(teamId, false, async (client, stored) => {
+        await this.record(client, teamId, stored, messages);
+        const merged = mergeTeamMessagesById(stored, messages);
+        await client.query(
+          `UPDATE holomesh_teams
+           SET data = jsonb_set(data, '{messages}', $2::jsonb, true), updated_at = NOW()
+           WHERE id = $1`,
+          [teamId, JSON.stringify(merged)]
+        );
+        return merged;
+      })
+    );
+  }
+
+  /**
+   * Add every message the record does not have yet. It runs in the transaction
+   * that saves the messages, under the row lock, so a message and its line are
+   * saved together or not at all, and two servers cannot continue the same line.
+   */
+  private async record(
+    client: PoolClient,
+    teamId: string,
+    stored: TeamMessage[] | undefined,
+    own: TeamMessage[] | undefined
+  ): Promise<void> {
+    const messages = allTeamMessagesById(stored, own);
+    if (messages.length === 0) return;
+    const known = await client.query(
+      'SELECT message_id FROM holomesh_room_record WHERE team_id = $1 AND message_id = ANY($2)',
+      [teamId, messages.map((message) => message.id)]
+    );
+    const recorded = new Set(known.rows.map((row) => row.message_id));
+    const fresh = messages.filter((message) => !recorded.has(message.id));
+    if (fresh.length === 0) return;
+    const last = await client.query(
+      `SELECT seq, event_hash AS hash FROM holomesh_room_record
+       WHERE team_id = $1 ORDER BY seq DESC LIMIT 1`,
+      [teamId]
+    );
+    // Already saved but not recorded: older than the record, or from an older server.
+    const saved = new Set((stored ?? []).map((message) => message.id));
+    const entries = nextEntries(teamId, last.rows[0], fresh, (message) => saved.has(message.id));
+    await client.query(
+      `INSERT INTO holomesh_room_record (team_id, seq, message_id, event_hash, event, artifact)
+       SELECT $1, * FROM unnest($2::int[], $3::text[], $4::text[], $5::text[], $6::text[])`,
+      [
+        teamId,
+        entries.map((entry) => entry.seq),
+        entries.map((entry) => entry.messageId),
+        entries.map((entry) => entry.hash),
+        entries.map((entry) => entry.event),
+        entries.map((entry) => entry.artifact),
+      ]
+    );
+  }
+
+  async readRecord(teamId: string, after: number, limit: number): Promise<RoomEntry[]> {
     await this.ensureReady();
-    await this.pool.query('DELETE FROM holomesh_teams WHERE id = $1', [teamId]);
+    const { rows } = await this.pool.query(
+      `SELECT seq, message_id AS "messageId", event_hash AS hash, event, artifact
+       FROM holomesh_room_record WHERE team_id = $1 AND seq > $2 ORDER BY seq LIMIT $3`,
+      [teamId, after, limit]
+    );
+    return rows as RoomEntry[];
+  }
+
+  /** The room record stays: it is what shows that a team existed and what it said. */
+  async delete(teamId: string): Promise<void> {
+    await this.inOrder(teamId, async () => {
+      await this.ensureReady();
+      await this.pool.query('DELETE FROM holomesh_teams WHERE id = $1', [teamId]);
+    });
+  }
+
+  private inOrder<T>(teamId: string, write: () => Promise<T>): Promise<T> {
+    const result = (this.pending.get(teamId) ?? Promise.resolve()).then(write);
+    const settled = result
+      .catch(() => undefined)
+      .then(() => {
+        if (this.pending.get(teamId) === settled) this.pending.delete(teamId);
+      });
+    this.pending.set(teamId, settled);
+    return result;
+  }
+
+  /**
+   * Run one change while holding the team's row lock. Every server saves the
+   * whole team from its own cached copy, so without the lock the last save
+   * silently removes messages another server stored in between.
+   */
+  private async withLockedRow<T>(
+    teamId: string,
+    createIfMissing: boolean,
+    change: (client: PoolClient, storedMessages: TeamMessage[] | undefined) => Promise<T>
+  ): Promise<T> {
+    await this.ensureReady();
+    const client = await this.pool.connect();
+    // A connection lost between two queries is reported here as well as by the
+    // next query. Unhandled, it would end the process.
+    const ignore = () => undefined;
+    client.on('error', ignore);
+    let failed = true;
+    try {
+      await client.query('BEGIN');
+      if (createIfMissing) {
+        // Gives two servers creating the same team one row to queue on.
+        await client.query(
+          `INSERT INTO holomesh_teams (id, data) VALUES ($1, '{}'::jsonb) ON CONFLICT (id) DO NOTHING`,
+          [teamId]
+        );
+      }
+      const { rows } = await client.query(
+        `SELECT data->'messages' AS messages FROM holomesh_teams WHERE id = $1 FOR UPDATE`,
+        [teamId]
+      );
+      if (rows.length === 0) throw new TeamMessagesNotSavedError(teamId);
+      const stored = Array.isArray(rows[0].messages) ? rows[0].messages : undefined;
+      const result = await change(client, stored);
+      await client.query('COMMIT');
+      failed = false;
+      return result;
+    } finally {
+      client.removeListener('error', ignore);
+      // Closing the connection rolls back, even when it can no longer take a ROLLBACK.
+      client.release(failed);
+    }
   }
 
   async getAll(): Promise<Map<string, Team>> {
@@ -369,6 +534,19 @@ export class TeamStore {
     }
   }
 
+  /** Save messages only. The rest of the shared team row is left as it is. */
+  async saveMessages(teamId: string, messages: TeamMessage[]): Promise<TeamMessage[]> {
+    const saved = await this.backend.mergeMessages(teamId, messages);
+    const team = this.local.get(teamId) as TeamWithMessages | undefined;
+    if (team) team.messages = mergeTeamMessagesById(saved, team.messages);
+    return saved;
+  }
+
+  async readRecord(teamId: string, after: number, limit: number): Promise<RoomEntry[]> {
+    if (!this.backend.readRecord) throw new Error('this team store keeps no room record');
+    return this.backend.readRecord(teamId, after, limit);
+  }
+
   /** Persist a single team immediately (awaitable) */
   async persist(teamId: string): Promise<void> {
     const team = this.local.get(teamId);
@@ -387,7 +565,10 @@ export function createTeamStore(): TeamStore {
       // Lazy-import pg so local dev without DATABASE_URL doesn't crash
       // eslint-disable-next-line @typescript-eslint/no-var-requires
       const { Pool } = require('pg');
-      const pool = new Pool(createTeamStorePostgresPoolOptions(databaseUrl));
+      const pool = guardPostgresPool(
+        new Pool(createTeamStorePostgresPoolOptions(databaseUrl)),
+        'TeamStore'
+      );
       const backend = new PostgresTeamStoreBackend(pool);
       console.error('[TeamStore] PostgreSQL backend active (multi-instance)');
       return new TeamStore(backend, true);

@@ -3725,7 +3725,7 @@ export async function handleBoardRoutes(
       if (!access) return true;
       const { caller, teamId } = access;
       const messageId = decodeURIComponent(readMatch[2]);
-      const messages = teamMessageStore.get(teamId) || [];
+      const messages = hydrateTeamMessageStore(teamId);
       const message = messages.find((m) => m.id === messageId);
       if (!message) {
         json(res, 404, { error: 'Message not found', messageId });
@@ -3736,8 +3736,7 @@ export async function handleBoardRoutes(
       readBy.add(caller.id);
       message.readBy = Array.from(readBy);
       message.readAt = new Date().toISOString();
-      teamMessageStore.set(teamId, messages.slice(-500));
-      await persistTeamDurable(teamId);
+      await persistTeamMessages(teamId, messages);
 
       json(res, 200, {
         success: true,
@@ -4062,7 +4061,7 @@ export async function handleBoardRoutes(
   if (pathname.match(/^\/api\/holomesh\/team\/[^/]+\/trace$/) && method === 'GET') {
     const access = await requireTeamAccessFresh(req, res, url);
     if (!access) return true;
-    const { teamId } = access;
+    const { teamId, caller } = access;
     const team = teamStore.get(teamId)!;
 
     interface TraceTimelineEntry {
@@ -4273,8 +4272,8 @@ export async function handleBoardRoutes(
         pushArtifactTrace(art, entry.taskId, entry.timestamp);
     }
 
-    // 3. Messages
-    for (const msg of teamMessageStore.get(teamId) || []) {
+    // 3. Messages: room posts and the caller's own mail
+    for (const msg of visibleTeamMessagesFor(hydrateTeamMessageStore(teamId), caller)) {
       entries.push({
         id: msg.id,
         timestamp: msg.createdAt,

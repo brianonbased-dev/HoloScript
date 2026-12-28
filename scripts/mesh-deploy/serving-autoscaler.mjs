@@ -91,6 +91,29 @@ const modelState = {
   healthFails: 0,
 };
 let lastHeartbeatAt = 0;
+let lastDemandAt = Date.now();
+
+/**
+ * Machines being shut down, by Vast.ai id. One leaves this list only when Vast.ai
+ * stops listing it. Nothing new is rented while the list has an entry.
+ * id -> { reason, tries }
+ */
+const leaving = new Map();
+
+/** Rent requests whose answer was lost: label -> when to stop looking for them. */
+const unsure = new Map();
+
+const HANDLE_PREFIX = 'brittney-serving-';
+/** Label and ledger handle of a machine this script rents for this model. */
+const OWN_PREFIX = `${HANDLE_PREFIX}${SERVE_MODEL.replace(/[^a-z0-9]/gi, '-').toLowerCase()}-`;
+const isOwnHandle = (handle) =>
+  handle.startsWith(OWN_PREFIX) && /^\d{13}$/.test(handle.slice(OWN_PREFIX.length));
+/** False until this process has looked for machines an earlier run left behind. */
+let recovered = DRY_RUN;
+/** Set once we are told to stop. Nothing is rented after that. */
+let stopping = false;
+/** The rent request on its way, until its ledger entry is written. */
+let renting = null;
 
 // ---------------------------------------------------------------------------
 // Util
@@ -271,7 +294,7 @@ const VLLM_ONSTART = [
   '--dtype auto --max-model-len 4096',
 ].join(' ');
 
-async function createInstance(offerId) {
+async function createInstance(offerId, label) {
   log('INFO', `creating vast.ai instance for offer ${offerId}`);
   if (DRY_RUN) {
     const fakeId = 9_999_999;
@@ -289,6 +312,8 @@ async function createInstance(offerId) {
       String(VAST_DISK_GB),
       '--ssh',
       '--raw',
+      '--label',
+      label,
       '--onstart-cmd',
       VLLM_ONSTART,
     ],
@@ -354,12 +379,59 @@ async function waitForVllmHealth(ip, port) {
   return false;
 }
 
+async function listInstances() {
+  const { stdout } = await runVastai(['show', 'instances', '--raw'], { timeoutMs: 30_000 });
+  const list = JSON.parse(stdout);
+  if (!Array.isArray(list)) throw new Error('vastai did not return an instance list');
+  return list;
+}
+
+/** Rentals this computer's ledger still has open. Throws if the ledger cannot be read. */
+async function openRentals() {
+  // check-cap also prints its JSON when it exits 1 (over cap)
+  const { stdout } = await runPy(LEDGER_SCRIPT, ['check-cap', '--cap', '100'], {
+    timeoutMs: 15_000,
+  }).catch((err) => err);
+  const open = JSON.parse(stdout || '{}').active_rentals;
+  if (!Array.isArray(open)) throw new Error('vast-spend-ledger.py did not list open rentals');
+  return open;
+}
+
+/**
+ * Destroy an instance and check that it is gone. If it is not, it stays in
+ * `leaving` and every tick tries again. The ledger closes only once it is gone.
+ */
 async function destroyVastInstance(instanceId, reason = 'autoscaler-teardown') {
+  if (DRY_RUN) {
+    log('INFO', `[DRY_RUN] destroy ${instanceId} (reason: ${reason})`);
+    return;
+  }
+  const entry = leaving.get(instanceId) ?? { reason, tries: 0 };
+  leaving.set(instanceId, entry);
+  // Callers can overlap; they share one attempt, ledger entry included.
+  entry.attempt ??= tryDestroy(instanceId, entry).finally(() => (entry.attempt = null));
+  await entry.attempt;
+}
+
+async function tryDestroy(instanceId, entry) {
+  const { reason } = entry;
   log('INFO', `destroying vast.ai instance ${instanceId} (reason: ${reason})`);
   try {
     await runVastai(['destroy', 'instance', String(instanceId)], { timeoutMs: 30_000 });
   } catch (err) {
     log('ERROR', `vastai destroy ${instanceId} failed: ${err.message}`);
+  }
+  let gone = false;
+  try {
+    const listed = (await listInstances()).find((i) => Number(i.id) === instanceId);
+    gone = !listed || listed.actual_status === 'destroyed';
+  } catch (err) {
+    log('ERROR', `could not check instance ${instanceId}: ${err.message}`);
+  }
+  if (!gone) {
+    entry.tries += 1;
+    log('ERROR', `STILL RENTED: instance ${instanceId} after ${entry.tries} shutdown attempt(s)`);
+    return;
   }
   try {
     await runPy(LEDGER_SCRIPT, ['close', '--instance-id', String(instanceId), '--reason', reason]);
@@ -367,6 +439,7 @@ async function destroyVastInstance(instanceId, reason = 'autoscaler-teardown') {
   } catch (err) {
     log('ERROR', `ledger close ${instanceId} failed (non-fatal): ${err.message}`);
   }
+  leaving.delete(instanceId);
 }
 
 // ---------------------------------------------------------------------------
@@ -429,11 +502,85 @@ async function deregisterEndpoint(endpointId) {
   log('INFO', `endpoint ${endpointId} deregistered`);
 }
 
+/**
+ * Find machines an earlier run of this script rented on this computer for this
+ * model. A warm one is watched again; any other is shut down. The Vast.ai account
+ * also holds other people's machines, so one without our own ledger entry is
+ * never touched.
+ */
+async function recover(endpoints) {
+  const open = await openRentals();
+  for (const inst of await listInstances()) {
+    const id = Number(inst.id);
+    if (leaving.has(id) || modelState.instanceId === id) continue;
+    const label = String(inst.label ?? '');
+    const handle = open.find((r) => Number(r.instance_id) === id)?.handle;
+    if (!label.startsWith(HANDLE_PREFIX) && !handle?.startsWith(HANDLE_PREFIX)) continue;
+    if (label.startsWith(HANDLE_PREFIX) && !label.startsWith(OWN_PREFIX)) continue; // other model
+    if (!isOwnHandle(label) || !(handle === label || unsure.has(label))) {
+      log(
+        'ERROR',
+        `UNKNOWN MACHINE: ${id} (${label || handle}) is not provably ours; left running`
+      );
+      continue;
+    }
+    if (!handle) {
+      const row = ['--instance-id', String(id), '--handle', label, '--dph', String(inst.dph_total)];
+      await runPy(LEDGER_SCRIPT, ['rent', ...row]).catch((err) =>
+        log('ERROR', `ledger rent record failed (non-fatal): ${err.message}`)
+      );
+    }
+    unsure.delete(label);
+    const warm = endpoints.find((e) => e.id === `vast-${id}` && e.status === 'warm');
+    if (warm && modelState.state === 'idle') {
+      log('INFO', `found our warm instance ${id} from an earlier run; watching it again`);
+      Object.assign(modelState, { state: 'warm', instanceId: id, endpointId: warm.id });
+      modelState.healthFails = 0;
+      lastDemandAt = Date.now();
+    } else {
+      log('INFO', `found our instance ${id} from an earlier run; shutting it down`);
+      await destroyVastInstance(id, 'left-by-earlier-run');
+    }
+  }
+  for (const [name, until] of unsure) if (Date.now() > until) unsure.delete(name);
+  recovered = true;
+}
+
 // ---------------------------------------------------------------------------
 // Scale-up (idle -> provisioning -> warm)
 // ---------------------------------------------------------------------------
+async function rent(offer) {
+  const label = `${OWN_PREFIX}${Date.now()}`;
+  let instanceId;
+  try {
+    instanceId = await createInstance(offer.id, label);
+  } catch (err) {
+    // The rental may exist even though the answer was lost. Look for its label.
+    unsure.set(label, Date.now() + HEALTH_POLL_MS * HEALTH_MAX_TRIES);
+    throw err;
+  }
+  modelState.instanceId = instanceId;
+  // Record rental in spend ledger immediately after instance creation
+  await runPy(LEDGER_SCRIPT, [
+    'rent',
+    '--instance-id',
+    String(instanceId),
+    '--handle',
+    label,
+    '--dph',
+    String(offer.dph_total),
+    '--gpu-name',
+    offer.gpu_name || '?',
+  ]).catch((err) => log('ERROR', `ledger rent record failed (non-fatal): ${err.message}`));
+  return instanceId;
+}
+
 async function scaleUp() {
-  if (modelState.state !== 'idle') return;
+  if (modelState.state !== 'idle' || !recovered) return;
+  if (leaving.size > 0) {
+    log('ERROR', `not renting: still shutting down ${[...leaving.keys()].join(', ')}`);
+    return;
+  }
   modelState.state = 'provisioning';
   log('INFO', 'state -> provisioning');
 
@@ -456,21 +603,9 @@ async function scaleUp() {
       return;
     }
 
-    const instanceId = await createInstance(offer.id);
-    modelState.instanceId = instanceId;
-
-    // Record rental in spend ledger immediately after instance creation
-    await runPy(LEDGER_SCRIPT, [
-      'rent',
-      '--instance-id',
-      String(instanceId),
-      '--handle',
-      `brittney-serving-${instanceId}`,
-      '--dph',
-      String(offer.dph_total),
-      '--gpu-name',
-      offer.gpu_name || '?',
-    ]).catch((err) => log('ERROR', `ledger rent record failed (non-fatal): ${err.message}`));
+    if (stopping) return;
+    renting = rent(offer);
+    const instanceId = await renting;
 
     // Wait for instance to receive a public IP
     const conn = await waitForInstanceIP(instanceId);
@@ -496,12 +631,14 @@ async function scaleUp() {
       return;
     }
 
+    if (stopping) return;
     // Register endpoint with control plane
     const hostUrl = `http://${conn.ip}:${conn.port}/v1`;
     const endpointId = await registerEndpoint(instanceId, hostUrl);
     modelState.endpointId = endpointId;
     modelState.healthFails = 0;
     lastHeartbeatAt = Date.now();
+    lastDemandAt = Date.now();
     modelState.state = 'warm';
     log('INFO', `state -> warm — endpoint ${endpointId} at ${hostUrl}`);
   } catch (err) {
@@ -551,12 +688,18 @@ async function scaleToZero(reason) {
 // Main poll tick
 // ---------------------------------------------------------------------------
 async function tick() {
+  for (const [id, { reason }] of [...leaving]) await destroyVastInstance(id, reason);
+
   // 1. Read control-plane status
   let status;
   try {
     status = await orchestratorFetch('/serve/status');
   } catch (err) {
     log('ERROR', `GET /serve/status failed: ${err.message}`);
+    // Nobody can ask for the machine now, so the idle limit still counts.
+    if (modelState.state === 'warm' && Date.now() - lastDemandAt >= IDLE_TTL_MS) {
+      await scaleToZero('idle-ttl-expired-without-status');
+    }
     return;
   }
 
@@ -566,6 +709,16 @@ async function tick() {
 
   const hasFreshDemand =
     demand && Date.now() - new Date(demand.last_want_at).getTime() < IDLE_TTL_MS;
+
+  if (hasFreshDemand) lastDemandAt = Date.now();
+
+  if (!recovered || unsure.size > 0) {
+    try {
+      await recover(endpoints);
+    } catch (err) {
+      log('ERROR', `could not look for machines from an earlier run: ${err.message}`);
+    }
+  }
 
   // 2. Heartbeat for warm endpoint
   if (modelState.state === 'warm' && modelState.endpointId) {
@@ -739,6 +892,25 @@ log(
     `gpu_class=${VAST_GPU_CLASS} min_vram=${VAST_MIN_VRAM_GB}GB max_dph=$${VAST_MAX_DPH}`
 );
 if (DRY_RUN) log('INFO', 'DRY_RUN=1 — no real vastai or orchestrator write calls');
+
+// A stopped controller watches nothing, so take the machine down with it.
+for (const sig of ['SIGINT', 'SIGTERM']) {
+  process.on(sig, async () => {
+    if (stopping) return;
+    stopping = true;
+    log('INFO', `${sig} received — shutting down our instance`);
+    await renting?.catch(() => {});
+    if (modelState.instanceId) {
+      modelState.state = 'warm';
+      await scaleToZero('controller-stopped');
+    }
+    for (let i = 0; i < 3 && leaving.size > 0; i++) {
+      await sleep(2_000);
+      for (const [id, { reason }] of [...leaving]) await destroyVastInstance(id, reason);
+    }
+    process.exit(0);
+  });
+}
 
 (async () => {
   while (true) {

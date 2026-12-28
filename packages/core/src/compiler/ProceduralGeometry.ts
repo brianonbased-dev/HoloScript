@@ -304,8 +304,8 @@ export function generateSplineGeometry(
     for (let i = 0; i < radialSegments; i++) {
       const a = ring * ringVerts + i;
       const b = a + ringVerts;
-      indices.push(a, b, a + 1);
-      indices.push(b, b + 1, a + 1);
+      indices.push(a, a + 1, b);
+      indices.push(b, a + 1, b + 1);
     }
   }
 

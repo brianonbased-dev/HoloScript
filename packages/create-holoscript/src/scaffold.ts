@@ -6,13 +6,23 @@ export interface TemplateInfo {
   name: string;
   description: string;
   dir: string;
+  /**
+   * A folder of files copied in first, before the template's own files. The
+   * three Three.js templates share one renderer, scene checker and physics
+   * (templates/_starter-three) so they cannot drift apart.
+   */
+  shared?: string;
 }
+
+/** Shared starter for the Three.js templates; see templates/_starter-three/starter/vocabulary.js. */
+export const STARTER_THREE = '_starter-three';
 
 export const TEMPLATES: TemplateInfo[] = [
   {
     name: 'hello-world',
     description: 'Interactive scene with physics — ground, cube, glowing orb',
     dir: 'hello-world',
+    shared: STARTER_THREE,
   },
   {
     name: 'instant',
@@ -21,13 +31,15 @@ export const TEMPLATES: TemplateInfo[] = [
   },
   {
     name: 'physics-playground',
-    description: 'Throwable objects, collisions, and particle effects',
+    description: 'Throwable objects and collisions weighted by mass',
     dir: 'physics-playground',
+    shared: STARTER_THREE,
   },
   {
     name: 'interactive-gallery',
-    description: 'Clickable art panels with portals and ambient audio',
+    description: 'Clickable glowing art panels and sculptures',
     dir: 'interactive-gallery',
+    shared: STARTER_THREE,
   },
   {
     name: '2d-revolution',
@@ -122,7 +134,9 @@ export function buildPackageJson(opts: PackageJsonOptions): Record<string, unkno
       // old: scaffolding v6 while the rest of the ecosystem ships v8 makes
       // `npm install @holoscript/engine` resolve a second copy of core, and the
       // install succeeds silently with two parsers and two trait registries.
-      '@holoscript/core': '^8.0.20',
+      // 8.9.0 is the oldest core the starter's scene checker has been proven
+      // against (it uses the parser plus core's ConfabulationValidator).
+      '@holoscript/core': '^8.9.0',
     } as Record<string, string>,
     devDependencies: {
       vite: '^6.0.0',

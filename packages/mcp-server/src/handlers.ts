@@ -78,7 +78,7 @@ import {
   loadTraitCategoriesFromCore,
   resolveTraitCategorySlug,
 } from './trait-categories-from-core';
-import type { SigningContext } from './holomesh/identity/signing-middleware';
+import type { SigningContext } from './holomesh-door';
 import { runForkSandboxGate, gateHoloScriptCode } from './security/fork-sandbox-gate';
 import {
   assertReentrantToolAuthorized,
@@ -954,7 +954,7 @@ export async function handleTool(
     if (authPrincipal !== undefined) {
       (args as Record<string, unknown>).__authAgentId = authPrincipal;
     }
-    const { handleHoloMeshTool } = await import('./holomesh/index');
+    const { handleHoloMeshTool } = await import('./holomesh-door');
     return handleHoloMeshTool(name, args, effectiveSigningCtx);
   }
 

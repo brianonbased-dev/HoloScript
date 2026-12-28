@@ -17,8 +17,8 @@ import type {
   HoloObjectDecl,
   HoloSpatialGroup,
   HoloValue,
-  HoloTemplate,
 } from '../parser/HoloCompositionTypes';
+import { fillTemplates } from './fillTemplates';
 import { resolveGeometry } from './render-modules/geometry-registry';
 import { resolveGeometryRole } from './render-modules/geometry-purpose';
 import { resolveSkyboxColor } from './render-modules/skybox-registry';
@@ -70,7 +70,6 @@ export interface PhysicsSimOptions {
 const DYNAMIC_TRAITS = new Set(['rigid_body', 'rigidbody', 'dynamic', 'physics_body']);
 
 export class ComputePhysicsCompiler {
-  private templatesByName: Map<string, HoloTemplate> = new Map();
   private width: number;
   private height: number;
   private steps: number;
@@ -114,9 +113,7 @@ export class ComputePhysicsCompiler {
   }
 
   compile(composition: HoloComposition): string {
-    this.templatesByName = new Map(
-      (composition.templates ?? []).map((t) => [t.name, t] as [string, HoloTemplate])
-    );
+    composition = fillTemplates(composition);
     const { bodies, statics } = this.extract(composition);
     const vp = this.viewProjection(bodies, statics);
     const clear = this.clearColor(composition);
@@ -693,14 +690,7 @@ async fn run() {
 
   // ── helpers ─────────────────────────────────────────────────────────────────
   private findProp(obj: HoloObjectDecl, key: string): HoloValue | undefined {
-    const own = obj.properties?.find((p) => p.key === key)?.value;
-    if (own !== undefined) return own as HoloValue;
-    if (obj.template) {
-      const tpl = this.templatesByName.get(obj.template);
-      const fromT = tpl?.properties?.find((p) => p.key === key)?.value;
-      if (fromT !== undefined) return fromT as HoloValue;
-    }
-    return undefined;
+    return obj.properties?.find((p) => p.key === key)?.value as HoloValue | undefined;
   }
   /** Read a `@material(...)` trait's material name (name/type/value or first key). */
   private materialTrait(obj: HoloObjectDecl): string | undefined {

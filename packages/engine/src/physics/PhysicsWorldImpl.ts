@@ -318,6 +318,33 @@ function shapeSupport(
   }
 }
 
+/** What bumping reads of a body, or of one solid piece of it. `whole` is the middle of the body a piece is in. */
+type Piece = Pick<RigidBody, 'shape' | 'position' | 'rotation' | 'inverseMass'> & { whole?: IVector3; box?: IAABB };
+/** How deep two boxes are in each other. Below nothing when they are apart. */
+function shared({ min: a, max: b }: IAABB, { min: c, max: d }: IAABB): number {
+  return Math.min(b[0] - c[0], d[0] - a[0], b[1] - c[1], d[1] - a[1], b[2] - c[2], d[2] - a[2]);
+}
+const piecesNow = new WeakMap<object, { at: string; pieces: Required<Piece>[] }>();
+
+/** A convex shape's own bounds, worked out once: a shape's points do not change. */
+const boundsOfConvex = new WeakMap<object, IAABB>();
+function convexBounds(vertices: number[]): IAABB {
+  let bounds = boundsOfConvex.get(vertices);
+  if (bounds) return bounds;
+  const empty = vertices.length < 3;
+  const min: IVector3 = empty ? [0, 0, 0] : [Infinity, Infinity, Infinity];
+  const max: IVector3 = empty ? [0, 0, 0] : [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i + 2 < vertices.length; i += 3) {
+    for (let axis = 0; axis < 3; axis++) {
+      min[axis] = Math.min(min[axis], vertices[i + axis]);
+      max[axis] = Math.max(max[axis], vertices[i + axis]);
+    }
+  }
+  bounds = { min, max };
+  boundsOfConvex.set(vertices, bounds);
+  return bounds;
+}
+
 /**
  * Minkowski difference support: support_A(d) - support_B(-d).
  * Optional body orientations are forwarded to the per-shape support function.
@@ -904,6 +931,7 @@ export class PhysicsWorldImpl implements IPhysicsWorld {
       solverIterations: config?.solverIterations ?? PHYSICS_DEFAULTS.solverIterations,
       allowSleep: config?.allowSleep ?? true,
       broadphase: config?.broadphase ?? 'aabb',
+      contactSlop: config?.contactSlop ?? 0.01,
     };
 
     this.islandDetector = new IslandDetector();
@@ -1139,12 +1167,15 @@ export class PhysicsWorldImpl implements IPhysicsWorld {
   private broadphase(): void {
     this.collisionPairs = [];
 
+    // Nothing moves while pairs are looked for, so each body's bounds are worked out once.
+    const bounds = this.bodiesArray.map((body) => this.getBodyAABB(body));
+
     // Simple O(n²) AABB check
     for (let i = 0; i < this.bodiesArray.length; i++) {
       const bodyA = this.bodiesArray[i];
       if (!bodyA.isActive) continue;
 
-      const aabbA = this.getBodyAABB(bodyA);
+      const aabbA = bounds[i];
 
       for (let j = i + 1; j < this.bodiesArray.length; j++) {
         const bodyB = this.bodiesArray[j];
@@ -1156,7 +1187,7 @@ export class PhysicsWorldImpl implements IPhysicsWorld {
         // Check collision filter
         if (!bodyA.canCollideWith(bodyB)) continue;
 
-        const aabbB = this.getBodyAABB(bodyB);
+        const aabbB = bounds[j];
 
         if (this.aabbOverlap(aabbA, aabbB)) {
           this.collisionPairs.push({ bodyA, bodyB });
@@ -1207,12 +1238,46 @@ export class PhysicsWorldImpl implements IPhysicsWorld {
     this.activeContacts = newContacts;
   }
 
+  /**
+   * The solid pieces of a body, each where it is now: itself, unless it is a compound. A piece turns
+   * with the body; a turn of its own is not followed. Kept until the body moves.
+   */
+  private piecesOf(body: Piece): Required<Piece>[] {
+    const { shape, position: whole, rotation, inverseMass } = body;
+    const at = [...whole, ...rotation].join();
+    const kept = piecesNow.get(shape);
+    if (kept?.at === at) return kept.pieces;
+    const each = shape.type === 'compound' ? shape.children : [{ shape, offset: [0, 0, 0] as IVector3 }];
+    const pieces = each.map((one) => {
+      const piece = { shape: one.shape, position: vec3Add(whole, rotateVector(one.offset, rotation)), rotation, inverseMass, whole };
+      return { ...piece, box: this.getBodyAABB(piece) };
+    });
+    piecesNow.set(shape, { at, pieces });
+    return pieces;
+  }
+
   private checkCollision(
-    bodyA: RigidBody,
-    bodyB: RigidBody
+    bodyA: Piece,
+    bodyB: Piece
   ): {
     contacts: Array<{ position: IVector3; normal: IVector3; penetration: number; impulse: number }>;
   } | null {
+    if (bodyA.shape.type === 'compound' || bodyB.shape.type === 'compound') {
+      // One contact speaks for the pair, the deepest: each would push the whole body out again.
+      let deepest: ReturnType<typeof this.checkSphereSphere> = null;
+      let deep = 0;
+      for (const piece of this.piecesOf(bodyA)) {
+        for (const other of this.piecesOf(bodyB)) {
+          // Two pieces are never deeper in each other than their boxes are.
+          const hit = shared(piece.box, other.box) > deep ? this.checkCollision(piece, other) : null;
+          if (!hit || hit.contacts[0].penetration <= deep) continue;
+          deepest = hit;
+          deep = hit.contacts[0].penetration;
+        }
+      }
+      return deepest;
+    }
+
     // ---- Fast path: sphere-sphere (exact, avoids GJK overhead) ----
     if (bodyA.shape.type === 'sphere' && bodyB.shape.type === 'sphere') {
       return this.checkSphereSphere(bodyA, bodyB);
@@ -1256,8 +1321,8 @@ export class PhysicsWorldImpl implements IPhysicsWorld {
    * Optimized sphere-sphere collision (analytic, O(1)).
    */
   private checkSphereSphere(
-    bodyA: RigidBody,
-    bodyB: RigidBody
+    bodyA: Piece,
+    bodyB: Piece
   ): {
     contacts: Array<{ position: IVector3; normal: IVector3; penetration: number; impulse: number }>;
   } | null {
@@ -1304,8 +1369,8 @@ export class PhysicsWorldImpl implements IPhysicsWorld {
    * world convention and points from the sphere body toward the box body.
    */
   private checkSphereBox(
-    sphereBody: RigidBody,
-    boxBody: RigidBody
+    sphereBody: Piece,
+    boxBody: Piece
   ): {
     contacts: Array<{ position: IVector3; normal: IVector3; penetration: number; impulse: number }>;
   } | null {
@@ -1372,8 +1437,8 @@ export class PhysicsWorldImpl implements IPhysicsWorld {
    * cylinder body.
    */
   private checkSphereCylinder(
-    sphereBody: RigidBody,
-    cylinderBody: RigidBody
+    sphereBody: Piece,
+    cylinderBody: Piece
   ): {
     contacts: Array<{ position: IVector3; normal: IVector3; penetration: number; impulse: number }>;
   } | null {
@@ -1466,8 +1531,8 @@ export class PhysicsWorldImpl implements IPhysicsWorld {
    * 3. Compute an approximate contact point on the surface between the two shapes.
    */
   private checkGJKEPA(
-    bodyA: RigidBody,
-    bodyB: RigidBody
+    bodyA: Piece,
+    bodyB: Piece
   ): {
     contacts: Array<{ position: IVector3; normal: IVector3; penetration: number; impulse: number }>;
   } | null {
@@ -1515,9 +1580,9 @@ export class PhysicsWorldImpl implements IPhysicsWorld {
     const supportPlane = (vec3Dot(supportA, normal) + vec3Dot(supportB, normal)) / 2;
     const tangentialAnchor: IVector3 =
       bodyA.inverseMass === 0 && bodyB.inverseMass > 0
-        ? posB
+        ? (bodyB.whole ?? posB)
         : bodyB.inverseMass === 0 && bodyA.inverseMass > 0
-          ? posA
+          ? (bodyA.whole ?? posA)
           : vec3Scale(vec3Add(posA, posB), 0.5);
     const contactPoint = vec3Add(
       tangentialAnchor,
@@ -1710,7 +1775,7 @@ export class PhysicsWorldImpl implements IPhysicsWorld {
 
       // Position correction (penetration resolution) — mass-weighted
       const percent = 0.8;
-      const slop = 0.01;
+      const slop = this.config.contactSlop;
       const totalInvMass = bodyA.inverseMass + bodyB.inverseMass;
       if (totalInvMass > 0) {
         const correctionMag = (Math.max(contact.penetration - slop, 0) / totalInvMass) * percent;
@@ -2122,7 +2187,13 @@ export class PhysicsWorldImpl implements IPhysicsWorld {
    * Cylinders use the tight oriented-cylinder formula documented on their
    * case below.
    */
-  private getBodyAABB(body: RigidBody): IAABB {
+  private getBodyAABB(body: Piece): IAABB {
+    if (body.shape.type === 'compound') {
+      const boxes = this.piecesOf(body).map(({ box }) => box);
+      const most = (of: (...n: number[]) => number, end: 'min' | 'max') =>
+        [0, 1, 2].map((k) => of(...boxes.map((box) => box[end][k]))) as IVector3;
+      return { min: most(Math.min, 'min'), max: most(Math.max, 'max') };
+    }
     const pos = body.position;
     let halfExtents: IVector3;
 
@@ -2206,6 +2277,19 @@ export class PhysicsWorldImpl implements IPhysicsWorld {
           h * Math.abs(A[2]) + r * Math.sqrt(Math.max(0, 1 - A[2] * A[2])),
         ];
         break;
+      }
+      case 'cone':
+        // shapeSupport keeps a cone upright whatever the body's rotation, so its bounds do too.
+        halfExtents = [body.shape.radius, body.shape.height / 2, body.shape.radius];
+        break;
+      case 'convex': {
+        // The points shapeSupport reads, as it reads them (not turned by the body). They need not
+        // sit evenly about the body's centre, so these bounds are returned as they are.
+        const { min, max } = convexBounds(body.shape.vertices);
+        return {
+          min: [pos[0] + min[0], pos[1] + min[1], pos[2] + min[2]],
+          max: [pos[0] + max[0], pos[1] + max[1], pos[2] + max[2]],
+        };
       }
       default:
         halfExtents = [1, 1, 1];

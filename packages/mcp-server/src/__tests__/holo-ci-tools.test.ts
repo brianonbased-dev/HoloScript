@@ -80,6 +80,60 @@ describe('holo-ci-tools', () => {
     );
   });
 
+  it('installs with --ignore-scripts in every job, for every repo and profile', () => {
+    for (const repo of ['brianonbased-dev/HoloScript', 'brianonbased-dev/Hololand']) {
+      for (const profile of ['quick', 'full'] as const) {
+        const { workload } = buildWorkload({ repo, sha: SHA, profile });
+        expect(workload.jobs.length).toBeGreaterThan(0);
+        for (const j of workload.jobs) {
+          const lines = String(j.command).split('\n');
+          // the prologue's install line is exactly this, once
+          expect(lines.filter((l) => l === 'pnpm install --frozen-lockfile --ignore-scripts')).toHaveLength(1);
+          // and no pnpm install line anywhere in the prologue runs install scripts
+          const prologueEnd = lines.indexOf('pnpm install --frozen-lockfile --ignore-scripts');
+          for (const l of lines.slice(0, prologueEnd + 1)) {
+            if (/^\s*pnpm install\b/.test(l)) expect(l).toContain('--ignore-scripts');
+          }
+        }
+      }
+    }
+  });
+
+
+  it('the generic install gate for an extra repo runs pnpm and npm ci with --ignore-scripts', async () => {
+    const prev = process.env.HOLOCI_EXTRA_REPOS;
+    process.env.HOLOCI_EXTRA_REPOS = JSON.stringify([{ repo: 'acme/app' }]);
+    vi.resetModules();
+    try {
+      const { buildWorkload } = await import('../holo-ci-tools');
+      const { workload } = buildWorkload({ repo: 'acme/app', sha: SHA, profile: 'quick' });
+      const install = workload.jobs.find((j) => j.id === 'install');
+      expect(install).toBeDefined();
+      const lines = String(install?.command).split('\n');
+      expect(
+        lines.some(
+          (l) =>
+            l.includes('if [ -f pnpm-lock.yaml ]') &&
+            l.includes('pnpm install --frozen-lockfile --ignore-scripts')
+        )
+      ).toBe(true);
+      expect(
+        lines.some(
+          (l) =>
+            l.includes('elif [ -f package-lock.json ]') && /npm ci --ignore-scripts/.test(l)
+        )
+      ).toBe(true);
+      for (const l of lines) {
+        if (/\bpnpm install\b/.test(l)) expect(l).toContain('--ignore-scripts');
+        if (/\bnpm ci\b/.test(l)) expect(l).toContain('--ignore-scripts');
+      }
+    } finally {
+      if (prev === undefined) delete process.env.HOLOCI_EXTRA_REPOS;
+      else process.env.HOLOCI_EXTRA_REPOS = prev;
+      vi.resetModules();
+    }
+  });
+
   it('quick profile is a strict subset of full', () => {
     const quick = buildWorkload({
       repo: 'brianonbased-dev/HoloScript',

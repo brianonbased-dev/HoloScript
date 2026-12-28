@@ -8,8 +8,12 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { resolveSecretWithLease, VaultLeaseError } from './holomesh/identity/vault-lease-registry';
-import { entitledSearchRows, mcpToolViewer } from './holomesh/entry-lookup';
+import {
+  resolveSecretWithLease,
+  VaultLeaseError,
+  entitledSearchRows,
+  mcpToolViewer,
+} from './holomesh-door';
 
 /**
  * Phase 3 wrapper around the orchestrator-knowledge-fetch API key. This is

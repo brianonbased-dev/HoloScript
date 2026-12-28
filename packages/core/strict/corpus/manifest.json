@@ -278,6 +278,18 @@
       ]
     },
     {
+      "file": "invalid/likeness-face-trait-grant.holo",
+      "errors": [
+        ["HS1011", 2, 3]
+      ]
+    },
+    {
+      "file": "invalid/likeness-body-trait-grant.holo",
+      "errors": [
+        ["HS1011", 2, 3]
+      ]
+    },
+    {
       "file": "invalid/likeness-face-no-claim.holo",
       "errors": [
         ["HS1011", 2, 3]

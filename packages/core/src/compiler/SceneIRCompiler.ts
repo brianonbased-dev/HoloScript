@@ -1,6 +1,16 @@
 import { HSPlusAST, ASTNode, HSPlusDirective, VRTraitName } from '../types';
 import type { HoloComposition, CompositionChild } from '../types/index';
-import type { HoloDomainBlock, HoloEffect, HoloValue } from '../parser/HoloCompositionTypes';
+import type { HoloDomainBlock, HoloEffect, HoloEventHandler, HoloValue } from '../parser/HoloCompositionTypes';
+import { fillTemplates } from './fillTemplates';
+import { readSceneReactions, settleSceneReactions, type SceneMoment, type SceneReaction } from './SceneReactions';
+import { settleScenePlaces, type ScenePlaceWord } from './ScenePlaces';
+import { readCuts } from './CutShape';
+import { withPlacesAsLists } from './ScenePlaceSpelling';
+import { settleSceneControls, type SceneControlsSaid } from './SceneControlWords';
+import { settleSceneWays } from './SceneWayWords';
+import type { SceneWay } from './SceneWays';
+import { sceneDoor } from './SceneDoors';
+import { isWorldMode, settleSceneCamera, settleWorldMode } from './SceneWorldMode';
 import { TraitCompositor } from '../traits/visual/TraitCompositor';
 import { ProvenanceSemiring, type ProvenanceContext } from './traits/ProvenanceSemiring';
 import {
@@ -78,6 +88,15 @@ const sceneIRNodePool = new ASTNodePool<R3FNode>(
     node.traits = undefined;
     node.directives = undefined;
     node.assetMaturity = undefined;
+    delete node.whenThen;
+    delete node.whenThenLeftOut;
+    delete node.placeLeftOut;
+    delete node.cutLeftOut;
+    delete node.ways;
+    delete node.startWay;
+    delete node.waysLeftOut;
+    delete node.controls;
+    delete node.controlsLeftOut;
   },
   0 // Was 20000 — demand-allocate instead of pre-allocating
 );
@@ -100,6 +119,30 @@ function gemResonanceConfig(config: Record<string, unknown> | undefined): Record
   };
 }
 
+/**
+ * Material keys authors write, mapped to the R3FMaterialProps names the renderer reads.
+ * Quickstart scenes and the install page write `baseColor`/`metallic`; spread raw, those
+ * reached the material under names three.js ignores and the scene drew in the default colour.
+ */
+const MATERIAL_KEY_ALIASES: ReadonlyArray<readonly [alias: string, canonical: string]> = [
+  ['baseColor', 'color'],
+  ['base_color', 'color'],
+  ['metallic', 'metalness'],
+  ['emissive_intensity', 'emissiveIntensity'],
+];
+
+/** A copy of an authored material object under renderer names; the renderer name wins if both are written. */
+function canonicalMaterialKeys(material: Record<string, unknown>): Record<string, unknown> {
+  let out: Record<string, unknown> | undefined;
+  for (const [alias, canonical] of MATERIAL_KEY_ALIASES) {
+    if (!Object.prototype.hasOwnProperty.call(material, alias)) continue;
+    out ??= { ...material };
+    if (out[canonical] === undefined) out[canonical] = material[alias];
+    delete out[alias];
+  }
+  return out ?? material;
+}
+
 export interface R3FNode {
   type: string;
   id?: string;
@@ -116,6 +159,23 @@ export interface R3FNode {
    * Defaults to 'mesh' for backward compatibility.
    */
   assetMaturity?: AssetMaturity;
+  /** What it does when clicked or pointed at (SceneReactions.ts). Absent when nothing. */
+  whenThen?: SceneReaction[];
+  /** Moments the scene asks it to react to in a way a window cannot follow. Absent when none. */
+  whenThenLeftOut?: SceneMoment[];
+  /** Words for where it stands that were not followed (ScenePlaces.ts). Absent when none. */
+  placeLeftOut?: ScenePlaceWord[];
+  /** How many of its cuts could not be made (CutShape.ts). Absent when none. */
+  cutLeftOut?: number;
+  /** On a whole scene: the Ways people may be in it, and the one they arrive in (SceneWays.ts). Absent without any. */
+  ways?: SceneWay[];
+  startWay?: string;
+  /** What is wrong with the Ways that are not among those. Absent when nothing. */
+  waysLeftOut?: string[];
+  /** On a whole scene: what its `controls` block says (SceneControlWords.ts). Absent without one. */
+  controls?: SceneControlsSaid;
+  /** What that block says that was not followed. Absent when none. */
+  controlsLeftOut?: string[];
 }
 
 /**
@@ -1980,6 +2040,113 @@ export const QUALITY_TIER_SCALES: Record<
   },
 };
 
+/** Traits whose settings `color` and `intensity` describe the object's glow (docs/traits/visual.md). */
+const GLOW_TRAITS = new Set(['glowing', 'emissive']);
+
+/**
+ * Merge a trait preset look (TraitCompositor) under the scene's own material settings.
+ *
+ * Joseph's ruling A (2026-12-21): the scene's own colours win; a trait's glow fills in only when
+ * the scene gave none. The scene's own glow is, in order: its material or plain emissive
+ * setting, the colour and intensity given to @glowing or @emissive, then the object's own colour
+ * (@glowing's documented default). A preset colour never covers the object's own colour: the
+ * renderer applies materialProps after `color`, so it would paint over it.
+ */
+function fillTraitPresetLook(
+  props: Record<string, unknown>,
+  composed: Record<string, unknown>,
+  traits: Array<Record<string, unknown>>
+): Record<string, unknown> {
+  const own: Record<string, unknown> = { ...((props.materialProps as Record<string, unknown>) ?? {}) };
+  const glowTraits = traits.filter((t) => GLOW_TRAITS.has(t.name as string));
+  for (const trait of glowTraits) {
+    const config = (trait.config ?? {}) as Record<string, unknown>;
+    if (own.emissive === undefined && typeof config.color === 'string') own.emissive = config.color;
+    if (own.emissiveIntensity === undefined && typeof config.intensity === 'number') {
+      own.emissiveIntensity = config.intensity;
+    }
+  }
+  if (
+    glowTraits.length > 0 &&
+    own.emissive === undefined &&
+    composed.emissive !== undefined &&
+    typeof props.color === 'string'
+  ) {
+    own.emissive = props.color;
+  }
+  const filled: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(composed)) {
+    if (key === 'color' && props.color != null) continue;
+    filled[key] = value;
+  }
+  // The scene's own settings are spread last, so they win over the preset.
+  return { ...filled, ...own };
+}
+
+/** What a material the scene names may say about a look. Numbers and colours only, never a picture. */
+const SCENE_MATERIAL_NUMBERS = [
+  'roughness', 'metalness', 'opacity', 'emissiveIntensity', 'transmission', 'thickness', 'ior', 'clearcoat',
+];
+
+/** The top-level `material "name" { … }` blocks of a scene, under the names a renderer reads. */
+function sceneMaterials(blocks: unknown): Map<string, Record<string, unknown>> {
+  const found = new Map<string, Record<string, unknown>>();
+  for (const block of (Array.isArray(blocks) ? blocks : []) as HoloDomainBlock[]) {
+    if (block.keyword !== 'material' || !block.name) continue;
+    const said = canonicalMaterialKeys((block.properties ?? {}) as Record<string, unknown>);
+    const look: Record<string, unknown> = {};
+    for (const key of ['color', 'emissive']) {
+      if (typeof said[key] === 'string' && /^(?:#[0-9a-f]{3,8}|[a-z]+)$/i.test(said[key] as string)) look[key] = said[key];
+    }
+    for (const key of SCENE_MATERIAL_NUMBERS) if (typeof said[key] === 'number') look[key] = said[key];
+    if (typeof look.opacity === 'number' && look.opacity < 1) look.transparent = true;
+    found.set(block.name, look);
+  }
+  return found;
+}
+
+/** Is this a box that says how thick its walls are? Drawn hollow (r3f-renderer hollowBox.ts). */
+function hasWalls(shape: string, hollow: unknown): boolean {
+  const thick = (hollow as { wall_thickness?: unknown } | undefined)?.wall_thickness;
+  return (shape === 'cube' || shape === 'box') && typeof thick === 'number' && thick > 0;
+}
+
+const LAMP_KINDS = ['directional', 'point', 'spot', 'hemisphere', 'ambient', 'area'];
+
+/** `point` or `point_light` as `point`; undefined for a word that is no lamp. */
+function lampKind(word: unknown): string | undefined {
+  return LAMP_KINDS.find((kind) => word === kind || word === `${kind}_light`);
+}
+
+/** Every way a lamp says whether it casts shadows. */
+const LAMP_SHADOW = ['castShadow', 'cast_shadow', 'castShadows', 'cast_shadows'];
+
+/** Named ways of smoothing a shadow's edge. All of them ask for shadows. */
+const SHADOW_STYLES = new Set<unknown>(['pcf', 'pcf_soft', 'soft']);
+
+/** Said of a thing itself, any of these means it is there to be seen. */
+const SEEN_WORDS = new Set([
+  'geometry', 'mesh', 'shape', 'type', 'model', 'src', 'source', 'text', 'size', 'radius', 'color', 'colour',
+  'material', 'opacity', 'emissive', 'texture', 'wireframe',
+]);
+
+/** `behavior "ProductInfo" { price: 899 }` in a sofa is something about the sofa, and not a thing beside it. */
+function isBehaviour(obj: Record<string, unknown>): boolean {
+  const said = Array.isArray(obj.properties) ? (obj.properties as { key: string; value: unknown }[]) : [];
+  return said.some(({ key, value }) => key === 'type' && value === 'behavior');
+}
+
+/** A name for its parts together, like "street lamp": it has parts, and nothing is said of a look of its own. */
+function onlyHolds(obj: Record<string, unknown>): boolean {
+  const parts = Array.isArray(obj.children) ? obj.children.filter((part) => !isBehaviour(part)) : [];
+  return parts.length > 0 && !saysItsLook(obj);
+}
+
+function saysItsLook(obj: Record<string, unknown>): boolean {
+  const said = Array.isArray(obj.properties) ? (obj.properties as { key: string }[]) : [];
+  return said.some(({ key }) => SEEN_WORDS.has(key));
+}
+
 export class SceneIRCompiler {
   // ─── Options & Quality Tier ────────────────────────────────────────────
 
@@ -1988,6 +2155,8 @@ export class SceneIRCompiler {
   private readonly _defaultLighting: boolean;
   private readonly _holomapPointCloud?: HolomapPointCloudPayload;
   private readonly _platformTarget?: CompilePlatformTarget;
+  /** The materials the scene being compiled names itself. */
+  private _sceneMaterials: ReadonlyMap<string, Record<string, unknown>> = new Map();
   private readonly compilerName: string;
 
   constructor(options: SceneIRCompilerOptions = {}) {
@@ -2269,6 +2438,7 @@ export class SceneIRCompiler {
   public compile(ast: HSPlusAST, agentToken?: string, outputPath?: string): R3FNode {
     this.validateCompilerAccess(agentToken, outputPath);
 
+    ast = withPlacesAsLists(ast);
     const root = this.compileNode(ast.root as ASTNode);
 
     if (this.hasPostProcessing(root)) {
@@ -2847,6 +3017,8 @@ export class SceneIRCompiler {
   ): R3FNode {
     this.validateCompilerAccess(agentToken, outputPath);
 
+    composition = withPlacesAsLists(composition);
+
     // A `group "X" { ... }` block sits on composition.domainBlocks, which nothing
     // below reads except for procedural blocks, so the objects inside one were
     // left out, while the .hsplus reading of the same text drew them inside their
@@ -2881,6 +3053,7 @@ export class SceneIRCompiler {
       const platformMixin = new PlatformConditionalCompilerMixin();
       composition = platformMixin.filterForPlatform(composition, this._platformTarget);
     }
+    composition = fillTemplates(composition);
 
     const root = sceneIRNodePool.acquire();
     root.type = 'group';
@@ -2889,6 +3062,8 @@ export class SceneIRCompiler {
     root.children = [];
     root.traits = new Map();
     root.directives = [];
+
+    this._sceneMaterials = sceneMaterials(composition.domainBlocks);
 
     // Build template map for trait merging
     const templateMap = new Map<string, CompositionChild>();
@@ -3057,6 +3232,15 @@ export class SceneIRCompiler {
     >;
     for (const block of domainBlocks) {
       const kw = (block.keyword ?? '').toLowerCase();
+      if (kw === 'portal') {
+        const id = block.name ? escapeStringValue(block.name, 'JSX') : undefined;
+        root.children!.push(sceneDoor(id, (block.properties ?? {}) as Record<string, unknown>));
+        continue;
+      }
+      if (kw === 'controls') {
+        settleSceneControls(root, (block.properties ?? {}) as Record<string, unknown>);
+        continue;
+      }
       const isProcedural =
         block.domain === 'procedural' ||
         kw === 'scatter' ||
@@ -3071,6 +3255,11 @@ export class SceneIRCompiler {
 
     this.injectHolomapPointCloud(root);
     this.injectDefaultLighting(root);
+    settleSceneWays(root, composition);
+    settleSceneReactions(root);
+    if (isWorldMode(composition.environment)) settleWorldMode(root);
+    settleScenePlaces(root);
+    settleSceneCamera(root);
     return root;
   }
 
@@ -3105,7 +3294,7 @@ export class SceneIRCompiler {
       for (const prop of light.properties as CompositionChild[]) {
         const key = prop.key as string;
         const value = prop.value;
-        if (key === 'cast_shadow' || key === 'castShadow') {
+        if (LAMP_SHADOW.includes(key)) {
           props.castShadow = value;
         } else if (key === 'ground_color' || key === 'groundColor') {
           props.groundColor = value;
@@ -3218,6 +3407,14 @@ export class SceneIRCompiler {
       }
     }
 
+    // Shadows for the whole scene. Kept on the Environment node, for the renderer to follow.
+    const shadows: { shadows?: boolean } =
+      typeof envProps.shadows === 'boolean'
+        ? { shadows: envProps.shadows }
+        : SHADOW_STYLES.has(envProps.shadows)
+          ? { shadows: true }
+          : {};
+
     // Environment preset (skybox or preset name)
     const presetName = (envProps.skybox || envProps.preset) as string | undefined;
     if (presetName) {
@@ -3227,6 +3424,7 @@ export class SceneIRCompiler {
           this.createNode('Environment', {
             background: true,
             preset: preset.envPreset || presetName,
+            ...shadows,
           })
         );
 
@@ -3294,7 +3492,7 @@ export class SceneIRCompiler {
           );
         }
       } else {
-        nodes.push(this.createNode('Environment', { background: true, preset: presetName }));
+        nodes.push(this.createNode('Environment', { background: true, preset: presetName, ...shadows }));
       }
     } else {
       // No skybox or preset: the block still sets the scene's lighting. The
@@ -3303,7 +3501,7 @@ export class SceneIRCompiler {
       // a node with its default HDRI preset ("studio"), where a tree without one
       // gets the viewport's own fallback ("apartment") instead. Emit the same
       // node, so both readings light the scene the same way.
-      nodes.push(this.createNode('Environment', {}));
+      nodes.push(this.createNode('Environment', { ...shadows }));
     }
 
     // Explicit ambient_light
@@ -3337,45 +3535,8 @@ export class SceneIRCompiler {
   ): R3FNode {
     const props: Record<string, unknown> = {};
     let geometryType = 'cube';
-
-    // Merge template traits onto the object if it uses a template
-    if (obj.template && templateMap) {
-      const tmpl = templateMap.get(obj.template as string) as Record<string, unknown> | undefined;
-      if (tmpl) {
-        // Merge template traits (object's own traits take precedence)
-        const tmplTraits = tmpl.traits as Array<Record<string, unknown>> | undefined;
-        if (tmplTraits && Array.isArray(tmplTraits)) {
-          const existingTraitNames = new Set(
-            ((obj.traits as Array<Record<string, unknown>>) || []).map(
-              (t: Record<string, unknown>) => t.name as string
-            )
-          );
-          obj.traits = [
-            ...tmplTraits.filter(
-              (t: Record<string, unknown>) => !existingTraitNames.has(t.name as string)
-            ),
-            ...((obj.traits as unknown[]) || []),
-          ];
-        }
-        // Merge template properties (object's own properties take precedence)
-        const tmplProps = tmpl.properties as Array<Record<string, unknown>> | undefined;
-        if (tmplProps && Array.isArray(tmplProps)) {
-          const existingKeys = new Set(
-            ((obj.properties as Array<Record<string, unknown>>) || []).map(
-              (p: Record<string, unknown>) => p.key as string
-            )
-          );
-          const mergedProps = tmplProps
-            .filter((p: Record<string, unknown>) => !existingKeys.has(p.key as string))
-            .map((p: Record<string, unknown>) => ({
-              type: 'ObjectProperty',
-              key: p.key,
-              value: p.value,
-            }));
-          obj.properties = [...mergedProps, ...((obj.properties as unknown[]) || [])];
-        }
-      }
-    }
+    let sceneMaterialColor: unknown;
+    const cuts: Record<string, unknown>[] = [];
 
     // Expand spread expressions in properties (for HoloComposition format)
     if (obj.properties && Array.isArray(obj.properties)) {
@@ -3418,12 +3579,10 @@ export class SceneIRCompiler {
           const valStr = value as string;
           if (['text', 'sparkles', 'portal', 'audio'].includes(valStr)) {
             geometryType = valStr;
-          } else if (
-            ['directional', 'point', 'spot', 'hemisphere', 'ambient', 'area'].includes(valStr)
-          ) {
-            // Light-type shorthand: type: "directional" implies a light
+          } else if (lampKind(valStr)) {
+            // Light-type shorthand: type: "directional" (or "directional_light") implies a light
             geometryType = 'light';
-            props.lightType = valStr;
+            props.lightType = lampKind(valStr);
           } else {
             props[key] = value;
           }
@@ -3447,7 +3606,11 @@ export class SceneIRCompiler {
           props.fontSize = value;
         } else if (key === 'material') {
           const currentMaterialProps = (props.materialProps || {}) as Record<string, unknown>;
-          if (typeof value === 'string' && MATERIAL_PRESETS[value]) {
+          const own = typeof value === 'string' ? this._sceneMaterials.get(value) : undefined;
+          if (own) {
+            props.materialProps = { ...own, ...currentMaterialProps };
+            sceneMaterialColor = own.color;
+          } else if (typeof value === 'string' && MATERIAL_PRESETS[value]) {
             props.materialProps = { ...MATERIAL_PRESETS[value], ...currentMaterialProps };
           } else if (typeof value === 'object' && value !== null) {
             const valObj = value as Record<string, unknown>;
@@ -3460,11 +3623,11 @@ export class SceneIRCompiler {
               const { preset: _, ...rest } = valObj;
               props.materialProps = {
                 ...MATERIAL_PRESETS[valObj.preset],
-                ...rest,
+                ...canonicalMaterialKeys(rest),
                 ...currentMaterialProps,
               };
             } else {
-              props.materialProps = { ...currentMaterialProps, ...valObj };
+              props.materialProps = { ...currentMaterialProps, ...canonicalMaterialKeys(valObj) };
             }
           }
         } else if (key === 'roughness' || key === 'metalness' || key === 'metallic') {
@@ -3507,6 +3670,8 @@ export class SceneIRCompiler {
         } else if (key === 'promoteUrl' || key === 'promote_url') {
           // GLTF URL for draft→mesh promotion
           props.promoteUrl = value;
+        } else if (key === 'cut' && value && typeof value === 'object' && !Array.isArray(value)) {
+          cuts.push(this.resolveValue(value) as Record<string, unknown>);
         } else if (key === 'collisionShape' || key === 'collision_shape') {
           // Explicit collision proxy shape override
           props.collisionShape = value;
@@ -3514,6 +3679,12 @@ export class SceneIRCompiler {
           props[key] = this.resolveValue(value);
         }
       }
+    }
+
+    // A thing's own colour wins over the colour of a material the scene names.
+    if (sceneMaterialColor !== undefined && props.color !== undefined) {
+      const look = props.materialProps as Record<string, unknown>;
+      if (look.color === sceneMaterialColor) delete look.color;
     }
 
     // Apply traits from .holo format
@@ -3576,13 +3747,13 @@ export class SceneIRCompiler {
             const { preset: _, ...rest } = trait.config;
             props.materialProps = {
               ...MATERIAL_PRESETS[presetName],
-              ...rest,
+              ...canonicalMaterialKeys(rest),
               ...(props.materialProps as Record<string, unknown>),
             };
           } else {
             props.materialProps = {
               ...(props.materialProps as Record<string, unknown>),
-              ...trait.config,
+              ...canonicalMaterialKeys((trait.config ?? {}) as Record<string, unknown>),
             };
           }
         } else if (name === 'networked') {
@@ -3842,18 +4013,24 @@ export class SceneIRCompiler {
 
     // ── Batch composition: apply multi-trait visual rules ────────────
     // Uses TraitCompositor for layer-ordered merge with suppression,
-    // requirement, additive, and multi-trait merge rules.
+    // requirement, additive, and multi-trait merge rules. The preset look fills in only
+    // what the scene left out (scene-ir-trait-presets.test.ts).
     if (obj.traits && Array.isArray(obj.traits)) {
-      const traitNames = (obj.traits as Array<Record<string, unknown>>).map(
-        (t: Record<string, unknown>) => t.name as string
-      );
+      const traits = obj.traits as Array<Record<string, unknown>>;
+      const traitNames = traits.map((t: Record<string, unknown>) => t.name as string);
       const compositor = new TraitCompositor();
       const composedMaterial = compositor.compose(traitNames);
+      // A box with walls of its own is hollow for real, not a solid one you can see into.
+      if (hasWalls(geometryType, props.hollow)) {
+        delete composedMaterial.transparent;
+        delete composedMaterial.opacity;
+      }
       if (Object.keys(composedMaterial).length > 0) {
-        props.materialProps = {
-          ...(props.materialProps as Record<string, unknown>),
-          ...composedMaterial,
-        };
+        props.materialProps = fillTraitPresetLook(
+          props,
+          composedMaterial as Record<string, unknown>,
+          traits
+        );
       }
     }
 
@@ -3887,6 +4064,11 @@ export class SceneIRCompiler {
       };
       type = lightMapping[lightType as string] || 'directionalLight';
       delete props.lightType;
+      // The same as in a light block: any spelling, and sun and spot lamps cast unless told not to.
+      const said = LAMP_SHADOW.find((word) => props[word] !== undefined);
+      const casts = said ? props[said] : type === 'directionalLight' || type === 'spotLight';
+      for (const word of LAMP_SHADOW) delete props[word];
+      if (said || casts) props.castShadow = casts;
     } else if (geometryType === 'text') {
       type = 'Text';
     } else if (geometryType === 'sparkles') {
@@ -3905,6 +4087,11 @@ export class SceneIRCompiler {
     } else {
       type = 'mesh';
       props.hsType = geometryType;
+      if (isBehaviour(obj)) props.visible = false;
+      else if (geometryType === 'cube' && onlyHolds(obj)) props.holds = true;
+      // What it is made with is not here: a gap, which the reader names, and not a box.
+      else if (obj.template && !templateMap?.has(obj.template as string) && !saysItsLook(obj)) props.visible = false;
+      else if (obj.notAPartOf) Object.assign(props, { visible: false, notAPartOf: obj.notAPartOf });
       if (!props.args) {
         const size = typeof props.size === 'number' ? props.size : 1;
         props.args = this.getGeometryArgs(geometryType, { size });
@@ -3912,6 +4099,16 @@ export class SceneIRCompiler {
     }
 
     const r3fNode = this.createNode(type, props, obj.name as string | undefined);
+
+    const { whenThen, leftOut } = readSceneReactions(obj.keptHandlers as HoloEventHandler[] | undefined);
+    if (whenThen.length) r3fNode.whenThen = whenThen;
+    if (leftOut.length) r3fNode.whenThenLeftOut = [...new Set(leftOut)];
+
+    if (cuts.length) {
+      const made = readCuts(geometryType, props, cuts);
+      if (made.cuts.length) props.cut = made.cuts;
+      if (made.left) r3fNode.cutLeftOut = made.left;
+    }
 
     // Set asset maturity from @draft trait or explicit maturity property
     if (props.draftMode) {
@@ -3926,7 +4123,7 @@ export class SceneIRCompiler {
 
     if (obj.children && Array.isArray(obj.children)) {
       for (const child of obj.children) {
-        r3fNode.children!.push(this.compileObjectDecl(child as Record<string, unknown>));
+        r3fNode.children!.push(this.compileObjectDecl({ ...(child as Record<string, unknown>) }, templateMap));
       }
     }
 
@@ -4171,6 +4368,13 @@ export class SceneIRCompiler {
           props.scale = Array.isArray(prop.value)
             ? prop.value
             : [prop.value, prop.value, prop.value];
+        // A group can move as a whole (SceneMotion.ts), like a single object.
+        else if (
+          prop.key === 'animate' ||
+          prop.key === 'animSpeed' ||
+          prop.key === 'animAmplitude'
+        )
+          props[prop.key] = this.resolveValue(prop.value);
         else if (prop.key === 'stagger') {
           const n = Number(prop.value);
           if (Number.isFinite(n)) {

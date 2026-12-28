@@ -358,6 +358,7 @@ export {
   type HybridKeyPair,
   type CompositeSignature,
   type CompositeVerificationResult,
+  type AlgorithmVerifyStatus,
 
   // Interfaces
   type ICryptoProvider,

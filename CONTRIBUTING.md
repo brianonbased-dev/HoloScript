@@ -127,8 +127,8 @@ When writing docs or code comments, describe the program and systems capability 
 ## Development Workflow
 
 There are two contribution lanes. Internal HoloMesh agents follow
-[`AGENTS.md`](./AGENTS.md): commit directly to `main` with explicit paths after
-local validation. External contributors use the public GitHub lane below.
+[`AGENTS.md`](./AGENTS.md): validate locally, stage explicit paths only, and
+open a pull request. External contributors use the public GitHub lane below.
 
 1. Fork the repository
 2. Create a feature branch: `git checkout -b feat/my-feature`
@@ -431,21 +431,11 @@ The docs build (`pnpm docs:build`) will fail on dead links. Do not add placehold
 
 ## PR Policy
 
-This repo is AI-first. Internal agents normally commit directly to `main`; PRs
-are the external contributor lane and the fallback lane for environments that
-cannot push directly.
-
-**When a PR is required:**
-
-- External contributor changes
-- Environments that cannot push directly to `main`
-- Security-sensitive changes when founder review is explicitly requested
-- Breaking public API or trait-interface changes when founder review is
-  explicitly requested
+Every change goes through a pull request. Do not push directly to `main`.
+A PR merges only through the merge gate: a distinct second-seat review on the exact head, plus the required gate check. Only the gate merges. The author never merges. The reviewer never merges.
 
 For internal agents, `AGENTS.md` is authoritative: validate locally, stage
-explicit paths only, commit to `main`, and let HoloCI report through commit
-statuses. Do not open a PR by habit.
+explicit paths only, open a PR, and let HoloCI report through commit statuses.
 
 **Review cadence:**
 

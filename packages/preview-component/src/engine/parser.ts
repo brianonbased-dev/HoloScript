@@ -143,7 +143,7 @@ export function parseHoloScript(source: string): ParseResult {
     const offsetMatch = props.match(/textureOffset\s*:\s*\[([^\]]+)\]/);
 
     // Animation
-    const animMatch = props.match(/animate\s*:\s*['"](\w+)['"]/);
+    const animMatch = props.match(/animate\s*:\s*['"]([\w-]+)['"]/);
     const animSpeedMatch = props.match(/animSpeed\s*:\s*([\d.]+)/);
     const animAmpMatch = props.match(/animAmplitude\s*:\s*([\d.]+)/);
     const animRadiusMatch = props.match(/animRadius\s*:\s*([\d.]+)/);

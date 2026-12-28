@@ -33,7 +33,7 @@ import {
   requireCapability,
   type SigningContext,
   type RequireCapabilityOptions,
-} from './holomesh/identity/signing-middleware';
+} from './holomesh-door';
 import { interceptToolCall, type PolicyInterceptorResult } from './policy/PolicyInterceptor';
 import { isTrustedLocalCaller } from './security/tool-scopes';
 import { randomUUID } from 'crypto';

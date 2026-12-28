@@ -36,6 +36,7 @@ export type TokenType =
   | 'MINUS'
   | 'STAR'
   | 'SLASH'
+  | 'PERCENT'
   | 'LESS'
   | 'GREATER'
   | 'LESS_EQUALS'

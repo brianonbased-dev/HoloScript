@@ -5,7 +5,6 @@
  * V2 adds persistent peer store, health tracking, orchestrator bootstrap, peer gossip
  * propagation, and CRDT delta exchange via HTTP POST.
  */
-import { AgentCard } from '../a2a.js';
 import { HoloMeshWorldState } from './crdt-sync.js';
 import type { HoloMeshOrchestratorClient } from './orchestrator-client.js';
 import type {
@@ -185,7 +184,7 @@ export class HoloMeshDiscovery {
       const response = await fetch(`${peerUrl}/.well-known/agent-card.json`);
       if (!response.ok) return false;
 
-      const card: AgentCard = await response.json();
+      const card = (await response.json()) as { id: string; name: string };
 
       // Attempt handshake by asserting Proof-of-Play capability
       const isSpatial = await this.verifyProofOfPlayCapability(peerUrl);

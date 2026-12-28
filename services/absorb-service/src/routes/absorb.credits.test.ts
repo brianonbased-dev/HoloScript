@@ -47,7 +47,8 @@ const ledger = vi.hoisted(() => {
   }
 
   async function requireCreditsImpl(userId: string, opType: string) {
-    const costCents = opType === 'absorb_shallow' ? SHALLOW_CENTS : opType === 'query_with_llm' ? 0 : 0;
+    const costCents =
+      opType === 'absorb_shallow' ? SHALLOW_CENTS : opType === 'query_with_llm' ? 0 : 0;
     const balance = readBalance(userId);
     if (balance < costCents) {
       return {
@@ -69,11 +70,19 @@ const ledger = vi.hoisted(() => {
       requireCredits.mockImplementation(requireCreditsImpl);
     },
     requireCredits,
-    deductCredits: vi.fn(async (userId: string, cents: number) => {
+    deductCredits: vi.fn(async (
+      userId: string,
+      cents: number,
+      _d?: string,
+      _m?: Record<string, unknown>,
+      opts?: { allowOverdraft?: boolean }
+    ) => {
       if (state.hold) await state.hold();
       if (state.forceEmptyDebit) return null;
       const balance = readBalance(userId);
-      if (balance < cents) return null;
+      // The real debit's rule: refused when short, unless it settles work
+      // that already ran (allowOverdraft), which leaves the balance owed.
+      if (balance < cents && !opts?.allowOverdraft) return null;
       const next = balance - cents;
       writeBalance(userId, next);
       state.debited += cents;
@@ -160,8 +169,12 @@ let query: Handler;
 beforeAll(async () => {
   const { absorbRouter } = await import('./absorb.js');
   const stack = (absorbRouter as unknown as { stack: RouteLayer[] }).stack;
-  const scanRoute = stack.find((layer) => layer.route?.path === '/scan' && layer.route.methods.post)?.route;
-  const queryRoute = stack.find((layer) => layer.route?.path === '/query' && layer.route.methods.post)?.route;
+  const scanRoute = stack.find(
+    (layer) => layer.route?.path === '/scan' && layer.route.methods.post
+  )?.route;
+  const queryRoute = stack.find(
+    (layer) => layer.route?.path === '/query' && layer.route.methods.post
+  )?.route;
   if (!scanRoute || !queryRoute) throw new Error('scan or query route is missing');
   scan = scanRoute.stack[scanRoute.stack.length - 1].handle;
   query = queryRoute.stack[queryRoute.stack.length - 1].handle;
@@ -169,9 +182,15 @@ beforeAll(async () => {
   // Load the engine once, before two scans run together. A pair of first-time
   // imports racing each other can miss the mock and fail the scan before the
   // charge, which is not the race this file is about.
+  ledger.state.byUser.set('99999999-9999-4999-8999-999999999999', SHALLOW_CENTS);
   const warmup = mockRes();
+  ledger.state.balance = SHALLOW_CENTS;
   await scan(
-    { body: { path: '/repo/warmup', shallow: true } } as unknown as Request,
+    {
+      body: { path: '/repo/warmup', shallow: true, projectId: 'p-warmup' },
+      authenticated: true,
+      userId: '99999999-9999-4999-8999-999999999999',
+    } as unknown as Request,
     warmup as unknown as Response
   );
   if (warmup._status !== 200) {
@@ -215,24 +234,58 @@ beforeEach(() => {
 });
 
 describe('POST /scan when two scans share a balance that covers one', () => {
-  it('two concurrent scans with money for only one: exactly one is delivered and charged', async () => {
+  it('N4 default cap (1, pending Treasurer): the second parallel scan waits, then is refused (402); nothing owed', async () => {
+    const mod = await import('./absorb.js');
+    expect(mod.ABSORB_MAX_PARALLEL_SCANS_PER_ACCOUNT).toBe(1);
+    ledger.state.balance = SHALLOW_CENTS;
+    const first = mockRes();
+    const second = mockRes();
+    await Promise.all([
+      scan(scanReq('/repo/n4-one'), first as unknown as Response),
+      scan(scanReq('/repo/n4-two'), second as unknown as Response),
+    ]);
+    expect([first._status, second._status].sort()).toEqual([200, 402]);
+    expect(ledger.state.debited).toBe(SHALLOW_CENTS);
+    expect(ledger.state.balance).toBe(0);
+  });
+
+  it('N4 cap holds at N: with cap 3, four parallel scans owe at most (3 - 1) prices', async () => {
+    const mod = await import('./absorb.js');
+    mod.__setParallelScanCapForTests(3);
+    try {
+      ledger.state.balance = SHALLOW_CENTS;
+      const rs = [mockRes(), mockRes(), mockRes(), mockRes()];
+      await Promise.all(rs.map((r, i) => scan(scanReq('/repo/cap-' + i), r as unknown as Response)));
+      expect(ledger.state.balance).toBeGreaterThanOrEqual(-2 * SHALLOW_CENTS);
+      expect(rs.filter((r) => r._status === 402).length).toBeGreaterThanOrEqual(1);
+    } finally {
+      mod.__setParallelScanCapForTests(mod.ABSORB_MAX_PARALLEL_SCANS_PER_ACCOUNT);
+    }
+  });
+
+  it('with cap 2 (Treasurer may raise it), both passed the reserve check before starting: both finish, both are charged, the account is left owing', async () => {
+    const mod = await import('./absorb.js');
+    mod.__setParallelScanCapForTests(2);
     ledger.state.balance = SHALLOW_CENTS;
 
-    // Both scans must pass the balance look before either charge lands.
-    // That is the gap the customer can fall through.
+    // Both scans pass the balance check before either charge lands. A scan
+    // that was allowed to start finishes, and its settle always lands
+    // (CoS/Treasurer, #617): the second leaves a balance owed. Nothing free.
     let arrived = 0;
     let waiting: Array<() => void> = [];
     ledger.state.hold = () =>
       new Promise((resolve, reject) => {
-        const timer = setTimeout(() => reject(new Error('the other scan never reached the charge')), 3000);
+        const timer = setTimeout(
+          () => reject(new Error('the other scan never reached the charge')),
+          3000
+        );
         const go = () => {
           clearTimeout(timer);
           resolve();
         };
         arrived += 1;
         if (arrived >= 2) {
-          const rest = waiting.splice(0);
-          for (const release of rest) release();
+          for (const release of waiting.splice(0)) release();
           go();
         } else {
           waiting.push(go);
@@ -245,51 +298,37 @@ describe('POST /scan when two scans share a balance that covers one', () => {
       scan(scanReq('/repo/one'), first as unknown as Response),
       scan(scanReq('/repo/two'), second as unknown as Response),
     ]);
-
     const responses = [first, second];
-    const delivered = responses.filter((res) => res._status === 200);
-    const refused = responses.filter((res) => res._status === 402);
-    const summary = responses.map((res) => ({ status: res._status, body: res._json }));
+    const summary = JSON.stringify(responses.map((r) => ({ status: r._status, body: r._json })));
+    expect(ledger.requireCredits, summary).toHaveBeenCalledTimes(2);
+    expect(ledger.deductCredits, summary).toHaveBeenCalledTimes(2);
+    expect(responses.map((r) => r._status), summary).toEqual([200, 200]);
+    for (const r of responses) expect(r._json).toMatchObject({ cost: SHALLOW_CENTS, cached: false });
+    expect(ledger.state.debited).toBe(2 * SHALLOW_CENTS);
+    expect(ledger.state.balance).toBe(-SHALLOW_CENTS);
+    const owed = responses.map((r) => r._json?.balanceOwedCents).filter((v) => v !== undefined);
+    expect(owed).toEqual([SHALLOW_CENTS]);
+    mod.__setParallelScanCapForTests(mod.ABSORB_MAX_PARALLEL_SCANS_PER_ACCOUNT);
+  });
 
-    // Both scans got past the balance look and into the charge. A refusal
-    // from the look alone would not call the charge, and would miss the bug.
-    expect(ledger.requireCredits, JSON.stringify(summary)).toHaveBeenCalledTimes(2);
-    expect(ledger.deductCredits, JSON.stringify(summary)).toHaveBeenCalledTimes(2);
-    expect(delivered, JSON.stringify(summary)).toHaveLength(1);
-    expect(refused, JSON.stringify(summary)).toHaveLength(1);
-    expect(delivered[0]._json).toMatchObject({
-      cost: SHALLOW_CENTS,
-      cached: false,
-    });
-    expect(typeof delivered[0]._json?.graphId).toBe('string');
-    expect(refused[0]._json).toEqual({ error: 'Not enough credits for this scan.' });
-    expect(refused[0]._json).not.toHaveProperty('cost');
-    expect(refused[0]._json).not.toHaveProperty('graphId');
-
-    const reportedCost = responses.reduce((sum, res) => {
-      const cost = res._json?.cost;
-      return sum + (typeof cost === 'number' ? cost : 0);
-    }, 0);
-    expect(reportedCost).toBe(ledger.state.debited);
-    expect(ledger.state.debited).toBe(SHALLOW_CENTS);
-    expect(ledger.state.balance).toBe(0);
-    expect(ledger.state.wentNegative).toBe(false);
-    expect(ledger.state.balance).toBeGreaterThanOrEqual(0);
+  it('a balance too short before the start is refused (402) and the scan never runs', async () => {
+    ledger.state.balance = SHALLOW_CENTS - 1;
+    const res = mockRes();
+    await scan(scanReq('/repo/short'), res as unknown as Response);
+    expect(res._status).toBe(402);
+    expect(res._json).not.toHaveProperty('graphId');
+    expect(ledger.deductCredits).not.toHaveBeenCalled();
+    expect(ledger.state.debited).toBe(0);
   });
 });
 
 describe('POST /scan saved result is only for the account that paid', () => {
-  it('a caller with no credits does not receive another caller\'s saved scan', async () => {
+  it("a caller with no credits does not receive another caller's saved scan", async () => {
     const path = '/repo/paid-by-a';
     ledger.state.byUser.set(USER, SHALLOW_CENTS);
     ledger.state.byUser.set(USER_B, 0);
-    // B is allowed past the balance look so the empty charge is what
-    // refuses them. The saved scan must not skip that charge.
-    ledger.requireCredits.mockImplementation(async (userId: string, opType: string) => ({
-      userId,
-      costCents: opType === 'absorb_shallow' ? SHALLOW_CENTS : 0,
-      operationType: opType,
-    }));
+    // B cannot cover the price: refused before the scan, and the saved scan
+    // A paid for is not handed over.
 
     const paid = mockRes();
     await scan(scanReq(path, USER), paid as unknown as Response);
@@ -301,10 +340,11 @@ describe('POST /scan saved result is only for the account that paid', () => {
     const refused = mockRes();
     await scan(scanReq(path, USER_B), refused as unknown as Response);
     expect(refused._status).toBe(402);
-    expect(refused._json).toEqual({ error: 'Not enough credits for this scan.' });
+    expect(refused._json).toMatchObject({ error: 'Insufficient credits' });
     expect(refused._json).not.toHaveProperty('cost');
     expect(refused._json).not.toHaveProperty('graphId');
     expect(refused._json).not.toEqual(expect.objectContaining({ graphId: paidGraph }));
+    expect(ledger.deductCredits).toHaveBeenCalledTimes(1);
     expect(ledger.readBalance(USER_B)).toBe(0);
     expect(ledger.state.debited).toBe(SHALLOW_CENTS);
   });
@@ -331,7 +371,7 @@ describe('POST /scan saved result is only for the account that paid', () => {
     expect(ledger.readBalance(USER)).toBe(0);
   });
 
-  it('a caller with no account is not given a scan someone else paid for', async () => {
+  it('a caller with no account is refused (401), not given a scan someone else paid for', async () => {
     const path = '/repo/not-for-strangers';
     ledger.state.byUser.set(USER, SHALLOW_CENTS);
 
@@ -345,19 +385,53 @@ describe('POST /scan saved result is only for the account that paid', () => {
       { body: { path, shallow: true } } as unknown as Request,
       stranger as unknown as Response
     );
-    expect(stranger._status).toBe(200);
-    expect(stranger._json).toMatchObject({ cost: 0, cached: false });
-    expect(stranger._json?.graphId).not.toBe(paidGraph);
+    // #623 (no free scans): no account is refused before any scan or cache read.
+    expect(stranger._status).toBe(401);
+    expect(stranger._json?.error).toBe('account_required');
+    expect(stranger._json).not.toHaveProperty('graphId');
+    expect(paidGraph).toBeTruthy();
     expect(ledger.deductCredits).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('/scan of a server folder without projectId (#623: refused, never free)', () => {
+  it('is refused with 400 project_required and charges nothing', async () => {
+    ledger.state.byUser.set(USER, SHALLOW_CENTS);
+    const res = mockRes();
+    await scan(
+      {
+        body: { path: '/repo/folder-no-project', shallow: true },
+        authenticated: true,
+        userId: USER,
+      } as unknown as Request,
+      res as unknown as Response
+    );
+    expect(res._status).toBe(400);
+    expect(res._json?.error).toBe('project_required');
+    expect(res._json).not.toHaveProperty('cost');
+    expect(ledger.deductCredits).not.toHaveBeenCalled();
+  });
+
+  it('no key (unauthenticated, or not a user account) is refused (401) before any scan or charge', async () => {
+    for (const who of [{}, { authenticated: false }, { authenticated: true, userId: 'orchestrator:key' }]) {
+      const res = mockRes();
+      await scan({ body: { path: '/repo/no-key', shallow: true }, ...who } as unknown as Request, res as unknown as Response);
+      expect(res._status).toBe(401);
+      expect(res._json?.error).toBe('account_required');
+    }
+    expect(ledger.requireCredits).not.toHaveBeenCalled();
+    expect(ledger.deductCredits).not.toHaveBeenCalled();
   });
 });
 
 describe('POST /query when the charge comes back empty', () => {
   it('a query whose charge comes back empty is refused and reports no cost', async () => {
+    ledger.state.byUser.set(USER, SHALLOW_CENTS);
     const seeded = mockRes();
+    ledger.state.balance = SHALLOW_CENTS;
     await scan(
       {
-        body: { path: '/repo/already-scanned', shallow: true },
+        body: { path: '/repo/already-scanned', shallow: true, projectId: PROJECT },
         authenticated: true,
         userId: USER,
       } as unknown as Request,
@@ -366,7 +440,11 @@ describe('POST /query when the charge comes back empty', () => {
     expect(seeded._status).toBe(200);
     const graphId = seeded._json?.graphId;
     expect(typeof graphId).toBe('string');
-    expect(ledger.state.debited).toBe(0);
+    // #623: the seeding folder scan is itself charged (no free scans).
+    expect(ledger.state.debited).toBe(SHALLOW_CENTS);
+    const debitedBefore = ledger.state.debited;
+    ledger.deductCredits.mockClear();
+    ledger.requireCredits.mockClear();
 
     ledger.state.balance = 0;
     ledger.state.forceEmptyDebit = true;
@@ -387,7 +465,7 @@ describe('POST /query when the charge comes back empty', () => {
     expect(res._json).toEqual({ error: 'Not enough credits for this query.' });
     expect(res._json).not.toHaveProperty('cost');
     expect(res._json).not.toHaveProperty('results');
-    expect(ledger.state.debited).toBe(0);
+    expect(ledger.state.debited).toBe(debitedBefore);
     expect(ledger.state.balance).toBe(0);
     expect(ledger.state.wentNegative).toBe(false);
   });

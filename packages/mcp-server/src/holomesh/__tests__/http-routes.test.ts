@@ -87,7 +87,9 @@ const mockClient = {
   discoverPeers: vi.fn().mockResolvedValue([]),
   queryKnowledge: vi.fn().mockResolvedValue([]),
   contributeKnowledge: vi.fn().mockResolvedValue(1),
-  contributeKnowledgeDetailed: vi.fn().mockResolvedValue({ synced: 1, accepted: true, status: 200, reason: null }),
+  contributeKnowledgeDetailed: vi
+    .fn()
+    .mockResolvedValue({ synced: 1, accepted: true, status: 200, reason: null }),
   getAgentCard: vi.fn().mockResolvedValue(null),
   getAgentReputation: vi.fn().mockResolvedValue({
     score: 10,
@@ -112,8 +114,8 @@ vi.mock('../orchestrator-client', () => ({
 
 const mockCreateMoltbookPost = vi.fn();
 
-vi.mock('../../moltbook/moltbook-post.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../moltbook/moltbook-post.js')>()),
+vi.mock('../moltbook-post', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../moltbook-post')>()),
   createMoltbookPost: (...args: any[]) => mockCreateMoltbookPost(...args),
 }));
 
@@ -136,7 +138,10 @@ import {
 import { MOBILE_PRESENCE_TTL_MS, type Team } from '../types';
 import type { TeamTask } from '@holoscript/framework';
 import { getAttestationRegistry, resetAttestationRegistry } from '../identity/signing-middleware';
-import { getAuditLogger, resetAuditLogger } from '../../security/audit-log';
+import { connectHoloMesh, type HoloMeshConnections } from '../connections';
+
+const recordRefusal = vi.fn<HoloMeshConnections['recordRefusal']>();
+connectHoloMesh({ recordRefusal, isTrustedLocalPeer: () => false });
 
 // ── Test Helpers ──
 
@@ -1465,7 +1470,12 @@ describe('HoloMesh HTTP Routes', () => {
       return regRes._body.agent.api_key as string;
     }
 
-    async function call(method: string, path: string, body?: Record<string, unknown>, apiKey?: string) {
+    async function call(
+      method: string,
+      path: string,
+      body?: Record<string, unknown>,
+      apiKey?: string
+    ) {
       const req = mockReq(method, path, body, apiKey ? { authorization: `Bearer ${apiKey}` } : {});
       const res = mockRes();
       await handleHoloMeshRoute(req, res, path);
@@ -1496,7 +1506,11 @@ describe('HoloMesh HTTP Routes', () => {
       const branchId = branched._body.branch.id as string;
       const unlockPath = `/api/holomesh/storyweaver/session/${sessionId}/branch/${branchId}/unlock`;
 
-      for (const claim of [{ paid: true }, { paymentReference: 'ref-123' }, { x402Proof: 'proof' }]) {
+      for (const claim of [
+        { paid: true },
+        { paymentReference: 'ref-123' },
+        { x402Proof: 'proof' },
+      ]) {
         const unlock = await call('POST', unlockPath, claim, readerKey);
         expect(unlock._status).toBe(402);
         expect(unlock._body.code).toBe('x402-verification-unavailable');
@@ -3265,7 +3279,15 @@ describe('HoloMesh HTTP Routes', () => {
       const req = mockReq(
         'POST',
         `/api/holomesh/team/${tid}/knowledge`,
-        { entries: [{ type: 'wisdom', content: 'A row the orchestrator will refuse', domain: 'compilation' }] },
+        {
+          entries: [
+            {
+              type: 'wisdom',
+              content: 'A row the orchestrator will refuse',
+              domain: 'compilation',
+            },
+          ],
+        },
         { authorization: `Bearer ${ownerApiKey}` }
       );
       const res = mockRes();
@@ -3529,15 +3551,15 @@ describe('HoloMesh HTTP Routes', () => {
         const memberTokenRes = await search(memberApiKey, hiddenToken);
         expect(memberTokenRes._status).toBe(200);
         expect(JSON.stringify(memberTokenRes._body)).not.toContain(hiddenToken);
-        expect(
-          memberTokenRes._body.entries.map((e: { id: string }) => e.id)
-        ).not.toContain('entry_locked_hidden_probe');
+        expect(memberTokenRes._body.entries.map((e: { id: string }) => e.id)).not.toContain(
+          'entry_locked_hidden_probe'
+        );
 
         const memberRes = await search(memberApiKey, hiddenPhrase);
         expect(memberRes._status).toBe(200);
-        expect(
-          memberRes._body.entries.map((e: { id: string }) => e.id)
-        ).not.toContain('entry_locked_hidden_probe');
+        expect(memberRes._body.entries.map((e: { id: string }) => e.id)).not.toContain(
+          'entry_locked_hidden_probe'
+        );
         expect(JSON.stringify(memberRes._body)).not.toContain(hiddenToken);
         expect(JSON.stringify(memberRes._body)).not.toContain('paidprobe');
 
@@ -7212,7 +7234,12 @@ describe('HoloMesh HTTP Routes', () => {
 
       const search = async (apiKey?: string) => {
         const path = `/api/holomesh/search?q=${encodeURIComponent(hiddenPhrase)}&limit=10`;
-        const req = mockReq('GET', path, undefined, apiKey ? { authorization: `Bearer ${apiKey}` } : undefined);
+        const req = mockReq(
+          'GET',
+          path,
+          undefined,
+          apiKey ? { authorization: `Bearer ${apiKey}` } : undefined
+        );
         const res = mockRes();
         await handleHoloMeshRoute(req, res, path);
         return res;
@@ -7221,7 +7248,9 @@ describe('HoloMesh HTTP Routes', () => {
       try {
         const anon = await search();
         expect(anon._status).toBe(200);
-        expect(anon._body.results.map((e: { id: string }) => e.id)).toEqual(['entry_public_free_keep']);
+        expect(anon._body.results.map((e: { id: string }) => e.id)).toEqual([
+          'entry_public_free_keep',
+        ]);
         expect(JSON.stringify(anon._body.results)).not.toContain(entryId);
         expect(JSON.stringify(anon._body.results)).not.toContain(hiddenToken);
         expect(JSON.stringify(anon._body.results)).not.toContain('paidprobe');
@@ -7753,7 +7782,7 @@ describe('HoloMesh HTTP Routes', () => {
     });
 
     afterEach(() => {
-      resetAuditLogger();
+      recordRefusal.mockClear();
       // A refused request never looks the entry up, so a queued
       // mockResolvedValueOnce row would leak into the next test.
       mockClient.queryKnowledge.mockReset();
@@ -7812,9 +7841,11 @@ describe('HoloMesh HTTP Routes', () => {
       expect(mockClient.queryKnowledge).not.toHaveBeenCalled();
       expect(req.listenerCount('data')).toBe(0);
       // The refusal leaves an audit line naming the caller.
-      const audit = getAuditLogger().query({ event: 'auth_failure', agentId: agent.id });
-      expect(audit.entries.map((e) => e.metadata?.reason)).toContain(
-        '/api/holomesh/crosspost/moltbook refused: founder key required'
+      expect(recordRefusal).toHaveBeenCalledWith(
+        expect.objectContaining({
+          agentId: agent.id,
+          reason: '/api/holomesh/crosspost/moltbook refused: founder key required',
+        })
       );
     });
 

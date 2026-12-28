@@ -19,8 +19,13 @@ import { Tool } from '@modelcontextprotocol/sdk/types.js';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
-import { entitledSearchRows, mcpToolViewer, type PremiumViewer } from './holomesh/entry-lookup';
-import { premiumTeaser, isPremiumEntry } from './holomesh/premium-view';
+import {
+  entitledSearchRows,
+  mcpToolViewer,
+  type PremiumViewer,
+  premiumTeaser,
+  isPremiumEntry,
+} from './holomesh-door';
 
 // =============================================================================
 // CONFIG

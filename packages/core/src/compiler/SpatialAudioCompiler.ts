@@ -23,6 +23,7 @@ import type {
   HoloSpatialGroup,
   HoloObjectTrait,
 } from '../parser/HoloCompositionTypes';
+import { fillTemplates } from './fillTemplates';
 
 type Vec3 = [number, number, number];
 
@@ -102,7 +103,7 @@ export class SpatialAudioCompiler {
   }
 
   compileToModel(composition: HoloComposition): AudioSceneModel {
-    const objs = this.collectObjects(composition);
+    const objs = this.collectObjects(fillTemplates(composition));
     const model: AudioSceneModel = {
       format: 'holoscript.audio.v1',
       source: String(composition.name ?? 'composition'),

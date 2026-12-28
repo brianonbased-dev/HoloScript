@@ -138,6 +138,10 @@ export interface DTDLObjectSchema {
 export class DTDLCompiler extends CompilerBase {
   protected readonly compilerName = 'DTDLCompiler';
 
+  protected override knowsTemplates(): boolean {
+    return true; // `extends`
+  }
+
   protected override getRequiredCapability(): ANSCapabilityPathValue {
     return ANSCapabilityPath.DTDL;
   }

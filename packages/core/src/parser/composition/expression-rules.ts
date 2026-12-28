@@ -223,7 +223,7 @@ function parseAdditiveExpr(api: ExpressionParserApi): HoloExpression {
 
 function parseMultiplicativeExpr(api: ExpressionParserApi): HoloExpression {
   let left = parseUnaryExpr(api);
-  while (api.check('STAR') || api.check('SLASH')) {
+  while (api.check('STAR') || api.check('SLASH') || api.check('PERCENT')) {
     const op = api.advance().value;
     const right = parseUnaryExpr(api);
     left = { type: 'BinaryExpression', operator: op, left, right };

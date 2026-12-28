@@ -46,9 +46,9 @@ import {
 } from '../entry-lookup';
 import { isPremiumEntry, premiumTeaser, premiumTeaserText } from '../premium-view';
 import { getConsolidationBridge } from '../consolidation-bridge';
-import { buildMoltbookCrosspostPayload, createMoltbookPost } from '../../moltbook/moltbook-post.js';
+import { buildMoltbookCrosspostPayload, createMoltbookPost } from '../moltbook-post';
 import { resolveSecretWithLease, VaultLeaseError } from '../identity/vault-lease-registry';
-import { getAuditLogger } from '../../security/audit-log';
+import { connection } from '../connections';
 
 /**
  * Phase 3 wrapper around `process.env.MOLTBOOK_API_KEY` for the per-request
@@ -2117,8 +2117,7 @@ export async function handleKnowledgeRoutes(
     // POST /api/moltbook/crosspost and the MCP crosspost tools still take tools:write
     // on main and become tools:admin with board task zeoq (claude8/mcp-publish-auth).
     if (caller.isFounder !== true) {
-      getAuditLogger().logAuthEvent({
-        event: 'auth_failure',
+      connection('recordRefusal')({
         agentId: caller.id,
         ip: req.socket?.remoteAddress,
         reason: '/api/holomesh/crosspost/moltbook refused: founder key required',

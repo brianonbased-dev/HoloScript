@@ -76,15 +76,16 @@
  * holomesh's stateStore (this file) is the correct, already-proven pattern.
  *
  * FALLBACK MODE (honest documentation, not a bug): when DATABASE_URL is
- * unset, stateStore's own FallbackStateStoreBackend transparently degrades
- * to a single-process InMemoryStateStoreBackend (state-store.ts). In that
+ * unset, stateStore is a single-process InMemoryStateStoreBackend
+ * (state-store.ts). With DATABASE_URL set it never degrades to memory: a
+ * failed read rejects, and the check below fails closed. In the unset
  * mode this guard is a single-instance-only budget, identical in shape to
  * the original in-memory implementation -- a documented, intentional
  * invariant of running without Postgres, not a regression introduced here.
  */
 
 import * as crypto from 'crypto';
-import { stateStore } from '../holomesh/state';
+import { stateStore } from '../holomesh-door';
 
 // Default cap arithmetic (comment only -- NOT a re-declaration of ecosystem
 // spend policy): 200 calls/day * ~$0.05/call (conservative worst-case

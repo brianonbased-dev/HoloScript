@@ -21,6 +21,8 @@ import { POST as submitJob } from './jobs/route';
 import { GET as getJob } from './jobs/[jobId]/route';
 import { POST as cancelJob } from './jobs/[jobId]/cancel/route';
 
+import { canonicalizeRequestTarget } from '../../../../../../../mcp-server/src/security/anonymous-fail-closed';
+
 const TEAM_ID = 'team_user-a';
 const JOB_ID = `sha256:${'a'.repeat(64)}`;
 const JOB_RECEIPT_ID = `sha256:${'b'.repeat(64)}`;
@@ -136,12 +138,10 @@ describe('Studio HoloMesh compute proxy routes', () => {
     expect(cancelResponse.status).toBe(202);
 
     expect(fetchMock.mock.calls[0]?.[0]).toBe(
-      `https://mcp.test/api/holomesh/team/${TEAM_ID}/compute/jobs/` +
-        `${encodeURIComponent(JOB_ID)}?attempt=2`
+      `https://mcp.test/api/holomesh/team/${TEAM_ID}/compute/jobs/` + `${JOB_ID}?attempt=2`
     );
     expect(fetchMock.mock.calls[1]?.[0]).toBe(
-      `https://mcp.test/api/holomesh/team/${TEAM_ID}/compute/jobs/` +
-        `${encodeURIComponent(JOB_ID)}/cancel`
+      `https://mcp.test/api/holomesh/team/${TEAM_ID}/compute/jobs/` + `${JOB_ID}/cancel`
     );
     for (const call of fetchMock.mock.calls) {
       expect(new Headers(call[1]?.headers).get('authorization')).toBe(`Bearer ${USER_API_KEY}`);
@@ -153,6 +153,68 @@ describe('Studio HoloMesh compute proxy routes', () => {
       idempotency_key: 'cancel-1',
     });
   });
+
+  it('sends only paths the HoloMesh server accepts', async () => {
+    const teamId = 'team:user.a_1-b';
+    fetchMock.mockImplementation(async () => new Response('{"state":"queued"}', { status: 200 }));
+    const base = 'http://studio.test/api/agents/fleet/compute/jobs';
+
+    await submitJob(
+      jsonRequest(base, { teamId, sourceText: 'composition C {}', idempotencyKey: 's' })
+    );
+    await getJob(new Request(`${base}/${JOB_ID}?teamId=${teamId}&attempt=1`), jobParams);
+    await cancelJob(
+      jsonRequest(`${base}/${JOB_ID}/cancel`, {
+        teamId,
+        attempt: 1,
+        expectedJobReceiptId: JOB_RECEIPT_ID,
+        idempotencyKey: 'c',
+      }),
+      jobParams
+    );
+
+    const root = `/api/holomesh/team/${teamId}/compute/jobs`;
+    expect(
+      fetchMock.mock.calls.map(([url]) =>
+        canonicalizeRequestTarget(String(url).replace('https://mcp.test', ''))
+      )
+    ).toEqual([
+      { ok: true, pathname: root, fullUrl: root },
+      { ok: true, pathname: `${root}/${JOB_ID}`, fullUrl: `${root}/${JOB_ID}?attempt=1` },
+      { ok: true, pathname: `${root}/${JOB_ID}/cancel`, fullUrl: `${root}/${JOB_ID}/cancel` },
+    ]);
+  });
+
+  it.each(['../x', 'a/b', 'a%2Fb', 'a?b', 'a#b', 'a;b', 'a\\b', '..'])(
+    'refuses the id %s before anything is sent',
+    async (bad) => {
+      const base = 'http://studio.test/api/agents/fleet/compute/jobs';
+      const cancel = (teamId: string, jobId: string) =>
+        cancelJob(
+          jsonRequest(`${base}/x/cancel`, {
+            teamId,
+            attempt: 1,
+            expectedJobReceiptId: JOB_RECEIPT_ID,
+            idempotencyKey: 'c',
+          }),
+          { params: Promise.resolve({ jobId }) }
+        );
+      const query = new URLSearchParams({ teamId: bad, attempt: '1' });
+      const answers = [
+        await submitJob(
+          jsonRequest(base, { teamId: bad, sourceText: 'composition C {}', idempotencyKey: 's' })
+        ),
+        await getJob(new Request(`${base}/x?${query}`), jobParams),
+        await getJob(new Request(`${base}/x?teamId=${TEAM_ID}&attempt=1`), {
+          params: Promise.resolve({ jobId: bad }),
+        }),
+        await cancel(bad, JOB_ID),
+        await cancel(TEAM_ID, bad),
+      ];
+      expect(answers.map((answer) => answer.status)).toEqual([400, 400, 400, 400, 400]);
+      expect(fetchMock).not.toHaveBeenCalled();
+    }
+  );
 
   it('rejects extra keys, non-canonical attempts, and invalid cancellation before vault access', async () => {
     const submitResponse = await submitJob(

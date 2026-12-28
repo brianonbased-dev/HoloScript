@@ -7,8 +7,9 @@
  * rotation grace-period behavior are security boundaries: a bug that lets a
  * stale or wrong key verify is a trust bypass.
  *
- * Tests default to enablePQ:false for deterministic, fast classical signing;
- * one PQ test is gated on runtime availability.
+ * Tests default to enablePQ:false for deterministic, fast classical signing.
+ * A classical-only composite is not valid (missing ML-DSA half fails).
+ * PQ tests are gated on runtime availability.
  */
 
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -49,8 +50,10 @@ describe('HybridSigner', () => {
       await signer.generateKeys();
       const sig = await signer.sign('hello world');
       const result = await signer.verify('hello world', sig);
-      expect(result.valid).toBe(true);
       expect(result.classicalValid).toBe(true);
+      expect(result.ed25519).toBe('pass');
+      expect(result.mldsa).toBe('fail');
+      expect(result.valid).toBe(false);
     });
 
     it('rejects verification of a tampered message', async () => {
@@ -69,7 +72,8 @@ describe('HybridSigner', () => {
       const bytes = new TextEncoder().encode('binary payload');
       const sig = await signer.sign(bytes);
       const result = await signer.verify(bytes, sig);
-      expect(result.valid).toBe(true);
+      expect(result.classicalValid).toBe(true);
+      expect(result.valid).toBe(false);
     });
   });
 
@@ -114,7 +118,9 @@ describe('HybridSigner', () => {
 
       // Verify with no explicit key — should fall back to the retired keyA.
       const result = await signer.verify('signed with A', sig);
-      expect(result.valid).toBe(true);
+      // Retired-key fallback still finds the classical half.
+      expect(result.classicalValid).toBe(true);
+      expect(result.valid).toBe(false);
     });
 
     it('reports a definitive failure for a signature no key can verify', async () => {
@@ -146,7 +152,9 @@ describe('HybridSigner', () => {
 
       // The restored signer should still verify a freshly produced signature.
       const sig = await restored.sign('m3');
-      expect((await restored.verify('m3', sig)).valid).toBe(true);
+      const restoredResult = await restored.verify('m3', sig);
+      expect(restoredResult.classicalValid).toBe(true);
+      expect(restoredResult.valid).toBe(false);
     });
   });
 
@@ -179,6 +187,8 @@ describe('HybridSigner', () => {
       expect(result.valid).toBe(true);
       expect(result.classicalValid).toBe(true);
       expect(result.pqValid).toBe(true);
+      expect(result.ed25519).toBe('pass');
+      expect(result.mldsa).toBe('pass');
     });
 
     it('default signer (PQ enabled) signs and verifies without throwing', async () => {
@@ -191,7 +201,15 @@ describe('HybridSigner', () => {
       await def.generateKeys();
       const sig = await def.sign('default message');
       const result = await def.verify('default message', sig);
-      expect(result.valid).toBe(true);
+      const available = await isPostQuantumAvailable();
+      if (available && def.hasPQ() && sig.pqSignature) {
+        expect(result.valid).toBe(true);
+        expect(result.ed25519).toBe('pass');
+        expect(result.mldsa).toBe('pass');
+      } else {
+        expect(result.classicalValid).toBe(true);
+        expect(result.valid).toBe(false);
+      }
     });
   });
 });
