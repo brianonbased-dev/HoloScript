@@ -29,7 +29,7 @@ The pan gets hot and its wooden handle stays cool for a good while. The ice warm
 
 1. **Touching.** Two things that touch even out. Copper passes heat on fast, wood hardly.
 2. **Air.** Everything goes slowly towards the temperature of the air.
-3. **Glow.** Steel shows a dull red from about 500 °C and brighter above, as real steel does.
+3. **Glow.** Steel shows a dull red from about 500 °C and brighter above, as real steel does. Only a thing with a `material` does. A flame has none, so it keeps the colour it was given, a blue one too, and still heats what it touches.
 4. **Change.** At its own temperature ice melts: it shrinks while it takes in heat, and leaves a wet patch. Wood that gets hot enough chars, burns, gives heat of its own and is used up. Water steams near 100 °C and boils down. Gold and copper melt near 1,064 °C and 1,085 °C; glass goes soft and does not melt all at once.
 
 What each stuff does comes from its real numbers, in the one table that already has its weight and bounce. No scene has to say them.
