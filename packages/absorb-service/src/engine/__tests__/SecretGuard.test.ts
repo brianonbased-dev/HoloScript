@@ -121,6 +121,36 @@ describe('maskSecrets', () => {
     for (const text of forms) expect(maskSecrets(text).content, text).not.toContain(key);
   });
 
+  it('masks a secret holding = under an Amazon name, as other storage services write it', () => {
+    const middle = `${alnum(12, 53)}=${alnum(13, 59)}+${alnum(13, 61)}`;
+    const padded = [`${alnum(39, 43)}=`, `${alnum(43, 47)}=`, `${alnum(86, 53)}==`];
+    const early = `${alnum(2, 71)}=${alnum(37, 73)}`;
+    const short = `${alnum(22, 43)}==`;
+    for (const key of [middle, ...padded, early, short]) {
+      const forms = [
+        `aws_secret_access_key = "${key}"`,
+        `AWS_SECRET_ACCESS_KEY=${key}`,
+        `AWS_SECRET_ACCESS_KEY=${key} # rotated`,
+        `{ "SecretAccessKey": "${key}" }`,
+        `os.environ.setdefault("AWS_SECRET_ACCESS_KEY", "${key}")`,
+        `<SecretAccessKey>${key}</SecretAccessKey>`,
+        `aws configure set aws_secret_access_key ${key}`,
+      ];
+      for (const text of forms) {
+        const { content } = maskSecrets(text);
+        expect(content, text).toHaveLength(text.length);
+        // Not even a part of it: a rule that stops at the = would leave the rest.
+        for (let at = 0; at + 6 <= key.length; at++)
+          expect(content, text).not.toContain(key.slice(at, at + 6));
+      }
+    }
+  });
+
+  it('masks a quoted value of any length under an Amazon name', () => {
+    const key = alnum(16, 43);
+    expect(maskSecrets(`secretAccessKey: '${key}'`).content).not.toContain(key);
+  });
+
   it.each(['aws_secret', 'jwtSecret', 'webhook_secret', 'SECRET', 'AWS_SESSION_TOKEN'])(
     'masks a quoted value named %s',
     (name) => {
@@ -139,6 +169,9 @@ describe('maskSecrets', () => {
       `aws_secret_access_key = ${sha}`,
       `aws_secret_access_key = os.environ["AWS_SECRET_ACCESS_KEY"]`,
       `const secretName = "${run}";`,
+      `aws_secret_access_key=getSecretFromVault(accountName)`,
+      `run(aws_secret_access_key=storageSettingsOfTheProject, region=mainRegionOfTheProject2)`,
+      `if (aws_secret_access_key == previousSecretAccessKeyOfTheAccount2) return;`,
       `INTERNAL_RESET_SESSION_TOKEN = "_password_reset_token"`,
     ].join('\n');
     expect(maskSecrets(plain)).toEqual({ content: plain, findings: [] });

@@ -37,6 +37,12 @@ const SECRET_NAME =
 /** `aws_secret_access_key`, `secretAccessKey`, `AWS_SECRET_KEY`, `aws_secret`. */
 const AWS_SECRET_NAME = '(?:secret[_-]?access[_-]?key|aws[_-]?secret(?:[_-]?key)?)';
 
+/**
+ * Amazon's own keys are exactly 40 characters without `=`. Other storage services use its names
+ * for secrets of their own, which may hold `=`, so one that does may have another length.
+ */
+const AWS_SECRET_VALUE = '(?:[A-Za-z0-9/+]{40}|(?=[A-Za-z0-9/+]{1,128}=)[A-Za-z0-9/+=]{20,128})';
+
 const PLACEHOLDER =
   /example|placeholder|changeme|your[_-]|xxx|redacted|dummy|sample|\$\{|env\.|environ|^[<{[]|^(?:vault|infra):/i;
 /** A variable's name, not its value: worth keeping searchable. */
@@ -95,7 +101,7 @@ const RULES: SecretRule[] = [
     // in code, JSON, an XML tag, an .env file or a command line.
     rule: 'aws-secret-key',
     pattern: new RegExp(
-      `${AWS_SECRET_NAME}["'\`]?\\]?(?:\\s{0,8}(?::\\s{0,4}string\\s{0,8}=|=>|[:=,>])|\\s)\\s{0,8}["'\`]?([A-Za-z0-9/+]{40})(?![A-Za-z0-9/+=_])`,
+      `${AWS_SECRET_NAME}["'\`]?\\]?(?:\\s{0,8}(?::\\s{0,4}string\\s{0,8}=|=>|[:=,>])|\\s)\\s{0,8}["'\`]?(${AWS_SECRET_VALUE})(?![A-Za-z0-9/+=_])`,
       'gi'
     ),
     group: 1,
@@ -127,7 +133,7 @@ const RULES: SecretRule[] = [
   {
     rule: 'secret-assignment',
     pattern: new RegExp(
-      `${SECRET_NAME}["']?\\]?\\s{0,8}(?::\\s{0,4}string\\s{0,8})?[:=]\\s{0,8}["'\`]([^"'\`\\s]{8,512})["'\`]`,
+      `(?:${SECRET_NAME}|${AWS_SECRET_NAME})["']?\\]?\\s{0,8}(?::\\s{0,4}string\\s{0,8})?[:=]\\s{0,8}["'\`]([^"'\`\\s]{8,512})["'\`]`,
       'gi'
     ),
     group: 1,
