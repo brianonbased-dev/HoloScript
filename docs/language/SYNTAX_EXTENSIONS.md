@@ -109,6 +109,10 @@ button#submit {
 }
 ```
 
+In a `.holo` action, a small function gives one expression, `x => x + 1`. A list can use one with
+`map`, `filter`, `find`, `findIndex`, `some`, `every`, `reduce` and `forEach`. For several steps, use
+a loop: `for x in list { ... }`.
+
 ## 3. Natural Language Connections
 
 Declarative graph connections can be expressed in natural language.

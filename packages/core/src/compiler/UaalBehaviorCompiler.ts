@@ -942,6 +942,8 @@ export class UaalBehaviorCompiler {
         };
       case 'UpdateExpression':
         return { op: expr.operator, arg: this.lowerExpr(expr.argument), prefix: expr.prefix };
+      case 'FunctionExpression':
+        throw new Error('A small function, such as x => x + 1, has no UAAL form yet');
       case 'BindExpression':
         return { bind: expr.source, transform: expr.transform ?? null };
       default: {

@@ -396,6 +396,8 @@ export class HoloScriptRuntime implements IParentRuntime {
   // Enhanced runtime state
   private currentScope: Scope;
   private callStack: string[] = [];
+  /** How many small functions, such as `x => x + 1`, have started and not ended. */
+  private readonly runningFunctions = { count: 0 };
   private eventHandlers: Map<string, EventHandler[]> = new Map();
   private animations: Map<string, Animation> = new Map();
   private uiElements: Map<string, UIElementState> = new Map();
@@ -1541,6 +1543,7 @@ export class HoloScriptRuntime implements IParentRuntime {
       getVariable: (name, scope) => this.getVariable(name, scope),
       setVariable: (name, value, scope) => this.setVariable(name, value, scope),
       callFunction: (name, args) => this.callFunction(name, args),
+      running: this.runningFunctions,
     };
   }
 

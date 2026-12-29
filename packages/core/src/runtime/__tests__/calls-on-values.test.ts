@@ -65,7 +65,6 @@ it.each([
 
 it.each([
   'xs.sort()',
-  'xs.map(log)',
   'xs.fill(0)',
   'xs["constructor"]()',
   'xs.toString()',

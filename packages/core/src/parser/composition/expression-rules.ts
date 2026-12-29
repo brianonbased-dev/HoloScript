@@ -132,7 +132,55 @@ export function isKeywordAsIdentifier(api: ExpressionParserApi): boolean {
 // =============================================================================
 
 export function parseExpression(api: ExpressionParserApi): HoloExpression {
-  return parseConditionalExpr(api);
+  const length = functionHeadLength(api);
+  return length > 0 ? parseFunction(api, length) : parseConditionalExpr(api);
+}
+
+/** How many tokens `x =>`, `() =>` or `(a, b) =>` takes here; 0 when no function starts here. */
+function functionHeadLength(api: ExpressionParserApi): number {
+  const isName = (at: number) =>
+    api.peek(at).type === 'IDENTIFIER' || isKeywordAsIdentifierType(api, api.peek(at).type);
+  const isArrow = (at: number) => api.peek(at).type === 'ARROW';
+  if (isName(0)) return isArrow(1) ? 2 : 0;
+  if (api.peek(0).type !== 'LPAREN') return 0;
+  let at = 1;
+  while (isName(at)) {
+    at++;
+    if (api.peek(at).type !== 'COMMA') break;
+    at++;
+  }
+  return api.peek(at).type === 'RPAREN' && isArrow(at + 1) ? at + 2 : 0;
+}
+
+function parseFunction(api: ExpressionParserApi, headLength: number): HoloExpression {
+  const start = api.currentLocation();
+  const parameters: string[] = [];
+  for (let i = 0; i < headLength; i++) {
+    const token = api.advance();
+    if (!['LPAREN', 'RPAREN', 'COMMA', 'ARROW'].includes(token.type)) parameters.push(token.value);
+  }
+  api.skipNewlines();
+  let body: HoloExpression = { type: 'Literal', value: null };
+  if (api.check('LBRACE')) {
+    api.error(
+      'A small function gives one expression, and this one holds steps',
+      'Use a loop for steps: for x in list { ... }. To give an object, put it in brackets: x => ({ ... })'
+    );
+    let open = 0;
+    do {
+      const { type } = api.advance();
+      if (type === 'LBRACE') open++;
+      if (type === 'RBRACE') open--;
+    } while (open > 0 && !api.isAtEnd());
+  } else {
+    body = parseExpression(api);
+  }
+  return {
+    loc: { start, end: api.currentLocation() },
+    type: 'FunctionExpression',
+    parameters,
+    body,
+  };
 }
 
 function parseConditionalExpr(api: ExpressionParserApi): HoloExpression {
