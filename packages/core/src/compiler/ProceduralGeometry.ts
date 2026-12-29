@@ -832,7 +832,8 @@ export function generateHullGeometry(
               e2 = triRow[t + 2];
             if (e0 === -1) break;
             if (edgeVertices[e0] >= 0 && edgeVertices[e1] >= 0 && edgeVertices[e2] >= 0) {
-              indices.push(edgeVertices[e0], edgeVertices[e1], edgeVertices[e2]);
+              // The table lists them clockwise as seen from outside.
+              indices.push(edgeVertices[e0], edgeVertices[e2], edgeVertices[e1]);
             }
           }
         }

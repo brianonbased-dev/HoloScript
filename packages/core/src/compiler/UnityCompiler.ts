@@ -76,6 +76,8 @@ import {
   compileInputBlock,
   inputToUnity,
 } from './DomainBlockCompilerMixin';
+import { colorNumbers } from './colorNumbers';
+import { planeLiesFlat } from './ScenePlaces';
 
 import {
   PlatformConditionalCompilerMixin,
@@ -509,6 +511,7 @@ export class UnityCompiler extends CompilerBase {
       !!this.findObjProp(obj, 'source');
 
     this.emit(`// Object: ${this.escapeStringValue(obj.name as string, 'CSharp')}`);
+    let drawn = `${varName}GO`;
 
     if (isText) {
       this.emit(
@@ -554,16 +557,32 @@ export class UnityCompiler extends CompilerBase {
         capsule: 'PrimitiveType.Capsule',
       };
       const primitive = primitiveMap[meshType as string] || 'PrimitiveType.Cube';
-      this.emit(`var ${varName}GO = GameObject.CreatePrimitive(${primitive});`);
+      if (typeof meshType === 'string' && !primitiveMap[meshType]) {
+        this.emit(
+          `// WARNING: Unity has no "${this.escapeStringValue(meshType, 'CSharp')}" of its own — placeholder cube`
+        );
+      }
+      const fitted = this.fitOf(obj, primitive);
+      this.emit(
+        fitted
+          ? `var ${varName}GO = new GameObject();`
+          : `var ${varName}GO = GameObject.CreatePrimitive(${primitive});`
+      );
       this.emit(`${varName}GO.name = "${this.escapeStringValue(obj.name as string, 'CSharp')}";`);
       this.emit(`${varName}GO.transform.SetParent(${parentVar});`);
+      if (fitted) {
+        this.emit(`var ${varName}Shape = GameObject.CreatePrimitive(${primitive});`);
+        this.emit(`${varName}Shape.transform.SetParent(${varName}GO.transform);`);
+        drawn = `${varName}Shape`;
+        for (const line of fitted) this.emit(`${varName}Shape.transform.${line};`);
+      }
     }
 
     // Position, rotation, scale
     const pos = this.findObjProp(obj, 'position');
     if (pos) this.emit(`${varName}GO.transform.localPosition = ${this.toVector3(pos)};`);
     const rot = this.findObjProp(obj, 'rotation');
-    if (rot) this.emit(`${varName}GO.transform.localEulerAngles = ${this.toVector3(rot)};`);
+    if (rot) this.emitTurn(`${varName}GO`, rot);
     const scale = this.findObjProp(obj, 'scale');
     if (scale) this.emit(`${varName}GO.transform.localScale = ${this.toVector3(scale)};`);
     const size = this.findObjProp(obj, 'size');
@@ -577,14 +596,18 @@ export class UnityCompiler extends CompilerBase {
 
     // Material
     const material = this.findObjProp(obj, 'material');
-    if (material && typeof material === 'object' && !isText && !isModel) {
-      this.emit(`var ${varName}Mat = ${varName}GO.GetComponent<Renderer>().material;`);
-      const mat = material as Record<string, any>;
-      if (mat.color) this.emit(`${varName}Mat.color = ${this.toColor(mat.color)};`);
+    const ownColor = this.findObjProp(obj, 'color');
+    const hasBlock = material && typeof material === 'object';
+    if ((hasBlock || ownColor) && !isText && !isModel && !isSparkles) {
+      this.emit(`var ${varName}Mat = ${drawn}.GetComponent<Renderer>().material;`);
+      const mat = (hasBlock ? material : {}) as Record<string, any>;
+      // A colour of the object itself wins over that of its material.
+      const color = ownColor || mat.color || mat.baseColor;
+      const metalness = mat.metalness ?? mat.metallic;
+      if (color) this.emit(`${varName}Mat.color = ${this.toColor(color)};`);
       if (mat.roughness !== undefined)
         this.emit(`${varName}Mat.SetFloat("_Smoothness", ${1 - mat.roughness}f);`);
-      if (mat.metalness !== undefined)
-        this.emit(`${varName}Mat.SetFloat("_Metallic", ${mat.metalness}f);`);
+      if (metalness !== undefined) this.emit(`${varName}Mat.SetFloat("_Metallic", ${metalness}f);`);
       if (mat.emissive) {
         this.emit(`${varName}Mat.EnableKeyword("_EMISSION");`);
         this.emit(`${varName}Mat.SetColor("_EmissionColor", ${this.toColor(mat.emissive)});`);
@@ -781,6 +804,10 @@ export class UnityCompiler extends CompilerBase {
     for (const prop of group.properties) {
       if (prop.key === 'position' && Array.isArray(prop.value)) {
         this.emit(`${varName}GO.transform.localPosition = ${this.toVector3(prop.value)};`);
+      } else if (prop.key === 'rotation' && Array.isArray(prop.value)) {
+        this.emitTurn(`${varName}GO`, prop.value);
+      } else if (prop.key === 'scale' && prop.value) {
+        this.emit(`${varName}GO.transform.localScale = ${this.toVector3(prop.value)};`);
       }
     }
 
@@ -969,6 +996,45 @@ export class UnityCompiler extends CompilerBase {
     return name.replace(/[^a-zA-Z0-9_]/g, '_');
   }
 
+  /** Unity's own angles turn about Z, then X, then Y, and HoloScript's about Z, then Y, then X. */
+  private emitTurn(go: string, turn: HoloValue): void {
+    if (!Array.isArray(turn) || turn.filter(Boolean).length < 2) {
+      this.emit(`${go}.transform.localEulerAngles = ${this.toVector3(turn)};`);
+      return;
+    }
+    const [x, y, z] = turn;
+    const steps = [`${x}f, 0f, 0f`, `0f, ${y}f, 0f`, `0f, 0f, ${z}f`];
+    this.emit(
+      `${go}.transform.localRotation = ${steps.map((step) => `Quaternion.Euler(${step})`).join(' * ')};`
+    );
+  }
+
+  /**
+   * What makes a shape of Unity's own one unit large and face the right way: its cylinder and
+   * capsule are two units high, its plane ten wide. The shape is then inside the thing, so that
+   * nothing else in the thing is fitted with it.
+   */
+  private fitOf(obj: HoloObjectDecl, primitive: string): string[] | undefined {
+    if (primitive === 'PrimitiveType.Cylinder' || primitive === 'PrimitiveType.Capsule') {
+      return ['localScale = new Vector3(1f, 0.5f, 1f)'];
+    }
+    if (primitive !== 'PrimitiveType.Plane') return undefined;
+    const prop = (key: string) => this.findObjProp(obj, key);
+    const [height, rotation, scale] = [
+      prop('height'),
+      prop('rotation'),
+      prop('size') || prop('scale'),
+    ];
+    const [wide, high] = [prop('width'), height].map((n) => (typeof n === 'number' ? n : 1) / 10);
+    // It lies and faces up. Tipped a quarter turn about x it stands and faces +z.
+    return [
+      `localScale = new Vector3(${wide}f, 1f, ${high}f)`,
+      ...(planeLiesFlat({ height, rotation, scale })
+        ? []
+        : ['localEulerAngles = new Vector3(90f, 0f, 0f)']),
+    ];
+  }
+
   private toVector3(arr: HoloValue): string {
     if (Array.isArray(arr) && arr.length >= 3) {
       return `new Vector3(${arr[0]}f, ${arr[1]}f, ${arr[2]}f)`;
@@ -980,13 +1046,8 @@ export class UnityCompiler extends CompilerBase {
   }
 
   private toColor(value: HoloValue): string {
-    if (typeof value === 'string' && value.startsWith('#')) {
-      const hex = value.slice(1);
-      const r = parseInt(hex.substring(0, 2), 16) / 255;
-      const g = parseInt(hex.substring(2, 4), 16) / 255;
-      const b = parseInt(hex.substring(4, 6), 16) / 255;
-      return `new Color(${r.toFixed(3)}f, ${g.toFixed(3)}f, ${b.toFixed(3)}f)`;
-    }
+    const rgb = colorNumbers(value);
+    if (rgb) return `new Color(${rgb.map((n) => `${n.toFixed(3)}f`).join(', ')})`;
     return `Color.white`;
   }
 

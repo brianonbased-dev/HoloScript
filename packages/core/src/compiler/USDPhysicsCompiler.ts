@@ -19,6 +19,9 @@
  */
 
 import { CompilerBase } from './CompilerBase';
+import { lightNumbers } from './colorNumbers';
+import { planeLiesFlat } from './ScenePlaces';
+import { usdShape } from './usdShapes';
 import { ANSCapabilityPath, type ANSCapabilityPathValue } from '@holoscript/core-types/ans';
 import {
   compileDomainBlocks,
@@ -121,6 +124,9 @@ export interface USDPhysicsPrim {
   children: USDPhysicsPrim[];
   apis: USDPhysicsAPI[];
   references?: string[];
+  /** The lines that make its shape, one unit large. */
+  shape?: string[];
+  color?: [number, number, number];
 }
 
 export type USDPhysicsAPI =
@@ -412,7 +418,7 @@ export class USDPhysicsCompiler extends CompilerBase {
     return [0, 0, 0, 1]; // Identity quaternion
   }
 
-  /** Convert Euler angles (radians) to quaternion */
+  /** A turn in radians, about z, then y, then x (docs/guides/objects.md), as a quaternion. */
   private eulerToQuaternion(
     roll: number,
     pitch: number,
@@ -426,16 +432,22 @@ export class USDPhysicsCompiler extends CompilerBase {
     const sr = Math.sin(roll * 0.5);
 
     return [
-      sr * cp * cy - cr * sp * sy, // x
-      cr * sp * cy + sr * cp * sy, // y
-      cr * cp * sy - sr * sp * cy, // z
-      cr * cp * cy + sr * sp * sy, // w
+      sr * cp * cy + cr * sp * sy, // x
+      cr * sp * cy - sr * cp * sy, // y
+      cr * cp * sy + sr * sp * cy, // z
+      cr * cp * cy - sr * sp * sy, // w
     ];
   }
 
   /** Extract scale from object properties */
   private extractScale(obj: HoloObjectDecl): [number, number, number] {
-    const scale = this.getPropertyValue(obj, 'scale');
+    return this.sizeOf(
+      this.getPropertyValue(obj, 'scale') || this.getPropertyValue(obj, 'size') || undefined
+    );
+  }
+
+  /** One number is a size in all three directions. */
+  private sizeOf(scale: HoloValue | undefined): [number, number, number] {
     if (Array.isArray(scale) && scale.length >= 3) {
       return [Number(scale[0]) || 1, Number(scale[1]) || 1, Number(scale[2]) || 1];
     }
@@ -445,11 +457,42 @@ export class USDPhysicsCompiler extends CompilerBase {
     return [1, 1, 1];
   }
 
+  /** What shape a thing asks for. `mesh` and `type` have other uses, so there only a shape counts. */
+  private shapeWord(obj: HoloObjectDecl): string | undefined {
+    const geometry = this.getPropertyValue(obj, 'geometry');
+    if (geometry) return String(geometry);
+    return ['mesh', 'type']
+      .map((word) => this.getPropertyValue(obj, word))
+      .find((word): word is string => typeof word === 'string' && !!this.shapeOf(obj, word));
+  }
+
+  private shapeOf(obj: HoloObjectDecl, word: string) {
+    const value = (key: string) => this.getPropertyValue(obj, key);
+    const [scale, height] = [value('scale') || value('size'), value('height')];
+    const liesFlat = planeLiesFlat({ rotation: value('rotation'), height, scale });
+    // A `size` says how wide it is too.
+    const radius = value('size') ? undefined : value('radius');
+    const words = { radius, width: value('width'), height, liesFlat };
+    return usdShape(word, this.extractScale(obj), words);
+  }
+
+  /** The colour written on a thing, or else in its material. */
+  private colorOf(obj: HoloObjectDecl): [number, number, number] | undefined {
+    const material = this.getPropertyValue(obj, 'material');
+    const block = (material && typeof material === 'object' ? material : {}) as Record<
+      string,
+      unknown
+    >;
+    const color = this.getPropertyValue(obj, 'color') ?? block.color ?? block.baseColor;
+    return lightNumbers(color)?.map((n) => Number(n.toFixed(4))) as
+      [number, number, number] | undefined;
+  }
+
   /** Extract geometry type from object */
   private extractGeometry(
     obj: HoloObjectDecl
   ): { type: string; size?: [number, number, number]; radius?: number } | undefined {
-    const geom = this.getPropertyValue(obj, 'geometry');
+    const geom = this.shapeWord(obj);
     if (!geom) return undefined;
 
     const geomType = String(geom);
@@ -862,6 +905,11 @@ export class USDPhysicsCompiler extends CompilerBase {
       this.emit(`uniform token[] xformOpOrder = [${ops.join(', ')}]`);
     }
 
+    for (const line of prim.shape ?? []) this.emit(line);
+    if (prim.color) {
+      this.emit(`color3f[] primvars:displayColor = [(${prim.color.join(', ')})]`);
+    }
+
     // Emit API-specific attributes
     for (const api of prim.apis) {
       this.emitAPIAttributes(api);
@@ -1130,6 +1178,22 @@ export class USDPhysicsCompiler extends CompilerBase {
     if (geometry) {
       typeName = geometry.type === 'Reference' ? 'Xform' : geometry.type;
     }
+    let shape: string[] | undefined;
+    let drawnScale = scale;
+    const color = this.colorOf(obj);
+    if (typeName === 'Capsule' && scale[0] === scale[2] && !obj.children?.length) {
+      // USD makes a capsule of its own round when it is given its real size.
+      const [wide, high] = scale;
+      const between = Math.max(0, high - wide);
+      shape = [
+        'uniform token axis = "Y"',
+        `double height = ${between}`,
+        `double radius = ${wide / 2}`,
+      ];
+      drawnScale = [1, 1, 1];
+    } else if (typeName !== 'Xform') {
+      [typeName, shape] = this.shapeOf(obj, this.shapeWord(obj)!) ?? this.shapeOf(obj, 'cube')!;
+    }
 
     // Build APIs
     const apis: USDPhysicsAPI[] = [];
@@ -1245,27 +1309,54 @@ export class USDPhysicsCompiler extends CompilerBase {
       this.joints.push(joint);
     }
 
+    const place = { path, name, translation: position, rotation, scale: drawnScale };
+    if (!obj.children?.length) return { ...place, typeName, shape, color, children: [], apis };
+
+    // USD puts nothing inside a shape. So both the shape and what is in it are in an Xform.
+    const inside = obj.children
+      .map((child) => this.processObject(child, path))
+      .filter((prim): prim is USDPhysicsPrim => prim !== null);
+    const isCollision = (api: USDPhysicsAPI) => api.type === 'PhysicsCollisionAPI';
+    if (shape) {
+      const shapeName = inside.some((prim) => prim.name === 'Geometry')
+        ? `${name}_Geometry`
+        : 'Geometry';
+      inside.unshift({
+        path: `${path}/${shapeName}`,
+        name: shapeName,
+        typeName,
+        shape,
+        color,
+        children: [],
+        apis: apis.filter(isCollision),
+      });
+    }
     return {
-      path,
-      name,
-      typeName,
-      translation: position,
-      rotation,
-      scale,
-      children: [],
-      apis,
+      ...place,
+      typeName: 'Xform',
+      children: inside,
+      apis: shape ? apis.filter((api) => !isCollision(api)) : apis,
     };
   }
 
-  private processSpatialGroup(group: HoloSpatialGroup): USDPhysicsPrim[] {
+  private processSpatialGroup(group: HoloSpatialGroup, parentPath?: string): USDPhysicsPrim[] {
     const prims: USDPhysicsPrim[] = [];
     const groupName = this.sanitizeName(group.name);
 
     // Create group Xform
+    const word = (key: string) => group.properties?.find((p) => p.key === key)?.value;
+    const three = (value: HoloValue | undefined) =>
+      Array.isArray(value) && value.length >= 3
+        ? ([0, 1, 2].map((i) => Number(value[i]) || 0) as [number, number, number])
+        : undefined;
+    const turn = three(word('rotation'))?.map((degrees) => (degrees * Math.PI) / 180);
     const groupPrim: USDPhysicsPrim = {
-      path: groupName,
+      path: parentPath ? `${parentPath}/${groupName}` : groupName,
       name: groupName,
       typeName: 'Xform',
+      translation: three(word('position')),
+      rotation: turn && this.eulerToQuaternion(turn[0], turn[1], turn[2]),
+      scale: word('scale') ? this.sizeOf(word('scale')) : undefined,
       children: [],
       apis: [],
     };
@@ -1282,11 +1373,15 @@ export class USDPhysicsCompiler extends CompilerBase {
     // Process objects in group
     if (group.objects) {
       for (const obj of group.objects) {
-        const childPrim = this.processObject(obj, groupName);
+        const childPrim = this.processObject(obj, groupPrim.path);
         if (childPrim) {
           groupPrim.children.push(childPrim);
         }
       }
+    }
+
+    for (const inner of group.groups ?? []) {
+      groupPrim.children.push(...this.processSpatialGroup(inner, groupPrim.path));
     }
 
     prims.push(groupPrim);
@@ -1360,6 +1455,11 @@ export class USDPhysicsCompiler extends CompilerBase {
   private quaternionToEulerDegrees(q: [number, number, number, number]): [number, number, number] {
     const [x, y, z, w] = q;
     const RAD2DEG = 180 / Math.PI;
+
+    // Pitched straight up or down, roll and yaw are one turn, which only their sum tells.
+    if (Math.abs(w * y - z * x) > 0.4999999) {
+      return [2 * Math.atan2(x, w) * RAD2DEG, Math.sign(w * y - z * x) * 90, 0];
+    }
 
     // Roll (X)
     const sinr_cosp = 2 * (w * x + y * z);

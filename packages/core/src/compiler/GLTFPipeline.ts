@@ -59,6 +59,9 @@ import {
   declareExtensions,
 } from './gltf/extensions';
 import { ASTNodePool } from './ObjectPool';
+import { lightNumbers } from './colorNumbers';
+import { planeLiesFlat } from './ScenePlaces';
+import { planeShape, ROUND_SHAPES, scaledShape } from './unitShapes';
 
 // OOM fix: Pre-allocation reduced from 10K to 0 (demand-allocated).
 // Pool IS used (acquire in processObject) but 10K × ~80 bytes = ~800KB
@@ -105,6 +108,8 @@ export interface GLTFPipelineOptions {
   generator?: string;
   /** Copyright string */
   copyright?: string;
+  /** Add the joints of a winged creature, and tie every shape to the nearest. Off unless asked for. */
+  creatureJoints?: boolean;
 }
 
 import type { GLTFExportResult, GLTFExportStats } from './CompilerTypes';
@@ -181,13 +186,13 @@ export interface GLTFBufferView {
 const PRIMITIVE_GENERATORS: Record<string, (scale: [number, number, number]) => GeometryData> = {
   cube: generateCubeGeometry,
   box: generateCubeGeometry,
-  sphere: generateSphereGeometry,
-  orb: generateSphereGeometry,
-  cylinder: generateCylinderGeometry,
-  cone: generateConeGeometry,
-  pyramid: generateConeGeometry,
-  plane: generatePlaneGeometry,
-  ground: generatePlaneGeometry,
+  sphere: (scale) => round('sphere', scale),
+  orb: (scale) => round('sphere', scale),
+  cylinder: (scale) => round('cylinder', scale),
+  cone: (scale) => round('cone', scale),
+  pyramid: (scale) => round('cone', scale),
+  torus: (scale) => round('torus', scale),
+  capsule: (scale) => round('capsule', scale),
 };
 
 // =============================================================================
@@ -506,175 +511,8 @@ function generateCubeGeometry(scale: [number, number, number]): GeometryData {
   return { positions, normals, uvs, indices };
 }
 
-function generateSphereGeometry(scale: [number, number, number]): GeometryData {
-  const sx = scale[0] * 0.5;
-  const sy = scale[1] * 0.5;
-  const sz = scale[2] * 0.5;
-  const segments = 32;
-  const rings = 24;
-
-  const positions: number[] = [];
-  const normals: number[] = [];
-  const uvs: number[] = [];
-  const indices: number[] = [];
-
-  // Generate vertices — anisotropic scaling for organic shapes
-  for (let y = 0; y <= rings; y++) {
-    const v = y / rings;
-    const theta = v * Math.PI;
-
-    for (let x = 0; x <= segments; x++) {
-      const u = x / segments;
-      const phi = u * Math.PI * 2;
-
-      const nx = Math.sin(theta) * Math.cos(phi);
-      const ny = Math.cos(theta);
-      const nz = Math.sin(theta) * Math.sin(phi);
-
-      positions.push(nx * sx);
-      positions.push(ny * sy);
-      positions.push(nz * sz);
-
-      normals.push(nx, ny, nz);
-      uvs.push(u, 1 - v);
-    }
-  }
-
-  // Generate indices
-  for (let y = 0; y < rings; y++) {
-    for (let x = 0; x < segments; x++) {
-      const a = y * (segments + 1) + x;
-      const b = a + segments + 1;
-
-      indices.push(a, b, a + 1);
-      indices.push(b, b + 1, a + 1);
-    }
-  }
-
-  return {
-    positions: new Float32Array(positions),
-    normals: new Float32Array(normals),
-    uvs: new Float32Array(uvs),
-    indices: new Uint16Array(indices),
-  };
-}
-
-function generateCylinderGeometry(scale: [number, number, number]): GeometryData {
-  const radiusTop = scale[0] * 0.5;
-  const radiusBottom = scale[2] * 0.5;
-  const height = scale[1];
-  const segments = 32;
-
-  const positions: number[] = [];
-  const normals: number[] = [];
-  const uvs: number[] = [];
-  const indices: number[] = [];
-
-  const halfHeight = height / 2;
-
-  // Body
-  for (let y = 0; y <= 1; y++) {
-    const radius = y === 0 ? radiusBottom : radiusTop;
-    const posY = y === 0 ? -halfHeight : halfHeight;
-
-    for (let x = 0; x <= segments; x++) {
-      const u = x / segments;
-      const theta = u * Math.PI * 2;
-      const cosTheta = Math.cos(theta);
-      const sinTheta = Math.sin(theta);
-
-      positions.push(radius * cosTheta, posY, radius * sinTheta);
-      normals.push(cosTheta, 0, sinTheta);
-      uvs.push(u, y);
-    }
-  }
-
-  // Body indices
-  for (let x = 0; x < segments; x++) {
-    const a = x;
-    const b = x + segments + 1;
-    indices.push(a, b, a + 1);
-    indices.push(b, b + 1, a + 1);
-  }
-
-  // Top cap
-  const topCenterIndex = positions.length / 3;
-  positions.push(0, halfHeight, 0);
-  normals.push(0, 1, 0);
-  uvs.push(0.5, 0.5);
-
-  for (let x = 0; x <= segments; x++) {
-    const u = x / segments;
-    const theta = u * Math.PI * 2;
-    positions.push(radiusTop * Math.cos(theta), halfHeight, radiusTop * Math.sin(theta));
-    normals.push(0, 1, 0);
-    uvs.push(Math.cos(theta) * 0.5 + 0.5, Math.sin(theta) * 0.5 + 0.5);
-  }
-
-  for (let x = 0; x < segments; x++) {
-    indices.push(topCenterIndex, topCenterIndex + x + 1, topCenterIndex + x + 2);
-  }
-
-  // Bottom cap
-  const bottomCenterIndex = positions.length / 3;
-  positions.push(0, -halfHeight, 0);
-  normals.push(0, -1, 0);
-  uvs.push(0.5, 0.5);
-
-  for (let x = 0; x <= segments; x++) {
-    const u = x / segments;
-    const theta = u * Math.PI * 2;
-    positions.push(radiusBottom * Math.cos(theta), -halfHeight, radiusBottom * Math.sin(theta));
-    normals.push(0, -1, 0);
-    uvs.push(Math.cos(theta) * 0.5 + 0.5, Math.sin(theta) * 0.5 + 0.5);
-  }
-
-  for (let x = 0; x < segments; x++) {
-    indices.push(bottomCenterIndex, bottomCenterIndex + x + 2, bottomCenterIndex + x + 1);
-  }
-
-  return {
-    positions: new Float32Array(positions),
-    normals: new Float32Array(normals),
-    uvs: new Float32Array(uvs),
-    indices: new Uint16Array(indices),
-  };
-}
-
-function generateConeGeometry(scale: [number, number, number]): GeometryData {
-  return generateCylinderGeometry([0.001, scale[1], scale[2]]);
-}
-
-function generatePlaneGeometry(scale: [number, number, number]): GeometryData {
-  const [sx, _, sz] = scale.map((s) => s * 0.5);
-
-  // prettier-ignore
-  const positions = new Float32Array([
-    -sx, 0, -sz,
-     sx, 0, -sz,
-     sx, 0,  sz,
-    -sx, 0,  sz,
-  ]);
-
-  // prettier-ignore
-  const normals = new Float32Array([
-    0, 1, 0,
-    0, 1, 0,
-    0, 1, 0,
-    0, 1, 0,
-  ]);
-
-  // prettier-ignore
-  const uvs = new Float32Array([
-    0, 0,
-    1, 0,
-    1, 1,
-    0, 1,
-  ]);
-
-  const indices = new Uint16Array([0, 1, 2, 0, 2, 3]);
-
-  return { positions, normals, uvs, indices };
+function round(shape: string, scale: [number, number, number]): GeometryData {
+  return scaledShape(ROUND_SHAPES[shape](scale), scale);
 }
 
 // =============================================================================
@@ -774,6 +612,7 @@ export class GLTFPipeline extends CompilerBase {
       textureData: options.textureData ?? {},
       generator: options.generator ?? 'HoloScript GLTFPipeline v1.0.0',
       copyright: options.copyright ?? '',
+      creatureJoints: options.creatureJoints ?? false,
     };
     this.compositor = new TraitCompositor();
   }
@@ -1209,11 +1048,11 @@ export class GLTFPipeline extends CompilerBase {
     // Generate LOD meshes
     this.generateLODs();
 
-    // Build skeleton/armature
-    this.buildSkeleton();
-
-    // Skin meshes to skeleton (bind vertices to nearest bones)
-    this.skinMeshes(sourceNodeCount);
+    if (this.options.creatureJoints) {
+      this.buildSkeleton();
+      // Skin meshes to skeleton (bind vertices to nearest bones)
+      this.skinMeshes(sourceNodeCount);
+    }
 
     // Create buffer
     const buffer = this.bufferData.slice(0, this.bufferByteLength);
@@ -1353,7 +1192,10 @@ export class GLTFPipeline extends CompilerBase {
     // Extract basic properties via findProp (properties is HoloObjectProperty[])
     const position = this.extractVec3Prop(object, 'position', [0, 0, 0]);
     const rotation = this.extractVec3Prop(object, 'rotation', [0, 0, 0]);
-    const scale = this.extractVec3Prop(object, 'scale', [1, 1, 1]);
+    const scale = this.sizeOf(this.findProp(object, 'scale') || this.findProp(object, 'size'));
+    // What is inside a thing is scaled with it, so a thing with others inside has its scale on its node.
+    const holds = !!object.children?.length;
+    const own: [number, number, number] = holds ? [1, 1, 1] : scale;
 
     // Determine geometry type from properties
     const geometryProp =
@@ -1364,10 +1206,24 @@ export class GLTFPipeline extends CompilerBase {
 
     // Create mesh if geometry type is recognized
     let meshIndex: number | undefined;
-    if (PRIMITIVE_GENERATORS[shapeType]) {
-      meshIndex = this.createPrimitiveMesh(object.name, shapeType, scale, object);
+    if (shapeType === 'plane' || shapeType === 'ground') {
+      const [width, height] = ['width', 'height'].map((word) => this.findProp(object, word));
+      const liesFlat = planeLiesFlat({
+        rotation: this.findProp(object, 'rotation'),
+        height,
+        scale: this.findProp(object, 'scale') || this.findProp(object, 'size'),
+      });
+      const [wide, high] = [width, height].map((n) => (typeof n === 'number' ? n : 1));
+      const shape = scaledShape(planeShape(wide, high, liesFlat), own);
+      meshIndex = this.createPrimitiveMesh(object.name, shapeType, shape, object);
+    } else if (shapeType === 'capsule' && holds) {
+      const shape = ROUND_SHAPES.capsule(scale);
+      meshIndex = this.createPrimitiveMesh(object.name, shapeType, shape, object);
+    } else if (PRIMITIVE_GENERATORS[shapeType]) {
+      const shape = PRIMITIVE_GENERATORS[shapeType](own);
+      meshIndex = this.createPrimitiveMesh(object.name, shapeType, shape, object);
     } else if (ADVANCED_GEOMETRY_TYPES.has(shapeType)) {
-      meshIndex = this.createAdvancedMesh(object.name, shapeType, scale, object);
+      meshIndex = this.createAdvancedMesh(object.name, shapeType, own, object);
     }
 
     // Create node from pool
@@ -1375,7 +1231,7 @@ export class GLTFPipeline extends CompilerBase {
     node.name = object.name || `node_${this.nodes.length}`;
     node.translation = position;
     node.rotation = this.eulerToQuaternion(rotation);
-    node.scale = [1, 1, 1]; // Scale is baked into geometry
+    node.scale = holds ? scale : [1, 1, 1]; // Otherwise it is baked into geometry
 
     if (meshIndex !== undefined) {
       node.mesh = meshIndex;
@@ -1420,20 +1276,17 @@ export class GLTFPipeline extends CompilerBase {
       }
     }
 
-    // Extract position from properties array
-    const posProp = (group.properties || []).find((p) => p.key === 'position');
-    const position =
-      posProp && Array.isArray(posProp.value)
-        ? ([
-            Number(posProp.value[0]) || 0,
-            Number(posProp.value[1]) || 0,
-            Number(posProp.value[2]) || 0,
-          ] as [number, number, number])
-        : ([0, 0, 0] as [number, number, number]);
+    const prop = (key: string) => (group.properties || []).find((p) => p.key === key)?.value;
+    const three = (value: unknown): [number, number, number] =>
+      Array.isArray(value)
+        ? [Number(value[0]) || 0, Number(value[1]) || 0, Number(value[2]) || 0]
+        : [0, 0, 0];
 
     const node = gltfNodePool.acquire();
     node.name = group.name || `group_${this.nodes.length}`;
-    node.translation = position;
+    node.translation = three(prop('position'));
+    if (prop('rotation')) node.rotation = this.eulerToQuaternion(three(prop('rotation')));
+    if (prop('scale')) node.scale = this.sizeOf(prop('scale'));
     if (childIndices.length > 0) {
       node.children = childIndices;
     }
@@ -1534,14 +1387,9 @@ export class GLTFPipeline extends CompilerBase {
   private createPrimitiveMesh(
     name: string,
     shapeType: string,
-    scale: [number, number, number],
+    geometry: GeometryData,
     object: HoloObjectDecl
   ): number {
-    const generator = PRIMITIVE_GENERATORS[shapeType];
-    if (!generator) return -1;
-
-    const geometry = generator(scale);
-
     // Create accessors
     const positionAccessor = this.createAccessor(geometry.positions, 'VEC3', true);
     const normalAccessor = this.createAccessor(geometry.normals, 'VEC3');
@@ -1813,37 +1661,46 @@ export class GLTFPipeline extends CompilerBase {
     }
 
     // 3. Direct property overrides
-    const colorProp = this.findProp(object, 'color');
+    // A look of the thing itself wins over the same in its `material { }`.
+    const block = (namedMat && typeof namedMat === 'object' ? namedMat : {}) as Record<
+      string,
+      HoloValue | undefined
+    >;
+    const look = (...words: string[]): HoloValue | undefined =>
+      words.map((word) => this.findProp(object, word)).find((value) => value !== undefined) ??
+      words.map((word) => block[word]).find((value) => value !== undefined);
+
+    const colorProp = look('color', 'baseColor');
     if (typeof colorProp === 'string') {
       color = this.parseColorString(colorProp);
     } else if (Array.isArray(colorProp) && colorProp.length >= 3) {
       color = [Number(colorProp[0]), Number(colorProp[1]), Number(colorProp[2])];
     }
 
-    const opacityProp = this.findProp(object, 'opacity');
+    const opacityProp = look('opacity');
     if (typeof opacityProp === 'number') opacity = opacityProp;
 
-    const metallicProp = this.findProp(object, 'metallic') ?? this.findProp(object, 'metalness');
+    const metallicProp = look('metallic', 'metalness');
     if (typeof metallicProp === 'number') metallic = metallicProp;
 
-    const roughnessProp = this.findProp(object, 'roughness');
+    const roughnessProp = look('roughness');
     if (typeof roughnessProp === 'number') roughness = roughnessProp;
 
-    const emissiveIntensityProp = this.findProp(object, 'emissiveIntensity');
+    const emissiveIntensityProp = look('emissiveIntensity');
     const emissiveIntensity =
       typeof emissiveIntensityProp === 'number' ? emissiveIntensityProp : 1.0;
 
-    const emissiveProp = this.findProp(object, 'emissive');
+    const emissiveProp = look('emissive');
     if (typeof emissiveProp === 'string') emissive = this.parseColorString(emissiveProp);
 
     // Direct overrides for advanced PBR
-    const transmissionProp = this.findProp(object, 'transmission');
+    const transmissionProp = look('transmission');
     if (typeof transmissionProp === 'number') transmission = transmissionProp;
 
-    const iorProp = this.findProp(object, 'ior');
+    const iorProp = look('ior');
     if (typeof iorProp === 'number') ior = iorProp;
 
-    const clearcoatProp = this.findProp(object, 'clearcoat');
+    const clearcoatProp = look('clearcoat');
     if (typeof clearcoatProp === 'number') clearcoat = clearcoatProp;
 
     // 4. Extract texture map references from object properties
@@ -2676,31 +2533,19 @@ export class GLTFPipeline extends CompilerBase {
     return defaultValue;
   }
 
-  private parseColorString(color: string): [number, number, number] {
-    if (color.startsWith('#')) {
-      const hex = color.slice(1);
-      if (hex.length >= 6) {
-        const r = parseInt(hex.slice(0, 2), 16) / 255;
-        const g = parseInt(hex.slice(2, 4), 16) / 255;
-        const b = parseInt(hex.slice(4, 6), 16) / 255;
-        return [r, g, b];
-      }
-    }
-    const colors: Record<string, [number, number, number]> = {
-      red: [1, 0, 0],
-      green: [0, 1, 0],
-      blue: [0, 0, 1],
-      white: [1, 1, 1],
-      black: [0, 0, 0],
-      yellow: [1, 1, 0],
-      cyan: [0, 1, 1],
-      magenta: [1, 0, 1],
-      orange: [1, 0.5, 0],
-      purple: [0.5, 0, 0.5],
-    };
-    return colors[color.toLowerCase()] || [1, 1, 1];
+  /** One number is a size in all three directions. */
+  private sizeOf(value: unknown): [number, number, number] {
+    if (typeof value === 'number') return [value, value, value];
+    return Array.isArray(value) && value.length >= 3
+      ? [Number(value[0]) || 0, Number(value[1]) || 0, Number(value[2]) || 0]
+      : [1, 1, 1];
   }
 
+  private parseColorString(color: string): [number, number, number] {
+    return lightNumbers(color) ?? [1, 1, 1];
+  }
+
+  /** A turn in degrees, about z, then y, then x (docs/guides/objects.md). */
   private eulerToQuaternion(euler: [number, number, number]): [number, number, number, number] {
     const toRad = Math.PI / 180;
     const x = (euler[0] * toRad) / 2;
@@ -2715,10 +2560,10 @@ export class GLTFPipeline extends CompilerBase {
     const sz = Math.sin(z);
 
     return [
-      sx * cy * cz - cx * sy * sz,
-      cx * sy * cz + sx * cy * sz,
-      cx * cy * sz - sx * sy * cz,
-      cx * cy * cz + sx * sy * sz,
+      sx * cy * cz + cx * sy * sz,
+      cx * sy * cz - sx * cy * sz,
+      cx * cy * sz + sx * sy * cz,
+      cx * cy * cz - sx * sy * sz,
     ];
   }
 

@@ -59,6 +59,9 @@ import {
   inputToUSDA,
 } from './DomainBlockCompilerMixin';
 import { MATERIAL_PRESETS } from './scene-presets';
+import { lightNumbers } from './colorNumbers';
+import { planeLiesFlat } from './ScenePlaces';
+import { usdShape, usdTurn } from './usdShapes';
 
 function presetString(p: Record<string, unknown>, k: string): string | undefined {
   const v = p[k];
@@ -523,8 +526,11 @@ export class USDZPipeline {
       // 3. Material object (inline material definition)
       if (typeof material === 'object' && material !== null) {
         const m = material as Record<string, unknown>;
-        if (m.color) mat.baseColor = this.parseColor(m.color);
-        if (typeof m.metalness === 'number') mat.metallic = m.metalness;
+        // A colour of the thing itself wins over that of its material.
+        const own = m.color ?? m.baseColor;
+        if (own && !color) mat.baseColor = this.parseColor(own);
+        const metal = m.metalness ?? m.metallic;
+        if (typeof metal === 'number') mat.metallic = metal;
         if (typeof m.roughness === 'number') mat.roughness = m.roughness;
         if (m.emissive) mat.emissiveColor = this.parseColor(m.emissive);
         if (typeof m.opacity === 'number') mat.opacity = m.opacity;
@@ -881,45 +887,15 @@ export class USDZPipeline {
     const indent = '    '.repeat(this.indentLevel);
     const primPath = `${parentPath}/${name}`;
 
-    const mesh = this.findProp(obj, 'mesh') || this.findProp(obj, 'type') || 'cube';
-    const position = this.findProp(obj, 'position') as number[] | undefined;
-    const rotation = this.findProp(obj, 'rotation') as number[] | undefined;
-    const scale = this.findProp(obj, 'scale');
-    const model = this.findProp(obj, 'model') || this.findProp(obj, 'src');
+    const word = (key: string) => this.findProp(obj, key);
+    const mesh = word('geometry') || word('mesh') || word('type') || 'cube';
+    const scale = word('scale') || word('size');
+    const model = word('model') || word('src');
 
     lines.push('');
     lines.push(`${indent}def Xform "${name}"`);
     lines.push(`${indent}{`);
-
-    // Transform
-    if (position) {
-      lines.push(
-        `${indent}    double3 xformOp:translate = (${position[0]}, ${position[1]}, ${position[2]})`
-      );
-    }
-
-    if (rotation) {
-      // Convert degrees to radians for USD
-      lines.push(
-        `${indent}    float3 xformOp:rotateXYZ = (${rotation[0]}, ${rotation[1]}, ${rotation[2]})`
-      );
-    }
-
-    if (scale) {
-      if (Array.isArray(scale)) {
-        lines.push(`${indent}    float3 xformOp:scale = (${scale[0]}, ${scale[1]}, ${scale[2]})`);
-      } else {
-        lines.push(`${indent}    float3 xformOp:scale = (${scale}, ${scale}, ${scale})`);
-      }
-    }
-
-    const ops: string[] = [];
-    if (position) ops.push('"xformOp:translate"');
-    if (rotation) ops.push('"xformOp:rotateXYZ"');
-    if (scale) ops.push('"xformOp:scale"');
-    if (ops.length > 0) {
-      lines.push(`${indent}    uniform token[] xformOpOrder = [${ops.join(', ')}]`);
-    }
+    lines.push(...this.placeLines(word('position'), word('rotation'), scale, indent));
 
     // Reference external model
     if (model) {
@@ -954,80 +930,64 @@ export class USDZPipeline {
     return lines;
   }
 
-  /**
-   * Generate geometry prim
-   */
-  private generateGeometry(meshType: string, obj: HoloObjectDecl, indent: string): string[] {
+  /** Where a thing or a group is, how it is turned, and how large it is. */
+  private placeLines(
+    position: HoloValue | undefined,
+    rotation: HoloValue | undefined,
+    scale: HoloValue | undefined,
+    indent: string
+  ): string[] {
     const lines: string[] = [];
-    const size = this.findProp(obj, 'size');
-    const radius = (this.findProp(obj, 'radius') as number) ?? 0.5;
-
-    switch (meshType) {
-      case 'sphere':
-        lines.push(`${indent}def Sphere "Geometry"`);
-        lines.push(`${indent}{`);
-        lines.push(`${indent}    double radius = ${radius}`);
-        lines.push(`${indent}}`);
-        break;
-
-      case 'cube':
-      case 'box':
-        const boxSize = Array.isArray(size) ? size : [1, 1, 1];
-        lines.push(`${indent}def Cube "Geometry"`);
-        lines.push(`${indent}{`);
-        lines.push(`${indent}    double size = ${Math.max(...(boxSize as number[]))}`);
-        lines.push(`${indent}}`);
-        break;
-
-      case 'cylinder':
-        const cylRadius = radius;
-        const cylHeight = Array.isArray(size) ? (size as number[])[1] : 1;
-        lines.push(`${indent}def Cylinder "Geometry"`);
-        lines.push(`${indent}{`);
-        lines.push(`${indent}    double height = ${cylHeight}`);
-        lines.push(`${indent}    double radius = ${cylRadius}`);
-        lines.push(`${indent}}`);
-        break;
-
-      case 'cone':
-        const coneRadius = radius;
-        const coneHeight = Array.isArray(size) ? (size as number[])[1] : 1;
-        lines.push(`${indent}def Cone "Geometry"`);
-        lines.push(`${indent}{`);
-        lines.push(`${indent}    double height = ${coneHeight}`);
-        lines.push(`${indent}    double radius = ${coneRadius}`);
-        lines.push(`${indent}}`);
-        break;
-
-      case 'plane':
-        const planeSize = typeof size === 'number' ? size : 1;
-        lines.push(`${indent}def Mesh "Geometry"`);
-        lines.push(`${indent}{`);
-        lines.push(`${indent}    int[] faceVertexCounts = [4]`);
-        lines.push(`${indent}    int[] faceVertexIndices = [0, 1, 2, 3]`);
-        const half = planeSize / 2;
-        lines.push(
-          `${indent}    point3f[] points = [(${-half}, 0, ${-half}), (${half}, 0, ${-half}), (${half}, 0, ${half}), (${-half}, 0, ${half})]`
-        );
-        lines.push(`${indent}}`);
-        break;
-
-      case 'text':
-        // Text requires mesh generation or font support
-        const text = this.findProp(obj, 'text') || 'Text';
-        lines.push(`${indent}# Text: "${text}" — requires font rasterization`);
-        lines.push(`${indent}# Use MeshResource.generateText in RealityKit`);
-        break;
-
-      default:
-        lines.push(`${indent}# Unsupported geometry type: ${meshType}`);
-        lines.push(`${indent}def Cube "Geometry"`);
-        lines.push(`${indent}{`);
-        lines.push(`${indent}    double size = 1.0`);
-        lines.push(`${indent}}`);
+    const ops: string[] = [];
+    if (Array.isArray(position)) {
+      ops.push('xformOp:translate');
+      lines.push(`double3 xformOp:translate = (${position[0]}, ${position[1]}, ${position[2]})`);
     }
+    if (Array.isArray(rotation)) {
+      const [op, line] = usdTurn(rotation as number[]);
+      ops.push(op);
+      lines.push(line);
+    }
+    if (Array.isArray(scale) || typeof scale === 'number') {
+      const [x, y, z = 1] = Array.isArray(scale) ? scale : [scale, scale, scale];
+      ops.push('xformOp:scale');
+      lines.push(`float3 xformOp:scale = (${x}, ${y}, ${z})`);
+    }
+    if (ops.length > 0) {
+      lines.push(`uniform token[] xformOpOrder = [${ops.map((op) => `"${op}"`).join(', ')}]`);
+    }
+    return lines.map((line) => `${indent}    ${line}`);
+  }
 
-    return lines;
+  /** The shape of a thing, one unit large: its `scale` or `size` is on what holds it. */
+  private generateGeometry(meshType: string, obj: HoloObjectDecl, indent: string): string[] {
+    if (meshType === 'text') {
+      // Text requires mesh generation or font support
+      const text = this.findProp(obj, 'text') || 'Text';
+      return [
+        `${indent}# Text: "${text}" — requires font rasterization`,
+        `${indent}# Use MeshResource.generateText in RealityKit`,
+      ];
+    }
+    const word = (key: string) => this.findProp(obj, key);
+    const [scale, height] = [word('scale') || word('size'), word('height')];
+    const words = {
+      // A `size` says how wide it is too.
+      radius: word('size') ? undefined : word('radius'),
+      width: word('width'),
+      height,
+      liesFlat: planeLiesFlat({ rotation: word('rotation'), height, scale }),
+    };
+    const three = (Array.isArray(scale) ? scale : [1, 1, 1]) as [number, number, number];
+    const shape = usdShape(meshType, three, words);
+    const [type, lines] = shape ?? usdShape('cube', three, words)!;
+    return [
+      ...(shape ? [] : [`${indent}# Unsupported geometry type: ${meshType}`]),
+      `${indent}def ${type} "Geometry"`,
+      `${indent}{`,
+      ...lines.map((line) => `${indent}    ${line}`),
+      `${indent}}`,
+    ];
   }
 
   /**
@@ -1043,14 +1003,8 @@ export class USDZPipeline {
     lines.push(`${indent}def Xform "${name}"`);
     lines.push(`${indent}{`);
 
-    const position = group.properties.find((p) => p.key === 'position')?.value as
-      number[] | undefined;
-    if (position) {
-      lines.push(
-        `${indent}    double3 xformOp:translate = (${position[0]}, ${position[1]}, ${position[2]})`
-      );
-      lines.push(`${indent}    uniform token[] xformOpOrder = ["xformOp:translate"]`);
-    }
+    const word = (key: string) => group.properties.find((p) => p.key === key)?.value;
+    lines.push(...this.placeLines(word('position'), word('rotation'), word('scale'), indent));
 
     this.indentLevel++;
     for (const obj of group.objects) {
@@ -1082,21 +1036,11 @@ export class USDZPipeline {
   }
 
   private hexToRGB(hex: string): [number, number, number] {
-    const h = hex.startsWith('#') ? hex.slice(1) : hex;
-    const r = parseInt(h.substring(0, 2), 16) / 255;
-    const g = parseInt(h.substring(2, 4), 16) / 255;
-    const b = parseInt(h.substring(4, 6), 16) / 255;
-    return [r, g, b];
+    return lightNumbers(hex) ?? [1, 1, 1];
   }
 
   private parseColor(value: unknown): [number, number, number] {
-    if (typeof value === 'string') {
-      return this.hexToRGB(value);
-    }
-    if (Array.isArray(value) && value.length >= 3) {
-      return [value[0], value[1], value[2]];
-    }
-    return [1, 1, 1];
+    return lightNumbers(value) ?? [1, 1, 1];
   }
 
   /**

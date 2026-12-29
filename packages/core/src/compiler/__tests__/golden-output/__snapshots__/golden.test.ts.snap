@@ -231,10 +231,13 @@ namespace HoloScene
         private void Awake()
         {
             // Object: hero
+            // WARNING: Unity has no "humanoid" of its own — placeholder cube
             var heroGO = GameObject.CreatePrimitive(PrimitiveType.Cube);
             heroGO.name = "hero";
             heroGO.transform.SetParent(transform);
             heroGO.transform.localPosition = new Vector3(0f, 1.6f, 0f);
+            var heroMat = heroGO.GetComponent<Renderer>().material;
+            heroMat.color = new Color(0.000f, 1.000f, 0.800f);
             // @@grabbable: {}
             // @@collidable: {}
             // @@networked: {}
@@ -253,6 +256,8 @@ namespace HoloScene
             collectibleGO.name = "collectible";
             collectibleGO.transform.SetParent(transform);
             collectibleGO.transform.localPosition = new Vector3(2f, 1f, -3f);
+            var collectibleMat = collectibleGO.GetComponent<Renderer>().material;
+            collectibleMat.color = new Color(1.000f, 0.800f, 0.000f);
             // @@grabbable: {}
             // @@glowing: {}
             
