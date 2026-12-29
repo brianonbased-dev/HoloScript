@@ -279,6 +279,38 @@ it('what is inside a model waits in its place while the model loads', async () =
   expect(heard()).toEqual(['Horn']);
 });
 
+it.each([
+  [
+    'arrives',
+    (done: (model: { scene: THREE.Group; animations: [] }) => void) =>
+      done({ scene: new THREE.Group(), animations: [] }),
+  ],
+  ['cannot be loaded', (_: unknown, fail: (why: Error) => void) => fail(new Error('gone'))],
+])('when a model %s, what is inside it goes along with it from then on', async (_, end) => {
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  let finish = () => {};
+  vi.spyOn(GLTFLoader.prototype, 'load').mockImplementation((path, done, _progress, fail) => {
+    if (path === 'car.glb') finish = () => end(done as never, fail as never);
+  });
+  await world(`object "Car" { model: "car.glb"
+    position: [1, 0, 0]
+    object "Door" { model: "door.glb"
+      object "Horn" { geometry: "cube"
+        position: [0, 2, 0] } } }
+    on(Car, "click") { state.heard = [event.target] }`);
+  finish();
+  const place = () => thing('Horn').getWorldPosition(new THREE.Vector3()).toArray();
+  expect(place()).toEqual([1, 2, 0]);
+  thing('Car').position.x = -1;
+  expect(place()).toEqual([-1, 2, 0]);
+  click(-1, 2);
+  expect(heard()).toEqual(['Horn']);
+  const scene = (runtime as unknown as { scene: THREE.Scene }).scene;
+  const cars: THREE.Object3D[] = [];
+  scene.traverse((at) => void (at.userData.holoObject?.id === 'Car' && cars.push(at)));
+  expect(cars).toEqual([thing('Car')]);
+});
+
 it('steps that could not be read are named', async () => {
   const said = vi.spyOn(console, 'warn').mockImplementation(() => {});
   await world('object "Ball" { geometry: "cube"\non_click() { const x = new Map() } }');

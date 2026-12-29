@@ -1626,6 +1626,15 @@ class BrowserRuntime implements HoloScriptRuntime {
     return standIn;
   }
 
+  /** What waited in the stand-in goes into the thing itself, and from then on moves with it. */
+  private takeOver(id: string, made: THREE.Object3D): void {
+    const standIn = this.standIns.get(id);
+    if (!standIn) return;
+    this.standIns.delete(id);
+    if (standIn.children.length) made.add(...standIn.children);
+    standIn.removeFromParent();
+  }
+
   /**
    * A click on a thing is told to that thing, and then to each thing it is inside, as it is on a
    * web page. `event.target` is the name of the one that was clicked.
@@ -2071,6 +2080,7 @@ class BrowserRuntime implements HoloScriptRuntime {
 
         this.holderOf(obj).add(model);
         this.objectMap.set(obj.id, model);
+        this.takeOver(obj.id, model);
       },
       (_progress) => {
         // Progress callback
@@ -2087,6 +2097,7 @@ class BrowserRuntime implements HoloScriptRuntime {
         placeholder.userData = { holoObject: obj };
         this.holderOf(obj).add(placeholder);
         this.objectMap.set(obj.id, placeholder);
+        this.takeOver(obj.id, placeholder);
       }
     );
   }
