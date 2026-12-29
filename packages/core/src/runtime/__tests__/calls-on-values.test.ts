@@ -56,6 +56,7 @@ it.each([
   ['(n * 2).toFixed(0)', '5'],
   ['xs[0].toFixed(2)', '3.00'],
   ['n.toString()', '2.345'],
+  ['(n * 1000).toLocaleString("en-US")', '2,345'],
   ['"" .length', 0],
 ])('a text or a number gives %s', async (part, x) => {
   const result = await run(`x = ${part}`);
