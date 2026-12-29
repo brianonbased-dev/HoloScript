@@ -12,8 +12,9 @@
 import { Tool } from '@modelcontextprotocol/sdk/types.js';
 import type { SearchResult } from '../engine/EmbeddingIndex';
 import { matchingLines } from '../engine/code-lines';
-import { placesByHouse, tooLittleToJudge } from '../engine/house-search';
+import { placesByHouse, tooLittleToJudge, unknownName } from '../engine/house-search';
 import type { ProjectWords } from '../engine/is-it-here';
+import type { Place } from '../engine/telling-lines';
 import { languageModelFolder, placesByMeaning } from '../engine/meaning';
 import type { TextChunk } from '../engine/types';
 import type { HybridSearchOptions, SymbolSearchIndex } from '../engine/SearchIndex';
@@ -326,12 +327,10 @@ async function handleSemanticSearch(args: Record<string, unknown>): Promise<unkn
       return hits.filter((hit) => !hit.symbol.words || hit.excerpt || hit.exactMatch);
     };
     const results = byPlaces.results ?? (await byWords(options));
-    // The project does not speak of this: say how much was held back, as the search by words does.
-    if (byPlaces.results?.length === 0)
-      weak = (await byWords({ includeWeak: true, fingerprint })).length;
+    if (byPlaces.held !== undefined)
+      weak = byPlaces.held || (await byWords({ includeWeak: true, fingerprint })).length;
 
     return {
-      query,
       indexSource: resolvedIndex.source,
       ...(resolvedIndex.manifestPath
         ? { holoGraphHoloEmbedManifest: resolvedIndex.manifestPath }
@@ -340,6 +339,9 @@ async function handleSemanticSearch(args: Record<string, unknown>): Promise<unkn
       ...(byPlaces.problem && { languageModel: byPlaces.problem }),
       results: results.map((r: SearchResult) => describeHit(r, args.includeScores === true)),
       count: results.length,
+      ...(byPlaces.unknown && {
+        hint: `No indexed file uses the name ${byPlaces.unknown} (files over 1 MB are not indexed). Pass includeWeak: true to see what comes closest.`,
+      }),
       ...(weak > 0 && {
         weakResultsHeldBack: weak,
         hint: `${results.length === 0 ? 'Nothing here shares enough of the question. ' : ''}Try the project's own words, or pass includeWeak: true to see the rest.`,
@@ -361,16 +363,23 @@ async function searchByPlaces(
   topK: number,
   includeWeak: boolean,
   project?: ProjectWords
-): Promise<{ results?: SearchResult[]; problem?: string }> {
+): Promise<{ results?: SearchResult[]; problem?: string; held?: number; unknown?: string }> {
   const folder = languageModelFolder();
   const rootDir = cachedGraphRAGRootDir;
   // One or two words are a name to look up, not a question.
   if (!rootDir || query.trim().split(/\s+/).length < 3) return {};
+  if (project && !includeWeak) {
+    const unknown = await unknownName(rootDir, query, project);
+    if (unknown) return { results: [], unknown };
+  }
   const byFile = new Map<string, SearchResult>();
   for (const hit of await pick()) if (!byFile.has(hit.file)) byFile.set(hit.file, hit);
   const files = [...byFile.keys()];
   let problem: string | undefined;
-  let places = await placesByHouse(rootDir, files, query, topK, includeWeak, project);
+  // Counted as the same question shows them with includeWeak.
+  let held = 0;
+  const count = (weak: Place[]): void => void (held = new Set(weak.map(({ file }) => file)).size);
+  let places = await placesByHouse(rootDir, files, query, topK, includeWeak, project, count);
   // A model finds something close to every question, so whether it is here at all stays with
   // the house, unless there is too little text to tell "not here" from "in other words".
   const here = places.length > 0 || includeWeak;
@@ -382,7 +391,7 @@ async function searchByPlaces(
       problem = `Not used, so results come from the search without a model: ${why}`;
     }
   }
-  if (places.length === 0 && includeWeak) return { problem };
+  if (places.length === 0) return includeWeak ? { problem } : { results: [], problem, held };
   const shown = new Map<string, SearchResult>();
   for (const { file, line, text, value } of places) {
     const hit = shown.get(file);

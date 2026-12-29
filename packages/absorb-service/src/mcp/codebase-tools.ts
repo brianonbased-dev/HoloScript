@@ -4450,6 +4450,29 @@ async function getCurrentGitCommit(rootDir: string | null | undefined): Promise<
   }
 }
 
+/**
+ * As `getCurrentGitCommit`, for every question: starting git for this one line costs more than
+ * finding the answer. Reads git's own files when they are laid out the plain way, else asks git.
+ */
+async function readHeadCommit(rootDir: string): Promise<string | null> {
+  return readPlainHead(path.join(rootDir, '.git')) ?? getCurrentGitCommit(rootDir);
+}
+
+function readPlainHead(gitDir: string): string | null {
+  if (process.env.GIT_DIR) return null;
+  try {
+    const commit = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+    const head = fs.readFileSync(path.join(gitDir, 'HEAD'), 'utf-8').trim();
+    if (commit.test(head)) return head;
+    const branch = /^ref: (refs\/heads\/[\w./-]+)$/.exec(head)?.[1];
+    if (!branch || branch.includes('..')) return null;
+    const tip = fs.readFileSync(path.join(gitDir, branch), 'utf-8').trim();
+    return commit.test(tip) ? tip : null;
+  } catch {
+    return null;
+  }
+}
+
 function cacheGitMatchesHead(
   cacheGitCommitHash: string | null | undefined,
   currentGitCommitHash: string | null | undefined
@@ -6792,7 +6815,7 @@ async function ensureCachedGraph(options: { warmGraphRAG?: boolean } = {}): Prom
     const memoryTimestamp = cacheTimestamp;
     const ageMs = memoryTimestamp ? Date.now() - memoryTimestamp : undefined;
     const freshByAge = ageMs === undefined || ageMs < CACHE_MAX_AGE_MS;
-    const currentGitCommitHash = await getCurrentGitCommit(memoryRootDir);
+    const currentGitCommitHash = await readHeadCommit(memoryRootDir);
     const currentWorktreeFingerprint = buildGitWorktreeFingerprint(memoryRootDir, memoryScanPolicy);
     const memoryRootDirs = memoryGraph.rootDirs ?? [memoryRootDir];
     let coverage = memoryGraph.coverageAtScan;

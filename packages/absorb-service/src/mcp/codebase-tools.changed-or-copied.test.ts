@@ -211,3 +211,33 @@ it('says each reason in its own words, and names only some of many files', () =>
   for (const reason of reasons) expect(reason).toContain('holo_absorb_repo');
   expect(reasons[4]).toContain('No codebase graph loaded');
 });
+
+it('says which name of the question the project never uses, and shows the rest on request', async () => {
+  commit();
+  await absorb();
+  const question = 'what delay does wait_before_delivery use after a failed attempt';
+  const reply = await search(question);
+  expect(reply.results).toEqual([]);
+  expect(reply.hint).toContain('No indexed file uses the name wait_before_delivery');
+  expect((await search(question, { includeWeak: true })).results[0].file).toBe('src/retry.ts');
+  const known = await search('what delay does wait_before_retry use after a failed attempt');
+  expect(known.results[0].file).toBe('src/retry.ts');
+});
+
+it('notices a new commit however git keeps its branches', async () => {
+  commit();
+  await absorb();
+  const answers = async () => (await search(QUESTION)).error === undefined;
+  expect(await answers()).toBe(true);
+  git('pack-refs', '--all');
+  expect(await answers()).toBe(true);
+
+  // Committed, so the working tree is clean and only the commit tells.
+  write('src/late.ts', 'export function late() {}\n');
+  commit();
+  expect(await answers()).toBe(false);
+  await absorb();
+  expect(await answers()).toBe(true);
+  git('checkout', '-q', 'HEAD~1');
+  expect(await answers()).toBe(false);
+});
