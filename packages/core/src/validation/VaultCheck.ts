@@ -86,7 +86,7 @@ function word(value: unknown): unknown {
 }
 
 /** The key a pointer leads to. `vault:X`, `infra://X` and `infra://mcp/X` are all key X. */
-function keyOf(pointer: string): string {
+export function keyOf(pointer: string): string {
   return pointer.split(/[:/]/).pop() ?? '';
 }
 

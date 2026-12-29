@@ -1010,11 +1010,27 @@ export type HoloStatement =
   | HoloEmitStatement
   | HoloAnimateStatement
   | HoloOnErrorStatement
+  | HoloBorrowStatement
   | HoloExpressionStatement;
 
 export interface HoloWhileStatement extends HoloNode {
   type: 'WhileStatement';
   condition: HoloExpression;
+  body: HoloStatement[];
+}
+
+/**
+ * `borrow key from "vault:NAME" for ask until "5m" { ... }`: a key lent to one block. The parser keeps
+ * what was written; validation/BorrowCheck.ts (HS1018) says what it has to mean.
+ */
+export interface HoloBorrowStatement extends HoloNode {
+  type: 'BorrowStatement';
+  /** What the block calls the key. */
+  name: string;
+  from?: HoloExpression;
+  /** The operations the key may be handed to. */
+  operations: string[];
+  until?: HoloExpression;
   body: HoloStatement[];
 }
 
