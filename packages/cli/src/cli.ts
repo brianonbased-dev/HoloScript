@@ -965,47 +965,15 @@ async function main(): Promise<void> {
             message: typeof e === 'string' ? e : e.message,
           }));
         } else {
-          if (options.verbose) console.log(`\x1b[2m[TRACE] Detecting .hs file type...\x1b[0m`);
-          const { parsePipeline, HoloScriptCodeParser } = await import('@holoscript/core');
-          // Stricter pipeline detection: check for `pipeline` keyword at the
-          // start of a non-comment line. isPipelineSource() uses a loose regex
-          // that matches "pipeline" inside comments (e.g. "// richer pipeline block").
-          const contentNoComments = content.replace(/\/\/[^\n]*/g, '');
-          const isPipeline = /^[ \t]*pipeline\s+["']?\w/m.test(contentNoComments);
-          if (isPipeline) {
-            // Delegate pipeline { source/transform/validate/filter/sink } files to PipelineParser
-            if (options.verbose)
-              console.log(
-                `\x1b[2m[TRACE] Pipeline source detected — using PipelineParser...\x1b[0m`
-              );
-            const result = parsePipeline(content);
-            parseResult = result;
-            if (options.verbose)
-              console.log(
-                `\x1b[2m[TRACE] Pipeline parse complete. Success: ${result.success}\x1b[0m`
-              );
-            success = result.success;
-            errorList = result.errors.map(
-              (e: { message: string; line?: number; block?: string }) => ({
-                line: e.line,
-                column: undefined,
-                message: e.block ? `[${e.block}] ${e.message}` : e.message,
-              })
-            );
-          } else {
-            if (options.verbose)
-              console.log(`\x1b[2m[TRACE] Importing HoloScriptCodeParser...\x1b[0m`);
-            if (options.verbose)
-              console.log(`\x1b[2m[TRACE] Parser imported. Initializing...\x1b[0m`);
-            const parser = new HoloScriptCodeParser();
-            if (options.verbose) console.log(`\x1b[2m[TRACE] Starting parse...\x1b[0m`);
-            const result = parser.parse(content);
-            parseResult = result;
-            if (options.verbose)
-              console.log(`\x1b[2m[TRACE] Parse complete. Success: ${result.success}\x1b[0m`);
-            success = result.success ?? false;
-            errorList = result.errors;
-          }
+          // `.hs` is what the Rust/WASM reader says it is (docs/FORMATS.md), so parse and
+          // validate give one answer.
+          const { validate_detailed: validateHsDetailed } = await import('@holoscript/wasm/node');
+          const result = JSON.parse(validateHsDetailed(content)) as {
+            valid: boolean;
+            errors: CliParseError[];
+          };
+          success = result.valid;
+          errorList = result.errors;
         }
 
         // Custom Validations (Shared with LSP)
@@ -1044,7 +1012,7 @@ async function main(): Promise<void> {
           return results;
         };
 
-        const astRoot = isHolo ? parseResult.ast?.objects : parseResult.ast;
+        const astRoot = isHolo ? parseResult?.ast?.objects : parseResult?.ast;
         const allNodes = Array.isArray(astRoot)
           ? findNodes(astRoot)
           : astRoot
@@ -1100,6 +1068,19 @@ async function main(): Promise<void> {
         );
         process.exit(1);
       }
+      break;
+    }
+
+    case 'test': {
+      const { hsTestCommand } = await import('./hs/test-command');
+      process.exit(
+        await hsTestCommand(options.input ?? '.', {
+          filter: options.filter,
+          json: options.json,
+          maxSteps: options.maxSteps,
+          secondEngine: options.secondEngine,
+        })
+      );
       break;
     }
 
@@ -2001,6 +1982,7 @@ async function main(): Promise<void> {
         'pathtrace-cpu',
         'media',
         'physics-sim',
+        'canvas2d-game',
       ];
 
       if (!validTargets.includes(target)) {
@@ -3441,6 +3423,49 @@ ${browserJs}
             );
           }
 
+          process.exit(0);
+        }
+
+        // Native 2D canvas GAME target: route through ExportManager, the same
+        // path the MCP tool compile_to_canvas2d_game uses (Canvas2DGameCompiler).
+        if (target === 'canvas2d-game') {
+          if (!isHolo) {
+            console.error(`\x1b[31mError: canvas2d-game compilation requires .holo files.\x1b[0m`);
+            process.exit(1);
+          }
+
+          const { HoloCompositionParser, getExportManager } = await import('@holoscript/core');
+          const compositionParser = new HoloCompositionParser();
+          const parseResult = compositionParser.parse(content);
+
+          if (!parseResult.success || !parseResult.ast) {
+            console.error(`\x1b[31mError parsing for canvas2d-game:\x1b[0m`);
+            parseResult.errors.forEach((e: CliParseError) => console.error(`  ${e.message}`));
+            process.exit(1);
+          }
+
+          const exportResult = await getExportManager().export('canvas2d-game', parseResult.ast, {
+            useCircuitBreaker: false,
+            throwOnError: true,
+          });
+
+          if (!exportResult.success || typeof exportResult.output !== 'string') {
+            console.error(
+              `\x1b[31mcanvas2d-game compilation failed: ${exportResult.error?.message ?? 'no HTML output'}\x1b[0m`
+            );
+            process.exit(1);
+          }
+
+          if (options.output) {
+            const outputPath = path.resolve(options.output);
+            const finalPath = outputPath.endsWith('.html') ? outputPath : outputPath + '.html';
+            writeCompileOutputFile(finalPath, exportResult.output);
+            process.stderr.write(`\x1b[32m✓ canvas2d-game output written to ${finalPath}\x1b[0m\n`);
+          } else {
+            process.stdout.write(exportResult.output);
+          }
+
+          process.stderr.write(`\x1b[32m✓ canvas2d-game compilation successful!\x1b[0m\n`);
           process.exit(0);
         }
 

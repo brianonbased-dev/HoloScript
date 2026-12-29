@@ -77,13 +77,18 @@ export function configureComputeJobUserService(service: ComputeJobUserService | 
   configuredUserService = service;
 }
 
+/** The service both doors use: these routes and the agent tools. */
+export function activeComputeJobUserService(): ComputeJobUserService {
+  return configuredUserService ?? getDefaultComputeJobRouteService();
+}
+
 const COLLECTION_PATH = /^\/api\/holomesh\/team\/[^/]+\/compute\/jobs$/;
 const ITEM_PATH = /^\/api\/holomesh\/team\/[^/]+\/compute\/jobs\/([^/]+)$/;
 const CANCEL_PATH = /^\/api\/holomesh\/team\/[^/]+\/compute\/jobs\/([^/]+)\/cancel$/;
-const CONTENT_DIGEST = /^sha256:[0-9a-f]{64}$/;
+export const CONTENT_DIGEST = /^sha256:[0-9a-f]{64}$/;
 const SAFE_SERVICE_STATUSES = new Set<number>([200, 201, 202, 400, 401, 403, 404, 409, 422, 503]);
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
@@ -92,13 +97,13 @@ function hasExactKeys(body: Record<string, unknown>, allowed: readonly string[])
   return keys.length === allowed.length && keys.every((key) => allowed.includes(key));
 }
 
-function nonEmptyString(value: unknown): string | null {
+export function nonEmptyString(value: unknown): string | null {
   if (typeof value !== 'string') return null;
   const trimmed = value.trim();
   return trimmed.length > 0 ? trimmed : null;
 }
 
-function parseAttempt(value: unknown): number | null {
+export function parseAttempt(value: unknown): number | null {
   if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 1) return null;
   return value;
 }
@@ -122,7 +127,7 @@ function parseJobId(pathValue: string): string | null {
   }
 }
 
-function mutationPrincipal(caller: RegisteredAgent): ComputeJobMutationPrincipal | null {
+export function mutationPrincipal(caller: RegisteredAgent): ComputeJobMutationPrincipal | null {
   if (caller.id === 'system') return null;
   const walletAddress = nonEmptyString(caller.walletAddress);
   return walletAddress ? { agentId: caller.id, walletAddress } : null;
@@ -145,6 +150,21 @@ function serviceUnavailable(res: http.ServerResponse): void {
   json(res, 503, { error: 'compute_service_unavailable' });
 }
 
+/** The answer's body, or null when the service broke its promise of a known status and a JSON object. */
+export function publicBody(
+  response: ComputeJobUserServiceResponse
+): Record<string, unknown> | null {
+  if (!SAFE_SERVICE_STATUSES.has(response.status) || typeof response.publicJson !== 'string') {
+    return null;
+  }
+  try {
+    const parsed: unknown = JSON.parse(response.publicJson);
+    return isRecord(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Validate the service boundary, then forward its already-public JSON bytes
  * without reserializing or adding a success wrapper.
@@ -153,18 +173,7 @@ function sendServiceResponse(
   res: http.ServerResponse,
   response: ComputeJobUserServiceResponse
 ): void {
-  if (!SAFE_SERVICE_STATUSES.has(response.status) || typeof response.publicJson !== 'string') {
-    serviceUnavailable(res);
-    return;
-  }
-
-  try {
-    const parsed: unknown = JSON.parse(response.publicJson);
-    if (!isRecord(parsed)) {
-      serviceUnavailable(res);
-      return;
-    }
-  } catch {
+  if (!publicBody(response)) {
     serviceUnavailable(res);
     return;
   }
@@ -198,8 +207,7 @@ export async function handleComputeJobRoutes(
   url: string,
   service: ComputeJobUserService | null | undefined = undefined
 ): Promise<boolean> {
-  const activeService =
-    service === undefined ? (configuredUserService ?? getDefaultComputeJobRouteService()) : service;
+  const activeService = service === undefined ? activeComputeJobUserService() : service;
   if (COLLECTION_PATH.test(pathname) && method === 'POST') {
     const access = await requireTeamAccessFresh(req, res, url, 'compute:submit');
     if (!access) return true;

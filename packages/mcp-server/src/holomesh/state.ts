@@ -19,7 +19,6 @@ import type {
   KeyRecord,
   ExportSession,
 } from './types';
-import { BountyManager, KnowledgeMarketplace } from '@holoscript/framework';
 import {
   deserializeExportSession,
   isExportSessionExpired,
@@ -624,9 +623,6 @@ export function persistTeamStore(): void {
     presence: teamPresenceStore.get(t.id) ? Array.from(teamPresenceStore.get(t.id)!.values()) : [],
     messages: teamMessageStore.get(t.id) || [],
     feed: teamFeedStore.get(t.id) || [],
-    knowledgeMarketplace:
-      (t as any).knowledgeMarketplace?.toJSON?.() || (t as any).knowledgeMarketplace,
-    bounties: (t as any).bounties?.toJSON?.() || t.bounties,
   }));
 
   atomicWriteJSON(TEAM_STORE_PATH, {
@@ -977,21 +973,6 @@ export async function initStores(): Promise<void> {
     const teamData = readJSON(TEAM_STORE_PATH);
     if (teamData?.teams) {
       for (const t of teamData.teams) {
-        // Reconstitute classes
-        if (t.knowledgeMarketplace) {
-          try {
-            t.knowledgeMarketplace = new KnowledgeMarketplace(t.knowledgeMarketplace);
-          } catch {
-            /* ignore */
-          }
-        }
-        if (t.bounties) {
-          try {
-            t.bounties = new BountyManager(t.bounties);
-          } catch {
-            /* ignore */
-          }
-        }
         teamStore.set(t.id, t);
 
         if (t.presence) {

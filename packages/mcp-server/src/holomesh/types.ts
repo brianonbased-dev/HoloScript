@@ -20,13 +20,14 @@ export type {
 import type {
   TeamTask,
   DoneLogEntry,
-  BountyManager,
+  Bounty,
+  KnowledgeListing,
+  PurchaseResult,
   TeamSuggestion,
   HoloMeshIdentityEnvelope,
 } from '@holoscript/framework';
-export type { TeamTask, BountyManager, HoloMeshIdentityEnvelope };
+export type { TeamTask, HoloMeshIdentityEnvelope };
 export {
-  /* TeamTask, BountyManager, */
   KNOWLEDGE_DOMAINS,
   DOMAIN_CONSOLIDATION,
   DOMAIN_HALF_LIVES,
@@ -529,7 +530,9 @@ export interface Team {
   founderApprovals?: FounderApprovalRecord[];
 
   // Bounty data (V7 Expansion)
-  bounties?: BountyManager;
+  bounties?: Bounty[];
+  knowledgeListings?: KnowledgeListing[];
+  knowledgePurchases?: PurchaseResult[];
   submissions?: StoredBountySubmission[];
   miniGames?: StoredBountyMiniGame[];
 

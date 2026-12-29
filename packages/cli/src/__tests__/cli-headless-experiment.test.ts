@@ -823,7 +823,7 @@ describe('CLI deterministic cross-format headless execution', () => {
       await expect(
         runCli(['headless', worldPath, '--plan', planPath, '--behavior', behaviorPath, '--json'])
       ).rejects.toMatchObject({
-        stderr: expect.stringMatching(/CallExpression.*not admitted/i),
+        stderr: expect.stringMatching(/function calls are not admitted/i),
       });
 
       writeFileSync(

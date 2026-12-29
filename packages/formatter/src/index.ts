@@ -75,7 +75,10 @@ export class HoloScriptFormatter {
       formatted = this.normalizeLineEndings(formatted);
 
       // Step 2: Normalize indentation
-      formatted = this.normalizeIndentation(formatted, rawRanges);
+      formatted =
+        fileType === 'hs'
+          ? this.indentPolicy(formatted)
+          : this.normalizeIndentation(formatted, rawRanges);
 
       // Step 3: Handle blank lines (Blank lines are generally safe to normalize everywhere)
       formatted = this.normalizeBlankLines(formatted);
@@ -261,6 +264,76 @@ export class HoloScriptFormatter {
     return result.join('\n');
   }
 
+  /**
+   * Indent typed `.hs` policy one level deeper than the line that opened the innermost bracket.
+   * Brackets inside text and comments do not count, a line that continues an expression is set one
+   * level deeper, and a block comment keeps its own shape.
+   */
+  private indentPolicy(source: string): string {
+    const indent = this.config.useTabs ? '\t' : ' '.repeat(this.config.indentSize);
+    /** For each open bracket, the level of the line that opened it. */
+    const open: number[] = [];
+    let commentShift: number | null = null;
+    /** The code on the previous line, without text and comments. */
+    let previous = '';
+
+    const indented = source.split('\n').map((line) => {
+      const content = line.trim();
+      if (commentShift !== null) {
+        const column = line.length - line.trimStart().length + commentShift;
+        const end = line.indexOf('*/');
+        if (end >= 0) commentShift = null;
+        return content === '' ? '' : ' '.repeat(Math.max(0, column)) + content;
+      }
+      if (content === '') return '';
+
+      const leadingClosers = /^[}\])]*/.exec(content)?.[0].length ?? 0;
+      const closed = open.splice(Math.max(0, open.length - leadingClosers));
+      const isComment = content.startsWith('//') || content.startsWith('/*');
+      const continues =
+        !isComment &&
+        leadingClosers === 0 &&
+        (/(?:&&|\|\||[-+*/%=<>])$/.test(previous) ||
+          (previous !== '' &&
+            !/[,;{[(]$/.test(previous) &&
+            /^(?:&&|\|\||[=!<>]=|[-+*/%<>?:.])/.test(content)));
+      // A line that starts by closing brackets lines up with the line that opened them.
+      const base = closed[0] ?? (open.length > 0 ? open[open.length - 1] + 1 : 0);
+      const level = base + (continues ? 1 : 0);
+
+      // Read the rest of the line as code, stepping over text and comments.
+      let code = '';
+      for (let i = leadingClosers; i < content.length; i++) {
+        const char = content[i];
+        const pair = content.slice(i, i + 2);
+        if (pair === '//') break;
+        if (pair === '/*') {
+          const end = content.indexOf('*/', i + 2);
+          if (end < 0) {
+            const wasAt = line.length - line.trimStart().length;
+            commentShift = indent.length * level - wasAt;
+            break;
+          }
+          i = end + 1;
+          continue;
+        }
+        // `'a` in `&'a Reading` or `<'a, 'b>` names a lifetime and is not quoted text.
+        const isLifetime = char === "'" && /(?:&|<[^>(]*)$/.test(code);
+        if (!isLifetime && (char === '"' || char === "'")) {
+          code += char;
+          i = endOfText(content, i);
+          continue;
+        }
+        if (char === '{' || char === '[' || char === '(') open.push(level);
+        else if (char === '}' || char === ']' || char === ')') open.pop();
+        code += char;
+      }
+      if (!isComment) previous = code.trim() || content.slice(0, leadingClosers);
+      return indent.repeat(level) + content;
+    });
+    return indented.join('\n');
+  }
+
   private normalizeBlankLines(source: string): string {
     const max = this.config.maxBlankLines;
     const regex = new RegExp(`\\n{${max + 2},}`, 'g');
@@ -278,7 +351,11 @@ export class HoloScriptFormatter {
     }
 
     if (this.config.braceStyle === 'same-line') {
-      return source.replace(/\n\s*\{/g, ' {');
+      // A brace joined to a line that ends in a comment would become part of the comment.
+      return source.replace(/\n\s*\{/g, (brace, end: number) => {
+        const before = source.slice(source.lastIndexOf('\n', end - 1) + 1, end);
+        return before.includes('//') ? brace : ' {';
+      });
     } else if (this.config.braceStyle === 'next-line') {
       const lines = source.split('\n');
       for (let i = 0; i < lines.length; i++) {
@@ -687,6 +764,15 @@ export async function* formatFilesStream(
       };
     }
   }
+}
+
+/** Where the quoted text that starts at `start` ends, or the end of the line if it never does. */
+function endOfText(line: string, start: number): number {
+  for (let i = start + 1; i < line.length; i++) {
+    if (line[i] === '\\') i++;
+    else if (line[i] === line[start]) return i;
+  }
+  return line.length;
 }
 
 // Default export

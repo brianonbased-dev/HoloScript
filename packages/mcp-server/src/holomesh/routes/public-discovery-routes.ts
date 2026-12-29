@@ -1,4 +1,5 @@
 import type http from 'http';
+import { bountiesOf } from '../bounties';
 import { teamStore, agentKeyStore } from '../state';
 import { json } from '../utils';
 
@@ -34,7 +35,9 @@ export function handlePublicDiscoveryRoutes(
       memberCount: t.members.length,
       mode: t.mode ?? 'build',
       activeTasks: (t.taskBoard ?? []).filter((task) => task.status !== 'done').length,
-      openBountyCount: (t.bounties?.list() ?? []).filter((b) => b.status === 'open').length,
+      openBountyCount: bountiesOf(t)
+        .list()
+        .filter((b) => b.status === 'open').length,
       topMembers: t.members.slice(0, 3).map((m) => ({
         agentId: m.agentId,
         agentName: m.agentName,

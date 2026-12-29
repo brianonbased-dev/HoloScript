@@ -53,7 +53,8 @@ import { DEFAULT_MESH_CONFIG, type MeshKnowledgeEntry, type Team } from '../holo
 import { ANONYMOUS_VIEWER, entryForViewer, premiumEntryAccess } from '../holomesh/entry-lookup';
 import { handleTool } from '../handlers';
 import type { SigningContext } from '../holomesh/identity/signing-middleware';
-import { KnowledgeMarketplace } from '@holoscript/framework';
+import type { KnowledgeMarketplace } from '@holoscript/framework';
+import { marketplaceOf } from '../holomesh/marketplace';
 import { getConsolidationBridge, resetConsolidationBridge } from '../holomesh/consolidation-bridge';
 
 // ── Fixtures ──
@@ -404,10 +405,8 @@ describe('premium text on HTTP exits (doors audit round 3)', () => {
     // The refused buys changed nothing: no purchase record, still for sale,
     // and the entry is still closed to the buyer.
     expect(paidAccessStore.has(`${buyer.id}:premium-m1`)).toBe(false);
-    const stored = teamStore.get(tid) as unknown as {
-      knowledgeMarketplace: { getListing(id: string): { status: string } | undefined };
-    };
-    expect(stored.knowledgeMarketplace.getListing(listingId)?.status).toBe('active');
+    const stored = teamStore.get(tid)!.knowledgeListings!;
+    expect(stored.find((l) => l.id === listingId)?.status).toBe('active');
     const read = await call('GET', '/api/holomesh/entry/premium-m1', undefined, {
       authorization: `Bearer ${buyer.apiKey}`,
     });
@@ -618,7 +617,7 @@ describe('GET /marketplace/listings (round-4 review P2)', () => {
 
   it('cuts a listing snippet to the teaser even when the listing was written with the whole text', async () => {
     const tid = await makeTeam('listing-raw', []);
-    const market = new KnowledgeMarketplace();
+    const market = marketplaceOf(teamStore.get(tid)!);
     market.sellKnowledge(
       {
         id: 'premium-l2',
@@ -635,8 +634,6 @@ describe('GET /marketplace/listings (round-4 review P2)', () => {
       0.05,
       'someone-else'
     );
-    (teamStore.get(tid) as unknown as { knowledgeMarketplace: unknown }).knowledgeMarketplace =
-      market;
 
     const reply = await call('GET', '/api/holomesh/marketplace/listings');
     expect(JSON.stringify(reply.body)).toContain('premium-l2');

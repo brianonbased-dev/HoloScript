@@ -19,6 +19,7 @@ export {
   hasBearerCapability,
   resolveFromSignedManifest,
   resolveRequestingAgent,
+  resolveToolCaller,
 } from './auth-utils';
 export { hasTeamPermission, json, parseJsonBody, requireTeamAccessFresh } from './utils';
 export { initDurableAttestationRegistry } from './identity/attestation-persistence';

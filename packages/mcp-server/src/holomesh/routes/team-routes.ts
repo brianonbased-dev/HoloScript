@@ -1,4 +1,5 @@
 import type http from 'http';
+import { bountiesOf } from '../bounties';
 import * as crypto from 'crypto';
 import { verifyTypedData } from 'viem';
 import {
@@ -162,7 +163,7 @@ function rankTopDomains(entries: MeshKnowledgeEntry[]): Array<Record<string, unk
 }
 
 function publicGuildSummary(team: Team): Record<string, unknown> {
-  const bounties = team.bounties?.list() ?? [];
+  const bounties = bountiesOf(team).list();
   const openBounties = bounties.filter((bounty) => bounty.status === 'open');
   const activeTasks = (team.taskBoard ?? []).filter((task) => task.status !== 'done');
   return {

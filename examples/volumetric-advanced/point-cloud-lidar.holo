@@ -370,8 +370,66 @@ scene LidarEnvironment {
   // DEMO CONTROLS
   // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
+  // A click on a button is told to DemoControls, with the button's name in event.target
   entity DemoControls {
     traits: [interactive];
+    position: [0, 1, 0.3]
+    object "color_rgb_button" {
+      @ui_panel(text: "Color rgb", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [-1.02, 0.42, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
+    object "color_classification_button" {
+      @ui_panel(text: "Color classification", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [0, 0.42, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
+    object "color_elevation_button" {
+      @ui_panel(text: "Color elevation", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [1.02, 0.42, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
+    object "color_intensity_button" {
+      @ui_panel(text: "Color intensity", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [-1.02, 0, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
+    object "point_size_slider" {
+      @ui_panel(text: "Point size slider", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [0, 0, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
+    object "lod_bias_slider" {
+      @ui_panel(text: "Lod bias slider", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [1.02, 0, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
+    object "toggle_cross_section_button" {
+      @ui_panel(text: "Toggle cross section", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [-0.51, -0.42, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
+    object "measure_distance_button" {
+      @ui_panel(text: "Measure distance", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [0.51, -0.42, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
   }
 
   // Color mode switching

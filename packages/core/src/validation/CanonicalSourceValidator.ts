@@ -6,7 +6,15 @@ import {
 } from '../parser/HoloScriptPlusParser';
 import { checkLikeness, LIKENESS_CODE, type ConsentRules } from './LikenessCheck';
 import { WAY_CODE, checkWays } from './WayCheck';
+import { VAULT_CODE, checkVaults } from './VaultCheck';
+import { PASTED_KEY_CODE, findPastedKeys } from './PastedKeyCheck';
+import { CUSTODY_CODE, checkCustody, custodyPosition } from './CustodyCheck';
 import { findUnknownTraits, isKnownTrait, UNKNOWN_TRAIT_CODE } from './KnownTraits';
+import {
+  checkImpossibleValues,
+  impossibleValuePosition,
+  IMPOSSIBLE_VALUE_CODE,
+} from './ImpossibleValueCheck';
 
 export type CanonicalSourceSurface = 'holo' | 'hsplus' | 'hs';
 
@@ -204,7 +212,7 @@ function traitPosition(
     return source.lastIndexOf('/*', index) > source.lastIndexOf('*/', index);
   };
   let match: RegExpExecArray | null = null;
-  for (let i = 0; i <= k; ) {
+  for (let i = 0; i <= k;) {
     match = re.exec(source);
     if (!match) break;
     if (!inComment(match.index)) i++;
@@ -291,6 +299,47 @@ function hsplusDeclaredTraits(source: string): string[] {
   return [...source.matchAll(/(?:^|[^\w@])trait\s+@?([A-Za-z_]\w*)\s*\{/g)].map((m) => m[1]);
 }
 
+/**
+ * HS1014 diagnostics of one severity, at the property that holds the number: `error` for a value no
+ * real thing could have, `warning` for one that is only outside the usual range.
+ */
+function impossibleValueDiagnostics(
+  source: string,
+  ast: unknown,
+  severity: 'error' | 'warning'
+): CanonicalDiagnostic[] {
+  const findings = checkImpossibleValues(ast).filter((finding) => finding.severity === severity);
+  return findings.map((finding) => {
+    const { line, column } = impossibleValuePosition(source, finding);
+    return {
+      severity,
+      code: IMPOSSIBLE_VALUE_CODE,
+      message: finding.message,
+      line,
+      column,
+      suggestion: finding.hint,
+    };
+  });
+}
+
+/** HS1015 diagnostics, each at the setting that is not a pointer, then HS1017, each at its vault. */
+function custodyDiagnostics(source: string, ast: unknown): CanonicalDiagnostic[] {
+  const vaults = checkVaults(ast, source).map(({ hint, ...finding }) => ({
+    severity: 'error' as const,
+    code: VAULT_CODE,
+    ...finding,
+    suggestion: hint,
+  }));
+  const needs = checkCustody(ast, source).map((finding) => ({
+    severity: 'error' as const,
+    code: CUSTODY_CODE,
+    message: finding.message,
+    ...custodyPosition(source, finding),
+    suggestion: finding.hint,
+  }));
+  return [...needs, ...vaults];
+}
+
 /** HS1011 diagnostics, each at the k-th written `@name` of its trait, else at its object. */
 function likenessDiagnostics(
   source: string,
@@ -332,6 +381,8 @@ function validateHolo(
     const errors = [
       ...normalizeDiagnosticList(result.errors, 'error'),
       ...likenessDiagnostics(source, result.ast, consentRules),
+      ...impossibleValueDiagnostics(source, result.ast, 'error'),
+      ...custodyDiagnostics(source, result.ast),
       ...checkWays(result.ast).map(({ message, hint, loc }) => ({
         severity: 'error' as const,
         code: WAY_CODE,
@@ -344,6 +395,7 @@ function validateHolo(
     const warnings = [
       ...normalizeDiagnosticList(result.warnings, 'warning'),
       ...unknownTraitDiagnostics(source, result.ast, knownTraits),
+      ...impossibleValueDiagnostics(source, result.ast, 'warning'),
     ];
     return {
       valid: result.success === true && errors.length === 0,
@@ -388,7 +440,11 @@ function validateHsplus(
     }
 
     const result = new HoloScriptPlusParser({ strict: preprocessedAgentBrain }).parse(parserSource);
-    let errors = normalizeDiagnosticList(result.errors, 'error');
+    let errors = [
+      ...normalizeDiagnosticList(result.errors, 'error'),
+      ...impossibleValueDiagnostics(parserSource, result.ast, 'error'),
+      ...custodyDiagnostics(parserSource, result.ast),
+    ];
     const known = [...(knownTraits ?? []), ...hsplusDeclaredTraits(parserSource)];
     const reconciled = reconcileHsp001(
       parserSource,
@@ -396,7 +452,11 @@ function validateHsplus(
       unknownTraitDiagnostics(parserSource, result.ast, known),
       known
     );
-    let warnings = [...reconciled.warnings, ...reconciled.unknown];
+    let warnings = [
+      ...reconciled.warnings,
+      ...reconciled.unknown,
+      ...impossibleValueDiagnostics(parserSource, result.ast, 'warning'),
+    ];
     if (agentBrainLocationMap) {
       const locationMap = agentBrainLocationMap;
       errors = errors.map((diagnostic) => remapAgentBrainDiagnostic(diagnostic, locationMap));
@@ -523,9 +583,27 @@ function refuseEmptySource(surface: CanonicalSourceSurface): CanonicalSourceVali
  * Comment-only source is not caught here; it routes to the parser, which refuses it on the
  * `.holo` surface with the same HS1001 (also waived by `allowEmpty: true`).
  */
+/** HS1016 on every surface: a key in the text is a key given away, whatever reads the program. */
 export function validateCanonicalSource(
   request: CanonicalSourceValidationRequest,
   dependencies: CanonicalSourceValidationDependencies = {}
+): CanonicalSourceValidationResult {
+  const result = validateSurface(request, dependencies);
+  if (typeof request.source !== 'string') return result;
+  const keys = findPastedKeys(request.source).map(({ hint, ...finding }) => ({
+    severity: 'error' as const,
+    code: PASTED_KEY_CODE,
+    ...finding,
+    suggestion: hint,
+  }));
+  return keys.length === 0
+    ? result
+    : { ...result, valid: false, errors: [...result.errors, ...keys] };
+}
+
+function validateSurface(
+  request: CanonicalSourceValidationRequest,
+  dependencies: CanonicalSourceValidationDependencies
 ): CanonicalSourceValidationResult {
   const surface = resolveCanonicalSourceSurface(request);
   if (

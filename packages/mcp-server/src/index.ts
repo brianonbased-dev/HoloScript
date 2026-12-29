@@ -76,6 +76,7 @@ import { refactorCodegenTools, handleRefactorCodegenTool } from './refactor-code
 import { traitTools, handleTraitTool } from './trait-tools';
 import { daemonLifecycleTools, handleDaemonLifecycleTool } from './daemon-lifecycle-tools';
 import { computeTraceTools, handleComputeTraceTool } from './compute-trace-tools';
+import { computeJobTools, handleComputeJobTool } from './rented-machines/compute-job-tools';
 import { holoCiTools, handleHoloCiTool } from './holo-ci-tools';
 import { fromScratchToolDefinitions, handleFromScratchTool } from './from-scratch-mcp-tools';
 import { worldRenderTools, handleWorldRenderTool } from './world-render-tools';
@@ -143,6 +144,7 @@ export const ALL_AVAILABLE_TOOLS: Tool[] = [
   ...negotiationToolDefinitions,
   ...daemonLifecycleTools,
   ...computeTraceTools,
+  ...computeJobTools,
   {
     name: 'holoscript_discover_tools',
     description:
@@ -509,6 +511,9 @@ registerCategory(oracleMcpTools, (name, args, _signingCtx) => handleOracleMcpToo
 registerCategory(traitTools, (name, args, _signingCtx) => handleTraitTool(name, args));
 registerCategory(computeTraceTools, (name, args, _signingCtx) =>
   handleComputeTraceTool(name, args)
+);
+registerCategory(computeJobTools, (name, args, signingCtx) =>
+  handleComputeJobTool(name, args, signingCtx)
 );
 registerCategory(alphafoldTools, (name, args, _signingCtx) => handleFetchStructure(args));
 registerCategory(hologramToolDefinitions, (name, args, _signingCtx) =>

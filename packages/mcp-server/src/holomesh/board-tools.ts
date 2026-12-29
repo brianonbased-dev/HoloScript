@@ -26,6 +26,7 @@ import {
   type SuggestionCategory,
 } from '@holoscript/framework';
 import { teamStore, teamPresenceStore, persistTeamDurable, reloadTeam } from './state';
+import { persistBoardUpkeep } from './board-upkeep';
 import { broadcastToTeam } from './team-room';
 import { recordTeamModeChange } from './mode-provenance';
 import {
@@ -57,7 +58,7 @@ function getClaimTtlMs(): number {
 
 async function runBoardMaintenance(teamId: string, board: TeamTask[]) {
   const maintenance = maintainBoard(board, { claimTtlMs: getClaimTtlMs() });
-  if (maintenance.changed) await persistTeamDurable(teamId);
+  if (maintenance.changed && !(await persistBoardUpkeep(teamId))) return maintainBoard([]);
   return maintenance;
 }
 

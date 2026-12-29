@@ -554,6 +554,9 @@ importers:
       '@holoscript/sdk':
         specifier: workspace:^
         version: link:../holoscript
+      '@holoscript/std':
+        specifier: workspace:^
+        version: link:../std
       '@holoscript/uaal':
         specifier: workspace:*
         version: link:../uaal
