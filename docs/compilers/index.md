@@ -194,11 +194,10 @@ Each compiler reads shapes, places and looks for itself. `checkSameMeaning` hold
 import { checkSameMeaning } from '@holoscript/core';
 
 const { verdict, says } = checkSameMeaning(`composition "Table" {
-  object "Ball" { mesh: "sphere"  rotation: [0, 90, 0] }
+  object "Leg" { mesh: "cylinder" }
 }`);
 // verdict: 'different'
-// says: ['The turn of "Ball" differs. WebGPU: ... Godot: ...',
-//        'WebGPU does not follow "rotation" of "Ball".']
+// says: ['The size of "Leg" differs. WebGPU: 1, 1, 1. Godot: 1, 2, 1.']
 ```
 
 | Verdict      | What it means                                                                    |
