@@ -12,6 +12,7 @@ import {
   parseHolo,
   parseHoloScriptPlus,
   type HoloComposition,
+  type HoloEventHandler,
   TraitCompositor,
   MATERIAL_PRESETS,
   type R3FMaterialProps,
@@ -180,6 +181,8 @@ export interface ActionDefinition {
 interface CompositionLogic {
   actions: Map<string, ActionDefinition>;
   eventHandlers: Map<string, ActionDefinition>;
+  /** The `on(Door, "open") { ... }` ones. Several may hear the same event, so none replaces another. */
+  listeners: ActionDefinition[];
   frameHandlers: ActionDefinition[];
   keyboardHandlers: Map<string, ActionDefinition>;
 }
@@ -312,7 +315,38 @@ function loadComposition(source: string, fileType: 'holo' | 'hsplus'): LoadedCom
   return extractFromHsPlusAST(result.ast);
 }
 
-function extractFromHoloAST(ast: HoloComposition): LoadedComposition {
+/**
+ * One world with what its `scene "X" { ... }` blocks hold, as the compilers make it: a name that is
+ * taken stays with the one that came first, and so does the environment.
+ */
+function withScenes(ast: HoloComposition): HoloComposition {
+  if (!ast.scenes?.length) return ast;
+  const objects = [...(ast.objects ?? [])];
+  const taken = new Set(objects.map(({ name }) => name));
+  for (const scene of ast.scenes) {
+    for (const object of scene.objects) {
+      if (taken.has(object.name)) {
+        console.warn(
+          `[HoloScript] "${object.name}" in scene "${scene.name}" is left out: the name is taken`
+        );
+        continue;
+      }
+      taken.add(object.name);
+      objects.push(object);
+    }
+  }
+  return {
+    ...ast,
+    objects,
+    environment:
+      ast.environment ??
+      ast.scenes.find((scene: HoloComposition) => scene.environment)?.environment,
+    eventHandlers: [ast, ...ast.scenes].flatMap((part) => part.eventHandlers ?? []),
+  };
+}
+
+function extractFromHoloAST(source: HoloComposition): LoadedComposition {
+  const ast = withScenes(source);
   const objects: ParsedObject[] = [];
   const state: Record<string, unknown> = {};
   const environment: EnvironmentConfig = {};
@@ -600,7 +634,13 @@ function extractLogicFromAST(ast: HoloComposition): CompositionLogic {
     }
   }
 
-  return { actions, eventHandlers, frameHandlers, keyboardHandlers };
+  const listeners = (ast.eventHandlers ?? []).map((handler: HoloEventHandler) => ({
+    name: handler.event,
+    params: handler.parameters.map((parameter: { name: string }) => parameter.name),
+    body: handler.body,
+  }));
+
+  return { actions, eventHandlers, listeners, frameHandlers, keyboardHandlers };
 }
 
 /**
@@ -630,7 +670,7 @@ export function handlerEventAliases(declaredName: string): string[] {
  * defaults to the runtime bus composition hooks listen on.
  */
 export function subscribeCompositionHandlers(
-  handlers: Map<string, ActionDefinition>,
+  handlers: Iterable<readonly [string, ActionDefinition]>,
   run: (handler: ActionDefinition, args: unknown[]) => void,
   subscribe: (event: string, cb: (data: unknown) => void) => () => void = on
 ): () => void {
@@ -962,6 +1002,8 @@ class BrowserRuntime implements HoloScriptRuntime {
   // Live subscription for the loaded composition's declared hooks. Held so a reload can
   // detach the previous composition's handlers before attaching the new ones.
   private unsubscribeHandlers: (() => void) | null = null;
+  private answersDeep = 0;
+  private answersStopped = false;
   // Forwards core-bus traffic (where traits emit) onto this runtime's bus (where declared
   // hooks listen). Held so dispose can detach it.
   private unbridgeCoreBus: (() => void) | null = null;
@@ -1225,7 +1267,8 @@ class BrowserRuntime implements HoloScriptRuntime {
   async load(source: string): Promise<void> {
     try {
       // Detect file type from source
-      const fileType = source.includes('composition') ? 'holo' : 'hsplus';
+      const fileType =
+        source.includes('composition') || /^scene\b.*\{/m.test(source) ? 'holo' : 'hsplus';
 
       // Load the composition
       this.composition = loadComposition(source, fileType);
@@ -1235,8 +1278,11 @@ class BrowserRuntime implements HoloScriptRuntime {
       // listening. Traits emit on core's shared bus, so the bridge is the other half.
       this.unsubscribeHandlers?.();
       this.unsubscribeHandlers = subscribeCompositionHandlers(
-        this.composition.logic.eventHandlers,
-        (handler, args) => this.runAction(handler, args)
+        [
+          ...this.composition.logic.eventHandlers,
+          ...this.composition.logic.listeners.map((listener) => [listener.name, listener] as const),
+        ],
+        (handler, args) => this.answer(handler, args)
       );
       this.unbridgeCoreBus?.();
       this.unbridgeCoreBus = bridgeCoreEventBus();
@@ -2389,6 +2435,27 @@ class BrowserRuntime implements HoloScriptRuntime {
     }
   }
 
+  /**
+   * Runs a handler for its event. Handlers that set each other off without end are stopped, and so
+   * is everything they still had to set off.
+   */
+  private answer(handler: ActionDefinition, args: unknown[]): void {
+    if (this.answersStopped) return;
+    if (this.answersDeep >= MAX_ANSWERS_DEEP) {
+      this.answersStopped = true;
+      console.warn(
+        `[HoloScript] Handlers set each other off more than ${MAX_ANSWERS_DEEP} deep and were stopped, at "${handler.name}"`
+      );
+      return;
+    }
+    this.answersDeep++;
+    try {
+      this.runAction(handler, args);
+    } finally {
+      if (--this.answersDeep === 0) this.answersStopped = false;
+    }
+  }
+
   private runAction(action: ActionDefinition, args: unknown[]): unknown {
     // Create execution context
     const context = this.createActionContext();
@@ -2751,6 +2818,11 @@ class BrowserRuntime implements HoloScriptRuntime {
     // The parser's `door.open()` has no `type` here: it asks the door, not the action `open`.
     if (action && (!obj || stmt.type === 'MethodCall')) {
       return this.runAction(action, args);
+    }
+
+    if (!obj && (method === 'log' || method === 'print')) return console.log(...args);
+    if (obj === 'console' && (method === 'log' || method === 'warn' || method === 'error')) {
+      return console[method](...args);
     }
 
     console.warn('[HoloScript] Unknown method call:', obj, method);
@@ -3460,6 +3532,9 @@ interface StepResult {
 
 /** After this many turns a loop is stopped, so a page does not hang. */
 const MAX_LOOP_TURNS = 10000;
+
+/** Handlers may set each other off this deep, then they are stopped. */
+const MAX_ANSWERS_DEEP = 100;
 
 interface ActionContext {
   state: Record<string, unknown>;
