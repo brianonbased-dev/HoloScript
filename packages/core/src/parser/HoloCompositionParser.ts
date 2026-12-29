@@ -167,6 +167,7 @@ import {
   parseExpression as parseExpressionRule,
   isKeywordAsIdentifierType as isKeywordAsIdentifierTypeRule,
   isKeywordAsIdentifier as isKeywordAsIdentifierRule,
+  hasIndex,
 } from './composition/expression-rules';
 
 // Re-export token types so external consumers can import them from this module.
@@ -3396,6 +3397,7 @@ export class HoloCompositionParser {
         target,
         operator: op,
         value,
+        ...(hasIndex(expr) ? { place: expr } : {}),
       };
     }
 

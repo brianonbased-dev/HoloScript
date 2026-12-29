@@ -148,6 +148,10 @@ target: Agent.config.personality.type
 value: calculate_offset(10, 20)
 ```
 
+In a `.holo` action, a name that every object shares, such as `toString`, reads as nothing until you
+give your object its own: after `state["toString"] = 1`, it reads `1`. `constructor`, `prototype` and
+`__proto__` can't be given at all.
+
 ## Standardization Guide
 
 To ensure your `.hsplus` files are compatible with the v2.1 Parser:

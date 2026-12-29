@@ -274,6 +274,27 @@ interface DirectiveState {
   gltf: unknown;
 }
 
+/** The names that lead to what every object shares, where a change would reach the page. */
+const SHARED_NAMES = new Set(['__proto__', 'constructor', 'prototype']);
+
+/** Reads `value[key]`. What every object shares, such as `toString`, is not there. */
+function readKey(value: object, key: string): unknown {
+  const shared = key in Object.prototype || SHARED_NAMES.has(key);
+  if (shared && !Object.prototype.hasOwnProperty.call(value, key)) return undefined;
+  return (value as Record<string, unknown>)[key];
+}
+
+/** Whether a value has places of its own inside it, as a list or an object does. */
+function isHolder(value: unknown): value is object {
+  return typeof value === 'object' && value !== null;
+}
+
+/** Where a change goes, and what is there now. */
+interface Place {
+  read(): unknown;
+  write(value: unknown): void;
+}
+
 // Minimal composition loader
 function loadComposition(source: string, fileType: 'holo' | 'hsplus'): LoadedComposition {
   const result = fileType === 'holo' ? parseHolo(source) : parseHoloScriptPlus(source);
@@ -1299,6 +1320,10 @@ class BrowserRuntime implements HoloScriptRuntime {
 
   setState(key: string, value: unknown): void {
     const keys = key.split('.');
+    if (keys.some((name) => SHARED_NAMES.has(name))) {
+      console.error(`[HoloScript] '${key}' is not a name that can be changed`);
+      return;
+    }
     let current: Record<string, unknown> = this.state;
 
     for (let i = 0; i < keys.length - 1; i++) {
@@ -2349,7 +2374,7 @@ class BrowserRuntime implements HoloScriptRuntime {
     let current: unknown = this.state;
     for (const key of keys) {
       if (current === undefined || current === null) return undefined;
-      current = (current as Record<string, unknown>)[key];
+      current = readKey(Object(current), key);
     }
     return current;
   }
@@ -2560,42 +2585,80 @@ class BrowserRuntime implements HoloScriptRuntime {
     }
   }
 
+  /** The dotted name of `a.b[c]`, with every index worked out once. Undefined for what is no place. */
+  private pathOf(
+    expr: Record<string, unknown>,
+    context: Record<string, unknown>
+  ): string | undefined {
+    if (expr.type === 'Identifier') return expr.name as string;
+    if (expr.type !== 'MemberExpression') return undefined;
+    const parent = this.pathOf(expr.object as Record<string, unknown>, context);
+    const key = expr.index ? this.evaluateExpression(expr.index, context) : expr.property;
+    const isKey =
+      typeof key === 'number'
+        ? Number.isInteger(key) && key >= 0
+        : typeof key === 'string' && key !== '' && !key.includes('.');
+    return parent !== undefined && isKey ? `${parent}.${key}` : undefined;
+  }
+
+  /** The one place a change goes to: in the state, a local name, inside a local value, or on a thing. */
+  private placeToWrite(
+    path: string | undefined,
+    context: Record<string, unknown>
+  ): Place | undefined {
+    const [root, ...keys] = path?.split('.') ?? [];
+    if (!root || [root, ...keys].some((key) => SHARED_NAMES.has(key))) return undefined;
+    const inner = keys.join('.');
+    if (!inner) {
+      return {
+        read: () => this.evaluateExpression({ type: 'Identifier', name: root }, context),
+        write: (value) => void (context[root] = value),
+      };
+    }
+    if (root === 'state') {
+      return {
+        read: () => this.getStatePath(inner),
+        write: (value) => this.setState(inner, value),
+      };
+    }
+    if (Object.hasOwn(context, root)) {
+      const last = keys.pop()!;
+      const holder = keys.reduce(
+        (value, key) => (isHolder(value) ? readKey(value, key) : undefined),
+        context[root]
+      );
+      if (!isHolder(holder)) return undefined;
+      return {
+        read: () => readKey(holder, last),
+        write: (value) => void ((holder as Record<string, unknown>)[last] = value),
+      };
+    }
+    const thing = this.objectMap.get(root);
+    return (
+      thing && {
+        read: () => this.readObjectProperty(thing, inner),
+        write: (value) => this.updateObjectProperty(thing, inner, value),
+      }
+    );
+  }
+
   private executeAssignment(
     stmt: Record<string, unknown>,
     context: Record<string, unknown>
   ): unknown {
-    const target = stmt.target as string;
+    const path = stmt.place
+      ? this.pathOf(stmt.place as Record<string, unknown>, context)
+      : (stmt.target as string);
+    const place = this.placeToWrite(path, context);
+    if (!place) {
+      console.error('[HoloScript] This is not an item that can be changed:', stmt.target);
+      return undefined;
+    }
     const operator = stmt.operator as string;
     const value = this.evaluateExpression(stmt.value, context);
-
-    // Handle state mutations (e.g., "state.score")
-    if (target.startsWith('state.')) {
-      const key = target.slice(6);
-      const newValue = this.applyAssignment(operator, this.getStatePath(key), value);
-
-      this.setState(key, newValue);
-      return newValue;
-    }
-
-    // Handle object property mutations (e.g., "enemy.health")
-    const parts = target.split('.');
-    if (parts.length >= 2) {
-      const objId = parts[0];
-      const obj = this.objectMap.get(objId);
-      if (obj) {
-        const propPath = parts.slice(1).join('.');
-        this.updateObjectProperty(obj, propPath, value, operator);
-        return value;
-      }
-    }
-
-    // Local context variable
-    const current =
-      operator === '='
-        ? undefined
-        : this.evaluateExpression({ type: 'Identifier', name: target }, context);
-    context[target] = this.applyAssignment(operator, current, value);
-    return context[target];
+    const next = operator === '=' ? value : this.applyAssignment(operator, place.read(), value);
+    place.write(next);
+    return next;
   }
 
   /** What `=`, `+=`, `-=`, `*=` or `/=` makes of the value there now and the one written. */
@@ -2635,15 +2698,15 @@ class BrowserRuntime implements HoloScriptRuntime {
 
   /** `x++` and `x--` give the value before the change; `++x` and `--x` the one after it. */
   private executeUpdate(expr: Record<string, unknown>, context: Record<string, unknown>): unknown {
-    const target = this.nameOf(expr.argument);
-    if (target === undefined) {
-      console.warn('[HoloScript] Only a name can be counted up or down');
+    const argument = expr.argument as Record<string, unknown>;
+    const place = this.placeToWrite(this.pathOf(argument, context), context);
+    if (!place) {
+      console.error('[HoloScript] This cannot be counted up or down');
       return undefined;
     }
-    const before = this.evaluateExpression(expr.argument, context) as number;
+    const before = Number(place.read());
     const after = expr.operator === '--' ? before - 1 : before + 1;
-    const value = { type: 'Literal', value: after };
-    this.executeAssignment({ target, operator: '=', value }, context);
+    place.write(after);
     return expr.prefix ? after : before;
   }
 
@@ -2746,15 +2809,23 @@ class BrowserRuntime implements HoloScriptRuntime {
       case 'Identifier':
         const name = e.name as string;
         // Check context first, then state
-        if (name in context) return context[name];
-        if (name in this.state) return this.state[name];
+        if (Object.hasOwn(context, name)) return context[name];
+        if (Object.hasOwn(this.state, name)) return this.state[name];
         return undefined;
 
       case 'MemberExpression':
+        // `door.position.x`, where the scene has a door and nothing nearer has its name
+        const named = this.nameOf(e)?.split('.') ?? [];
+        const thing = this.objectMap.get(named[0]);
+        if (thing && !Object.hasOwn(context, named[0]) && !Object.hasOwn(this.state, named[0])) {
+          return this.readObjectProperty(thing, named.slice(1).join('.'));
+        }
         const obj = this.evaluateExpression(e.object, context);
-        const prop = e.property as string;
+        const prop = e.index
+          ? String(this.evaluateExpression(e.index, context))
+          : (e.property as string);
         if (obj && typeof obj === 'object') {
-          return (obj as Record<string, unknown>)[prop];
+          return readKey(obj, prop);
         }
         return undefined;
 
@@ -2843,12 +2914,17 @@ class BrowserRuntime implements HoloScriptRuntime {
     }
   }
 
-  private updateObjectProperty(
-    obj: THREE.Object3D,
-    propPath: string,
-    value: unknown,
-    _operator: string
-  ): void {
+  /** What `updateObjectProperty` would change. */
+  private readObjectProperty(obj: THREE.Object3D, propPath: string): unknown {
+    const [part, axis] = propPath.split('.');
+    if (part === 'scale') return obj.scale.x;
+    if ((part === 'position' || part === 'rotation') && /^[xyz]$/.test(axis ?? '')) {
+      return obj[part][axis as 'x' | 'y' | 'z'];
+    }
+    return readKey(obj.userData, propPath);
+  }
+
+  private updateObjectProperty(obj: THREE.Object3D, propPath: string, value: unknown): void {
     // Handle common 3D object properties
     const parts = propPath.split('.');
 

@@ -403,6 +403,12 @@ function assignmentEvidence(
   let targetType: BehaviorType;
   let targetKind: 'state' | 'local';
 
+  if (statement.place) {
+    return deferred(
+      'HS-HOLO-TYPE-EXTERNAL-TARGET-001',
+      'the item this assigns to is only known at run time'
+    );
+  }
   if (statement.target.startsWith('state.')) {
     targetType = context.state.get(statement.target.slice('state.'.length)) ?? 'unknown';
     targetKind = 'state';

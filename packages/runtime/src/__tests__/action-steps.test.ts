@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { createRuntime, type BrowserRuntime } from '../browser/BrowserRuntime';
+import { on } from '../events';
 
 let warned: ReturnType<typeof vi.spyOn>;
 beforeEach(() => void (warned = vi.spyOn(console, 'warn').mockImplementation(() => {})));
@@ -20,6 +21,8 @@ async function run(body: string) {
   }) as BrowserRuntime;
   await runtime.load(`composition "T" {
 state { n: 0 }
+object "door" { geometry: "cube"
+position: [4, 2, 3] }
 logic {
 action add(a) { return a + 1 }
 action count() { state.n += 1 }
@@ -77,6 +80,30 @@ it.each([
   ['either, or, when not', 'state.n = !yes ? 1 : 2', 2],
   ['++ of a name', 'let i = 1\nlet before = i++\nstate.n = [before, i]', [1, 2]],
   ['-- of state', 'state.n--', -1],
+  ['++ of a number in a text', 'let i = "5"\ni++\nstate.n = i', 6],
+  [
+    '++ of an item',
+    'state.xs = [1, 2]\nlet was = state.xs[0]++\nstate.n = [was, state.xs[0]]',
+    [1, 2],
+  ],
+  ['an index worked out once', 'let j = 0\nlist[j++] += 5\nstate.n = [j, list[0]]', [1, 6]],
+  ['a field of a local thing', 'let o = { k: 1 }\no.k = 5\no.k += 1\no.k--\nstate.n = o.k', 5],
+  ['a field deep in one', 'let o = { a: [{ k: 1 }] }\no.a[0].k += 1\nstate.n = o.a[0].k', 2],
+  ['a field of each item', 'let l = [{ k: 1 }]\nfor o in l { o.k = 7 }\nstate.n = l[0].k', 7],
+  ['the place of a thing', 'door.position.x += 2\ndoor.position.x--\nstate.n = door.position.x', 5],
+  [
+    'the turn of a thing',
+    'door.rotation.y += 1\ndoor.rotation.y += 1\nstate.n = door.rotation.y',
+    2,
+  ],
+  ['the size of a thing', 'door.scale = 3\ndoor.scale *= 2\nstate.n = door.scale', 6],
+  ['what a thing carries', 'door.health = 10\ndoor.health -= 3\nstate.n = door.health', 7],
+  [
+    'a local name before a thing',
+    'let door = { health: 1 }\ndoor.health += 1\nstate.n = door.health',
+    2,
+  ],
+  ['what every object can do is no name', 'state.n = toString ?? "none"', 'none'],
   ['&& leaves the right side alone', 'let x = !yes && count()', 0],
   ['|| leaves the right side alone', 'let x = yes || count()', 0],
   ['?? leaves the right side alone', 'let x = yes ?? count()', 0],
@@ -96,6 +123,43 @@ it.each([
   const { state } = await run(`${steps}\nstate.after = true`);
   expect(state).toMatchObject({ n, after: true });
   expect(warned.mock.calls.map(String)).toEqual([expect.stringMatching(says)]);
+});
+
+it.each([
+  'nosuch.k = 1',
+  'nosuch.k++',
+  'list[0].k = 1',
+  'list[-1] = 1',
+  'list["a.b"] = 1',
+  'now["k"] = 1',
+])('%s has no place to go, which is said, and the steps after it run', async (step) => {
+  const said = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const { state } = await run(`${step}\nstate.after = list`);
+  expect(state.after).toEqual([1, 2, 3]);
+  expect(said.mock.calls.map(String)).toEqual([
+    expect.stringMatching(/cannot be c|can be changed/),
+  ]);
+});
+
+it.each([
+  [
+    'a key with a dot in it',
+    'state.o = { a: { b: 1 } }\nstate.o["a.b"] = 9\nstate.n = state.o.a.b',
+    1,
+  ],
+  ['what a thing is made from', 'let o = {}\no["__proto__"] = { z: 9 }\nstate.n = o.z ?? 1', 1],
+])('%s is no place, which is said', async (_, steps, n) => {
+  const said = vi.spyOn(console, 'error').mockImplementation(() => {});
+  expect((await run(steps)).n).toBe(n);
+  expect(said).toHaveBeenCalledTimes(1);
+});
+
+it('a change of the state is told, however deep it is', async () => {
+  const told: unknown[] = [];
+  const off = on('state:changed', (data) => void told.push(data));
+  await run('state.xs = [1]\nstate.xs[0]++');
+  off();
+  expect(told).toContainEqual({ key: 'xs.0', value: 2 });
 });
 
 it('a for-each goes through the list as it was', async () => {

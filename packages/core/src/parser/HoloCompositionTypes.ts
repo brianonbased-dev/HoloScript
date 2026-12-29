@@ -1026,6 +1026,8 @@ export interface HoloAssignment extends HoloNode {
   target: string; // e.g., "state.visitors", "enemy.health"
   operator: '=' | '+=' | '-=' | '*=' | '/=';
   value: HoloExpression;
+  /** The whole target, when it has a[b] in it: `target` cannot say what b is. */
+  place?: HoloExpression;
 }
 
 export interface HoloMethodCall extends HoloNode {
@@ -1136,6 +1138,8 @@ export interface HoloMemberExpression extends HoloNode {
   object: HoloExpression;
   property: string;
   computed: boolean; // true for a[b], false for a.b
+  /** What stands between the brackets of a[b]. `property` is its text, or '' when it is worked out. */
+  index?: HoloExpression;
 }
 
 export interface HoloCallExpression extends HoloNode {

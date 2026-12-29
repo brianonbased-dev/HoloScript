@@ -202,6 +202,8 @@ import {
 // FIFO) is preserved by a module-level cache inside the pure module.
 import {
   evaluateHoloExpression as evaluateHoloExpressionPure,
+  readKey,
+  refuseShared,
   type HoloExpressionContext,
 } from './runtime/holo-expression';
 // Engine modules (moved from core in A.011 extraction).
@@ -814,6 +816,7 @@ export class HoloScriptRuntime implements IParentRuntime {
 
       return {
         success: results.every((r) => r.success),
+        error: results.find((r) => !r.success)?.error,
         output: returnValue as HoloScriptValue,
         hologram: func.hologram,
         spatialPosition: func.position,
@@ -834,6 +837,7 @@ export class HoloScriptRuntime implements IParentRuntime {
       const parts = name.split('.');
       const objName = parts[0];
       const propPath = parts.slice(1);
+      propPath.forEach(refuseShared);
 
       let obj = this.getVariable(objName, scopeOverride);
       if (obj === undefined || typeof obj !== 'object' || obj === null) {
@@ -888,7 +892,7 @@ export class HoloScriptRuntime implements IParentRuntime {
 
       for (let i = 1; i < parts.length && value !== undefined; i++) {
         if (typeof value === 'object' && value !== null) {
-          value = (value as Record<string, HoloScriptValue>)[parts[i]];
+          value = readKey(value, parts[i]);
         } else {
           return undefined;
         }
