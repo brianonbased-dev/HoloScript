@@ -1126,6 +1126,8 @@ export interface HoloBinaryExpression extends HoloNode {
   operator: string; // +, -, *, /, ==, !=, <, >, <=, >=, &&, ||
   left: HoloExpression;
   right: HoloExpression;
+  /** Set on each `+` of a text in backticks: it joins texts, whatever its sides are. */
+  joinsText?: true;
 }
 
 export interface HoloUnaryExpression extends HoloNode {

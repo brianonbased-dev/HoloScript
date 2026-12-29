@@ -113,6 +113,9 @@ In a `.holo` action, a small function gives one expression, `x => x + 1`. A list
 `map`, `filter`, `find`, `findIndex`, `some`, `every`, `reduce` and `forEach`. For several steps, use
 a loop: `for x in list { ... }`.
 
+A text in backticks can have values in it, `` `Score: ${score}` ``, and can go over several lines. Each
+`${...}` holds one expression. In plain quotes, and in a property or a name, nothing is filled in here.
+
 ## 3. Natural Language Connections
 
 Declarative graph connections can be expressed in natural language.
