@@ -43,19 +43,43 @@ export class BufferManager {
     // Ensure 4-byte alignment for storage buffers
     const alignedSize = Math.ceil(size / 4) * 4;
 
+    // Initial data is uploaded with queue.writeBuffer instead of being written
+    // through a mapping created by mappedAtCreation. getMappedRange() hands back
+    // an ArrayBuffer over the mapping; hosts that refuse external ArrayBuffers
+    // (Electron's main process) cannot hand the mapping to JS that way. A buffer
+    // the caller explicitly asks to keep mapped (mappedAtCreation: true with no
+    // initial data) is still created mapped.
+    const uploadInitialData = !!initialData && (mappedAtCreation ?? true);
+
     const buffer = this.device.createBuffer({
       label: label ?? `snn-buffer-${this.buffers.size}`,
       size: alignedSize,
-      usage,
-      mappedAtCreation: mappedAtCreation ?? !!initialData,
+      // queue.writeBuffer requires COPY_DST on the destination buffer.
+      usage: uploadInitialData ? usage | GPUBufferUsage.COPY_DST : usage,
+      mappedAtCreation: uploadInitialData ? false : (mappedAtCreation ?? !!initialData),
     });
 
     if (initialData) {
-      const mapped = new Float32Array(buffer.getMappedRange());
-      mapped.set(
-        initialData instanceof Float32Array ? initialData : new Float32Array(initialData.buffer)
-      );
-      buffer.unmap();
+      // Same source selection as the mapped write this replaces: a Float32Array
+      // is copied as-is; any other typed array is read from the start of its
+      // underlying ArrayBuffer.
+      const source =
+        initialData instanceof Float32Array ? initialData : new Float32Array(initialData.buffer);
+      if (uploadInitialData) {
+        this.device.queue.writeBuffer(
+          buffer,
+          0,
+          source.buffer as ArrayBuffer,
+          source.byteOffset,
+          source.byteLength
+        );
+      } else {
+        // mappedAtCreation: false together with initialData: unchanged behaviour
+        // (getMappedRange throws because the buffer is not mapped).
+        const mapped = new Float32Array(buffer.getMappedRange());
+        mapped.set(source);
+        buffer.unmap();
+      }
     }
 
     const handle: GPUBufferHandle = {
