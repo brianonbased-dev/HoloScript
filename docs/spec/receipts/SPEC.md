@@ -257,7 +257,10 @@ The issuer says which it is in the top-level `scope` member, which is covered by
   labelled `"Phase 0 stub: not a receipt"`.
 - `"scope": "local-only"`: the record stays on the issuing machine. An unsigned `local-only` record
   may pass the local integrity check (its canonical hash matches `integrity.hash`), but it is labelled
-  `"Phase 0 stub: not a receipt"`. The verifier MUST NOT report it as `VALID` or call it a valid
+  `"Phase 0 stub: not a receipt"`. Its verdict is `INVALID_UNSIGNED_LOCAL_ONLY`, the last in verdict
+  precedence (Section 11), with exit status 1, the same as the other `INVALID_*` verdicts; it never
+  exits like `VALID` (0). If the same record has another problem, that more specific failure is the
+  verdict. The verifier MUST NOT report it as `VALID` or call it a valid
   receipt, and MUST NOT label it only `local-only`: its scope label is
   `local-only; "Phase 0 stub: not a receipt"`. If a local-only record carries `integrity.signature`,
   that signature MUST meet every requirement in Section 8; a valid local-only receipt has both
@@ -331,7 +334,8 @@ interpreted", and they never raise a level. An unknown evidence `kind` supports 
    `integrity.signature`, and any record whose signature fails these checks, is not `VALID` and is
    labelled `"Phase 0 stub: not a receipt"`. If `scope` is `local-only` and `integrity.signature` is
    absent, the record is not `VALID`, even if it passes the local integrity check, and is labelled
-   `"Phase 0 stub: not a receipt"` (Section 8.1).
+   `"Phase 0 stub: not a receipt"` (Section 8.1). The verifier records `INVALID_UNSIGNED_LOCAL_ONLY`,
+   last in verdict precedence, and exits with status 1, not 0, as for the other `INVALID_*` verdicts.
 7. Each claim's evidence is complete; the level each claim supports is worked out (Section 4: contract
    file matched, independence by signing keys, failed verdicts); each claim's `level` and the receipt's
    `claim_level` are not above it (Section 5).
@@ -350,6 +354,10 @@ this order:
 | `INVALID_SIGNATURE` | The signature does not verify, or the issuer key does not match. |
 | `INVALID_UNSIGNED_PORTABLE` | `scope` is `portable` but the receipt carries no signature. |
 | `INVALID_OVERCLAIM` | A level is above what the evidence supports. |
+| `INVALID_UNSIGNED_LOCAL_ONLY` | `scope` is `local-only` and the record carries no signature. Last in verdict precedence. Label: `"Phase 0 stub: not a receipt"`. Exit status: 1. |
+
+`INVALID_UNSIGNED_LOCAL_ONLY` reuses the `INVALID_*` family so that scripts treating any non-zero exit
+status as failure stay correct, and its last precedence means that more specific failures report first.
 
 **Labels.** For a VALID receipt the verifier prints exactly one of these labels:
 
@@ -360,7 +368,8 @@ this order:
 | verified-against-contract | `verified against contract, not independently reproduced` |
 | independently-reproduced | `independently reproduced (by declared key; reproducer signature not checked)` |
 
-For an unsigned `local-only` record that passes the local integrity check and has no other problem,
+For an unsigned `local-only` record that passes the local integrity check and has no other problem
+(verdict `INVALID_UNSIGNED_LOCAL_ONLY`, exit status 1),
 the label is `"Phase 0 stub: not a receipt"`. For anything else that is not `VALID`, the label is
 `not verified: <CODE>`. A record that fails the signature checks in
 Section 8 or verification step 6 is also labelled `"Phase 0 stub: not a receipt"`.
@@ -374,7 +383,8 @@ Section 8 or verification step 6 is also labelled `"Phase 0 stub: not a receipt"
 | `scope` is `portable`, signature valid, signer **not** in the trust roots | `portable, signature valid, signer not in trust roots (trust unproven)` |
 | `scope` is `portable`, signature valid, key in the trust roots but trusted for a **different** agent than the named issuer | `portable, signature valid, signer trusted for a different agent (issuer unproven)` |
 
-`portable, signed` is never printed for a signer outside the trust roots, or for a key trusted for a different agent than the named issuer. An unsigned `local-only` record has the scope label
+`portable, signed` is never printed for a signer outside the trust roots, or for a key trusted for a different agent than the named issuer. An unsigned `local-only` record (always not `VALID`; verdict `INVALID_UNSIGNED_LOCAL_ONLY` unless a higher-precedence
+failure applies; exit status 1) has the scope label
 `local-only; "Phase 0 stub: not a receipt"`, never only `local-only`. Any other record that is not VALID
 has no scope label.
 
@@ -384,6 +394,8 @@ has no scope label.
 **Output.** Plain English by default; `--json` prints the full result (verdict, label, reasons with
 codes, claimed and supported level, per-claim checks, assumptions, not_proven, links, unknown members,
 notices). Exit code 0 means VALID, 1 means not valid, 2 means a usage or file error.
+`INVALID_UNSIGNED_LOCAL_ONLY` exits with status 1, the same as the other `INVALID_*` verdicts, and never
+exits like `VALID` (0).
 
 **Options.** `--with <dir>` lets the verifier hash supplied files (logs, reports, cited receipts).
 `--trust <keys.json>` gives trusted keys as `[{"agent": "...", "public_key": "..."}]`. `--aer1` reads
