@@ -1,7 +1,9 @@
 # HoloScript Receipt Specification
 
-**Version 0.1.0-draft.2. Introduced in PR #711 (public draft, approved by Joseph); no npm publish; merges only through the Release gate.**
+**Version 0.1.0-draft.3. Introduced in PR #711 (public draft, approved by Joseph); no npm publish; merges only through the Release gate.**
 Drafted 2026-12-01 for the Chief Linguist (language team). Status: proposal under review.
+draft.3 (2026-12-29) defines the signature as an Ed25519 and an ML-DSA-65 signature carried with both public keys (Section 8).
+
 draft.2 (2026-12-01) applies the CoS rulings from the record (see [`proposals/holoscript-receipt-spec.md`](../../../proposals/holoscript-receipt-spec.md), "Rulings").
 
 > **A receipt says what was proven, under which assumptions, and what wasn't.**
@@ -45,11 +47,11 @@ evidence does not support.
 
 | Member | Required | What it holds |
 |---|---|---|
-| `spec` | yes | Exactly `"holoscript-receipt/0.1.0-draft.2"`. |
+| `spec` | yes | Exactly `"holoscript-receipt/0.1.0-draft.3"`. |
 | `scope` | yes | `"local-only"` or `"portable"`: whether the receipt may leave the machine it was issued on (Section 8.1). |
 | `id` | yes | A name the issuer picks. It is a label, not proof. The receipt's real name is its hash. |
 | `subject` | yes | What the receipt is about: `kind` (for example `git-commit`, `patch`, `file`, `build-output`, `simulation-run`), `digest` (`"sha256:"` + 64 lowercase hex of the artifact's bytes), and optionally `name`, `git_sha` (40 or 64 hex), `patch_id` (`git patch-id --stable`). |
-| `issuer` | yes | `agent` (who wrote it), optional `role`, optional `public_key` (must match the signing key if both are present). |
+| `issuer` | yes | `agent` (who wrote it), optional `role`, optional `public_key` (must match `integrity.signature.publicKeys.classical` if both are present). |
 | `issued_at` | yes | RFC 3339 time, for example `2026-12-01T16:00:00Z`. The issuer states it; nothing here proves the clock. |
 | `claim_level` | yes | The level the issuer claims for the receipt as a whole (Section 5). |
 | `proven` | yes | A list of claims. Each has `claim` (one sentence), `evidence` (Section 4) and optionally its own `level`. The list may be empty. |
@@ -80,7 +82,7 @@ recorded digest matches a supplied file.
 **Independence is judged by signing keys, never by names.** Anyone can write any name in a string. A
 seat or a reproducer counts as independent of the issuer only when the evidence records its signing key
 (`reviewer_key` / `reproducer_key`, base64 Ed25519) **and** that key differs from the signing key that
-actually verified over this receipt. The verifier then prints `independent by declared key (reviewer signature not checked)` (or
+actually verified over this receipt (`integrity.signature.publicKeys.classical`). The verifier then prints `independent by declared key (reviewer signature not checked)` (or
 `reproducer` in place of `reviewer` for a reproduction). The recorded key is taken as written; this
 check does not verify the seat's or reproducer's own signature. That is a known gap, to close when
 reviewer co-signatures land. A VALID receipt at independently-reproduced prints the same qualifier in its headline: `independently reproduced (by declared key; reproducer signature not checked)`. If the
@@ -176,15 +178,59 @@ because a parser would silently keep one of the values.
 **Hash.** `integrity.hash` is `"sha256:"` + the lowercase hex SHA-256 of the canonical bytes.
 `integrity.canonicalization` is exactly `"jcs-rfc8785-int"`.
 
-**Signature.** `integrity.signature` is
-`{"alg": "ed25519", "public_key": <base64 of the 32-byte key>, "value": <base64 of the 64-byte signature>}`,
-made over the same canonical bytes. Ed25519 (RFC 8032) is suggested because:
+**Signature.** Whenever `integrity.signature` is present, it is an object that uses the field names of
+core's `CompositeSignature` (`packages/core/src/compiler/identity/HybridCryptoProvider.ts`, lines 97–112),
+plus `publicKeys` as in the MCP envelope (`packages/mcp-server/src/agent-identity-tools.ts`, lines
+667–676). Every field below is **REQUIRED**, including `pqSignature`, and no other field is allowed in `integrity.signature` or `publicKeys`. Signatures and keys use standard
+padded base64 (RFC 4648, Section 4), and each decoded value MUST have the stated length.
 
-- signing is deterministic, so there is no per-signature random number to get wrong;
-- keys (32 bytes) and signatures (64 bytes) are small enough to sit inside a JSON receipt;
-- it ships in Node's built-in `node:crypto`, Python's `cryptography`, Go's standard library,
-  libsodium, OpenSSH and git, so a zero-dependency verifier is possible;
-- one fixed algorithm means no algorithm negotiation and no downgrade.
+| Field of `integrity.signature` | Required | What it holds |
+|---|---|---|
+| `classicalSignature` | yes | Ed25519 (RFC 8032) signature: base64 of the 64-byte signature. |
+| `pqSignature` | **yes (REQUIRED)** | ML-DSA-65 (FIPS 204) signature: base64 of the 3309-byte signature. Optional in core's `CompositeSignature` interface, required here. |
+| `algorithm` | yes | Exactly `"hybrid-ed25519-ml-dsa-65"`. No other value is accepted. |
+| `signedAt` | yes | ISO 8601 date and time, with a time zone, when the producer made the signatures. The producer states it; nothing here proves the clock. |
+| `kid` | yes | Non-empty string: the key identifier of the signing key pair. A label, not proof of trust. |
+| `publicKeys` | yes | Object carrying both public keys below, each as base64 of the raw key bytes. |
+| `publicKeys.classical` | yes | Base64 of the raw 32-byte Ed25519 public key. |
+| `publicKeys.pq` | yes | Base64 of the raw 1952-byte ML-DSA-65 public key. |
+
+This spec keeps raw base64 keys. Core uses PEM (SPKI) for the Ed25519 public key, and the MCP envelope
+copies that PEM value as it is. Implementations MUST convert between the two: extract the raw 32 bytes
+from core's PEM key and encode them as base64 when writing a receipt, and convert the raw key back to
+PEM when passing it to core's `verifyComposite`. Core's ML-DSA-65 public key is already base64 of the
+raw bytes and needs no conversion.
+
+**Signed bytes.** Both `classicalSignature` and `pqSignature` sign the UTF-8 bytes of the whole
+receipt, including `integrity`, with only `integrity.signature.classicalSignature` and
+`integrity.signature.pqSignature` removed (removed, not set to null or to an empty string), written in
+the same canonical form as above: `jcs-rfc8785-int` (RFC 8785, with the restrictions in this section).
+Nothing else is removed, including any member of the same name elsewhere in the receipt. The signed
+bytes therefore cover `algorithm`, `signedAt`, `kid` and `publicKeys`, as well as
+`integrity.hash` and `integrity.canonicalization`. The producer computes `integrity.hash` and fills
+in these fields before signing. `integrity.hash` still covers every top-level member except
+`integrity`.
+
+**Fail closed.** Verification fails if either signature is missing or fails to verify,
+`classicalSignature` against `publicKeys.classical` or `pqSignature` against `publicKeys.pq`; if
+`algorithm` is missing or is not exactly `"hybrid-ed25519-ml-dsa-65"`; or if either key is missing.
+It also fails if `signedAt` or `kid` is missing, if a signature or key is empty or is not valid
+base64 of the required length, or if verification reports an error or cannot run. There is no fallback
+to one signature and no acceptance of the earlier Ed25519-only `{alg, public_key, value}` form. The
+verifier checks `algorithm` itself before calling core's `verifyComposite`, which checks both halves
+(`HybridCryptoProvider.ts`, lines 528–571, line 552).
+
+A record that fails any of these checks is labelled `"Phase 0 stub: not a receipt"`, and the verifier
+MUST NOT report it as `VALID`. No document may describe a HoloScript signature as hybrid unless both
+halves, Ed25519 and ML-DSA-65, were checked and both verified.
+
+**Known gaps.** The reference verifier and test vectors in this PR still accept Ed25519-only receipts
+until they are updated: `tools/receipt-verify/verify.mjs:376-422`,
+`tools/receipt-verify/vectors/holoscript/manifest.json`, `tools/receipt-verify/vectors/run-vectors.mjs:96`
+and `tools/receipt-verify/vectors/tools/make-vectors.mjs:83`. They implement `0.1.0-draft.2`. Also,
+core's `signComposite` (`HybridCryptoProvider.ts`, lines 493–500, at main `c2e4c75a`) can return a
+result whose `algorithm` is `"hybrid-ed25519-ml-dsa-65"` without `pqSignature`; producers MUST check
+that both signatures are present before writing a receipt. The existing `--trust` file (Section 8.2) carries one key per entry; that key is matched against `publicKeys.classical`, and binding the ML-DSA-65 key to a trust root is still open.
 
 A signature proves which **key** signed. It proves which **agent** signed only if the verifier is
 given that key as a trust root (`--trust`). A receipt cannot vouch for its own key. Without a
@@ -200,13 +246,20 @@ git objects) is not leaving.
 
 The issuer says which it is in the top-level `scope` member, which is covered by the hash:
 
-- `"scope": "portable"`: the receipt may leave the machine. It **MUST** carry both a valid Ed25519
-  `integrity.signature` and a valid ML-DSA-65 signature over the same canonical bytes (hybrid, [PR #714](https://github.com/brianonbased-dev/HoloScript/pull/714)).
+- `"scope": "portable"`: the receipt may leave the machine. It **MUST** carry an `integrity.signature` object with every field in
+  Section 8: `classicalSignature` (Ed25519), `pqSignature` (ML-DSA-65, **REQUIRED**), `algorithm`
+  exactly `"hybrid-ed25519-ml-dsa-65"`, `signedAt`, `kid`, and `publicKeys.classical` and
+  `publicKeys.pq`. Both signatures are over the signed bytes of Section 8
+  ([PR #714](https://github.com/brianonbased-dev/HoloScript/pull/714)).
   An unsigned portable receipt is `INVALID_UNSIGNED_PORTABLE`. Verification fails closed: if either
-  signature is missing or invalid, the verifier **MUST NOT** report the portable receipt as `VALID`.
+  signature is missing or fails, if `algorithm` is not `"hybrid-ed25519-ml-dsa-65"`, or if either key
+  is missing, the verifier **MUST NOT** report the portable receipt as `VALID`, and the record is
+  labelled `"Phase 0 stub: not a receipt"`.
 - `"scope": "local-only"`: the receipt stays on the issuing machine. A signature is optional. An
   unsigned receipt is valid, and for any VALID local-only receipt the verifier's scope label is
-  exactly `local-only`.
+  exactly `local-only`. If a local-only receipt carries `integrity.signature`, that signature MUST
+  meet every requirement in Section 8. An unsigned `local-only` record still passes only this local
+  integrity check; because it carries no signatures, it is also labelled `"Phase 0 stub: not a receipt"`.
 
 Because `scope` is hashed, a local-only receipt cannot be relabelled portable after the fact (the
 hash breaks). To send a local-only receipt off the machine, issue a new receipt with
@@ -264,9 +317,17 @@ interpreted", and they never raise a level. An unknown evidence `kind` supports 
    `receipt.schema.json` in this directory describes the shape).
 3. `assumptions` has all five members; `not_proven` is present and not silently empty.
 4. The canonical hash matches `integrity.hash` (a raw non-integer number stops here, Section 8).
-5. If there is a signature, it verifies over the canonical bytes, and `issuer.public_key` (if
-   given) is the same key.
-6. If `scope` is `portable`, both the Ed25519 signature and the ML-DSA-65 signature are present and valid; if either is missing or invalid, the receipt is not `VALID` (Section 8.1).
+5. If there is a signature, `integrity.signature.classicalSignature` (Ed25519, against
+   `publicKeys.classical`) and `integrity.signature.pqSignature` (ML-DSA-65, against `publicKeys.pq`)
+   both verify over the signed bytes (Section 8), and `issuer.public_key` (if given) is the same key
+   as `publicKeys.classical`.
+6. If `scope` is `portable`, `integrity.signature` is present with `algorithm` exactly
+   `"hybrid-ed25519-ml-dsa-65"`, a valid `classicalSignature`, a valid `pqSignature` (REQUIRED),
+   `signedAt`, `kid`, and both `publicKeys.classical` and `publicKeys.pq` (Section 8.1). For any
+   scope, verification fails closed if a required signature is missing or fails, if `algorithm` is
+   not `"hybrid-ed25519-ml-dsa-65"`, or if either key is missing. A portable record without
+   `integrity.signature`, and any record whose signature fails these checks, is not `VALID` and is
+   labelled `"Phase 0 stub: not a receipt"`.
 7. Each claim's evidence is complete; the level each claim supports is worked out (Section 4: contract
    file matched, independence by signing keys, failed verdicts); each claim's `level` and the receipt's
    `claim_level` are not above it (Section 5).
@@ -295,7 +356,8 @@ this order:
 | verified-against-contract | `verified against contract, not independently reproduced` |
 | independently-reproduced | `independently reproduced (by declared key; reproducer signature not checked)` |
 
-For anything else the label is `not verified: <CODE>`.
+For anything else the label is `not verified: <CODE>`. A record that fails the signature checks in
+Section 8 or verification step 6 is also labelled `"Phase 0 stub: not a receipt"`.
 
 **Scope label.** For a VALID receipt the verifier also prints a scope label, exactly one of:
 
@@ -324,7 +386,7 @@ an AER-1 receipt instead (Section 14).
 
 ```json
 {
-  "spec": "holoscript-receipt/0.1.0-draft.2",
+  "spec": "holoscript-receipt/0.1.0-draft.3",
   "id": "hsr-example-0002",
   "scope": "portable",
   "subject": { "kind": "git-commit", "name": "packages/core receipt helpers",
@@ -345,11 +407,14 @@ an AER-1 receipt instead (Section 14).
     { "what": "that the tests cover the behaviour that matters", "status": "unknown" },
     { "what": "any simulation contract", "status": "unproven" } ] },
   "integrity": { "canonicalization": "jcs-rfc8785-int", "hash": "sha256:<64 hex>",
-                 "signature": { "alg": "ed25519", "public_key": "<base64>", "value": "<base64>" } }
+                 "signature": { "classicalSignature": "<base64>", "pqSignature": "<base64>",
+                                "algorithm": "hybrid-ed25519-ml-dsa-65",
+                                "signedAt": "2026-12-01T16:00:00.000Z", "kid": "<key identifier>",
+                                "publicKeys": { "classical": "<base64>", "pq": "<base64>" } } }
 }
 ```
 
-The full, hash-correct versions are in `tools/receipt-verify/vectors/holoscript/` (`valid-executed-signed-trusted.receipt.json`).
+The hash-correct versions under `0.1.0-draft.2` are in `tools/receipt-verify/vectors/holoscript/` (`valid-executed-signed-trusted.receipt.json`). They still use the earlier Ed25519-only signature (Section 8, "Known gaps").
 
 ## 13. What this spec does not do
 
@@ -428,7 +493,7 @@ proposed per producer, not imposed.
 
 ## 16. Versioning
 
-`0.1.0-draft.2` is a draft. Any change to the canonical form, the hash input, the level ladder, or a
+`0.1.0-draft.3` is a draft. Any change to the canonical form, the hash input, the level ladder, or a
 verdict code changes the `spec` string. A verifier MUST reject a `spec` string it does not implement.
 
 Changes from `0.1.0-draft` to `0.1.0-draft.2` (CoS rulings from the record, Dec 1): required
@@ -450,3 +515,9 @@ valid (inner quotes in descriptions removed); a passing sim-contract needs a sup
 file, else capped at executed (4); the independently-reproduced headline carries the declared-key
 qualifier (11); a key trusted for a different agent than the named issuer is treated like not-in-trust-roots
 (11); status wording is merge-proof: introduced in PR #711, not “published as”.
+
+Changes from `0.1.0-draft.2` to `0.1.0-draft.3` (Dec 29): `integrity.signature` uses the
+`CompositeSignature` fields with `pqSignature` required and carries both public keys (8, 8.1, 11);
+the signed bytes now include the rest of `integrity` (8); a record that fails these checks is labelled
+`"Phase 0 stub: not a receipt"` (8, 11). A `0.1.0-draft.2` receipt does not verify under
+`0.1.0-draft.3`.

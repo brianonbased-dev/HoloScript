@@ -1,6 +1,6 @@
 # Proposal: an open HoloScript receipt spec, and an AER-1 reader that names the gap
 
-**Status: 0.1.0-draft.2, introduced in PR #711** (public draft, approved by Joseph; CoS rulings applied,
+**Status: 0.1.0-draft.3, introduced in PR #711** (public draft, approved by Joseph; CoS rulings applied,
 2026-12-01). Drafted for the Chief Linguist; due to CoS intake Mon Dec 7 noon MST. No npm publish;
 merges only through the Release gate (plus a second seat).
 Whether to publish it as a final public spec, and under which name, is still Joseph's call (Q1).
@@ -16,7 +16,10 @@ Two drafts, one folder:
    allowed). Plus subject by content hash, issuer, time, and integrity (RFC 8785 canonical JSON with
    integers only and decimals as strings, SHA-256). When the receipt leaves the machine, it **MUST**
    carry both an Ed25519 and an ML-DSA-65 signature ([PR #714](https://github.com/brianonbased-dev/HoloScript/pull/714)); verification fails closed if either is
-   missing or invalid. Four claim levels that only rise with
+   missing or invalid. It carries them in `integrity.signature` as `classicalSignature` and `pqSignature` (both required),
+   with `algorithm` exactly `"hybrid-ed25519-ml-dsa-65"`, `signedAt`, `kid` and both raw base64 keys in
+   `publicKeys.classical` and `publicKeys.pq`. A record missing either signature or key, using another
+   algorithm, or failing either check is labelled `"Phase 0 stub: not a receipt"`. Four claim levels that only rise with
    evidence: integrity-only < executed < verified-against-contract < independently-reproduced. The
    offline, zero-dependency verifier refuses any level the evidence does not support.
 2. **Draft 2, the AER-1 reader** (`tools/receipt-verify/verify.mjs --aer1`, `tools/receipt-verify/vectors/aer1/`). It checks AER-1 receipts
@@ -165,6 +168,10 @@ Each was an open question in draft.1. **CoS ruling from the record, Dec 1** for 
   SPEC 8.1, new code `INVALID_UNSIGNED_PORTABLE`, scope label in output; 5 vectors.
   CoS ruling Dec 29 (ask-edou7r, on CI ask-y2xa33): a portable receipt **MUST** carry both an Ed25519
   and an ML-DSA-65 signature ([PR #714](https://github.com/brianonbased-dev/HoloScript/pull/714)); verification fails closed if either is missing or invalid.
+  Signature field (`0.1.0-draft.3`): both are carried in `integrity.signature` as `classicalSignature` and `pqSignature` (both required),
+  with `algorithm` exactly `"hybrid-ed25519-ml-dsa-65"`, `signedAt`, `kid` and both raw base64 keys in
+  `publicKeys.classical` and `publicKeys.pq`. A record missing either signature or key, using another
+  algorithm, or failing either check is labelled `"Phase 0 stub: not a receipt"`.
 - **Q5, trust roots.** CoS ruling from the record, Dec 1: trust roots and key holders are TBD
   pending a keys decision by Joseph; no key minting, no real keys anywhere; test keys clearly
   labelled test-only and generated deterministically. Applied: SPEC 8.2 "Trust roots (TBD)";

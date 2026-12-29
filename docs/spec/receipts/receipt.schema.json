@@ -1,12 +1,12 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://holoscript.dev/schema/receipt/0.1.0-draft.2/receipt.schema.json",
-  "title": "HoloScript receipt 0.1.0-draft.2 (introduced in PR #711)",
-  "description": "A receipt says what was proven, under which assumptions, and what wasn't. Shape only: the hash, the signature, and level consistency are checked by tools/receipt-verify/verify.mjs, not by this schema. Unknown top-level members are allowed so newer receipts stay readable; they are covered by the hash and never raise a level. Numbers in hashed content MUST be integers in +/-(2^53 - 1); decimals are written as strings (SPEC 8). A receipt with scope \"portable\" MUST carry both an Ed25519 signature and an ML-DSA-65 signature (SPEC 8.1; hybrid per https://github.com/brianonbased-dev/HoloScript/pull/714); verification fails closed if either is missing or invalid. HoloScript reads AER-1 receipts and never emits them; this schema is not AER-1.",
+  "$id": "https://holoscript.dev/schema/receipt/0.1.0-draft.3/receipt.schema.json",
+  "title": "HoloScript receipt 0.1.0-draft.3 (introduced in PR #711)",
+  "description": "A receipt says what was proven, under which assumptions, and what wasn't. Shape only: the hash, the signature, and level consistency are checked by tools/receipt-verify/verify.mjs, not by this schema. Unknown top-level members are allowed so newer receipts stay readable; they are covered by the hash and never raise a level. Numbers in hashed content MUST be integers in +/-(2^53 - 1); decimals are written as strings (SPEC 8). A receipt with scope \"portable\" MUST carry both an Ed25519 signature and an ML-DSA-65 signature (SPEC 8.1; per https://github.com/brianonbased-dev/HoloScript/pull/714) in integrity.signature.classicalSignature and integrity.signature.pqSignature, with algorithm \"hybrid-ed25519-ml-dsa-65\" and both publicKeys.classical and publicKeys.pq; verification fails closed if either signature is missing or invalid, if algorithm has another value, or if either key is missing, and such a record is labelled \"Phase 0 stub: not a receipt\". HoloScript reads AER-1 receipts and never emits them; this schema is not AER-1.",
   "type": "object",
   "required": ["spec", "id", "scope", "subject", "issuer", "issued_at", "claim_level", "proven", "assumptions", "not_proven", "integrity"],
   "properties": {
-    "spec": { "const": "holoscript-receipt/0.1.0-draft.2" },
+    "spec": { "const": "holoscript-receipt/0.1.0-draft.3" },
     "scope": { "enum": ["local-only", "portable"], "description": "Whether this receipt may leave the machine it was issued on (SPEC 8.1). portable requires integrity.signature; an unsigned receipt is labelled local-only." },
     "id": { "type": "string", "minLength": 1, "description": "Producer-chosen identifier. Not a proof of anything; the integrity.hash is the receipt's real name." },
     "subject": {
@@ -100,11 +100,24 @@
         "hash": { "$ref": "#/$defs/digest" },
         "signature": {
           "type": "object",
-          "required": ["alg", "public_key", "value"],
+          "description": "CompositeSignature fields (pqSignature required) plus both public keys. Both signatures cover the whole receipt, canonicalized with jcs-rfc8785-int, with only integrity.signature.classicalSignature and integrity.signature.pqSignature removed (SPEC 8).",
+          "required": ["classicalSignature", "pqSignature", "algorithm", "signedAt", "kid", "publicKeys"],
+          "additionalProperties": false,
           "properties": {
-            "alg": { "const": "ed25519" },
-            "public_key": { "$ref": "#/$defs/ed25519PublicKey" },
-            "value": { "type": "string", "pattern": "^[A-Za-z0-9+/]{86}==$" }
+            "classicalSignature": {"type": "string", "pattern": "^[A-Za-z0-9+/]{86}==$", "description": "Ed25519 signature over the signed bytes, standard base64 of 64 bytes."},
+            "pqSignature": {"type": "string", "pattern": "^[A-Za-z0-9+/]{4412}$", "description": "REQUIRED. ML-DSA-65 signature over the same signed bytes, standard base64 of 3309 bytes."},
+            "algorithm": {"const": "hybrid-ed25519-ml-dsa-65"},
+            "signedAt": {"type": "string", "minLength": 1, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$", "description": "ISO 8601 time when the signatures were made, with a time zone."},
+            "kid": {"type": "string", "minLength": 1, "description": "Key identifier of the signing key pair. A label, not proof of trust."},
+            "publicKeys": {
+              "type": "object",
+              "required": ["classical", "pq"],
+              "additionalProperties": false,
+              "properties": {
+                "classical": {"$ref": "#/$defs/ed25519PublicKey", "description": "Raw 32-byte Ed25519 public key, standard base64. Not PEM: core uses PEM for Ed25519, so implementations must convert."},
+                "pq": {"type": "string", "pattern": "^[A-Za-z0-9+/]{2603}=$", "description": "Raw 1952-byte ML-DSA-65 public key, standard base64."}
+              }
+            }
           }
         }
       }

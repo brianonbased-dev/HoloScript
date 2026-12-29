@@ -1,4 +1,4 @@
-# HoloScript Receipt Spec (0.1.0-draft.2, introduced in PR #711)
+# HoloScript Receipt Spec (0.1.0-draft.3, introduced in PR #711)
 
 > A receipt says what was proven, under which assumptions, and what wasn't.
 
@@ -30,7 +30,10 @@ Every receipt has a subject (by hash), an issuer, a time, a `scope`, and three r
 list must be stated in words; "unknown" is allowed). Claims sit on a ladder: integrity-only <
 executed < verified-against-contract < independently-reproduced. A `portable` receipt **MUST** carry
 both an Ed25519 and an ML-DSA-65 signature ([PR #714](https://github.com/brianonbased-dev/HoloScript/pull/714)); verification fails closed if either is missing
-or invalid. An unsigned one is valid but labelled exactly `local-only`. Trust roots and key
+or invalid. It carries them in `integrity.signature` as `classicalSignature` and `pqSignature` (both required),
+with `algorithm` exactly `"hybrid-ed25519-ml-dsa-65"`, `signedAt`, `kid` and both raw base64 keys in
+`publicKeys.classical` and `publicKeys.pq`. A record missing either signature or key, using another
+algorithm, or failing either check is labelled `"Phase 0 stub: not a receipt"`. An unsigned one is valid but labelled exactly `local-only`. Trust roots and key
 holders are TBD; the keys in the vectors are test-only. Decimals are written as strings. The
 verifier works out the highest level the recorded evidence supports and rejects any receipt that
 claims more. It re-runs nothing.
