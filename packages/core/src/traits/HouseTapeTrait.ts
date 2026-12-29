@@ -2,7 +2,7 @@
  * @house_tape — read-only BTC/WETH display tape (stdlib trait, existing `@trait { ... }` form).
  *
  * A labelled BRIDGE: the value is a wrapped-BTC pool price, read from a Harbor-compatible
- * reader the user runs (fifteen-minute-ride `services/own-tape-reader`, READER_VERSION 0.3).
+ * reader the user runs (this repo's `examples/house-price-reader`, READER_VERSION 0.5).
  * It is not BTC spot and not a native Bitcoin price. v1 binds ONLY to a reader URL the user
  * supplies (Chief Linguist Q1); HoloScript ships no endpoint of its own. Closed BTC/ETH map (2026-12-17 clerk conditions, docs/house-tape-clerk-conditions-2026-12-17.md; not Lawyer's six).
  * HoloScript fetches nothing; the host reads only the reader address it supplies
@@ -54,7 +54,7 @@ export const HOUSE_TAPE_PERFORMANCE_TRAIT = 'tape_performance';
 export const HOUSE_TAPE_PRICE_FIELDS: readonly string[] = ['reader_value', 'twap_15m'];
 export type HouseTapeAsset = 'BTC' | 'ETH';
 export const HOUSE_TAPE_ASSETS: readonly HouseTapeAsset[] = ['BTC', 'ETH'];
-export const HOUSE_TAPE_READER_VERSION = '0.3' as const;
+export const HOUSE_TAPE_READER_VERSION = '0.5' as const;
 export const HOUSE_TAPE_SOURCE_CLASS = 'bridge' as const;
 export const HOUSE_TAPE_GRADE = 'ungraded' as const;
 /** Appended to every output label until Harbor's #647 shadow grade lands (Q5). */
@@ -109,7 +109,7 @@ export const HOUSE_TAPE_FLOORS = Object.freeze({
   // WETH is the only ETH wrapper form; quote-2 evidenced 2026-12-14..16.
   ETH: Object.freeze({ pools: 3, wrappers: 1, quoteLegs: 2 }),
 });
-/** TWAP refreshes at most every 60s in reader v0.3; 180s is three intervals. */
+/** TWAP refreshes at most every 60s in reader v0.5; 180s is three intervals. */
 export const HOUSE_TAPE_TWAP_FRESH_S = 180;
 
 /**
@@ -465,7 +465,7 @@ function payloadIssue(payload: unknown): 'invalid' | 'venue' | 'depth' | null {
   // wrong number. A present depth is floored in the same walk (clerk
   // condition 7): on any object in the payload — top, component,
   // breaker, or nested — the field named depth must hold a positive
-  // finite number or the read stops. Reader v0.3 carries no depth
+  // finite number or the read stops. Reader v0.5 carries no depth
   // field; the floor stands for any payload that carries one, and an
   // absent depth keeps the behaviour it always had. (Wording restated
   // at cure16 on the round-5 answer: the comment now matches the
@@ -552,7 +552,7 @@ function normalize(payload: unknown, asset: HouseTapeAsset, nowS?: number):
     components: [], ageS: age.age, clockInvalid: age.clockInvalid,
     version: typeof p.version === 'string' ? p.version : null, computedSrc: null } };
 }
-/** Reader v0.3 live pool specs: the closed chain/wrapper/quote sets per asset. */
+/** Reader v0.5 live pool specs: the closed chain/wrapper/quote sets per asset. */
 const HOUSE_TAPE_COMPONENT_SETS = Object.freeze({
   BTC: { chains: ['ethereum', 'base'], wrappers: ['WBTC', 'cbBTC'], quotes: ['USDC', 'USDT', 'WETH'] },
   ETH: { chains: ['ethereum', 'base'], wrappers: ['WETH'], quotes: ['USDC', 'USDT'] },
@@ -560,7 +560,7 @@ const HOUSE_TAPE_COMPONENT_SETS = Object.freeze({
 /**
  * The floor counts pools, not rows: distinct chain + address identities,
  * each carrying
- * pool/chain/wrapper/quote in the closed v0.3 sets, a pool id that matches
+ * pool/chain/wrapper/quote in the closed v0.5 sets, a pool id that matches
  * its own chain/wrapper/quote, and a positive finite component price.
  * A spoofed payload can still invent all of this — unauthenticated bound.
  */
@@ -610,7 +610,7 @@ export function readHouseTape(payload: unknown, options: HouseTapeReadOptions): 
   const recoveryFor = (s: HouseTapeState) => s === 'mismatched'
     ? 'Point this tape at the declared asset and reader version, and remove any venue source.'
     : s === 'missing' ? 'Check your reader is running and supplying this asset.'
-    : 'Check your reader is running, fresh, and supplying the declared v0.3 shape.';
+    : 'Check your reader is running, fresh, and supplying the declared v0.5 shape.';
   const bad = (state: HouseTapeState, code: string, reason: string): HouseTapeReading => ({
     ...base, state, status: 'unknown', reason, reasonCode: code, recovery: recoveryFor(state),
     reader_value: null, twap_15m: null });
@@ -638,7 +638,7 @@ export function readHouseTape(payload: unknown, options: HouseTapeReadOptions): 
   }
   switch (n.breaker.state) {
     case 'ok':
-      // The state never outranks its number: real v0.3 ok always has both medians.
+      // The state never outranks its number: real v0.5 ok always has both medians.
       if (n.breaker.divergence_bp === null || n.breaker.divergence_bp < 0 ||
           n.breaker.divergence_bp > HOUSE_TAPE_BREAKER_BP)
         return bad('breaker', 'breaker_divergence',

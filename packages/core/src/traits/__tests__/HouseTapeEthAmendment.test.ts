@@ -3,7 +3,7 @@
  * SYNTHETIC-FIXTURE: invented test data below — not a reader row, not spot,
  * not a contract's settlement, no performance claim. Constants come from the
  * floor design alone (round prices, fixed test time, minimal 3-pool
- * floors); only the reader v0.3 shape and closed chain/wrapper/quote
+ * floors); only the reader v0.5 shape and closed chain/wrapper/quote
  * classes are preserved. The row builder's pool ids are invented; two pool
  * strings in the compile plants below are public chain ids, not invented
  * and not reader values — the Uniswap V3 factory address, and one public
@@ -31,7 +31,7 @@ const syntheticRow = (asset: string, price: number, components: any[]) => ({
   type: 'second', t: 1_900_000_000, asset, computed_price: price,
   computed_src: 'wmean', twap_15m: price * 0.99, twap_age_s: 30, components,
   crosscheck: null, crosscheck_source: 'second-pool-divergence',
-  breaker: { state: 'ok', divergence_bp: 10 }, version: '0.3',
+  breaker: { state: 'ok', divergence_bp: 10 }, version: '0.5',
 });
 const pool = (id: string, chain: string, wrapper: string, quote: string, price: number) => ({
   pool: `${chain}:${wrapper}/${quote}@0x${id}`, chain, wrapper, quote,
@@ -101,7 +101,7 @@ describe('house tape BTC/ETH display consumer', () => {
     for (const s of ['tripped','single_set']) { const p=clone(ETH); p.breaker.state=s; bad(show(p),'breaker'); }
   });
   it('missing ETH beside fresh BTC does not cross-wire', () => {
-    const h={version:'0.3',assets:{BTC:{computed:50000,twap_15m:49500,breaker:{state:'ok',divergence_bp:10},pools:3,age_s:1}}};
+    const h={version:'0.5',assets:{BTC:{computed:50000,twap_15m:49500,breaker:{state:'ok',divergence_bp:10},pools:3,age_s:1}}};
     bad(show(h),'missing'); assert.equal(show(h,{asset:'BTC'}).state,'fresh');
     bad(show(h,{asset:'BTC',field:'twap_15m'}),'missing');
   });
@@ -153,7 +153,7 @@ describe('house tape BTC/ETH display consumer', () => {
   it('breaker ok requires a finite divergence at or under 75bp', () => {
     for (const v of [500,75.001,null,NaN,-1,'10']) { const p=clone(ETH); p.breaker.divergence_bp=v; bad(show(p),'breaker'); }
     const p=clone(ETH); p.breaker.divergence_bp=75; assert.equal(show(p).state,'fresh');
-    const h={version:'0.3',assets:{ETH:{computed:2000,twap_15m:1980,breaker:{state:'ok',divergence_bp:500},pools:3,age_s:1}}};
+    const h={version:'0.5',assets:{ETH:{computed:2000,twap_15m:1980,breaker:{state:'ok',divergence_bp:500},pools:3,age_s:1}}};
     bad(show(h),'breaker');
   });
   it('floor counts distinct well-shaped pools in closed chain/quote sets', () => {
@@ -284,7 +284,7 @@ describe('house tape BTC/ETH display consumer', () => {
       const tr = clone(row); tr.breaker.state = 'tripped'; bad(at(tr), 'breaker');
       const ok500 = clone(row); ok500.breaker.divergence_bp = 500; bad(at(ok500), 'breaker');
       bad(at(null), 'missing');
-      bad(at({ version: '0.3', assets: {} }), 'missing');
+      bad(at({ version: '0.5', assets: {} }), 'missing');
       const nd = clone(row); nd.breaker.state = 'no_data'; bad(at(nd), 'missing');
     }
   });
@@ -457,7 +457,7 @@ describe('house tape BTC/ETH display consumer', () => {
   it('a present depth is floored: positive finite or the read stops', () => {
     // Cure14 (Claude round 3, Fault B; clerk condition 7): the field is
     // floored if present, but at cure13 a component depth of 0, -5 or
-    // "x" — or one at the top — read fresh. Reader v0.3 carries no
+    // "x" — or one at the top — read fresh. Reader v0.5 carries no
     // depth field; the floor stands for any payload that carries one,
     // and an absent depth keeps the behaviour it always had (every
     // other group in this file reads without one and stays fresh).
@@ -572,7 +572,7 @@ describe('house tape BTC/ETH display consumer', () => {
     assert.equal(b.reading.reasonCode, 'depth');
     assert.equal(b.reading.reason, 'a present depth is not a positive finite number');
     assert.equal(b.reading.recovery,
-      'Check your reader is running, fresh, and supplying the declared v0.3 shape.');
+      'Check your reader is running, fresh, and supplying the declared v0.5 shape.');
     assert.equal(b.reading.reader_value, null);
   });
   it('cure16 pin: a present depth inside the breaker stops (the breaker placement)', () => {

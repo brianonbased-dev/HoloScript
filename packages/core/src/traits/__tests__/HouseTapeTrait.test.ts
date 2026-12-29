@@ -24,12 +24,12 @@ const LABEL = 'wrapped-BTC pool price (from your reader, unverified)';
 const OUTPUT_LABEL = `${LABEL}, ungraded; not spot, not a contract's settlement`;
 const POOL = 'ethereum:0x1F98431c8aD98523631AE4a59f267346ea31F984';
 
-/** Harbor /health body (reader.py make_handler), v0.3. */
+/** Harbor /health body (reader.py make_handler), v0.5. */
 function health(btc: Record<string, unknown> | null, extra: Record<string, unknown> = {}) {
   return {
     ok: true,
     service: 'own-tape-reader',
-    version: '0.3',
+    version: '0.5',
     assets: btc ? { BTC: btc } : {},
     ...extra,
   };
@@ -81,6 +81,28 @@ describe('stdlib legend constant (Lawyer, 17 CFR 4.41(b)(1)(i))', () => {
   });
 });
 
+describe('the display accepts the reader that ships beside it', () => {
+  it('R-RV1 examples/house-price-reader stamps the version the trait declares', async () => {
+    const m = await load();
+    const src = readFileSync(
+      resolve(__dirname, '../../../../../examples/house-price-reader/reader.py'),
+      'utf8'
+    );
+    expect(/^READER_VERSION = "([^"]+)"$/m.exec(src)?.[1]).toBe(m.HOUSE_TAPE_READER_VERSION);
+  });
+
+  it('R-RV2 any other reader version reads UNKNOWN and names both versions', async () => {
+    const m = await load();
+    for (const version of ['0.3', '0.4', '0.6', undefined]) {
+      const r = m.readHouseTape(health(OK, { version }), { asset: 'BTC', readerUrl: READER });
+      expect(r.status).toBe('unknown');
+      expect(r.reader_value).toBeNull();
+      expect(r.reasonCode).toBe('version');
+      expect(r.reason).toContain(m.HOUSE_TAPE_READER_VERSION);
+    }
+  });
+});
+
 describe('runtime read: ok path (§8 positive)', () => {
   it('R-RT1 breaker ok + fresh → status ok, decimal-string prices, derived', async () => {
     const m = await load();
@@ -93,7 +115,7 @@ describe('runtime read: ok path (§8 positive)', () => {
     expect(r.provenance).toEqual({ reader_value: 'derived', twap_15m: 'derived' });
     expect(r.age_s).toBe(2.1);
     expect(r.breaker).toEqual({ state: 'ok', divergence_bp: 3.2 });
-    expect(r.version).toBe('0.3');
+    expect(r.version).toBe('0.5');
   });
 
   it('R-RT2 output is always labelled bridge + ungraded (Q5), even when ok', async () => {
@@ -208,7 +230,7 @@ describe('runtime construction floor (Lawyer #3 analog)', () => {
     twap_age_s: 12.5,
     components,
     breaker: { state: 'ok', divergence_bp: 1 },
-    version: '0.3',
+    version: '0.5',
   });
   it('R-RT8b one wrapper only (second row components) → unknown floor', async () => {
     const m = await load();

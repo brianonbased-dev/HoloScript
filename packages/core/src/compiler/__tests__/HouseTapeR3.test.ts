@@ -564,7 +564,7 @@ describe('Mapping B4 residual / R14: future and negative clocks', () => {
       { pool: 'ethereum:WBTC/USDC@0x99ac8ca7', chain: 'ethereum', wrapper: 'WBTC', quote: 'USDC', price: 97000.1 },
     ],
     breaker: { state: 'ok', divergence_bp: 1 },
-    version: '0.3',
+    version: '0.5',
   });
   const read = (payload: unknown, nowS?: number) =>
     HT.readHouseTape(payload, { asset: 'BTC', readerUrl: 'http://127.0.0.1:8080/health', nowS });

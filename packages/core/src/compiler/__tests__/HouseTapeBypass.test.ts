@@ -90,7 +90,7 @@ const secondRow = (t: number) => ({
     { pool: 'ethereum:WBTC/USDC@0x99ac8ca7', chain: 'ethereum', wrapper: 'WBTC', quote: 'USDC', price: 97000.1 },
   ],
   breaker: { state: 'ok', divergence_bp: 1 },
-  version: '0.3',
+  version: '0.5',
 });
 
 // ---------------------------------------------------------------------------------------------
@@ -185,7 +185,7 @@ describe('B3 / Release N3: host normalisation, schemes, every URL, public IPs', 
   for (const [name, url] of runtimeUrls) {
     it(`B3c negative: runtime ${name} fails closed (no price)`, () => {
       const r = readHouseTape(
-        { ok: true, service: 'own-tape-reader', version: '0.3', assets: { BTC: OK } },
+        { ok: true, service: 'own-tape-reader', version: '0.5', assets: { BTC: OK } },
         { asset: 'BTC', readerUrl: url, label: LABEL }
       );
       expect(r.status).toBe('unknown');
@@ -199,7 +199,7 @@ describe('B4: non-finite or negative age or clock → UNKNOWN clock invalid', ()
   const health = (btc: Record<string, unknown>) => ({
     ok: true,
     service: 'own-tape-reader',
-    version: '0.3',
+    version: '0.5',
     assets: { BTC: btc },
   });
 
