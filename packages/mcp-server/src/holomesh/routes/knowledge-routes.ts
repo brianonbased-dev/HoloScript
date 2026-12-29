@@ -2,7 +2,7 @@ import type http from 'http';
 import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
-import { CreatorRevenueAggregator } from '@holoscript/framework';
+import { CreatorRevenueAggregator, type StoredEntry } from '@holoscript/framework';
 import {
   LifePodSignatureVerificationError,
   createLifePodSnapshot,
@@ -24,6 +24,7 @@ import {
   selfImprovingWorldStore,
   reloadTeam,
 } from '../state';
+import { activeListings, marketplaceOf } from '../marketplace';
 import {
   answerUnacceptedWrite,
   json,
@@ -1566,13 +1567,9 @@ export async function handleKnowledgeRoutes(
       createdAt?: unknown;
       preview?: { type?: unknown; domain?: unknown; snippet?: unknown };
     };
-    const listingsOf = (team: unknown): ListingView[] =>
-      (
-        team as { knowledgeMarketplace?: { activeListings?: () => ListingView[] } } | undefined
-      )?.knowledgeMarketplace?.activeListings?.() ?? [];
-    const stored = teamId
-      ? listingsOf(teamStore.get(teamId))
-      : [...teamStore.values()].flatMap(listingsOf);
+    const stored: ListingView[] = teamId
+      ? activeListings(teamStore.get(teamId))
+      : [...teamStore.values()].flatMap(activeListings);
     // Doors audit 2026-09-15: a listing is something for sale, so this public
     // feed shows only the teaser of whatever snippet the listing holds (a third
     // of it at most, whatever code wrote it), and only these named fields.
@@ -1631,11 +1628,6 @@ export async function handleKnowledgeRoutes(
       json(res, 403, { error: 'Not a member of this team' });
       return true;
     }
-    if (!(team as any).knowledgeMarketplace) {
-      const { KnowledgeMarketplace } = await import('@holoscript/framework');
-      (team as any).knowledgeMarketplace = new KnowledgeMarketplace();
-    }
-
     const results = await c.queryKnowledge(entryId, { limit: 1 });
     const entry = results.find((e) => e.id === entryId);
     if (!entry) {
@@ -1647,7 +1639,7 @@ export async function handleKnowledgeRoutes(
       return true;
     }
 
-    const listing = (team as any).knowledgeMarketplace.sellKnowledge(
+    const listing = marketplaceOf(team).sellKnowledge(
       {
         id: entry.id,
         type: entry.type,
@@ -1661,7 +1653,7 @@ export async function handleKnowledgeRoutes(
         reuseCount: entry.reuseCount || 0,
         createdAt: entry.createdAt,
         authorAgent: entry.authorId,
-      },
+      } as StoredEntry,
       price,
       caller.name,
       currency
@@ -1695,7 +1687,7 @@ export async function handleKnowledgeRoutes(
 
     await reloadTeam(teamId);
     const team = teamStore.get(teamId);
-    if (!team || !(team as any).knowledgeMarketplace) {
+    if (!team?.knowledgeListings) {
       json(res, 404, { error: 'Marketplace not found for team' });
       return true;
     }
@@ -1704,7 +1696,7 @@ export async function handleKnowledgeRoutes(
       return true;
     }
 
-    const listing = (team as any).knowledgeMarketplace.getListing(listingId);
+    const listing = marketplaceOf(team).getListing(listingId);
     if (!listing) {
       json(res, 404, { error: 'Listing not found' });
       return true;
@@ -1738,11 +1730,14 @@ export async function handleKnowledgeRoutes(
       return true;
     }
 
-    const result = (team as any).knowledgeMarketplace.buyKnowledge(listingId, caller.name);
+    const result = marketplaceOf(team).buyKnowledge(listingId, caller.name);
     if (!result.success) {
       json(res, 400, { error: result.error || 'Purchase failed' });
       return true;
     }
+
+    // Saved before the entry is opened: another server may have sold it first.
+    await persistTeamDurable(teamId);
 
     paidAccessStore.add(`${caller.id}:${listing.entryId}`);
     transactionLedger.push({
@@ -1757,7 +1752,6 @@ export async function handleKnowledgeRoutes(
       timestamp: new Date().toISOString(),
     });
 
-    await persistTeamDurable(teamId);
     persistSocialStore();
     json(res, 200, { success: true, purchase: result, listing });
     return true;

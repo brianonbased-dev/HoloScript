@@ -21,6 +21,8 @@ import type {
   TeamTask,
   DoneLogEntry,
   Bounty,
+  KnowledgeListing,
+  PurchaseResult,
   TeamSuggestion,
   HoloMeshIdentityEnvelope,
 } from '@holoscript/framework';
@@ -529,6 +531,8 @@ export interface Team {
 
   // Bounty data (V7 Expansion)
   bounties?: Bounty[];
+  knowledgeListings?: KnowledgeListing[];
+  knowledgePurchases?: PurchaseResult[];
   submissions?: StoredBountySubmission[];
   miniGames?: StoredBountyMiniGame[];
 
