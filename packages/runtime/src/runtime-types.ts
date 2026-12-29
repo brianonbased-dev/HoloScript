@@ -265,17 +265,6 @@ export interface QuatLike {
 }
 
 // ---------------------------------------------------------------------------
-// THREE.Object3D indexed property access
-// ---------------------------------------------------------------------------
-
-type AxisKey = 'x' | 'y' | 'z';
-
-/** Safely read `obj.position[axis]` or `obj.rotation[axis]`. */
-export function getVec3Component(vec: THREE.Vector3 | THREE.Euler, axis: string): number {
-  return vec[axis as AxisKey] ?? 0;
-}
-
-// ---------------------------------------------------------------------------
 // Directive model name helper
 // ---------------------------------------------------------------------------
 

@@ -27,6 +27,15 @@ export {
   type SceneMotionPose,
 } from './SceneMotion';
 export {
+  animatedWord,
+  readSceneAnimation,
+  readSceneAnimations,
+  sceneAnimationValues,
+  type AnimationTrack,
+  type AnimationValue,
+  type SceneAnimation,
+} from './SceneAnimation';
+export {
   anyReaction,
   applySceneReaction,
   reactingKey,

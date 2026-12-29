@@ -1,0 +1,105 @@
+# Animations
+
+An animation on an object says what changes, from where to where, and how fast. The browser runner plays it.
+
+```holo
+composition "Lantern" {
+  object "Lamp" {
+    geometry: "sphere"
+    position: [0, 1, 0]
+    emissive: "#ffcc66"
+
+    animation "bob" {
+      property: "position.y"
+      from: 1
+      to: 1.4
+      duration: 2000
+      loop: infinite
+      easing: "easeInOut"
+    }
+  }
+}
+```
+
+For a plain spin, bounce or pulse, one word is enough: see [`animate`](../language/reference-hs-basic.md#animations).
+
+## Ways to write one
+
+These say the same thing:
+
+- `animation "bob" { … }` or `animation bob { … }`, on an object or a template
+- `animation: { … }`, on an object or a group
+- `@animated(property: "position.y", from: 1, to: 1.4, …)`
+
+`@animated(animation: "pulse", speed: 2)` is `animate: "pulse"` with `animSpeed: 2`.
+
+## What can change
+
+| Property                                             | Value                                                            |
+| ---------------------------------------------------- | ---------------------------------------------------------------- |
+| `position`, `rotation`, `scale`                      | Three numbers. Turns are in degrees                              |
+| `position.x`, `rotation.y`, `scale.z` and the others | One number                                                       |
+| `scale`                                              | One number too, the same on every side                           |
+| `opacity`, `emissiveIntensity`                       | One number                                                       |
+| `color`, `emissive`                                  | `"#ff8800"`. A colour by its name changes at the end of its step |
+
+Values are places in the scene, not distances from where the object is. `from` may be left out: the animation then begins where the object is. `"${this.position[1] + 0.5}"` is a place counted from the object's own.
+
+## Words
+
+| Word       | Meaning                                                                                                                                                   |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `duration` | How long one run takes. A number under 50 is seconds, and from 50 on it is milliseconds. `"2s"` and `"500ms"` say which. One second when left out         |
+| `loop`     | `infinite` or `true` for ever, or a number of runs                                                                                                        |
+| `yoyo`     | `true` comes back the way it went, `false` jumps to the start. When left out, `from` and `to` come back, except for whole turns, which go round and round |
+| `delay`    | How long it waits first                                                                                                                                   |
+| `easing`   | `linear`, or `ease-in`, `ease-out` and `ease-in-out`, alone or with `-sine`, `-quad`, `-cubic`, `-back`, `-bounce` or `-elastic`                          |
+| `speed`    | 2 is twice as fast                                                                                                                                        |
+
+## Steps on the way
+
+```holo
+animation "glow" {
+  duration: 3
+  loop: true
+  keyframes: {
+    0%:   { scale: [1, 1, 1], color: "#ff0000" }
+    50%:  { scale: [1.3, 1.3, 1.3], color: "#ffff00" }
+    100%: { scale: [1, 1, 1], color: "#ff0000" }
+  }
+}
+```
+
+Or for one property, a list: `keyframes: [{ time: 0, value: 1 }, { time: 500, value: 2 }]`.
+
+## When it plays
+
+An animation that loops, or has no name, starts with the scene. One with a name that plays once waits until a step starts it:
+
+```holo
+object "Door" {
+  animation "open" { property: "position.y" from: 0 to: 3 duration: 1000 }
+
+  on_click() {
+    animate "Door" { animation: "open" }
+  }
+}
+```
+
+`autoplay: true` starts it with the scene, and `autoplay: false` makes any animation wait. `auto_play: "idle"` on the object starts only that one.
+
+A step can also say the whole movement. It begins where the object is at that moment:
+
+```holo
+animate "Door" { property: "position.y" to: 3 duration: 1000 }
+```
+
+When it is over the object stays where it is, and steps can move it again.
+
+## For everyone's comfort
+
+An object marked `@motion_reduced` does not move by itself, and a step's animation goes straight to its end. Colours, glow and opacity never flash more than three times a second, whatever the scene says, because faster flashing can bring on seizures.
+
+## Not yet
+
+Studio and the exports to other engines do not play these the same way yet. `bone.` and `morph.` properties of characters, `events` inside an animation, and animations that follow a `driver` or a `trigger` do not play.

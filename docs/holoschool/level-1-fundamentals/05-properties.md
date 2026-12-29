@@ -321,7 +321,9 @@ Animatable properties:
 - `scale` (uniform) or `scale.x`, `scale.y`, `scale.z`
 - `opacity`
 - `material.emissiveIntensity`
-- Any numeric custom property
+- `color`
+
+The [animations guide](../../guides/animations.md) has every word.
 
 ## Property Type Reference
 

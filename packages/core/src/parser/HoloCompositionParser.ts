@@ -2583,13 +2583,10 @@ export class HoloCompositionParser {
           this.skipParens();
         }
         if (this.check('LBRACE')) {
-          this.skipBlock(); // skip HoloScript property block (not code statements)
-          template.directives!.push({
-            type: blockType,
-            name: blockName,
-            parameters: [],
-            body: [],
-          });
+          // What an animation says is kept, for everything made with the template.
+          const body = blockType === 'animation' ? this.parseBlockTraitConfig() : [];
+          if (blockType !== 'animation') this.skipBlock(); // other property blocks (not code statements)
+          template.directives!.push({ type: blockType, name: blockName, parameters: [], body });
         }
       } else if (this.isPropertyName() && this.peek(1).type === 'LBRACE') {
         // audio { } or unknown_block { } — bare block with no name
@@ -2909,7 +2906,7 @@ export class HoloCompositionParser {
           );
           this.advance(); // skip the =
           properties.push({ type: 'ObjectProperty', key, value: this.parseValue() });
-        } else if (this.check('STRING')) {
+        } else if (this.check('STRING') || this.isAnimationName(key)) {
           // Named sub-block: gesture "pinch" { }, text "ModuleTitle" { }, animation "walk" { }
           const blockName = this.advance().value; // consume quoted name
           if (this.check('LPAREN')) this.skipParens();
@@ -4276,7 +4273,18 @@ export class HoloCompositionParser {
     return this.check('FROM') && this.peek(1).type === 'COLON';
   }
 
+  /** The name in `animation spin { … }`, which may be written without quotes. */
+  private isAnimationName(key: string): boolean {
+    return key === 'animation' && this.isPropertyName() && this.peek(1).type === 'LBRACE';
+  }
+
+  /** `50%:`, a step of an animation's keyframes. */
+  private isStepKey(): boolean {
+    return this.check('NUMBER') && this.peek(1).type === 'PERCENT' && this.peek(2).type === 'COLON';
+  }
+
   private isPropertyAssignmentStart(): boolean {
+    if (this.isStepKey()) return true;
     if (!this.isPropertyName() && !this.isFromKey()) return false;
     let index = this.pos + 1;
     if (this.tokens[index]?.type === 'QUESTION') index++;
@@ -4290,6 +4298,7 @@ export class HoloCompositionParser {
   }
 
   private parsePropertyKey(): string {
+    if (this.isStepKey()) return this.advance().value + this.advance().value;
     const parts: string[] = [];
     // `of: "Joe"`: a word the grammar keeps, and a name wherever a colon follows it.
     const named =

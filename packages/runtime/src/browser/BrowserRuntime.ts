@@ -17,6 +17,7 @@ import {
   type HoloObjectDecl,
   type HoloPanel,
   type HoloSpatialGroup,
+  type HoloTemplate,
   TraitCompositor,
   MATERIAL_PRESETS,
   everyday,
@@ -52,6 +53,13 @@ import {
   ProximityTrait,
 } from '../traits/InteractionTraits';
 import { SceneMotionTrait, withSceneMotion } from '../traits/SceneMotionTrait';
+import {
+  animatedWord,
+  readSceneAnimation,
+  readSceneAnimations,
+  type SceneAnimation,
+} from '@holoscript/core/compiler/scene-render-helpers';
+import { SceneAnimationPlayer } from './SceneAnimationPlayer';
 import {
   BehaviorTreeTrait,
   EmotionTrait,
@@ -168,7 +176,6 @@ import {
   asASTNode,
   asModelExt,
   getModelName,
-  getVec3Component,
   type DynamicMaterialProps,
   type WindowWithHoloScript,
   type WindowWithModuleExports,
@@ -260,6 +267,8 @@ interface ParsedObject {
   written?: Record<string, unknown>;
   // Animation properties
   animation?: string;
+  /** Its animations: those that start by themselves, and those a step starts. */
+  animations?: SceneAnimation[];
   animationLoop?: boolean;
   skeleton?: string;
   // Patrol/movement properties
@@ -304,6 +313,11 @@ function turn(thing: THREE.Object3D, rotation: ParsedObject['rotation']): void {
 
 /** An angle as it was written: 45, not 45.00000000000001. */
 const inDegrees = (radians: number): number => Number(THREE.MathUtils.radToDeg(radians).toFixed(9));
+
+const saysNothing = (animation: string, id: string): void =>
+  console.warn(
+    `[HoloScript] The animation "${animation}" on "${id}" says nothing HoloScript can move`
+  );
 
 /** The names that lead to what every object shares, where a change would reach the page. */
 const SHARED_NAMES = new Set(['__proto__', 'constructor', 'prototype']);
@@ -417,6 +431,7 @@ function extractFromHoloAST(source: HoloComposition): LoadedComposition {
   // EXTRACT TEMPLATES FIRST (so objects can inherit from them)
   // ═══════════════════════════════════════════════════════════════════════════
   const templates = new Map<string, ParsedTemplate>();
+  const templateAsts = new Map<string, HoloTemplate>();
   for (const template of ast.templates || []) {
     const properties = new Map<string, unknown>();
     if (template.properties) {
@@ -442,6 +457,7 @@ function extractFromHoloAST(source: HoloComposition): LoadedComposition {
       };
     });
 
+    templateAsts.set(template.name, template);
     templates.set(template.name, {
       name: template.name,
       geometry,
@@ -499,7 +515,8 @@ function extractFromHoloAST(source: HoloComposition): LoadedComposition {
     const model = getProperty('model') as string | undefined;
 
     // Extract animation properties
-    const animation = getProperty('animation') as string | undefined;
+    const clip = getProperty('animation');
+    const animation = typeof clip === 'string' ? clip : undefined;
     const animationLoop = getProperty('animationLoop') as boolean | undefined;
     const skeleton = getProperty('skeleton') as string | undefined;
     const patrol = getProperty('patrol') as number[][] | undefined;
@@ -534,7 +551,14 @@ function extractFromHoloAST(source: HoloComposition): LoadedComposition {
         traitMap.set(t.name, t);
       }
     }
-    const allTraits = withSceneMotion(Array.from(traitMap.values()), getProperty);
+    const ownTraits = Array.from(traitMap.values());
+    // `@animated(animation: "pulse")` is `animate: "pulse"` written on the trait.
+    const word =
+      getProperty('animate') === undefined && animatedWord(traitMap.get('animated')?.config);
+    const allTraits = withSceneMotion(ownTraits, word ? (key) => word[key] : getProperty);
+    const animations = readSceneAnimations(obj, templateAsts.get(templateRef ?? ''), (name) =>
+      saysNothing(name, id)
+    );
 
     // `on_click() { ... }` inside the thing, or else inside what it is made with
     for (const handler of clickHandlers(obj as Parameters<typeof clickHandlers>[0]) ??
@@ -566,6 +590,7 @@ function extractFromHoloAST(source: HoloComposition): LoadedComposition {
       traits: allTraits,
       metadata: {},
       animation,
+      animations,
       animationLoop,
       skeleton,
       patrol,
@@ -605,7 +630,10 @@ function extractFromHoloAST(source: HoloComposition): LoadedComposition {
       position: extractPosition(written.position),
       rotation: extractPosition(written.rotation),
       scale: extractScale(written.scale),
-      traits: [],
+      traits: withSceneMotion([], (key) => written[key]),
+      animations: readSceneAnimations({ properties: group.properties }, null, (name) =>
+        saysNothing(name, group.name)
+      ),
       metadata: {},
       written: structuredClone(written),
     });
@@ -1082,6 +1110,10 @@ class BrowserRuntime implements HoloScriptRuntime {
   private actionContext: ActionContext;
   private physicsWorld: PhysicsWorld;
   private traitSystem: TraitSystem;
+  private animations = new SceneAnimationPlayer(
+    (id) => this.objectMap.get(id),
+    (object, look, value) => this.updateObjectProperty(object, look, value)
+  );
   private traitCompositor: TraitCompositor;
   private inputManager: InputManager;
 
@@ -1335,6 +1367,7 @@ class BrowserRuntime implements HoloScriptRuntime {
 
       // Load the composition
       this.composition = loadComposition(source, fileType);
+      this.animations.clear();
       // Wire the declared lifecycle hooks to the bus. extractLogicFromAST collects them into
       // logic.eventHandlers; without this subscription an author's `on_memory_recalled { ... }`
       // parses and never runs. Detach first so a reload does not leave the old composition
@@ -1762,6 +1795,9 @@ class BrowserRuntime implements HoloScriptRuntime {
   }
 
   private createSceneObject(obj: ParsedObject): void {
+    for (const animation of obj.animations ?? []) {
+      if (animation.starts) this.animations.play(obj.id, animation);
+    }
     const type = obj.type;
 
     // Check for UI components
@@ -1785,6 +1821,7 @@ class BrowserRuntime implements HoloScriptRuntime {
       group.userData = { holoObject: obj };
       this.holderOf(obj).add(group);
       this.objectMap.set(obj.id, group);
+      for (const { name, config } of obj.traits) this.traitSystem.apply(group, name, config);
       return;
     }
 
@@ -3325,6 +3362,10 @@ class BrowserRuntime implements HoloScriptRuntime {
     if (said !== undefined) return said;
     const written = look === 'color' ? (obj.userData.holoObject as ParsedObject)?.color : undefined;
     if (written !== undefined) return written;
+    return this.lookNow(obj, look);
+  }
+
+  private lookNow(obj: THREE.Object3D, look: string): unknown {
     const now = this.materialOf(obj)?.[look];
     return now instanceof THREE.Color ? `#${now.getHexString()}` : now;
   }
@@ -3400,29 +3441,30 @@ class BrowserRuntime implements HoloScriptRuntime {
       return;
     }
 
-    // Simple linear animation - in production would use a tween library
-    const duration = (properties.duration as number) || 1000;
-    const property = properties.property as string;
-    const toValue = properties.to as number;
-
-    // Store animation on the object for the render loop to process
-    obj.userData.activeAnimations = obj.userData.activeAnimations || [];
-    obj.userData.activeAnimations.push({
-      property,
-      from: this.getPropertyValue(obj, property),
-      to: toValue,
-      duration,
-      startTime: performance.now(),
-      easing: properties.easing || 'linear',
-    });
+    const parsed = obj.userData.holoObject as ParsedObject | undefined;
+    // `animate "Door" { animation: "open" }` starts the block the door has.
+    const animation =
+      typeof properties.animation === 'string'
+        ? parsed?.animations?.find(({ name }) => name === properties.animation)
+        : readSceneAnimation(properties, (place) => this.nowAt(obj, place));
+    if (!animation) {
+      console.warn(`[HoloScript] The animation of "${targetId}" moves nothing HoloScript can move`);
+      return;
+    }
+    const still = parsed?.traits.some(({ name }) => name === 'motion_reduced');
+    // Someone who asked for less motion gets the end of it at once.
+    this.animations.play(
+      targetId,
+      still ? { ...animation, seconds: 0.001, delay: 0, runs: 1 } : animation
+    );
   }
 
-  private getPropertyValue(obj: THREE.Object3D, property: string): number {
-    const parts = property.split('.');
-    if (parts[0] === 'position') return getVec3Component(obj.position, parts[1]);
-    if (parts[0] === 'rotation') return inDegrees(getVec3Component(obj.rotation, parts[1]));
-    if (parts[0] === 'scale') return obj.scale.x;
-    return 0;
+  /** Where a thing is, or how it looks, at this moment, as a scene would write it. */
+  private nowAt(obj: THREE.Object3D, place: string): unknown {
+    if (place === 'position' || place === 'scale') return obj[place].toArray();
+    if (place === 'rotation')
+      return [obj.rotation.x, obj.rotation.y, obj.rotation.z].map(inDegrees);
+    return this.lookNow(obj, place);
   }
 
   private updateReactiveBindings(changedKey: string): void {
@@ -3756,6 +3798,7 @@ class BrowserRuntime implements HoloScriptRuntime {
 
     // Update traits
     this.traitSystem.update(delta);
+    this.animations.update(delta);
 
     // Update input
     this.inputManager.update();
