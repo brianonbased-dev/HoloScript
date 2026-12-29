@@ -41,13 +41,13 @@ it.each([
   expect((await go(`state.xs = list\n${step}`, [10, 20], 1)).xs).toEqual(xs);
 });
 
-it('an item of a local list, which is not changed yet, says so', async () => {
-  const said = vi.spyOn(console, 'error').mockImplementation(() => {});
+it.each([
+  ['by number', 'list[0] = 5', [5, 20]],
+  ['by a name that holds the number', 'list[i] += 5', [10, 25]],
+])('an item of a local list is changed %s', async (_, step, xs) => {
   const list = [10, 20];
-  await go('list[0] = 5', list);
-  expect(list).toEqual([10, 20]);
-  expect(said).toHaveBeenCalledWith(expect.stringContaining('not an item'), expect.anything());
-  said.mockRestore();
+  await go(step, list, 1);
+  expect(list).toEqual(xs);
 });
 
 it.each([
@@ -58,6 +58,10 @@ it.each([
   'state[k]["leaked"] = 1',
   'state.o[k].leaked = 1',
   'state.p = state.o[k]\nstate.p.leaked = 1',
+  'list[k].leaked = 1',
+  'list[k]["leaked"]++',
+  'let o = { a: 1 }\no[k].leaked = 1',
+  'let o = { a: 1 }\no[k] = 1\nlet p = o[k]\np.leaked = 1',
 ])('a scene cannot change what the page shares: %s', async (step) => {
   const said = vi.spyOn(console, 'error').mockImplementation(() => {});
   for (const key of ['__proto__', 'constructor']) {
