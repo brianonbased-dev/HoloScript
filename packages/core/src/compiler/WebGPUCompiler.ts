@@ -529,6 +529,8 @@ export class WebGPUCompiler extends CompilerBase {
     this.emit('');
   }
 
+  // Every triangle runs counter-clockwise as seen from outside: the pipelines hide
+  // the others, so a shape that runs the other way shows its far side from within.
   private emitGeometryHelpers(): void {
     this.emit('// === Geometry Helpers ===');
     this.emit('function generateCubeVertices(size) {');
@@ -562,7 +564,7 @@ export class WebGPUCompiler extends CompilerBase {
     this.indent();
     this.emit('const x = width / 2, z = depth / 2;');
     this.emit(
-      'return new Float32Array([-x,0,-z,0,1,0, x,0,-z,0,1,0, x,0,z,0,1,0, -x,0,-z,0,1,0, x,0,z,0,1,0, -x,0,z,0,1,0]);'
+      'return new Float32Array([-x,0,-z,0,1,0, x,0,z,0,1,0, x,0,-z,0,1,0, -x,0,-z,0,1,0, -x,0,z,0,1,0, x,0,z,0,1,0]);'
     );
     this.dedent();
     this.emit('}');
@@ -597,7 +599,7 @@ export class WebGPUCompiler extends CompilerBase {
     this.emit(
       '  const a = P(ri, si), b = P(ri + 1, si), c = P(ri + 1, si + 1), d = P(ri, si + 1);'
     );
-    this.emit('  out.push(...a, ...b, ...c, ...a, ...c, ...d);');
+    this.emit('  out.push(...a, ...c, ...b, ...a, ...d, ...c);');
     this.emit('} } return new Float32Array(out);');
     this.dedent();
     this.emit('}');
@@ -616,12 +618,12 @@ export class WebGPUCompiler extends CompilerBase {
     this.emit(
       '  const b1 = [radius*c1, -hy, radius*s1, c1, 0, s1], t1v = [radius*c1, hy, radius*s1, c1, 0, s1];'
     );
-    this.emit('  out.push(...b0, ...b1, ...t1v, ...b0, ...t1v, ...t0v);');
+    this.emit('  out.push(...b0, ...t1v, ...b1, ...b0, ...t0v, ...t1v);');
     this.emit(
-      '  out.push(0, hy, 0, 0, 1, 0, radius*c0, hy, radius*s0, 0, 1, 0, radius*c1, hy, radius*s1, 0, 1, 0);'
+      '  out.push(0, hy, 0, 0, 1, 0, radius*c1, hy, radius*s1, 0, 1, 0, radius*c0, hy, radius*s0, 0, 1, 0);'
     );
     this.emit(
-      '  out.push(0, -hy, 0, 0, -1, 0, radius*c1, -hy, radius*s1, 0, -1, 0, radius*c0, -hy, radius*s0, 0, -1, 0);'
+      '  out.push(0, -hy, 0, 0, -1, 0, radius*c0, -hy, radius*s0, 0, -1, 0, radius*c1, -hy, radius*s1, 0, -1, 0);'
     );
     this.emit('} return new Float32Array(out);');
     this.dedent();
@@ -639,10 +641,10 @@ export class WebGPUCompiler extends CompilerBase {
       '  const c0 = Math.cos(t0), s0 = Math.sin(t0), c1 = Math.cos(t1), s1 = Math.sin(t1);'
     );
     this.emit('  out.push(0, hy, 0, (c0+c1)*0.5*nyx, ny, (s0+s1)*0.5*nyx);');
-    this.emit('  out.push(radius*c0, -hy, radius*s0, c0*nyx, ny, s0*nyx);');
     this.emit('  out.push(radius*c1, -hy, radius*s1, c1*nyx, ny, s1*nyx);');
+    this.emit('  out.push(radius*c0, -hy, radius*s0, c0*nyx, ny, s0*nyx);');
     this.emit(
-      '  out.push(0, -hy, 0, 0, -1, 0, radius*c1, -hy, radius*s1, 0, -1, 0, radius*c0, -hy, radius*s0, 0, -1, 0);'
+      '  out.push(0, -hy, 0, 0, -1, 0, radius*c0, -hy, radius*s0, 0, -1, 0, radius*c1, -hy, radius*s1, 0, -1, 0);'
     );
     this.emit('} return new Float32Array(out);');
     this.dedent();
@@ -661,7 +663,7 @@ export class WebGPUCompiler extends CompilerBase {
     this.emit(
       '  const a = P(ri, ti), b = P(ri + 1, ti), c = P(ri + 1, ti + 1), d = P(ri, ti + 1);'
     );
-    this.emit('  out.push(...a, ...b, ...c, ...a, ...c, ...d);');
+    this.emit('  out.push(...a, ...c, ...b, ...a, ...d, ...c);');
     this.emit('} } return new Float32Array(out);');
     this.dedent();
     this.emit('}');
