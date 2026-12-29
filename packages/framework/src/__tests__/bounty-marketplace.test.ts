@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest';
-import { BountyManager } from '../economy/BountyManager';
+import { describe, it, expect, vi } from 'vitest';
+import { BountyManager, type Bounty } from '../economy/BountyManager';
 import { KnowledgeMarketplace } from '../economy/KnowledgeMarketplace';
 import { KnowledgeStore } from '../knowledge/knowledge-store';
 import type { StoredEntry } from '../knowledge/knowledge-store';
@@ -16,6 +16,34 @@ describe('BountyManager', () => {
     expect(bounty.taskId).toBe('task-1');
     expect(bounty.status).toBe('open');
     expect(bounty.reward.amount).toBe(5);
+  });
+
+  it('works on the list it is given, and that list is all there is to store', () => {
+    const list: Bounty[] = [];
+    const reward = { amount: 5, currency: 'credits' } as const;
+    const first = new BountyManager({}, list).createBounty('task-1', reward, 'alice');
+    new BountyManager({}, list).claimBounty(first.id, 'bob');
+    const loaded = JSON.parse(JSON.stringify(list)) as Bounty[];
+    const later = new BountyManager({}, loaded);
+    expect(later.list()).toEqual([{ ...first, status: 'claimed', claimedBy: 'bob' }]);
+    expect(later.completeBounty(first.id, { summary: 'done' }).success).toBe(true);
+    expect(later.completeBounty(first.id, { summary: 'done' }).success).toBe(false);
+  });
+
+  it('never gives out an id twice, also not in another manager', () => {
+    const reward = { amount: 1, currency: 'credits' } as const;
+    const ids = Array.from({ length: 200 }, () => {
+      return new BountyManager().createBounty('t', reward, 'a').id;
+    });
+    expect(new Set(ids).size).toBe(200);
+    // The same draw twice in one list is drawn again.
+    const random = vi.spyOn(Math, 'random');
+    for (const draw of [0.1, 0.1, 0.2]) random.mockReturnValueOnce(draw);
+    vi.spyOn(Date, 'now').mockReturnValue(1);
+    const manager = new BountyManager();
+    const pair = [1, 2].map(() => manager.createBounty('t', reward, 'a').id);
+    vi.restoreAllMocks();
+    expect(pair[0]).not.toBe(pair[1]);
   });
 
   it('rejects zero or negative reward', () => {
