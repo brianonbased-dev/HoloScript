@@ -117,6 +117,20 @@ function generateConeVertices(radius, height, segments) {
     out.push(0, -hy, 0, 0, -1, 0, radius*c0, -hy, radius*s0, 0, -1, 0, radius*c1, -hy, radius*s1, 0, -1, 0);
   } return new Float32Array(out);
 }
+function generateCapsuleVertices(radius, height, end, segments) {
+  const segs = Math.max(3, segments | 0), rings = 8, hy = height / 2, out = [];
+  const P = (ri, si) => {
+    const low = ri > rings, phi = Math.PI / 2 * (low ? ri - 1 : ri) / rings;
+    const t = 2*Math.PI*si/segs, r = Math.sin(phi), c = Math.cos(phi);
+    const y = (low ? end - hy : hy - end) + end * c;
+    const l = Math.hypot(r / radius, c / end), n = r / radius / l;
+    return [radius*r*Math.cos(t), y, radius*r*Math.sin(t), n*Math.cos(t), c / end / l, n*Math.sin(t)];
+  };
+  for (let ri = 0; ri <= 2 * rings; ri++) { for (let si = 0; si < segs; si++) {
+    const a = P(ri, si), b = P(ri + 1, si), c = P(ri + 1, si + 1), d = P(ri, si + 1);
+    out.push(...a, ...c, ...b, ...a, ...d, ...c);
+  } } return new Float32Array(out);
+}
 function generateTorusVertices(radius, tube, radial, tubular) {
   const R = Math.max(3, radial | 0), T = Math.max(3, tubular | 0), out = [];
   const P = (ri, ti) => {
@@ -141,7 +155,10 @@ struct VIn { @location(0) pos: vec3<f32>, @location(1) norm: vec3<f32> };
 struct VOut { @builtin(position) clip: vec4<f32>, @location(0) wNorm: vec3<f32>, @location(1) wPos: vec3<f32> };
 @vertex fn vs_main(i: VIn) -> VOut {
   var o: VOut; let w = u.model * vec4<f32>(i.pos, 1.0);
-  o.clip = cam.viewProj * w; o.wNorm = normalize((u.model * vec4<f32>(i.norm, 0.0)).xyz); o.wPos = w.xyz; return o; }\`;
+  let x = u.model[0].xyz; let y = u.model[1].xyz; let z = u.model[2].xyz;
+  let n = cross(y, z) * i.norm.x + cross(z, x) * i.norm.y + cross(x, y) * i.norm.z;
+  let side = select(-1.0, 1.0, dot(x, cross(y, z)) >= 0.0);
+  o.clip = cam.viewProj * w; o.wNorm = normalize(n * side); o.wPos = w.xyz; return o; }\`;
 
 const WGSL_FRAGMENT = /* wgsl */\`
 struct Mat { color: vec4<f32>, rm: vec4<f32>, emissive: vec4<f32> };
