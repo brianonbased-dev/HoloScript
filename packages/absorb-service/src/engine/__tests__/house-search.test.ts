@@ -204,7 +204,8 @@ describe('a short reply', () => {
 });
 
 it('of two equal lines, puts the one whose file fits the question first', async () => {
-  const line = 'const PARCEL_LIMIT = 4;';
+  // Not a definition: those have a rule of their own.
+  const line = 'desk.parcelLimit = 4;';
   const ask = project({
     'aa.ts': [...walks(40), line, ...walks(40, 'lane')],
     'bb.ts': ['// The courier weighs every parcel.', ...walks(39), line, ...walks(40, 'lane')],
@@ -231,6 +232,83 @@ it('gives no answer when words match by chance, judged by the whole project if k
   expect(await ask(question, 10, true, words(['parcel', 'stamp']))).not.toEqual([]);
   // Unknown: the files at hand stand in for the project.
   expect(await ask(question)).not.toEqual([]);
+});
+
+it('puts the place that defines a thing before places that speak of it', async () => {
+  const talk = ['The `ParcelDesk` takes a parcel at the desk.', 'Ask the ParcelDesk about it.'];
+  const desk = [...walks(40), 'class ParcelDesk(Counter):', '    # Opens at nine.', ...walks(40)];
+  const ask = project({
+    'a_desk_example.py': [...desk, '# A file.', ...walks(9)],
+    'guide.md': [...talk, ...walks(40), ...talk],
+    'desk.py': desk,
+    'weigh.md': ['Weigh the parcel.', ...walks(40), 'A parcel to weigh.', 'Weigh it, a parcel.'],
+    'yard.py': [...walks(40), 'def weigh_parcel(scale):', ...walks(40)],
+  });
+  const [first] = await ask.short('In which file is ParcelDesk defined?');
+  expect(first.file).toBe('desk.py');
+  expect(first.text).toContain('class ParcelDesk(Counter):');
+  // The example holds the same line: it is named by that line, not by whatever else it has.
+  const both = await project({ 'a_example.py': desk, 'desk.py': desk }).short('ParcelDesk defined');
+  expect(both.map(({ file }) => file).sort()).toEqual(['a_example.py', 'desk.py']);
+  for (const { text } of both) expect(text).toContain('class ParcelDesk(Counter):');
+  // Its name spells out the question, though nothing around it does.
+  const [weigh] = await ask.short('which function should weigh a parcel');
+  expect(weigh.file).toBe('yard.py');
+  expect(weigh.text).toContain('def weigh_parcel(scale):');
+});
+
+it('shows the line that defines a thing, whatever is said below it', async () => {
+  const say = (i: number): string =>
+    `    # The parcel desk: file ${i} is where a parcel desk is defined, ${'as said '.repeat(12)}`;
+  const about = Array.from({ length: 9 }, (_, i) => say(i));
+  const ask = project({ 'desk.py': [...walks(40), 'class ParcelDesk:', '    a = b', ...about] });
+  const found = await ask.short('In which file is the parcel desk class ParcelDesk defined?');
+  expect(found.map(({ text }) => text).join('\n')).toContain('class ParcelDesk:');
+});
+
+it('has an answer about a name defined here, unless something else asked is unknown', async () => {
+  const crowd = Object.fromEntries(
+    Array.from({ length: 12 }, (_, i) => [`c${i}.ts`, [...walks(200), '// file', '// defined']])
+  );
+  const ask = project({ ...crowd, 'desk.ts': [...walks(40), 'export class ParcelDesk {'] });
+  // Common words that never stand near the name: without the name this is chance.
+  const words: ProjectWords = { files: 5000, holding: () => 4000 };
+  const found = await ask.short('In which file is ParcelDesk defined?', 5, false, words);
+  expect(found[0].file).toBe('desk.ts');
+  expect(found[0].text).toContain('export class ParcelDesk {');
+  const rare: ProjectWords = { files: 5000, holding: (word) => (word === 'zeppelin' ? 0 : 4000) };
+  expect(await ask.short('the zeppelin of ParcelDesk', 5, false, rare)).toEqual([]);
+});
+
+it('names each of the best files, even when one of them could fill the reply', async () => {
+  const say = (i: number): string =>
+    `The parcel courier rule number ${i} says ${'what must be done by hand '.repeat(5)}`;
+  // Enough to be the best passages all by itself.
+  const many = Array.from({ length: 300 }, (_, i) => say(i));
+  const other = (name: string) => [...walks(40), `${name}: the courier ${say(99)}`, ...walks(40)];
+  const files = { 'a.md': many, 'b.md': other('Bee'), 'c.md': other('Sea'), 'd.md': other('Dee') };
+  const found = await project(files).short('what must a parcel courier do', 5);
+  expect([...new Set(found.map(({ file }) => file))].sort()).toEqual(Object.keys(files));
+  // And the line that names it is one about the question.
+  for (const { text } of found) expect(text).toMatch(/parcel|courier/);
+  // As the reply is written: each file's name once, and a few signs for every further place.
+  const chars = found.reduce((sum, { text }) => sum + text.length + 8, 4 * (34 - 8));
+  expect(chars).toBeLessThan(900);
+  for (const { file, line, text } of found)
+    text.split('\n').forEach((part, i) => {
+      expect(files[file as keyof typeof files][line - 1 + i]).toContain(part);
+    });
+});
+
+it('names no more files than asked for', async () => {
+  const more = Array.from({ length: 4 }, (_, i) => `So retry number ${i} when it fails.`);
+  const ask = project({
+    'mail.ts': [...walks(40), 'const RETRY_LIMIT = 4;', ...walks(40, 'lane')],
+    'notes.md': [...walks(3, 'road'), 'A retry is a second try.', ...more],
+  });
+  // The notes are the best passage, but the line that says it comes from the other file.
+  const found = await ask.short('how many times does it retry', 1);
+  expect(found.map(({ file }) => file)).toEqual(['mail.ts']);
 });
 
 it('shows no line of a file twice', async () => {
@@ -292,7 +370,14 @@ it('names what the project never uses, and never a name it does', async () => {
   const words = new FilePicker(symbols as ExternalSymbolDefinition[]).words();
   const ask = (name: string) => unknownName(root, `what does ${name} do here`, words);
 
-  for (const name of ['show_args', '--show-args', 'last_failed', 'shard_count', '--dry-run'])
+  for (const name of [
+    'show_args',
+    'ShowArgs',
+    '--show-args',
+    'last_failed',
+    'shard_count',
+    '--dry-run',
+  ])
     expect(await ask(name), name).toBeUndefined();
   for (const name of ['src/pkg/__init__.py', 'src/OPLoRAConfig.ts', 'max_2024_rows'])
     expect(await ask(name), name).toBeUndefined();
@@ -300,7 +385,11 @@ it('names what the project never uses, and never a name it does', async () => {
   expect(await ask('late_column')).toBeUndefined();
   expect(await ask('your_table')).toBeUndefined();
 
-  for (const name of ['show_rows', '--last-args', 'src/app/walk.ts', 'args_show'])
+  // Written like code, but common outside it; and a plural of capitals.
+  for (const name of ['TypeScript', 'GitHub', 'URLs'])
+    expect(await ask(name), name).toBeUndefined();
+
+  for (const name of ['show_rows', '--last-args', 'src/app/walk.ts', 'args_show', 'EventBus'])
     expect(await ask(name), name).toBe(name);
   // Unknown without the project's words: say nothing.
   expect(await unknownName(root, 'what is show_rows', { files: 5, holding: () => 0 })).toBe(
