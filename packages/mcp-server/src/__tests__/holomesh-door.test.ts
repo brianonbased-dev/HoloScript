@@ -116,7 +116,17 @@ describe('the border around rented machines', () => {
   it('only the server loads them, so rooms work without them', () => {
     expect(names(code.filter((file) => !inRented(file)))).toEqual([
       'http-server.ts -> rented-machines/compute-job-routes',
+      'index.ts -> rented-machines/compute-job-tools',
     ]);
+  });
+
+  it('listing their tools loads none of their code until one is called', () => {
+    const source = readFileSync(join(RENTED, 'compute-job-tools.ts'), 'utf8');
+    const loaded = ts
+      .createSourceFile('x.ts', source, ts.ScriptTarget.Latest, true)
+      .statements.filter(ts.isImportDeclaration)
+      .filter((statement) => !statement.importClause?.isTypeOnly);
+    expect(loaded).toEqual([]);
   });
 });
 
