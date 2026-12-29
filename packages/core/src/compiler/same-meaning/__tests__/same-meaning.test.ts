@@ -230,6 +230,18 @@ describe('what a target wrote and the check does not know', () => {
   });
 });
 
+it.each([
+  ['roughness', /A_mat\.roughness = .*/, 'WebGPU: 0.2. Godot: 1.'],
+  ['metalness', /A_mat\.metallic = .*/, 'WebGPU: 0.7. Godot: 0.'],
+  ['colour', /A_mat\.albedo_color = .*/, 'WebGPU: 0.2, 0.4, 0.8. Godot: 1, 1, 1.'],
+])('a %s that Godot is not told is the one Godot starts with', (look, line, shows) => {
+  const { says } = checkSameMeaning(
+    one('mesh: "cube" material: { color: "#3366cc" roughness: 0.2 metalness: 0.7 }'),
+    spoiled('godot', line, '')
+  );
+  expect(says).toContain(`The ${look} of "A" differs. ${shows}`);
+});
+
 describe('a size that is written', () => {
   it('is that of its own thing: the next one starts at what Godot makes', () => {
     const cylinder = one('mesh: "cylinder"');
