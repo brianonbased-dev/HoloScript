@@ -103,6 +103,7 @@ it.each([
     'let door = { health: 1 }\ndoor.health += 1\nstate.n = door.health',
     2,
   ],
+  ['a text with values in it', 'state.n = `${add(1)} of ${list[2]}`', '2 of 3'],
   ['what every object can do is no name', 'state.n = toString ?? "none"', 'none'],
   ['&& leaves the right side alone', 'let x = !yes && count()', 0],
   ['|| leaves the right side alone', 'let x = yes || count()', 0],

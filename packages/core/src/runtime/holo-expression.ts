@@ -30,7 +30,7 @@
  *         LOC 2303-2417, ~115 LOC counting doc + dispatch)
  */
 
-import type { HoloExpression } from '../parser/HoloCompositionTypes';
+import type { HoloExpression, HoloFunctionExpression } from '../parser/HoloCompositionTypes';
 import type { HoloScriptValue, ExecutionResult } from '../types';
 
 /**
@@ -58,7 +58,12 @@ export interface HoloExpressionContext {
   setVariable: (name: string, value: HoloScriptValue, scopeOverride?: HoloExpressionScope) => void;
   /** Invoke a named function on the runtime (CallExpression w/ Identifier callee). */
   callFunction: (name: string, args: HoloScriptValue[]) => Promise<ExecutionResult>;
+  /** How many small functions run at this moment, kept by the runtime to stop one that never ends. */
+  running?: { count: number };
 }
+
+/** One function in another, this deep, is one that calls itself without an end. */
+const MAX_RUNNING_FUNCTIONS = 1000;
 
 /** Standalone memo cache — preserves MethodMemoize(500) semantics. */
 const GET_MEMBER_PATH_CACHE = new Map<string, string | null>();
@@ -144,6 +149,112 @@ export function readKey(obj: object, key: string): HoloScriptValue {
   return (obj as Record<string, HoloScriptValue>)[key];
 }
 
+/** What a list, a text and a number can be asked to do: `xs.push(2)`, `name.trim()`, `n.toFixed(1)`. */
+const OWN_CALLS: Record<string, Set<string>> = {
+  list: new Set(
+    'push pop shift unshift splice slice concat includes indexOf join reverse'.split(' ')
+  ),
+  string: new Set(
+    'toUpperCase toLowerCase trim includes indexOf startsWith endsWith slice substring split replace'.split(
+      ' '
+    )
+  ),
+  number: new Set(['toFixed', 'toString']),
+};
+
+type HoloFunction = (...args: HoloScriptValue[]) => HoloScriptValue | Promise<HoloScriptValue>;
+
+/** What a list does with a function. Each item in turn, and the list as it stood at the start. */
+const LIST_CALLS_WITH_FUNCTION: Record<
+  string,
+  (items: HoloScriptValue[], use: HoloFunction, rest: HoloScriptValue[]) => Promise<HoloScriptValue>
+> = {
+  async map(items, use) {
+    const out: HoloScriptValue[] = [];
+    for (let i = 0; i < items.length; i++) out.push(await use(items[i], i));
+    return out;
+  },
+  async forEach(items, use) {
+    for (let i = 0; i < items.length; i++) await use(items[i], i);
+    return undefined;
+  },
+  async filter(items, use) {
+    const out: HoloScriptValue[] = [];
+    for (let i = 0; i < items.length; i++) if (await use(items[i], i)) out.push(items[i]);
+    return out;
+  },
+  async findIndex(items, use) {
+    for (let i = 0; i < items.length; i++) if (await use(items[i], i)) return i;
+    return -1;
+  },
+  async find(items, use) {
+    return items[(await this.findIndex(items, use, [])) as number];
+  },
+  async some(items, use) {
+    return (await this.findIndex(items, use, [])) !== -1;
+  },
+  async every(items, use) {
+    return (await this.findIndex(items, async (item, i) => !(await use(item, i)), [])) === -1;
+  },
+  async reduce(items, use, rest) {
+    if (items.length === 0 && rest.length === 0) {
+      throw new Error("An empty list has nothing to 'reduce' without a first value");
+    }
+    let sum = rest.length > 0 ? rest[0] : items[0];
+    for (let i = rest.length > 0 ? 0 : 1; i < items.length; i++) sum = await use(sum, items[i], i);
+    return sum;
+  },
+};
+
+/** The function `x => ...` as a value. Its own names are its own; the rest are those around it. */
+function makeFunction(
+  expr: HoloFunctionExpression,
+  outer: HoloExpressionScope | undefined,
+  ctx: HoloExpressionContext
+): HoloFunction {
+  return async (...args) => {
+    const own: HoloExpressionScope = {
+      variables: new Map(expr.parameters.map((name, i) => [name, args[i]])),
+    };
+    // Only this function's own scope is looked at here; one in it keeps its scope as it comes.
+    const place = (name: string, scope?: HoloExpressionScope) =>
+      scope === own && !own.variables.has(name.split('.')[0]) ? outer : scope;
+    const inside: HoloExpressionContext = {
+      ...ctx,
+      getVariable: (name, scope) => ctx.getVariable(name, place(name, scope)),
+      setVariable: (name, value, scope) => ctx.setVariable(name, value, place(name, scope)),
+    };
+    const running = ctx.running ?? { count: 0 };
+    if (running.count >= MAX_RUNNING_FUNCTIONS)
+      throw new Error('A function calls itself without an end');
+    running.count++;
+    try {
+      return await evaluateHoloExpression(expr.body, own, inside);
+    } finally {
+      running.count--;
+    }
+  };
+}
+
+/** The function that `value.key(...)` runs, or undefined when `value` has none of that name. */
+function callOf(value: HoloScriptValue, key: string): HoloScriptValue {
+  const isList = Array.isArray(value);
+  if (OWN_CALLS[isList ? 'list' : typeof value]?.has(key))
+    return (value as unknown as Record<string, HoloScriptValue>)[key];
+  if (isList && Object.hasOwnProperty.call(LIST_CALLS_WITH_FUNCTION, key)) {
+    const run = async (use: HoloScriptValue, ...rest: HoloScriptValue[]) => {
+      if (typeof use !== 'function')
+        throw new Error(`'${key}' needs a function, such as x => x + 1`);
+      return LIST_CALLS_WITH_FUNCTION[key]([...value], use as HoloFunction, rest);
+    };
+    return run as unknown as HoloScriptValue;
+  }
+  if (!value || typeof value !== 'object') return undefined;
+  // What else every list has is refused; `sort`, for one, would put 10 before 9.
+  if (isList && !Object.prototype.hasOwnProperty.call(value, key)) return undefined;
+  return readKey(value, key);
+}
+
 /** Test-only: clear the getMemberPath memo cache. */
 export function __clearGetMemberPathCache(): void {
   GET_MEMBER_PATH_CACHE.clear();
@@ -169,26 +280,39 @@ export async function evaluateHoloExpression(
       return ctx.getVariable(expr.name, scopeOverride);
     case 'MemberExpression': {
       const obj = await evaluateHoloExpression(expr.object, scopeOverride, ctx);
-      if (obj && typeof obj === 'object') {
-        const key = expr.index
-          ? await evaluateHoloExpression(expr.index, scopeOverride, ctx)
-          : expr.property;
-        return readKey(obj, String(key));
-      }
-      return undefined;
+      if (typeof obj !== 'string' && (!obj || typeof obj !== 'object')) return undefined;
+      const key = expr.index
+        ? await evaluateHoloExpression(expr.index, scopeOverride, ctx)
+        : expr.property;
+      if (typeof obj !== 'string') return readKey(obj, String(key));
+      // A text has a length, and its letters by number.
+      return key === 'length' || typeof key === 'number'
+        ? (obj as unknown as Record<string, HoloScriptValue>)[key]
+        : undefined;
     }
     case 'CallExpression': {
       if (!Array.isArray(expr.arguments)) {
         console.error('[CRITICAL] arguments is not an array for', JSON.stringify(expr));
         return undefined;
       }
-      const callee = await evaluateHoloExpression(expr.callee, scopeOverride, ctx);
+      // `value.name(...)` runs on that value, so the value is worked out first and kept.
+      let on: HoloScriptValue;
+      let callee: HoloScriptValue;
+      if (expr.callee.type === 'MemberExpression') {
+        on = await evaluateHoloExpression(expr.callee.object, scopeOverride, ctx);
+        const key = expr.callee.index
+          ? await evaluateHoloExpression(expr.callee.index, scopeOverride, ctx)
+          : expr.callee.property;
+        callee = callOf(on, String(key));
+      } else {
+        callee = await evaluateHoloExpression(expr.callee, scopeOverride, ctx);
+      }
       const args = await Promise.all(
         expr.arguments.map((a: HoloExpression) => evaluateHoloExpression(a, scopeOverride, ctx))
       );
 
       if (typeof callee === 'function') {
-        return (callee as (...a: HoloScriptValue[]) => HoloScriptValue)(...args);
+        return (callee as (...a: HoloScriptValue[]) => HoloScriptValue).apply(on, args);
       }
       if (expr.callee.type === 'Identifier') {
         const result = await ctx.callFunction(expr.callee.name, args);
@@ -263,6 +387,8 @@ export async function evaluateHoloExpression(
       }
       return expr.prefix ? newVal : val;
     }
+    case 'FunctionExpression':
+      return makeFunction(expr, scopeOverride, ctx) as unknown as HoloScriptValue;
     case 'ArrayExpression': {
       return await Promise.all(
         expr.elements.map((e) => evaluateHoloExpression(e, scopeOverride, ctx))

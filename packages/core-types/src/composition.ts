@@ -634,6 +634,7 @@ export type HoloExpression =
   | HoloObjectExpression
   | HoloConditionalExpression
   | HoloUpdateExpression
+  | HoloFunctionExpression
   | HoloBindExpression;
 
 export interface HoloLiteral extends HoloNode {
@@ -651,6 +652,8 @@ export interface HoloBinaryExpression extends HoloNode {
   operator: string; // +, -, *, /, ==, !=, <, >, <=, >=, &&, ||
   left: HoloExpression;
   right: HoloExpression;
+  /** Set on each `+` of a text in backticks: it joins texts, whatever its sides are. */
+  joinsText?: true;
 }
 
 export interface HoloUnaryExpression extends HoloNode {
@@ -696,6 +699,13 @@ export interface HoloUpdateExpression extends HoloNode {
   operator: '++' | '--';
   argument: HoloExpression;
   prefix: boolean;
+}
+
+/** A small function, `x => x + 1` or `(a, b) => a + b`: what it gives is one expression. */
+export interface HoloFunctionExpression extends HoloNode {
+  type: 'FunctionExpression';
+  parameters: string[];
+  body: HoloExpression;
 }
 
 export interface HoloBindExpression extends HoloNode {

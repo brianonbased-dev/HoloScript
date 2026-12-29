@@ -864,6 +864,9 @@ export class NodeServiceCompiler extends CompilerBase {
         return expression.prefix
           ? `${expression.operator}${this.emitHoloExpression(expression.argument)}`
           : `${this.emitHoloExpression(expression.argument)}${expression.operator}`;
+      case 'FunctionExpression':
+        // The brackets keep an object from being read as a block.
+        return `((${expression.parameters.join(', ')}) => (${this.emitHoloExpression(expression.body)}))`;
       case 'BindExpression':
         return expression.source;
       default:
