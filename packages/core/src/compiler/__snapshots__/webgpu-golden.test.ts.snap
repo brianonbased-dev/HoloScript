@@ -79,7 +79,7 @@ function generateCubeVertices(size) {
 }
 function generatePlaneVertices(width, depth) {
   const x = width / 2, z = depth / 2;
-  return new Float32Array([-x,0,-z,0,1,0, x,0,-z,0,1,0, x,0,z,0,1,0, -x,0,-z,0,1,0, x,0,z,0,1,0, -x,0,z,0,1,0]);
+  return new Float32Array([-x,0,-z,0,1,0, x,0,z,0,1,0, x,0,-z,0,1,0, -x,0,-z,0,1,0, -x,0,z,0,1,0, x,0,z,0,1,0]);
 }
 function generateSphereVertices(radius, lat, lon) {
   const rings = Math.max(3, lat | 0), segs = Math.max(3, lon | 0); const out = [];
@@ -90,7 +90,7 @@ function generateSphereVertices(radius, lat, lon) {
   };
   for (let ri = 0; ri < rings; ri++) { for (let si = 0; si < segs; si++) {
     const a = P(ri, si), b = P(ri + 1, si), c = P(ri + 1, si + 1), d = P(ri, si + 1);
-    out.push(...a, ...b, ...c, ...a, ...c, ...d);
+    out.push(...a, ...c, ...b, ...a, ...d, ...c);
   } } return new Float32Array(out);
 }
 function generateCylinderVertices(radius, height, segments) {
@@ -100,9 +100,9 @@ function generateCylinderVertices(radius, height, segments) {
     const c0 = Math.cos(t0), s0 = Math.sin(t0), c1 = Math.cos(t1), s1 = Math.sin(t1);
     const b0 = [radius*c0, -hy, radius*s0, c0, 0, s0], t0v = [radius*c0, hy, radius*s0, c0, 0, s0];
     const b1 = [radius*c1, -hy, radius*s1, c1, 0, s1], t1v = [radius*c1, hy, radius*s1, c1, 0, s1];
-    out.push(...b0, ...b1, ...t1v, ...b0, ...t1v, ...t0v);
-    out.push(0, hy, 0, 0, 1, 0, radius*c0, hy, radius*s0, 0, 1, 0, radius*c1, hy, radius*s1, 0, 1, 0);
-    out.push(0, -hy, 0, 0, -1, 0, radius*c1, -hy, radius*s1, 0, -1, 0, radius*c0, -hy, radius*s0, 0, -1, 0);
+    out.push(...b0, ...t1v, ...b1, ...b0, ...t0v, ...t1v);
+    out.push(0, hy, 0, 0, 1, 0, radius*c1, hy, radius*s1, 0, 1, 0, radius*c0, hy, radius*s0, 0, 1, 0);
+    out.push(0, -hy, 0, 0, -1, 0, radius*c0, -hy, radius*s0, 0, -1, 0, radius*c1, -hy, radius*s1, 0, -1, 0);
   } return new Float32Array(out);
 }
 function generateConeVertices(radius, height, segments) {
@@ -112,10 +112,24 @@ function generateConeVertices(radius, height, segments) {
     const t0 = 2*Math.PI*i/segs, t1 = 2*Math.PI*(i+1)/segs;
     const c0 = Math.cos(t0), s0 = Math.sin(t0), c1 = Math.cos(t1), s1 = Math.sin(t1);
     out.push(0, hy, 0, (c0+c1)*0.5*nyx, ny, (s0+s1)*0.5*nyx);
-    out.push(radius*c0, -hy, radius*s0, c0*nyx, ny, s0*nyx);
     out.push(radius*c1, -hy, radius*s1, c1*nyx, ny, s1*nyx);
-    out.push(0, -hy, 0, 0, -1, 0, radius*c1, -hy, radius*s1, 0, -1, 0, radius*c0, -hy, radius*s0, 0, -1, 0);
+    out.push(radius*c0, -hy, radius*s0, c0*nyx, ny, s0*nyx);
+    out.push(0, -hy, 0, 0, -1, 0, radius*c0, -hy, radius*s0, 0, -1, 0, radius*c1, -hy, radius*s1, 0, -1, 0);
   } return new Float32Array(out);
+}
+function generateCapsuleVertices(radius, height, end, segments) {
+  const segs = Math.max(3, segments | 0), rings = 8, hy = height / 2, out = [];
+  const P = (ri, si) => {
+    const low = ri > rings, phi = Math.PI / 2 * (low ? ri - 1 : ri) / rings;
+    const t = 2*Math.PI*si/segs, r = Math.sin(phi), c = Math.cos(phi);
+    const y = (low ? end - hy : hy - end) + end * c;
+    const l = Math.hypot(r / radius, c / end), n = r / radius / l;
+    return [radius*r*Math.cos(t), y, radius*r*Math.sin(t), n*Math.cos(t), c / end / l, n*Math.sin(t)];
+  };
+  for (let ri = 0; ri <= 2 * rings; ri++) { for (let si = 0; si < segs; si++) {
+    const a = P(ri, si), b = P(ri + 1, si), c = P(ri + 1, si + 1), d = P(ri, si + 1);
+    out.push(...a, ...c, ...b, ...a, ...d, ...c);
+  } } return new Float32Array(out);
 }
 function generateTorusVertices(radius, tube, radial, tubular) {
   const R = Math.max(3, radial | 0), T = Math.max(3, tubular | 0), out = [];
@@ -127,7 +141,7 @@ function generateTorusVertices(radius, tube, radial, tubular) {
   };
   for (let ri = 0; ri < R; ri++) { for (let ti = 0; ti < T; ti++) {
     const a = P(ri, ti), b = P(ri + 1, ti), c = P(ri + 1, ti + 1), d = P(ri, ti + 1);
-    out.push(...a, ...b, ...c, ...a, ...c, ...d);
+    out.push(...a, ...c, ...b, ...a, ...d, ...c);
   } } return new Float32Array(out);
 }
 
@@ -141,7 +155,10 @@ struct VIn { @location(0) pos: vec3<f32>, @location(1) norm: vec3<f32> };
 struct VOut { @builtin(position) clip: vec4<f32>, @location(0) wNorm: vec3<f32>, @location(1) wPos: vec3<f32> };
 @vertex fn vs_main(i: VIn) -> VOut {
   var o: VOut; let w = u.model * vec4<f32>(i.pos, 1.0);
-  o.clip = cam.viewProj * w; o.wNorm = normalize((u.model * vec4<f32>(i.norm, 0.0)).xyz); o.wPos = w.xyz; return o; }\`;
+  let x = u.model[0].xyz; let y = u.model[1].xyz; let z = u.model[2].xyz;
+  let n = cross(y, z) * i.norm.x + cross(z, x) * i.norm.y + cross(x, y) * i.norm.z;
+  let side = select(-1.0, 1.0, dot(x, cross(y, z)) >= 0.0);
+  o.clip = cam.viewProj * w; o.wNorm = normalize(n * side); o.wPos = w.xyz; return o; }\`;
 
 const WGSL_FRAGMENT = /* wgsl */\`
 struct Mat { color: vec4<f32>, rm: vec4<f32>, emissive: vec4<f32> };
@@ -478,7 +495,7 @@ function hsCross(a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] *
 function hsHash(text) { let h = 2166136261; const s = String(text || ""); for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
 function hsHueRgb(h) { const x = (n) => { const k = (n + h * 6) % 6; return Math.max(0, Math.min(1, Math.min(k, 4 - k, 1))); }; return [x(5), x(3), x(1)]; }
 function hsGraphCenter() { if (!holoGraphObjects.length) return [0, 0, 0]; const sum = holoGraphObjects.reduce((acc, o) => [acc[0] + o.basePosition[0], acc[1] + o.basePosition[1], acc[2] + o.basePosition[2]], [0, 0, 0]); return hsMul(sum, 1 / holoGraphObjects.length); }
-function hsWriteModel(o) { const s = o.visible ? o.scale : [0, 0, 0]; device.queue.writeBuffer(o.modelBuffer, 0, new Float32Array([s[0],0,0,0, 0,s[1],0,0, 0,0,s[2],0, o.position[0],o.position[1],o.position[2],1])); }
+function hsWriteModel(o) { const s = o.scale, a = o.visible ? o.axes || [s[0],0,0, 0,s[1],0, 0,0,s[2]] : [0,0,0, 0,0,0, 0,0,0]; device.queue.writeBuffer(o.modelBuffer, 0, new Float32Array([a[0],a[1],a[2],0, a[3],a[4],a[5],0, a[6],a[7],a[8],0, o.position[0],o.position[1],o.position[2],1])); }
 function hsWriteMaterial(o, color) { o.color = [color[0], color[1], color[2]]; const m = o.material; device.queue.writeBuffer(o.matBuffer, 0, new Float32Array([color[0],color[1],color[2],1.0, m.roughness,m.metalness,m.emissiveStrength,0, m.emissive[0],m.emissive[1],m.emissive[2],0])); }
 function hsCameraDistance() { return hsLen(hsSub(hsVec3(cameraTarget), hsVec3(cameraPos))); }
 function hsSetCamera(pos, target) { cameraPos.set(pos); cameraTarget.set(target); device.queue.writeBuffer(vpUniform, 0, buildViewProjection()); document.body.dataset.holoscriptWebgpuCamera = JSON.stringify({ position: Array.from(cameraPos), target: Array.from(cameraTarget) }); }
