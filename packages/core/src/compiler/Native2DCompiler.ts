@@ -409,7 +409,7 @@ export default ${safeName}Component;${contractExport}
         Object.assign(slotProps, traits.slot.props as Record<string, unknown>);
       }
       const propsStr = Object.keys(slotProps).length ? ` {...${JSON.stringify(slotProps)}}` : '';
-      // `bind: "scene, status"` passes live page values (hook returns, state) to the component
+      // `bind: "scene, status"` passes current page values (hook returns, state) to the component
       // under the same names: scene={scene}. Plain identifiers only, so nothing can be injected.
       const boundStr = this.buildSlotBindings(traits.slot.bind);
       let element = `<div data-holo-slot="${slotName}">
