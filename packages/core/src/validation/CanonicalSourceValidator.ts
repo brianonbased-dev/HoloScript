@@ -6,6 +6,8 @@ import {
 } from '../parser/HoloScriptPlusParser';
 import { checkLikeness, LIKENESS_CODE, type ConsentRules } from './LikenessCheck';
 import { WAY_CODE, checkWays } from './WayCheck';
+import { VAULT_CODE, checkVaults } from './VaultCheck';
+import { PASTED_KEY_CODE, findPastedKeys } from './PastedKeyCheck';
 import { CUSTODY_CODE, checkCustody, custodyPosition } from './CustodyCheck';
 import { findUnknownTraits, isKnownTrait, UNKNOWN_TRAIT_CODE } from './KnownTraits';
 import {
@@ -320,15 +322,22 @@ function impossibleValueDiagnostics(
   });
 }
 
-/** HS1015 diagnostics, each at the setting that is not a pointer. */
+/** HS1015 diagnostics, each at the setting that is not a pointer, then HS1017, each at its vault. */
 function custodyDiagnostics(source: string, ast: unknown): CanonicalDiagnostic[] {
-  return checkCustody(ast, source).map((finding) => ({
+  const vaults = checkVaults(ast, source).map(({ hint, ...finding }) => ({
+    severity: 'error' as const,
+    code: VAULT_CODE,
+    ...finding,
+    suggestion: hint,
+  }));
+  const needs = checkCustody(ast, source).map((finding) => ({
     severity: 'error' as const,
     code: CUSTODY_CODE,
     message: finding.message,
     ...custodyPosition(source, finding),
     suggestion: finding.hint,
   }));
+  return [...needs, ...vaults];
 }
 
 /** HS1011 diagnostics, each at the k-th written `@name` of its trait, else at its object. */
@@ -574,9 +583,27 @@ function refuseEmptySource(surface: CanonicalSourceSurface): CanonicalSourceVali
  * Comment-only source is not caught here; it routes to the parser, which refuses it on the
  * `.holo` surface with the same HS1001 (also waived by `allowEmpty: true`).
  */
+/** HS1016 on every surface: a key in the text is a key given away, whatever reads the program. */
 export function validateCanonicalSource(
   request: CanonicalSourceValidationRequest,
   dependencies: CanonicalSourceValidationDependencies = {}
+): CanonicalSourceValidationResult {
+  const result = validateSurface(request, dependencies);
+  if (typeof request.source !== 'string') return result;
+  const keys = findPastedKeys(request.source).map(({ hint, ...finding }) => ({
+    severity: 'error' as const,
+    code: PASTED_KEY_CODE,
+    ...finding,
+    suggestion: hint,
+  }));
+  return keys.length === 0
+    ? result
+    : { ...result, valid: false, errors: [...result.errors, ...keys] };
+}
+
+function validateSurface(
+  request: CanonicalSourceValidationRequest,
+  dependencies: CanonicalSourceValidationDependencies
 ): CanonicalSourceValidationResult {
   const surface = resolveCanonicalSourceSurface(request);
   if (
