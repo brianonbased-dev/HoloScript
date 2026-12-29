@@ -12,6 +12,7 @@ import {
   parseHolo,
   parseHoloScriptPlus,
   type HoloComposition,
+  type HoloEventHandler,
   TraitCompositor,
   MATERIAL_PRESETS,
   type R3FMaterialProps,
@@ -180,6 +181,8 @@ export interface ActionDefinition {
 interface CompositionLogic {
   actions: Map<string, ActionDefinition>;
   eventHandlers: Map<string, ActionDefinition>;
+  /** The `on(Door, "open") { ... }` ones. Several may hear the same event, so none replaces another. */
+  listeners: ActionDefinition[];
   frameHandlers: ActionDefinition[];
   keyboardHandlers: Map<string, ActionDefinition>;
 }
@@ -284,6 +287,17 @@ function readKey(value: object, key: string): unknown {
   return (value as Record<string, unknown>)[key];
 }
 
+/** Whether a value has places of its own inside it, as a list or an object does. */
+function isHolder(value: unknown): value is object {
+  return typeof value === 'object' && value !== null;
+}
+
+/** Where a change goes, and what is there now. */
+interface Place {
+  read(): unknown;
+  write(value: unknown): void;
+}
+
 // Minimal composition loader
 function loadComposition(source: string, fileType: 'holo' | 'hsplus'): LoadedComposition {
   const result = fileType === 'holo' ? parseHolo(source) : parseHoloScriptPlus(source);
@@ -301,7 +315,38 @@ function loadComposition(source: string, fileType: 'holo' | 'hsplus'): LoadedCom
   return extractFromHsPlusAST(result.ast);
 }
 
-function extractFromHoloAST(ast: HoloComposition): LoadedComposition {
+/**
+ * One world with what its `scene "X" { ... }` blocks hold, as the compilers make it: a name that is
+ * taken stays with the one that came first, and so does the environment.
+ */
+function withScenes(ast: HoloComposition): HoloComposition {
+  if (!ast.scenes?.length) return ast;
+  const objects = [...(ast.objects ?? [])];
+  const taken = new Set(objects.map(({ name }) => name));
+  for (const scene of ast.scenes) {
+    for (const object of scene.objects) {
+      if (taken.has(object.name)) {
+        console.warn(
+          `[HoloScript] "${object.name}" in scene "${scene.name}" is left out: the name is taken`
+        );
+        continue;
+      }
+      taken.add(object.name);
+      objects.push(object);
+    }
+  }
+  return {
+    ...ast,
+    objects,
+    environment:
+      ast.environment ??
+      ast.scenes.find((scene: HoloComposition) => scene.environment)?.environment,
+    eventHandlers: [ast, ...ast.scenes].flatMap((part) => part.eventHandlers ?? []),
+  };
+}
+
+function extractFromHoloAST(source: HoloComposition): LoadedComposition {
+  const ast = withScenes(source);
   const objects: ParsedObject[] = [];
   const state: Record<string, unknown> = {};
   const environment: EnvironmentConfig = {};
@@ -589,7 +634,13 @@ function extractLogicFromAST(ast: HoloComposition): CompositionLogic {
     }
   }
 
-  return { actions, eventHandlers, frameHandlers, keyboardHandlers };
+  const listeners = (ast.eventHandlers ?? []).map((handler: HoloEventHandler) => ({
+    name: handler.event,
+    params: handler.parameters.map((parameter: { name: string }) => parameter.name),
+    body: handler.body,
+  }));
+
+  return { actions, eventHandlers, listeners, frameHandlers, keyboardHandlers };
 }
 
 /**
@@ -619,7 +670,7 @@ export function handlerEventAliases(declaredName: string): string[] {
  * defaults to the runtime bus composition hooks listen on.
  */
 export function subscribeCompositionHandlers(
-  handlers: Map<string, ActionDefinition>,
+  handlers: Iterable<readonly [string, ActionDefinition]>,
   run: (handler: ActionDefinition, args: unknown[]) => void,
   subscribe: (event: string, cb: (data: unknown) => void) => () => void = on
 ): () => void {
@@ -951,6 +1002,8 @@ class BrowserRuntime implements HoloScriptRuntime {
   // Live subscription for the loaded composition's declared hooks. Held so a reload can
   // detach the previous composition's handlers before attaching the new ones.
   private unsubscribeHandlers: (() => void) | null = null;
+  private answersDeep = 0;
+  private answersStopped = false;
   // Forwards core-bus traffic (where traits emit) onto this runtime's bus (where declared
   // hooks listen). Held so dispose can detach it.
   private unbridgeCoreBus: (() => void) | null = null;
@@ -1214,7 +1267,8 @@ class BrowserRuntime implements HoloScriptRuntime {
   async load(source: string): Promise<void> {
     try {
       // Detect file type from source
-      const fileType = source.includes('composition') ? 'holo' : 'hsplus';
+      const fileType =
+        source.includes('composition') || /^scene\b.*\{/m.test(source) ? 'holo' : 'hsplus';
 
       // Load the composition
       this.composition = loadComposition(source, fileType);
@@ -1224,8 +1278,11 @@ class BrowserRuntime implements HoloScriptRuntime {
       // listening. Traits emit on core's shared bus, so the bridge is the other half.
       this.unsubscribeHandlers?.();
       this.unsubscribeHandlers = subscribeCompositionHandlers(
-        this.composition.logic.eventHandlers,
-        (handler, args) => this.runAction(handler, args)
+        [
+          ...this.composition.logic.eventHandlers,
+          ...this.composition.logic.listeners.map((listener) => [listener.name, listener] as const),
+        ],
+        (handler, args) => this.answer(handler, args)
       );
       this.unbridgeCoreBus?.();
       this.unbridgeCoreBus = bridgeCoreEventBus();
@@ -2378,6 +2435,27 @@ class BrowserRuntime implements HoloScriptRuntime {
     }
   }
 
+  /**
+   * Runs a handler for its event. Handlers that set each other off without end are stopped, and so
+   * is everything they still had to set off.
+   */
+  private answer(handler: ActionDefinition, args: unknown[]): void {
+    if (this.answersStopped) return;
+    if (this.answersDeep >= MAX_ANSWERS_DEEP) {
+      this.answersStopped = true;
+      console.warn(
+        `[HoloScript] Handlers set each other off more than ${MAX_ANSWERS_DEEP} deep and were stopped, at "${handler.name}"`
+      );
+      return;
+    }
+    this.answersDeep++;
+    try {
+      this.runAction(handler, args);
+    } finally {
+      if (--this.answersDeep === 0) this.answersStopped = false;
+    }
+  }
+
   private runAction(action: ActionDefinition, args: unknown[]): unknown {
     // Create execution context
     const context = this.createActionContext();
@@ -2389,7 +2467,7 @@ class BrowserRuntime implements HoloScriptRuntime {
     });
 
     // Execute body (simple interpreter)
-    return this.interpretActionBody(action.body, { ...context, ...params });
+    return this.runSteps(action.body, { ...context, ...params }).value;
   }
 
   private createActionContext(): ActionContext {
@@ -2503,23 +2581,40 @@ class BrowserRuntime implements HoloScriptRuntime {
     };
   }
 
-  private interpretActionBody(body: unknown, context: Record<string, unknown>): unknown {
-    if (!body) return undefined;
-
-    // Handle array of statements
-    if (Array.isArray(body)) {
-      let lastResult: unknown = undefined;
-      for (const stmt of body) {
-        lastResult = this.executeStatement(stmt, context);
-      }
-      return lastResult;
+  /** Runs steps in order, until one of them, however deep inside it, returns. */
+  private runSteps(body: unknown, context: Record<string, unknown>): StepResult {
+    let last: StepResult = { value: undefined, returned: false };
+    for (const stmt of Array.isArray(body) ? body : [body]) {
+      last = this.executeStatement(stmt, context);
+      if (last.returned) break;
     }
-
-    // Single statement
-    return this.executeStatement(body, context);
+    return last;
   }
 
-  private executeStatement(stmt: unknown, context: Record<string, unknown>): unknown {
+  private executeStatement(stmt: unknown, context: Record<string, unknown>): StepResult {
+    const type = (stmt as Record<string, unknown> | null | undefined)?.type;
+    const s = stmt as Record<string, unknown>;
+    switch (type) {
+      case 'ReturnStatement':
+        return { value: this.evaluateExpression(s.value, context), returned: true };
+      case 'IfStatement':
+        return this.runSteps(
+          this.evaluateExpression(s.condition, context) ? s.consequent : s.alternate,
+          context
+        );
+      case 'ForStatement':
+        return this.executeForStatement(s, context);
+      case 'WhileStatement':
+        return this.repeat(s.condition, s.body, undefined, context);
+      case 'ClassicForStatement':
+        this.executeStatement(s.init, context);
+        return this.repeat(s.test ?? true, s.body, s.update, context);
+      default:
+        return { value: this.executeSimpleStatement(stmt, context), returned: false };
+    }
+  }
+
+  private executeSimpleStatement(stmt: unknown, context: Record<string, unknown>): unknown {
     if (!stmt || typeof stmt !== 'object') return undefined;
 
     const s = stmt as Record<string, unknown>;
@@ -2532,14 +2627,9 @@ class BrowserRuntime implements HoloScriptRuntime {
       case 'MethodCall':
         return this.executeMethodCall(s, context);
 
-      case 'IfStatement':
-        return this.executeIfStatement(s, context);
-
-      case 'ForStatement':
-        return this.executeForStatement(s, context);
-
-      case 'ReturnStatement':
-        return this.evaluateExpression(s.value, context);
+      case 'VariableDeclaration':
+        context[s.name as string] = this.evaluateExpression(s.value, context);
+        return undefined;
 
       case 'EmitStatement':
         const eventName = s.event as string;
@@ -2562,84 +2652,129 @@ class BrowserRuntime implements HoloScriptRuntime {
     }
   }
 
-  /**
-   * The dotted path that a change of an item goes to, with every a[b] worked out once. Undefined for
-   * what is no place, and for an item of a local list, which this runtime does not change yet.
-   */
-  private placeToWrite(place: unknown, context: Record<string, unknown>): string | undefined {
-    const path = (expr: Record<string, unknown>): string | undefined => {
-      if (expr.type === 'Identifier') return expr.name as string;
-      if (expr.type !== 'MemberExpression') return undefined;
-      const parent = path(expr.object as Record<string, unknown>);
-      const key = expr.index ? this.evaluateExpression(expr.index, context) : expr.property;
-      const isPlace =
-        typeof key === 'number'
-          ? Number.isInteger(key) && key >= 0
-          : typeof key === 'string' && key !== '' && !key.includes('.') && !SHARED_NAMES.has(key);
-      return parent !== undefined && isPlace ? `${parent}.${key}` : undefined;
-    };
-    const whole = path(place as Record<string, unknown>);
-    const root = whole?.split('.')[0] ?? '';
-    return root === 'state' || this.objectMap.has(root) ? whole : undefined;
+  /** The dotted name of `a.b[c]`, with every index worked out once. Undefined for what is no place. */
+  private pathOf(
+    expr: Record<string, unknown>,
+    context: Record<string, unknown>
+  ): string | undefined {
+    if (expr.type === 'Identifier') return expr.name as string;
+    if (expr.type !== 'MemberExpression') return undefined;
+    const parent = this.pathOf(expr.object as Record<string, unknown>, context);
+    const key = expr.index ? this.evaluateExpression(expr.index, context) : expr.property;
+    const isKey =
+      typeof key === 'number'
+        ? Number.isInteger(key) && key >= 0
+        : typeof key === 'string' && key !== '' && !key.includes('.');
+    return parent !== undefined && isKey ? `${parent}.${key}` : undefined;
+  }
+
+  /** The one place a change goes to: in the state, a local name, inside a local value, or on a thing. */
+  private placeToWrite(
+    path: string | undefined,
+    context: Record<string, unknown>
+  ): Place | undefined {
+    const [root, ...keys] = path?.split('.') ?? [];
+    if (!root || [root, ...keys].some((key) => SHARED_NAMES.has(key))) return undefined;
+    const inner = keys.join('.');
+    if (!inner) {
+      return {
+        read: () => this.evaluateExpression({ type: 'Identifier', name: root }, context),
+        write: (value) => void (context[root] = value),
+      };
+    }
+    if (root === 'state') {
+      return {
+        read: () => this.getStatePath(inner),
+        write: (value) => this.setState(inner, value),
+      };
+    }
+    if (Object.hasOwn(context, root)) {
+      const last = keys.pop()!;
+      const holder = keys.reduce(
+        (value, key) => (isHolder(value) ? readKey(value, key) : undefined),
+        context[root]
+      );
+      if (!isHolder(holder)) return undefined;
+      return {
+        read: () => readKey(holder, last),
+        write: (value) => void ((holder as Record<string, unknown>)[last] = value),
+      };
+    }
+    const thing = this.objectMap.get(root);
+    return (
+      thing && {
+        read: () => this.readObjectProperty(thing, inner),
+        write: (value) => this.updateObjectProperty(thing, inner, value),
+      }
+    );
   }
 
   private executeAssignment(
     stmt: Record<string, unknown>,
     context: Record<string, unknown>
   ): unknown {
-    const target = stmt.place ? this.placeToWrite(stmt.place, context) : (stmt.target as string);
-    if (target === undefined) {
+    const path = stmt.place
+      ? this.pathOf(stmt.place as Record<string, unknown>, context)
+      : (stmt.target as string);
+    const place = this.placeToWrite(path, context);
+    if (!place) {
       console.error('[HoloScript] This is not an item that can be changed:', stmt.target);
       return undefined;
     }
     const operator = stmt.operator as string;
     const value = this.evaluateExpression(stmt.value, context);
+    const next = operator === '=' ? value : this.applyAssignment(operator, place.read(), value);
+    place.write(next);
+    return next;
+  }
 
-    // Handle state mutations (e.g., "state.score")
-    if (target.startsWith('state.')) {
-      const key = target.slice(6);
-      const currentValue = this.getStatePath(key);
-      let newValue: unknown;
+  /** What `=`, `+=`, `-=`, `*=` or `/=` makes of the value there now and the one written. */
+  private applyAssignment(operator: string, current: unknown, value: unknown): unknown {
+    return /^[-+*/]=$/.test(operator) ? this.evaluateBinaryOp(operator[0], current, value) : value;
+  }
 
-      switch (operator) {
-        case '=':
-          newValue = value;
-          break;
-        case '+=':
-          newValue = (currentValue as number) + (value as number);
-          break;
-        case '-=':
-          newValue = (currentValue as number) - (value as number);
-          break;
-        case '*=':
-          newValue = (currentValue as number) * (value as number);
-          break;
-        case '/=':
-          newValue = (currentValue as number) / (value as number);
-          break;
-        default:
-          newValue = value;
-      }
+  /** `a.b.c`, as a name; undefined for anything that is not names joined by dots. */
+  private nameOf(expr: unknown): string | undefined {
+    const e = expr as Record<string, unknown> | undefined;
+    if (e?.type === 'Identifier') return e.name as string;
+    if (e?.type !== 'MemberExpression' || e.computed) return undefined;
+    const object = this.nameOf(e.object);
+    return object === undefined ? undefined : `${object}.${e.property}`;
+  }
 
-      this.setState(key, newValue);
-      return newValue;
-    }
-
-    // Handle object property mutations (e.g., "enemy.health")
-    const parts = target.split('.');
-    if (parts.length >= 2) {
-      const objId = parts[0];
-      const obj = this.objectMap.get(objId);
-      if (obj) {
-        const propPath = parts.slice(1).join('.');
-        this.updateObjectProperty(obj, propPath, value, operator);
-        return value;
+  /** `name(...)` runs the action of that name, or a function that every action is given. */
+  private executeCall(expr: Record<string, unknown>, context: Record<string, unknown>): unknown {
+    const name = this.nameOf(expr.callee) ?? '';
+    const dot = name.lastIndexOf('.');
+    if (dot < 0 && !this.composition?.logic.actions.has(name)) {
+      const given = Object.hasOwn(context, name) ? context[name] : undefined;
+      if (typeof given === 'function') {
+        return given(
+          ...((expr.arguments as unknown[]) ?? []).map((arg) =>
+            this.evaluateExpression(arg, context)
+          )
+        );
       }
     }
+    const object = dot < 0 ? undefined : name.slice(0, dot);
+    return this.executeMethodCall(
+      { object, method: name.slice(dot + 1), arguments: expr.arguments },
+      context
+    );
+  }
 
-    // Local context variable
-    context[target] = value;
-    return value;
+  /** `x++` and `x--` give the value before the change; `++x` and `--x` the one after it. */
+  private executeUpdate(expr: Record<string, unknown>, context: Record<string, unknown>): unknown {
+    const argument = expr.argument as Record<string, unknown>;
+    const place = this.placeToWrite(this.pathOf(argument, context), context);
+    if (!place) {
+      console.error('[HoloScript] This cannot be counted up or down');
+      return undefined;
+    }
+    const before = Number(place.read());
+    const after = expr.operator === '--' ? before - 1 : before + 1;
+    place.write(after);
+    return expr.prefix ? after : before;
   }
 
   private executeMethodCall(
@@ -2680,52 +2815,57 @@ class BrowserRuntime implements HoloScriptRuntime {
 
     // Call action by name
     const action = this.composition?.logic.actions.get(method);
-    if (action) {
+    // The parser's `door.open()` has no `type` here: it asks the door, not the action `open`.
+    if (action && (!obj || stmt.type === 'MethodCall')) {
       return this.runAction(action, args);
+    }
+
+    if (!obj && (method === 'log' || method === 'print')) return console.log(...args);
+    if (obj === 'console' && (method === 'log' || method === 'warn' || method === 'error')) {
+      return console[method](...args);
     }
 
     console.warn('[HoloScript] Unknown method call:', obj, method);
     return undefined;
   }
 
-  private executeIfStatement(
-    stmt: Record<string, unknown>,
-    context: Record<string, unknown>
-  ): unknown {
-    const condition = this.evaluateExpression(stmt.condition, context);
-
-    if (condition) {
-      return this.interpretActionBody(stmt.consequent, context);
-    } else if (stmt.alternate) {
-      return this.interpretActionBody(stmt.alternate, context);
-    }
-
-    return undefined;
-  }
-
+  /** `for item in list`. */
   private executeForStatement(
     stmt: Record<string, unknown>,
     context: Record<string, unknown>
-  ): unknown {
-    const varName = stmt.variable as string;
-    const start = this.evaluateExpression(stmt.start, context) as number;
-    const end = this.evaluateExpression(stmt.end, context) as number;
-    const step = (this.evaluateExpression(stmt.step, context) as number) || 1;
+  ): StepResult {
+    const list = this.evaluateExpression(stmt.iterable, context);
+    let last: StepResult = { value: undefined, returned: false };
+    if (!Array.isArray(list)) {
+      console.warn('[HoloScript] A for loop needs a list to go through');
+      return last;
+    }
+    for (const item of list) {
+      context[stmt.variable as string] = item;
+      last = this.runSteps(stmt.body, context);
+      if (last.returned) break;
+    }
+    return last;
+  }
 
-    let lastResult: unknown = undefined;
-    const maxIterations = 10000; // Safety limit
-    let iterations = 0;
-
-    for (let i = start; step > 0 ? i < end : i > end; i += step) {
-      if (++iterations > maxIterations) {
+  /** Runs `body`, then `update`, for as long as `test` holds, up to a limit that keeps the page alive. */
+  private repeat(
+    test: unknown,
+    body: unknown,
+    update: unknown,
+    context: Record<string, unknown>
+  ): StepResult {
+    let last: StepResult = { value: undefined, returned: false };
+    for (let turns = 0; this.evaluateExpression(test, context); turns++) {
+      if (turns >= MAX_LOOP_TURNS) {
         console.warn('[HoloScript] Loop exceeded maximum iterations');
         break;
       }
-      context[varName] = i;
-      lastResult = this.interpretActionBody(stmt.body, context);
+      last = this.runSteps(body, context);
+      if (last.returned) break;
+      this.executeStatement(update, context);
     }
-
-    return lastResult;
+    return last;
   }
 
   private evaluateExpression(expr: unknown, context: Record<string, unknown>): unknown {
@@ -2741,11 +2881,17 @@ class BrowserRuntime implements HoloScriptRuntime {
       case 'Identifier':
         const name = e.name as string;
         // Check context first, then state
-        if (name in context) return context[name];
-        if (name in this.state) return this.state[name];
+        if (Object.hasOwn(context, name)) return context[name];
+        if (Object.hasOwn(this.state, name)) return this.state[name];
         return undefined;
 
       case 'MemberExpression':
+        // `door.position.x`, where the scene has a door and nothing nearer has its name
+        const named = this.nameOf(e)?.split('.') ?? [];
+        const thing = this.objectMap.get(named[0]);
+        if (thing && !Object.hasOwn(context, named[0]) && !Object.hasOwn(this.state, named[0])) {
+          return this.readObjectProperty(thing, named.slice(1).join('.'));
+        }
         const obj = this.evaluateExpression(e.object, context);
         const prop = e.index
           ? String(this.evaluateExpression(e.index, context))
@@ -2757,6 +2903,10 @@ class BrowserRuntime implements HoloScriptRuntime {
 
       case 'BinaryExpression':
         const left = this.evaluateExpression(e.left, context);
+        // The right side may call an action, so it runs only when it is needed.
+        if (e.operator === '&&' && !left) return left;
+        if (e.operator === '||' && left) return left;
+        if (e.operator === '??' && left !== null && left !== undefined) return left;
         const right = this.evaluateExpression(e.right, context);
         return this.evaluateBinaryOp(e.operator as string, left, right);
 
@@ -2768,7 +2918,16 @@ class BrowserRuntime implements HoloScriptRuntime {
 
       case 'CallExpression':
         // Handle function calls in expressions
-        return this.executeMethodCall(e, context);
+        return e.callee ? this.executeCall(e, context) : this.executeMethodCall(e, context);
+
+      case 'ConditionalExpression':
+        return this.evaluateExpression(
+          this.evaluateExpression(e.test, context) ? e.consequent : e.alternate,
+          context
+        );
+
+      case 'UpdateExpression':
+        return this.executeUpdate(e, context);
 
       case 'ArrayExpression':
         return ((e.elements as unknown[]) || []).map((el) => this.evaluateExpression(el, context));
@@ -2820,17 +2979,24 @@ class BrowserRuntime implements HoloScriptRuntime {
         return left && right;
       case '||':
         return left || right;
+      case '??':
+        return left ?? right;
       default:
         return undefined;
     }
   }
 
-  private updateObjectProperty(
-    obj: THREE.Object3D,
-    propPath: string,
-    value: unknown,
-    _operator: string
-  ): void {
+  /** What `updateObjectProperty` would change. */
+  private readObjectProperty(obj: THREE.Object3D, propPath: string): unknown {
+    const [part, axis] = propPath.split('.');
+    if (part === 'scale') return obj.scale.x;
+    if ((part === 'position' || part === 'rotation') && /^[xyz]$/.test(axis ?? '')) {
+      return obj[part][axis as 'x' | 'y' | 'z'];
+    }
+    return readKey(obj.userData, propPath);
+  }
+
+  private updateObjectProperty(obj: THREE.Object3D, propPath: string, value: unknown): void {
     // Handle common 3D object properties
     const parts = propPath.split('.');
 
@@ -3357,6 +3523,18 @@ interface UIComponent {
   dispose: () => void;
   [key: string]: unknown;
 }
+
+/** How a step ended: what it gave, and whether that ends the action it stands in. */
+interface StepResult {
+  value: unknown;
+  returned: boolean;
+}
+
+/** After this many turns a loop is stopped, so a page does not hang. */
+const MAX_LOOP_TURNS = 10000;
+
+/** Handlers may set each other off this deep, then they are stopped. */
+const MAX_ANSWERS_DEEP = 100;
 
 interface ActionContext {
   state: Record<string, unknown>;

@@ -564,7 +564,7 @@ export class HoloCompositionParser {
             shareplay: this.parseSharePlayBlock(),
           };
         } else if (this.isLooseOnHandlerStart()) {
-          this.skipLooseOnHandler();
+          this.parseLooseHandler(composition);
           // MMO/AAA game constructs (v6.2)
         } else if (this.check('LOOT_TABLE')) {
           composition.lootTables!.push(this.parseLootTable());
@@ -962,7 +962,7 @@ export class HoloCompositionParser {
         if (this.check('IDENTIFIER')) this.advance(); // alias
       }
     } else if (this.isLooseOnHandlerStart()) {
-      this.skipLooseOnHandler();
+      this.parseLooseHandler(composition);
     } else if (this.check('COLON')) {
       // Stray colon at composition level (e.g. from @anchored_to: "value")
       this.advance(); // skip colon
@@ -1165,20 +1165,38 @@ export class HoloCompositionParser {
    */
   private keepHandler(event: string, into: HoloEventHandler[]): void {
     if (!this.check('LBRACE') || !(event.startsWith('on_') || /^on[A-Z]/.test(event))) return;
-    const { pos, options } = this;
-    const [errors, warnings, context] = [this.errors.length, this.warnings.length, this.parseContext.length];
+    const { body = [] } = this.tryRead(() => ({ body: this.parseBody() }));
+    into.push({ type: 'EventHandler', event, parameters: [], body });
+  }
+
+  /** The steps inside `{ ... }`, up to exactly where the block ends. */
+  private parseBody(): HoloStatement[] {
+    const { pos } = this;
     this.skipBlock();
     const end = this.pos;
-    let body: HoloStatement[] = [];
+    this.pos = pos;
+    this.expect('LBRACE');
+    const body = this.parseStatementBlock();
+    this.expect('RBRACE');
+    if (this.pos !== end) throw new Error('The steps end before their block does');
+    return body;
+  }
+
+  /** What `read` gives, or why it could not. Either way the reader is left as it was. */
+  private tryRead<T extends object>(read: () => T): Partial<T> & { problem?: string } {
+    const { pos, options } = this;
+    const [errors, warnings, context] = [
+      this.errors.length,
+      this.warnings.length,
+      this.parseContext.length,
+    ];
     try {
-      this.pos = pos;
       this.options = { ...options, tolerant: false }; // the first mistake throws
-      this.advance();
-      const read = this.parseStatementBlock();
-      this.expect('RBRACE');
-      if (this.pos === end) body = read;
-    } catch {
-      // Not statements this reader knows.
+      return read();
+    } catch (error) {
+      return { problem: error instanceof Error ? error.message : String(error) } as Partial<T> & {
+        problem: string;
+      };
     } finally {
       this.pos = pos;
       this.options = options;
@@ -1186,7 +1204,6 @@ export class HoloCompositionParser {
       this.warnings.length = warnings;
       this.parseContext.length = context;
     }
-    into.push({ type: 'EventHandler', event, parameters: [], body });
   }
 
   /**
@@ -1513,6 +1530,7 @@ export class HoloCompositionParser {
 
     let environment: HoloEnvironment | undefined;
     const objects: HoloObjectDecl[] = [];
+    const heard: Pick<HoloScene, 'eventHandlers'> = {};
 
     while (!this.check('RBRACE') && !this.isAtEnd()) {
       this.skipBlockMemberSeparators();
@@ -1520,6 +1538,8 @@ export class HoloCompositionParser {
 
       if (this.check('ENVIRONMENT')) {
         environment = this.parseEnvironment();
+      } else if (this.isLooseOnHandlerStart()) {
+        this.parseLooseHandler(heard);
       } else if (this.check('OBJECT')) {
         objects.push(this.parseObject());
       } else if (this.isRepeatStart()) {
@@ -1543,6 +1563,7 @@ export class HoloCompositionParser {
       name,
       environment,
       objects,
+      ...heard,
     };
   }
 
@@ -3248,13 +3269,19 @@ export class HoloCompositionParser {
     this.expect('FOR');
 
     // Check for classic for (init; test; update)
-    if (this.match('LPAREN')) {
+    const bracket = this.match('LPAREN');
+    // for (const item of list) goes through the list, as for item in list does
+    const declared = bracket && this.check(['LET', 'VAR', 'CONST']) ? 1 : 0;
+    const each = this.peek(declared + 1).type;
+    if (bracket && each !== 'OF' && each !== 'IN') {
       return this.parseClassicForStatement();
     }
+    this.pos += declared;
 
     const variable = this.expectIdentifier();
-    this.expect('IN');
+    if (!bracket || !this.match('OF')) this.expect('IN');
     const iterable = this.parseExpression();
+    if (bracket) this.expect('RPAREN');
     this.expect('LBRACE');
     this.skipNewlines();
     const body = this.parseStatementBlock();
@@ -3356,8 +3383,14 @@ export class HoloCompositionParser {
     let data: HoloExpression | undefined;
     if (this.check('LPAREN')) {
       // emit("event", data) — paren-call syntax
+      // emit(Door, "open", data) is for what the door hears, and for nothing else
       this.advance(); // consume (
-      event = this.expectString();
+      event = '';
+      if (!this.check('STRING')) {
+        event = `${this.expectIdentifier()}.`;
+        this.expect('COMMA');
+      }
+      event += this.expectString();
       if (this.check('COMMA')) {
         this.advance(); // consume ,
         data = this.parseExpression();
@@ -7091,24 +7124,75 @@ export class HoloCompositionParser {
   }
 
   private isLooseOnHandlerStart(): boolean {
-    return this.check('IDENTIFIER') && this.current().value === 'on';
+    return (
+      this.check('IDENTIFIER') && this.current().value === 'on' && this.peek(1).type !== 'COLON'
+    );
   }
 
-  private skipLooseOnHandler(): void {
-    if (!this.isLooseOnHandlerStart()) return;
-    this.advance(); // on
-
-    while (!this.check('LBRACE') && !this.isAtEnd()) {
-      if (this.check('LPAREN')) {
+  /**
+   * A handler that stands on its own: `on(Door, "open") { ... }`, `on Door.hinge.turned -> (event) { ... }`,
+   * `on "open" (event) { ... }`, `on open { ... }` or `on("open", (event) => { ... })`. What a thing
+   * hears is kept under its name, `Door.open`, which is also what `emit(Door, "open")` says. One that
+   * does not read is skipped as before, and a warning says why.
+   */
+  private parseLooseHandler(into: { eventHandlers?: HoloEventHandler[] }): void {
+    const start = this.currentLocation();
+    let end = 0;
+    const { handler, problem } = this.tryRead(() => {
+      this.advance(); // on
+      const wrapped = this.check('LPAREN');
+      let event = '';
+      let parameters: HoloParameter[] = [];
+      if (wrapped && this.peek(1).type === 'STRING') {
+        const { pos } = this;
         this.skipParens();
-      } else {
+        end = this.pos;
+        this.pos = pos + 1;
+        event = this.expectString();
+        this.expect('COMMA');
+        parameters = this.parseParameterList();
+        this.expect('ARROW');
+      } else if (wrapped) {
         this.advance();
+        event = this.expectIdentifier();
+        this.expect('COMMA');
+        event += `.${this.expectString()}`;
+        this.expect('RPAREN');
+      } else {
+        event = this.check('STRING') ? this.expectString() : this.expectIdentifier();
+        while (this.match('DOT')) event += `.${this.expectIdentifier()}`;
+        if (!this.match('ARROW') && this.check('MINUS') && this.peek(1).type === 'GREATER')
+          this.pos += 2;
+        parameters = this.parseParameterList();
       }
+      // `on(Door, "open") { ... }` has no place to name what came with the event: it is `event`.
+      if (!parameters.length) parameters = [{ type: 'Parameter', name: 'event' }];
+      const body = this.parseBody();
+      if (end) {
+        this.skipNewlines();
+        this.expect('RPAREN');
+      }
+      const loc = { start, end: this.currentLocation() };
+      return { handler: { type: 'EventHandler' as const, event, parameters, body, loc } };
+    });
+
+    if (handler) (into.eventHandlers ??= []).push(handler);
+    else {
+      this.warnings.push({
+        message: `The steps of this "on" are skipped, because they could not be read: ${problem}`,
+        loc: start,
+      });
     }
 
-    if (this.check('LBRACE')) {
-      this.skipBlock();
+    if (end) {
+      this.pos = end;
+      return;
     }
+    while (!this.check('LBRACE') && !this.isAtEnd()) {
+      if (this.check('LPAREN')) this.skipParens();
+      else this.advance();
+    }
+    this.skipBlock();
   }
 
   private isLooseDomainBlockStart(): boolean {

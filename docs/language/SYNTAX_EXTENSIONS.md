@@ -73,6 +73,21 @@ composition "Scene Name" {
 | **Panels**      | `panel "Name" { ... }`                   | UI definitions                  |
 | **Triggers**    | `trigger "event_name"`                   | Emit named events               |
 
+### When something happens
+
+A handler can stand on its own in a `composition` or a `scene`:
+
+```holo
+on(Door, "open") { log(`opened by ${event.by}`) }
+on Door.hinge.turned -> (e) { state.turns += e.turns }
+on "alarm" (e) { log(e.reason) }
+```
+
+What came with the event is `event`, unless you give it another name. All handlers of one event run, in
+the order they are written. `emit(Door, "open", { by: "Ada" })` sets off what the door hears, and
+`emit("alarm", { reason: "smoke" })` what the whole scene hears. A handler with steps that can't be read
+is skipped, and a warning says why.
+
 ## 2. Hybrid Code Blocks (`.hsplus`)
 
 You can now embed raw TypeScript logic seamlessly within proper HoloScript structures. The parser validates the container structure but treats the inner body as raw code.
@@ -154,6 +169,10 @@ target: Agent.config.personality.type
 // Call expressions
 value: calculate_offset(10, 20)
 ```
+
+In a `.holo` action, a name that every object shares, such as `toString`, reads as nothing until you
+give your object its own: after `state["toString"] = 1`, it reads `1`. `constructor`, `prototype` and
+`__proto__` can't be given at all.
 
 ## Standardization Guide
 

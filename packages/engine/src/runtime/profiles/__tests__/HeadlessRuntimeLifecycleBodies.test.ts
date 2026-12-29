@@ -109,15 +109,18 @@ describe('HeadlessRuntime lifecycle bodies', () => {
     expect(errors[0]).toContain('calls "log.call", which this runtime does not provide');
   });
 
-  it('refuses a body it cannot read, naming the hook, and says so once', () => {
+  it.each([
+    ['it cannot read', 'let lamp = new Lamp()', 'the on_update body does not parse'],
+    ['with a loop', 'for (lamp of lamps) { log(lamp) }', 'on_update uses a ForStatement'],
+  ])('refuses a body %s, naming the hook, and says so once', (_, body, why) => {
     const { runtime, errors } = start(`    @on_update(dt) {
-      for (lamp of lamps) { log(lamp) }
+      ${body}
     }`);
     runtime.manualTick(0.1);
     runtime.manualTick(0.1);
     runtime.stop();
     expect(errors).toHaveLength(1);
-    expect(errors[0]).toContain('the on_update body does not parse');
+    expect(errors[0]).toContain(why);
   });
 });
 

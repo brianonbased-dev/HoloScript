@@ -212,6 +212,8 @@ export interface HoloScene extends HoloNode {
   name: string;
   environment?: HoloEnvironment;
   objects: HoloObjectDecl[];
+  /** `on(Target, "event") {}` written inside the scene */
+  eventHandlers?: HoloEventHandler[];
 }
 
 export interface HoloEnvironmentProperty extends HoloNode {

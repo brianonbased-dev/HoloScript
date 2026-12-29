@@ -130,7 +130,7 @@ export interface UaalBehaviorCompileStats {
   instructions: number;
   executeCalls: number;
   branches: number;
-  /** Statement kinds intentionally not yet lowered (animate, on-error). */
+  /** What is intentionally not yet lowered (animate, on-error, a handler that is given its event). */
   unhandled: Record<string, number>;
   compilationMs: number;
 }
@@ -193,10 +193,13 @@ export class UaalBehaviorCompiler {
       ...(composition.actions ?? []),
       ...(composition.logic?.actions ?? []),
     ];
-    const handlers: HoloEventHandler[] = [
-      ...(composition.eventHandlers ?? []),
-      ...(composition.logic?.handlers ?? []),
-    ];
+    // One that is given what came with its event cannot start a program, and nothing here hands it
+    // that yet: it is counted, not run with the event missing.
+    const [waiting, standing] = [true, false].map((given) =>
+      (composition.eventHandlers ?? []).filter(({ parameters }) => parameters.length > 0 === given)
+    );
+    if (waiting.length) this.stats.unhandled.EventHandler = waiting.length;
+    const handlers: HoloEventHandler[] = [...standing, ...(composition.logic?.handlers ?? [])];
 
     this.collectActionSymbols(actions);
 
