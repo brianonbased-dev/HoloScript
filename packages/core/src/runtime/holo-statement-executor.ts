@@ -249,7 +249,7 @@ async function runStep(
       }
       case 'BorrowStatement':
         // Nothing lends a key yet, so the block does not run: it must not run without one.
-        return { success: false, error: 'borrow cannot lend a key yet, so its block was not run' };
+        return failed('borrow cannot lend a key yet, so its block was not run');
       default:
         return failed(`Unknown stmt type: ${(stmt as { type?: string }).type}`);
     }
