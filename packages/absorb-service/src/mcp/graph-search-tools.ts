@@ -1,0 +1,613 @@
+/**
+ * MCP Graph RAG Tools for HoloScript
+ *
+ * Provides AI agents with semantic search and natural language Q&A
+ * over absorbed codebases using Graph RAG (embeddings + graph traversal).
+ *
+ * Tools:
+ * - holo_semantic_search: Hybrid exact-name, lexical, and vector search
+ * - holo_ask_codebase: Natural language Q&A with graph-enriched context
+ */
+
+import { Tool } from '@modelcontextprotocol/sdk/types.js';
+import type { SearchResult } from '../engine/EmbeddingIndex';
+import { matchingLines } from '../engine/code-lines';
+import { placesByHouse, tooLittleToJudge } from '../engine/house-search';
+import type { ProjectWords } from '../engine/is-it-here';
+import { languageModelFolder, placesByMeaning } from '../engine/meaning';
+import type { TextChunk } from '../engine/types';
+import type { HybridSearchOptions, SymbolSearchIndex } from '../engine/SearchIndex';
+import type { GraphRAGEngine } from '../engine/GraphRAGEngine';
+import { GraphSelectionManager } from '../engine/visualization/GraphSelectionManager';
+import {
+  createHoloGraphHoloEmbedSearchIndexFromManifest,
+  DEFAULT_HOLOGRAPH_HOLOEMBED_STUDENT_SHA256,
+  resolveDefaultHoloGraphHoloEmbedManifestPath,
+} from '../engine/HoloGraphHoloEmbedManifest';
+import {
+  ABSORB_EMBEDDING_INDEX_ERROR,
+  ABSORB_GRAPH_RAG_ENGINE_ERROR,
+  ABSORB_HOLO_ABSORB_REPO_HINT,
+} from './graph-rag-prerequisite';
+// =============================================================================
+// TOOL DEFINITIONS
+// =============================================================================
+
+export const graphSearchTools: Tool[] = [
+  {
+    name: 'holo_semantic_search',
+    description:
+      'Hybrid search over an absorbed codebase. Fuses exact symbol/file names and lexical path evidence with HoloEmbed similarity, including parser-light files such as shell scripts. Returns ranked results; notes, settings and scripts come with the matching lines. Requires a prior holo_absorb_repo call in the same session.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        query: {
+          type: 'string',
+          description:
+            'Natural language search query. Examples: "authentication handler", "database connection pooling", "error recovery logic"',
+        },
+        topK: {
+          type: 'number',
+          description: 'Maximum number of results to return (default: 10)',
+        },
+        language: {
+          type: 'string',
+          description: 'Filter to specific language (e.g., "typescript", "python")',
+        },
+        type: {
+          type: 'string',
+          description: 'Filter to specific symbol type (e.g., "class", "function", "interface")',
+        },
+        file: {
+          type: 'string',
+          description: 'Filter to file path containing this substring',
+        },
+        holoGraphHoloEmbedManifest: {
+          type: 'string',
+          description:
+            'Optional path to a canonical HoloGraph/HoloEmbed two-tower manifest. It names a file on the server, so it is refused unless the server operator set HOLOGRAPH_HOLOEMBED_MANIFEST_ARG=allow (a single-user local server). When omitted, search uses HOLOGRAPH_HOLOEMBED_MANIFEST or the promoted local ai-ecosystem HoloGraph/HoloEmbed release when present, then falls back to cached absorb state.',
+        },
+        includeWeak: {
+          type: 'boolean',
+          description:
+            'Also return results that share few of the words in the question. By default they are held back and counted in weakResultsHeldBack, and an empty list means the project does not seem to hold the answer.',
+        },
+        includeScores: {
+          type: 'boolean',
+          description:
+            'Add language, vectorScore, lexicalScore, exactMatch and matchKind to each result, for debugging a ranking.',
+        },
+        useCachedAbsorbIndex: {
+          type: 'boolean',
+          description:
+            'When true, search the current holo_absorb_repo in-memory index even if a default HoloGraph/HoloEmbed manifest is present. Intended for repo-local benchmarks and validation.',
+        },
+      },
+      required: ['query'],
+    },
+  },
+  {
+    name: 'holo_visual_graph_context',
+    description:
+      'Resolve collision-safe node IDs selected in a HoloAbsorb graph.holo scene into cited symbols, bounded graph neighbors, and a machine-readable visual-focus receipt for agents. The receipt can be passed to holo_ask_codebase through visualNodeIds.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        selectedNodeIds: {
+          type: 'array',
+          items: { type: 'string' },
+          description:
+            'Collision-safe scene object IDs selected from graph.holo (for example parser__abc123).',
+        },
+        maxNeighbors: {
+          type: 'number',
+          description:
+            'Maximum direct call/import neighbors to include in the receipt (default: 100).',
+        },
+      },
+      required: ['selectedNodeIds'],
+    },
+  },
+];
+
+// =============================================================================
+// HANDLER
+// =============================================================================
+
+// These will be set by codebase-tools.ts when absorb completes
+let cachedEmbeddingIndex: SymbolSearchIndex | null = null;
+let cachedGraphRAGEngine: GraphRAGEngine | null = null;
+let cachedGraphRAGRootDir: string | null = null;
+let cachedGraphRAGTimestamp = 0;
+let cachedVisualGraph: GraphRAGEngine['graph'] | null = null;
+let cachedVisualGraphRootDir: string | null = null;
+let cachedVisualGraphTimestamp = 0;
+
+/**
+ * Set the structural graph used by visual selection tools.
+ *
+ * Visual graph context does not require HoloEmbed. Keeping this state separate
+ * lets a verified stats-only HoloGraph cache serve visual agents without
+ * starting a memory-heavy semantic-index rebuild.
+ */
+export function setVisualGraphState(
+  graph: GraphRAGEngine['graph'],
+  provenance: { rootDir?: string; timestamp?: number } = {}
+): void {
+  cachedVisualGraph = graph;
+  cachedVisualGraphRootDir = provenance.rootDir ?? null;
+  cachedVisualGraphTimestamp = provenance.timestamp ?? Date.now();
+}
+
+/**
+ * Set the cached embedding index and RAG engine (called from codebase-tools after absorb).
+ */
+export function setGraphRAGState(
+  embeddingIndex: SymbolSearchIndex,
+  ragEngine: GraphRAGEngine,
+  provenance: { rootDir?: string; timestamp?: number } = {}
+): void {
+  cachedEmbeddingIndex = embeddingIndex;
+  cachedGraphRAGEngine = ragEngine;
+  cachedGraphRAGRootDir = provenance.rootDir ?? null;
+  cachedGraphRAGTimestamp = provenance.timestamp ?? Date.now();
+  setVisualGraphState(ragEngine.graph, provenance);
+}
+
+/**
+ * Get whether Graph RAG is initialized.
+ */
+export function isGraphRAGReady(): boolean {
+  return cachedEmbeddingIndex !== null && cachedGraphRAGEngine !== null;
+}
+
+export function getGraphRAGStateStatus(): {
+  ready: boolean;
+  rootDir: string | null;
+  timestamp: number | null;
+  ageMs: number | null;
+} {
+  return {
+    ready: isGraphRAGReady(),
+    rootDir: cachedGraphRAGRootDir,
+    timestamp: cachedGraphRAGTimestamp || null,
+    ageMs: cachedGraphRAGTimestamp ? Date.now() - cachedGraphRAGTimestamp : null,
+  };
+}
+
+export function resetGraphRAGState(): void {
+  cachedEmbeddingIndex = null;
+  cachedGraphRAGEngine = null;
+  cachedGraphRAGRootDir = null;
+  cachedGraphRAGTimestamp = 0;
+  cachedVisualGraph = null;
+  cachedVisualGraphRootDir = null;
+  cachedVisualGraphTimestamp = 0;
+}
+
+export const resetGraphRAGStateForTests = resetGraphRAGState;
+
+/** What the last absorb left ready, for the answer tool in `graph-rag-tools`. */
+export function graphRAGState(): {
+  index: SymbolSearchIndex | null;
+  engine: GraphRAGEngine | null;
+} {
+  return { index: cachedEmbeddingIndex, engine: cachedGraphRAGEngine };
+}
+
+/** Load the saved index when this process has none. Returns a refusal, or null to go on. */
+export async function prepareGraphSearch(): Promise<unknown | null> {
+  const { refuseNestedWorkspaceSliceForSemanticTools } = await import('./codebase-tools');
+  const nestedSliceRefuse = await refuseNestedWorkspaceSliceForSemanticTools();
+  if (nestedSliceRefuse) return nestedSliceRefuse;
+  if (!isGraphRAGReady()) await hydrateCachedGraphRAGStateFromCodebaseTools();
+  return null;
+}
+
+export async function handleGraphSearchTool(
+  name: string,
+  args: Record<string, unknown>
+): Promise<unknown | null> {
+  switch (name) {
+    case 'holo_semantic_search':
+      return (await prepareGraphSearch()) ?? handleSemanticSearch(args);
+    case 'holo_visual_graph_context': {
+      const { refuseNestedWorkspaceSliceForSemanticTools } = await import('./codebase-tools');
+      const nestedSliceRefuse = await refuseNestedWorkspaceSliceForSemanticTools();
+      if (nestedSliceRefuse) return nestedSliceRefuse;
+      if (!cachedVisualGraph) await hydrateCachedVisualGraphStateFromCodebaseTools();
+      return handleVisualGraphContext(args);
+    }
+    default:
+      return null;
+  }
+}
+
+// ── Helpers ─────────────────────────────────────────────────────────────────
+
+async function hydrateCachedGraphRAGStateFromCodebaseTools(): Promise<void> {
+  if (isGraphRAGReady()) return;
+
+  try {
+    const { ensureCachedGraphRAGStateFromCodebaseTools } = await import('./codebase-tools');
+    await ensureCachedGraphRAGStateFromCodebaseTools();
+  } catch (err) {
+    console.warn(`[GraphRAG] cached graph hydrate skipped: ${String(err)}`);
+  }
+}
+
+async function hydrateCachedVisualGraphStateFromCodebaseTools(): Promise<void> {
+  if (cachedVisualGraph) return;
+
+  try {
+    const { getAuthoritativeGraphForVisualContext } = await import('./codebase-tools');
+    const state = await getAuthoritativeGraphForVisualContext();
+    if (!state) return;
+    setVisualGraphState(state.graph as GraphRAGEngine['graph'], {
+      rootDir: state.rootDir,
+      timestamp: state.timestamp,
+    });
+  } catch (err) {
+    console.warn(`[HoloVisualGraph] authoritative graph hydrate skipped: ${String(err)}`);
+  }
+}
+
+async function handleSemanticSearch(args: Record<string, unknown>): Promise<unknown> {
+  const resolvedIndex = await resolveSemanticSearchIndex(args);
+  if ('error' in resolvedIndex) {
+    return resolvedIndex;
+  }
+
+  if (!resolvedIndex.index) {
+    return {
+      error: ABSORB_EMBEDDING_INDEX_ERROR,
+      hint: ABSORB_HOLO_ABSORB_REPO_HINT,
+    };
+  }
+
+  const query = args.query as string;
+  const topK = (args.topK as number) ?? 10;
+  const filters: Record<string, string | undefined> = {};
+  if (args.language) filters.language = args.language as string;
+  if (args.type) filters.type = args.type as string;
+  if (args.file) filters.file = args.file as string;
+
+  const hasFilters = filters.language || filters.type || filters.file;
+
+  try {
+    const includeWeak = args.includeWeak === true;
+    let weak = 0;
+    const options = { includeWeak, onWeak: (count: number) => (weak = count) };
+    const { index } = resolvedIndex;
+    const find = async (count: number, how: HybridSearchOptions): Promise<SearchResult[]> =>
+      index.searchHybridWithFilters
+        ? index.searchHybridWithFilters(query, count, hasFilters ? filters : undefined, how)
+        : hasFilters
+          ? index.searchWithFilters(query, count, filters)
+          : index.searchHybrid
+            ? index.searchHybrid(query, count)
+            : index.search(query, count);
+    const byPlaces = filters.type
+      ? {}
+      : await searchByPlaces(
+          async () => {
+            const picked = index.pickFiles?.(query, PLACE_FILES, filters) ?? [];
+            if (picked.length === PLACE_FILES) return picked;
+            // Few files share a word with the question: add what is closest otherwise.
+            const seen = new Set(picked.flatMap(({ file, alsoIn = [] }) => [file, ...alsoIn]));
+            const more = await find(PLACE_FILES, { includeWeak: true });
+            return [...picked, ...more.filter(({ file }) => !seen.has(file))].slice(0, PLACE_FILES);
+          },
+          query,
+          topK,
+          includeWeak,
+          index.projectWords?.()
+        );
+    const byWords = async (how: HybridSearchOptions): Promise<SearchResult[]> => {
+      const hits = await find(topK, how);
+      await addMatchingLines(hits, query);
+      // A code file as a whole is only worth a place for the lines it can show.
+      return hits.filter((hit) => !hit.symbol.words || hit.excerpt || hit.exactMatch);
+    };
+    const results = byPlaces.results ?? (await byWords(options));
+    // The project does not speak of this: say how much was held back, as the search by words does.
+    if (byPlaces.results?.length === 0) weak = (await byWords({ includeWeak: true })).length;
+
+    return {
+      query,
+      indexSource: resolvedIndex.source,
+      ...(resolvedIndex.manifestPath
+        ? { holoGraphHoloEmbedManifest: resolvedIndex.manifestPath }
+        : {}),
+      ...(resolvedIndex.warning ? { warning: resolvedIndex.warning } : {}),
+      ...(byPlaces.problem && { languageModel: byPlaces.problem }),
+      results: results.map((r: SearchResult) => describeHit(r, args.includeScores === true)),
+      count: results.length,
+      ...(weak > 0 && {
+        weakResultsHeldBack: weak,
+        hint: `${results.length === 0 ? 'Nothing here shares enough of the question. ' : ''}Try the project's own words, or pass includeWeak: true to see the rest.`,
+      }),
+      filters: hasFilters ? filters : undefined,
+    };
+  } catch (err: unknown) {
+    return {
+      error: `Semantic search failed: ${err instanceof Error ? err.message : String(err)}`,
+      hint: 'Embedding search failed. Shared GraphRAG uses HoloEmbed (structural is a legacy alias) with no API key. For exact structural code intelligence prefer HoloGraph (holo_query_codebase). OpenAI/Ollama/Xenova providers are low-level experiments only and are not valid shared GraphRAG embedding providers.',
+    };
+  }
+}
+
+/** Words find the files; the house search, or a language model when one is set up, picks the places in them. */
+async function searchByPlaces(
+  pick: () => Promise<SearchResult[]>,
+  query: string,
+  topK: number,
+  includeWeak: boolean,
+  project?: ProjectWords
+): Promise<{ results?: SearchResult[]; problem?: string }> {
+  const folder = languageModelFolder();
+  const rootDir = cachedGraphRAGRootDir;
+  // One or two words are a name to look up, not a question.
+  if (!rootDir || query.trim().split(/\s+/).length < 3) return {};
+  const byFile = new Map<string, SearchResult>();
+  for (const hit of await pick()) if (!byFile.has(hit.file)) byFile.set(hit.file, hit);
+  const files = [...byFile.keys()];
+  let problem: string | undefined;
+  let places = await placesByHouse(rootDir, files, query, topK, includeWeak, project);
+  // A model finds something close to every question, so whether it is here at all stays with
+  // the house, unless there is too little text to tell "not here" from "in other words".
+  const here = places.length > 0 || includeWeak;
+  if (folder && (here || (await tooLittleToJudge(rootDir, files)))) {
+    try {
+      places = await placesByMeaning(folder, rootDir, files, query, topK);
+    } catch (err: unknown) {
+      const why = err instanceof Error ? err.message : String(err);
+      problem = `Not used, so results come from the search without a model: ${why}`;
+    }
+  }
+  if (places.length === 0 && includeWeak) return { problem };
+  const shown = new Map<string, SearchResult>();
+  for (const { file, line, text, value } of places) {
+    const hit = shown.get(file);
+    if (hit) {
+      hit.moreLines = [...(hit.moreLines ?? []), { line, text }];
+      continue;
+    }
+    shown.set(file, {
+      ...(byFile.get(file) as SearchResult),
+      excerpt: { line, text },
+      score: Math.round(value * 10_000) / 10_000,
+    });
+  }
+  return { results: [...shown.values()], problem };
+}
+
+/** How many files, found by words, are read for places. */
+const PLACE_FILES = 40;
+
+/** Adds the best lines: most for the first result, fewer for the rest, to keep replies short. */
+async function addMatchingLines(results: SearchResult[], query: string): Promise<void> {
+  const rootDir = cachedGraphRAGRootDir;
+  if (!rootDir) return;
+  const seen = new Set<string>();
+  await Promise.all(
+    results.map(async (hit, rank) => {
+      if (seen.has(hit.file)) return;
+      seen.add(hit.file);
+      if (hit.excerpt) {
+        if (rank >= TAIL) return;
+        // A text file already shows its best passage; the answer may stand in another one.
+        const found = await matchingLines(rootDir, hit.file, query, MORE_BLOCKS + 2);
+        const shown = hit.excerpt;
+        const more = found.filter((block) => !overlap(block, shown)).slice(0, MORE_BLOCKS);
+        if (more.length > 0) hit.moreLines = more;
+        return;
+      }
+      const max = rank === 0 ? FIRST_BLOCKS : rank < TAIL ? MORE_BLOCKS : 1;
+      const [best, ...more] = await matchingLines(rootDir, hit.file, query, max);
+      if (!best) return;
+      hit.excerpt = best;
+      if (more.length > 0) hit.moreLines = more;
+    })
+  );
+}
+
+const FIRST_BLOCKS = 4;
+const MORE_BLOCKS = 2;
+/** From this rank on, one block is enough. */
+const TAIL = 5;
+
+function overlap(a: TextChunk, b: TextChunk): boolean {
+  const end = ({ line, text }: TextChunk): number => line + text.split('\n').length;
+  return a.line < end(b) && b.line < end(a);
+}
+
+/** One result, holding only what helps the reader; empty fields are left out. */
+function describeHit(r: SearchResult, includeScores: boolean): Record<string, unknown> {
+  const { symbol, excerpt } = r;
+  const doc = symbol.docComment?.split('\n')[0];
+  return {
+    name: symbol.owner ? `${symbol.owner}.${symbol.name}` : symbol.name,
+    type: r.type,
+    file: r.file,
+    line: excerpt?.line ?? symbol.line,
+    ...(excerpt
+      ? { text: excerpt.text }
+      : {
+          ...(symbol.signature && { signature: symbol.signature }),
+          ...(doc && { docComment: doc }),
+        }),
+    ...(r.moreLines && { moreLines: r.moreLines }),
+    ...(r.alsoIn && {
+      alsoIn: r.alsoIn.slice(0, 5),
+      ...(r.alsoIn.length > 5 && { alsoInOmitted: r.alsoIn.length - 5 }),
+    }),
+    score: r.score,
+    ...(includeScores && {
+      language: symbol.language,
+      vectorScore: r.vectorScore ?? null,
+      lexicalScore: r.lexicalScore ?? null,
+      exactMatch: r.exactMatch ?? false,
+      matchKind: r.matchKind ?? 'semantic',
+    }),
+  };
+}
+
+async function resolveSemanticSearchIndex(
+  args: Record<string, unknown>
+): Promise<
+  | { index: SymbolSearchIndex; source: string; manifestPath?: string; warning?: string }
+  | { error: string; hint: string }
+> {
+  if (args.useCachedAbsorbIndex === true) {
+    return cachedEmbeddingIndex
+      ? { index: cachedEmbeddingIndex, source: 'cached-embedding-index' }
+      : {
+          error: ABSORB_EMBEDDING_INDEX_ERROR,
+          hint: ABSORB_HOLO_ABSORB_REPO_HINT,
+        };
+  }
+
+  // Checked before anything touches the disk, and the refusal does not repeat the path:
+  // a "no such file" or a parse error would already tell the caller what is on the server.
+  const requestedManifestPath = stringArg(args.holoGraphHoloEmbedManifest);
+  if (requestedManifestPath && !manifestArgumentAllowed()) {
+    return {
+      error:
+        'holoGraphHoloEmbedManifest names a file on this server, which callers may not do here.',
+      hint:
+        "Leave it out: search then uses the operator's HOLOGRAPH_HOLOEMBED_MANIFEST, the promoted release, or the cached absorb index. " +
+        'On a single-user local server the operator can set HOLOGRAPH_HOLOEMBED_MANIFEST_ARG=allow.',
+    };
+  }
+  const explicitManifestPath =
+    requestedManifestPath ?? stringArg(process.env.HOLOGRAPH_HOLOEMBED_MANIFEST);
+
+  // A fresh in-session cached index (holo_absorb_repo of the CURRENT repo) is the ground
+  // truth for this query. The promoted DEFAULT manifest is a FIXED shared release that may
+  // be built on a DIFFERENT repo (it currently ships an mcp-orchestrator model) or lag the
+  // working tree — silently serving it returned confident wrong-repo results. Prefer the
+  // cached index; the default manifest is a last-resort fallback for sessions with no
+  // in-session absorb. An explicit manifest (arg or env) still wins over both.
+  if (!explicitManifestPath && cachedEmbeddingIndex) {
+    return { index: cachedEmbeddingIndex, source: 'cached-embedding-index' };
+  }
+
+  const defaultManifestPath = explicitManifestPath
+    ? undefined
+    : resolveDefaultHoloGraphHoloEmbedManifestPath();
+  const manifestPath = explicitManifestPath ?? defaultManifestPath;
+  if (!manifestPath) {
+    return cachedEmbeddingIndex
+      ? { index: cachedEmbeddingIndex, source: 'cached-embedding-index' }
+      : {
+          error: ABSORB_EMBEDDING_INDEX_ERROR,
+          hint: ABSORB_HOLO_ABSORB_REPO_HINT,
+        };
+  }
+
+  try {
+    const index = await createHoloGraphHoloEmbedSearchIndexFromManifest({
+      manifestPath,
+      expectedHoloEmbedQueryTowerSha256: defaultManifestPath
+        ? DEFAULT_HOLOGRAPH_HOLOEMBED_STUDENT_SHA256
+        : undefined,
+    });
+    return {
+      index,
+      source: 'holograph-holoembed-manifest',
+      manifestPath,
+      // Fail loud: reached only when there is no explicit manifest AND no in-session
+      // cached index, so the promoted DEFAULT release was used — it is not guaranteed to
+      // match the queried repo. Surface it so a wrong-repo index is never silent.
+      ...(defaultManifestPath
+        ? {
+            warning:
+              `Semantic search used the promoted DEFAULT HoloGraph/HoloEmbed release manifest ` +
+              `(${manifestPath}) — NOT guaranteed to match the queried repo (it may be built on a ` +
+              `different codebase). For repo-accurate results run holo_absorb_repo for the current ` +
+              `repo, or pass useCachedAbsorbIndex:true / an explicit holoGraphHoloEmbedManifest.`,
+          }
+        : {}),
+    };
+  } catch (err) {
+    return {
+      error: `HoloGraph/HoloEmbed manifest search failed (${manifestPath}): ${
+        err instanceof Error ? err.message : String(err)
+      }`,
+      hint: 'Verify the manifest schema, graphPath, nodeEmbeddingPath, and that the HoloEmbed query provider dimension matches the HoloGraph node embedding dimension.',
+    };
+  }
+}
+
+/**
+ * Whether a CALLER may name the manifest file (the holoGraphHoloEmbedManifest argument).
+ *
+ * The argument is a path on the server's disk. The loader reads it, reads and hashes
+ * every file it lists (absolute paths included), and reports what it found. So a hosted
+ * caller holding only tools:codebase could point it at any absolute, relative or `..`
+ * path and learn whether a file exists, its JSON `schema` field, the start of a non-JSON
+ * file through the parse error, and the sha256 of any file a crafted manifest lists
+ * (task 7qz0, 2026-10-08; on main since 3129e2c3d7, 2026-07-05).
+ *
+ * The refusal lives here because both hosts reach this code: mcp-server's host-path gate
+ * admits plain relative paths, which resolve against the server's own folder, and the
+ * absorb host has no path gate at all. No caller in either repo passes this argument.
+ *
+ * Off unless the operator turns it on for a single-user local server
+ * (HOLOGRAPH_HOLOEMBED_MANIFEST_ARG=allow). The operator's own
+ * HOLOGRAPH_HOLOEMBED_MANIFEST is unaffected.
+ */
+export function manifestArgumentAllowed(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env.HOLOGRAPH_HOLOEMBED_MANIFEST_ARG?.trim().toLowerCase() === 'allow';
+}
+
+export function stringArg(value: unknown): string | undefined {
+  return typeof value === 'string' && value.trim() ? value.trim() : undefined;
+}
+
+export function readStringArray(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter((item): item is string => typeof item === 'string' && item.length > 0);
+}
+
+function handleVisualGraphContext(args: Record<string, unknown>): Record<string, unknown> {
+  if (!cachedVisualGraph) {
+    return {
+      error: ABSORB_GRAPH_RAG_ENGINE_ERROR,
+      hint: ABSORB_HOLO_ABSORB_REPO_HINT,
+    };
+  }
+
+  const selectedNodeIds = readStringArray(args.selectedNodeIds);
+  const maxNeighbors =
+    typeof args.maxNeighbors === 'number' && Number.isFinite(args.maxNeighbors)
+      ? Math.max(0, Math.floor(args.maxNeighbors))
+      : 100;
+  const manager = new GraphSelectionManager(cachedVisualGraph);
+  for (const nodeId of selectedNodeIds) manager.select(nodeId);
+  const context = manager.getSelectionContext();
+  const visualFocus = manager.getVisualFocus(undefined, maxNeighbors);
+
+  return {
+    selectedNodeIds,
+    context: context.text,
+    symbolCount: context.symbolCount,
+    fileCount: context.fileCount,
+    communities: context.communities,
+    visualGraphEvidence: visualFocus,
+    quality: {
+      resolutionRate: visualFocus.resolutionRate,
+      resolvedNodeCount: visualFocus.citations.length,
+      unresolvedNodeCount: visualFocus.unresolvedNodeIds.length,
+      directNeighborCount: visualFocus.neighborNodeIds.length,
+      selectedEdgeCount: visualFocus.selectedEdgeCount,
+    },
+    graphState: {
+      rootDir: cachedVisualGraphRootDir,
+      timestamp: cachedVisualGraphTimestamp || null,
+      ageMs: cachedVisualGraphTimestamp ? Date.now() - cachedVisualGraphTimestamp : null,
+      semanticIndexReady: isGraphRAGReady(),
+    },
+  };
+}
