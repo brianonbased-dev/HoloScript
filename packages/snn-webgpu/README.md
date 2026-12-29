@@ -56,27 +56,6 @@ network.destroy();
 ctx.destroy();
 ```
 
-## Node example: the fawn workloads
-
-> Untested: not run yet. The example has not been executed. It was checked against the source only.
-
-[`examples/fawn-workloads.mjs`](examples/fawn-workloads.mjs) runs the three `@holoscript/snn-webgpu` workloads used by the outside benchmark [clocksmith/fawn](https://github.com/clocksmith/fawn), using only this npm package:
-
-- `spiking-network`: `GPUContext` and `SNNNetwork`, a three-layer network with STDP learning.
-- tropical SpMV: `GPUContext` and `TropicalShortestPaths.tropicalSpmv` on seeded graphs, compared with a CPU min-plus oracle.
-- LIF determinism: `GPUContext` and `LIFSimulator`, compared with `CPUReferenceSimulator`.
-
-The example targets `@holoscript/snn-webgpu` 8.9.0, the version fawn pins. The API it uses is the same at main.
-
-Node WebGPU setup it assumes: Node has no built-in `navigator.gpu`, so install the `webgpu` npm package (Dawn's Node bindings) next to this package. `GPUContext.initialize()` loads `webgpu`, calls its `create([])`, and sets `globalThis.navigator.gpu` plus the WebGPU globals (`src/gpu-context.ts:99`, `src/ensure-node-webgpu.ts`). fawn does the same thing itself before loading the package: its Dawn arm imports the `webgpu` package (version 0.6.2 in `bench/external-projects/metal-applications/dawn/package.json`), installs its globals, and defines `navigator` with `gpu: provider.create([])` (`bench/external-projects/metal-applications/environment.mjs:33-37`). Its tropical and LIF harnesses instead redirect `import('webgpu')` to a provider module (`bench/external-projects/holoscript-snn-webgpu/provider-loader.mjs`). A WebGPU adapter is required, from a real GPU or a software adapter. Electron is not covered here.
-
-```bash
-npm install webgpu
-node examples/fawn-workloads.mjs
-```
-
-Run both inside `packages/snn-webgpu` of a repo checkout, after the workspace is installed and this package is built. The example imports `@holoscript/snn-webgpu` by name, which resolves to this package's `dist/`. The published npm package does not ship `examples/` (`package.json` `files` lists `dist`, `LICENSE` and `README.md`).
-
 ## LIF Neuron Simulation
 
 Direct GPU-accelerated Leaky Integrate-and-Fire neuron model:
