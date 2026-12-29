@@ -125,6 +125,13 @@ export async function placeToWrite(
 
 const INHERITED = new Set(['__proto__', 'constructor', 'prototype']);
 
+/** What `+` and `+=` make: a text beside anything is joined to it, the rest is added up. */
+export function addValues(left: HoloScriptValue, right: HoloScriptValue): HoloScriptValue {
+  return typeof left === 'string' || typeof right === 'string'
+    ? `${left}${right}`
+    : Number(left) + Number(right);
+}
+
 /** Throws for a name that leads to what every object shares, where a change would reach the host. */
 export function refuseShared(key: string): void {
   if (INHERITED.has(key)) throw new Error(`'${key}' is not a name that can be changed`);
@@ -189,18 +196,28 @@ export async function evaluateHoloExpression(
       }
       return undefined;
     }
+    case 'UnaryExpression': {
+      const value = await evaluateHoloExpression(expr.argument, scopeOverride, ctx);
+      return expr.operator === '!' ? !value : -Number(value);
+    }
     case 'BinaryExpression': {
       const left = await evaluateHoloExpression(expr.left, scopeOverride, ctx);
+      // The right side may call something, so it runs only when it is needed.
+      if (expr.operator === '&&' && !left) return left;
+      if (expr.operator === '||' && left) return left;
+      if (expr.operator === '??' && left !== null && left !== undefined) return left;
       const right = await evaluateHoloExpression(expr.right, scopeOverride, ctx);
       switch (expr.operator) {
         case '+':
-          return (Number(left) + Number(right)) as HoloScriptValue;
+          return addValues(left, right);
         case '-':
           return (Number(left) - Number(right)) as HoloScriptValue;
         case '*':
           return (Number(left) * Number(right)) as HoloScriptValue;
         case '/':
           return (Number(left) / Number(right)) as HoloScriptValue;
+        case '%':
+          return (Number(left) % Number(right)) as HoloScriptValue;
         case '==':
           return left == right;
         case '===':
@@ -218,9 +235,9 @@ export async function evaluateHoloExpression(
         case '>=':
           return Number(left) >= Number(right);
         case '&&':
-          return left && right;
         case '||':
-          return left || right;
+        case '??':
+          return right;
         default:
           return undefined;
       }
