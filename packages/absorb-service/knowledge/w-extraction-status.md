@@ -34,6 +34,10 @@ status: active
 - **Sealed runs, plan step 5 (bar then: 40% less context _or_ 30% less time):** pytest 9.2.0 failed on
   "lighter". Scrapy passed on time alone; its replies were 1.98 times as long as plain search's.
   Harbor graded both. Both projects are open now and cannot be a sealed test again.
+- **Third sealed run (FastAPI 0.128.0, 2026-12-28, under the bar below): failed** on one part. Right
+  answers 13 to plain search's 8, citations 98.6%, all plants caught, 0.30 times the text, 0.15 times
+  the time; but the needed file was named in 37% of the questions, plain search 67%. HABS.G.20 is the
+  cure, not yet tested blind. FastAPI is open now.
 - **Bar for later sealed runs (Joseph, 2026-12-28: "Lighter and faster but also leave heavy if
   needed."):** accuracy no worse than plain search, citations at least 95% right, every planted fault
   caught, and 40% less context _and_ 30% less time. Time is the median of three asks; the first ask is

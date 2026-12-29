@@ -24,5 +24,5 @@ status: active
 - **What did not work:** cutting whole passages at the limit gave about 145 of 320. Learned weights did no better than these simple rules (157 against 158, tested on projects they had not seen).
 - **Faults found on the way:** a line two files share was dropped from the second together with what differs beside it; a heading was cut off from the text below its empty line; neighbours that say nothing pulled in more such neighbours.
 - **Still weak:** on small projects plain search is faster, 1.2 to 2.5 times, so a sealed test on one would fail on time. On pytest the time was 0.52 to 0.69 of plain search's from run to run, close to the 0.70 allowed. Replies from the optional language model are still long.
-- **Practice, not blind:** only a new sealed run can say it passes.
+- **Blind (2026-12-28):** it failed. Shorter and faster, more right answers, but the needed file was named less often than by plain search. HABS.G.20 has the cure; numbers above are from before it.
 - **Prevention:** measure the whole reply as it is sent, labels included, before making the text shorter.

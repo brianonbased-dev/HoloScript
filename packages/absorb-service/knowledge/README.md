@@ -37,3 +37,4 @@ This repository is public. Put nothing private here: no keys, indexes, customer 
 | [HABS.G.17](g-copies-are-the-same-bytes.md)            | EXPIRE | Show copied code once; a copy is the same bytes, not the same words   |
 | [HABS.G.18](g-a-missing-name-is-a-sure-no.md)          | EXPIRE | A name no file uses is a sure "not here"; keep work between questions |
 | [HABS.G.19](g-show-lines-not-passages.md)              | EXPIRE | Show the lines that answer, not the passages they stand in            |
+| [HABS.G.20](g-name-the-file-that-defines-it.md)        | EXPIRE | Name the file that defines the thing, and name more than one file     |

@@ -1,12 +1,13 @@
 /**
  * Finds the lines that answer a question, without any language model.
  *
- * Three things carry it: lines that set a value or raise an error are compared one by
- * one, words the project itself uses together count for each other, and a question
- * about things the project does not speak of gets no answer (see is-it-here).
+ * Four things carry it: lines that set a value or raise an error are compared one by
+ * one, words the project itself uses together count for each other, the place that defines
+ * what is asked for counts for more, and a question about things the project does not speak
+ * of gets no answer (see is-it-here).
  */
 import { readProjectLines } from './code-lines';
-import { FILLER, subjectWords } from './file-picker';
+import { askedNames, FILLER, isCodeName, spelledOut, subjectWords } from './file-picker';
 import { wordRoots } from './HybridRetrieval';
 import {
   ENOUGH_PASSAGES,
@@ -16,7 +17,7 @@ import {
   type ProjectWords,
   pathEnd,
 } from './is-it-here';
-import { cutBlocks, tellingLines, type Place } from './telling-lines';
+import { cutBlocks, definedName, tellingLines, type Place } from './telling-lines';
 
 interface Unit {
   file: string;
@@ -25,6 +26,7 @@ interface Unit {
   /** Word roots with their counts, from the lines, their scope and the file's path. */
   words: Map<string, number>;
   size: number;
+  defines: Array<{ name: string; roots: string[]; line: number }>;
 }
 
 /** Telling lines a reply may add to its passages. */
@@ -37,10 +39,16 @@ const REPLY_CHARS = 2400;
 const PICK_PASSAGES = 12;
 const PICK_TELLING = 4;
 /** Characters of a short reply, file names included, and what each place and each file adds. */
-const SHORT_CHARS = 800;
+const SHORT_CHARS = 850;
 const PLACE_CHARS = 8;
 const FILE_CHARS = 30;
 const LONGEST_LINE = 200;
+/** Every one of the best files is named with at least this much of a line, before one shows it all. */
+const NAMED_FILES = 4;
+const NAMED_CHARS = 40;
+/** What a definition counts: named exactly as in the question, or made of its words. */
+const NAMED_EXACTLY = 0.5;
+const SPELLED_OUT = 0.25;
 /** A line this far below the best one is left out, even if there is room. */
 const WORTH_SHOWING = 0.45;
 /** What counts for a line beside its own words and its passage. Tuned on 14 projects; small changes matter little. */
@@ -88,16 +96,36 @@ export async function placesByHouse(
 
   const wanted = withLinks(asked, read, blocks.length, inBlocks);
   const usual = blocks.reduce((sum, { size }) => sum + size, 0) / Math.max(1, blocks.length);
+  const names = new Set(askedNames(query));
+  const worth = new Map(asked.map((word) => [word, rarity(word) / total]));
+  const defining = new Map<string, number>();
+  const definition = ({ file, defines }: Unit): number => {
+    let top = 0;
+    for (const { name, roots, line } of defines) {
+      const named = names.has(name) ? NAMED_EXACTLY : 0;
+      const value = Math.max(named, SPELLED_OUT * spelledOut(roots, worth));
+      if (value > 0) defining.set(`${line} ${file}`, value);
+      top = Math.max(top, value);
+    }
+    return top;
+  };
   const fitBlock = fitter(wanted, inBlocks, blocks.length, usual);
   const passages = read
     .flatMap((file) => {
       const fit = fitBlock(file.inBlocks);
-      return file.blocks.map((one) => ({ one, value: fit(one) / total }));
+      const defines =
+        [...names].some((name) => file.defines.has(name)) ||
+        asked.filter((word) => file.definesOf.has(word)).length > 1;
+      return file.blocks.map((one) => ({
+        one,
+        value: fit(one) / total + (defines ? definition(one) : 0),
+      }));
     })
     .filter(({ value }) => value > 0);
-  const bestInFile = new Map<string, number>();
-  for (const { one, value } of passages)
-    bestInFile.set(one.file, Math.max(bestInFile.get(one.file) ?? 0, value));
+  const bestInFile = new Map<string, Ranked>();
+  for (const ranked of passages)
+    if (ranked.value > (bestInFile.get(ranked.one.file)?.value ?? 0))
+      bestInFile.set(ranked.one.file, ranked);
   const inTelling = counter(read.map((file) => file.inTelling));
   const fitLine = fitter(
     wanted,
@@ -108,7 +136,7 @@ export async function placesByHouse(
   const lines = read
     .flatMap(({ file, telling, inTelling }) => {
       const fit = fitLine(inTelling);
-      const share = FILE_SHARE * (bestInFile.get(file) ?? 0);
+      const share = FILE_SHARE * (bestInFile.get(file)?.value ?? 0);
       return telling.map((one) => ({ one, value: fit(one) / total + share }));
     })
     .filter(({ value }) => value > 0);
@@ -127,15 +155,38 @@ export async function placesByHouse(
     ),
   ].sort((a, b) => b.value - a.value);
   const lineWorth = (text: string): number => lineValue(text) / total;
+  const named = best([...bestInFile.values()], Math.min(max, NAMED_FILES));
   const show = (): Place[] =>
     whole
       ? shorten(places)
-      : bestLines(best(passages, PICK_PASSAGES), best(lines, PICK_TELLING), max, lineWorth);
+      : bestLines(
+          [...new Set([...best(passages, PICK_PASSAGES), ...named])],
+          best(lines, PICK_TELLING),
+          { max, named: named.map(({ one }) => one.file) },
+          lineWorth,
+          defining
+        );
   if (includeWeak) return show();
   const all = project ?? wordsOf(files, blocks);
+  if (definesAsked(names, asked, blocks, inBlocks)) return show();
   if (isKnown && isItHere(query, blocks, files, places[0]?.file, all)) return show();
   onHeld?.(show());
   return [];
+}
+
+/** A name written as code writes it is defined here, and nothing else in the question is unknown. */
+function definesAsked(
+  names: Set<string>,
+  asked: string[],
+  blocks: Unit[],
+  inBlocks: (word: string) => number
+): boolean {
+  const code = new Set([...names].filter(isCodeName));
+  return (
+    code.size > 0 &&
+    asked.every((word) => inBlocks(word) > 0) &&
+    blocks.some(({ defines }) => defines.some(({ name }) => code.has(name)))
+  );
 }
 
 interface Ranked {
@@ -158,8 +209,9 @@ interface Line {
 function bestLines(
   passages: Ranked[],
   telling: Ranked[],
-  maxFiles: number,
-  lineWorth: (text: string) => number
+  files: { max: number; named: string[] },
+  lineWorth: (text: string) => number,
+  defining: ReadonlyMap<string, number>
 ): Place[] {
   const lines = new Map<string, Line & { passage: number; telling: number }>();
   const add = (kind: 'passage' | 'telling', { one, value }: Ranked): void => {
@@ -175,7 +227,8 @@ function bestLines(
         ...{ file: one.file, at, text: fitting(text, lineWorth), passage: 0, telling: 0 },
         speaks: lineWorth(text) > 0,
         gap: above,
-        worth: lineWorth(text) + (SETTLES.test(text) ? SAYS_SOMETHING : 0),
+        worth:
+          lineWorth(text) + (SETTLES.test(text) ? SAYS_SOMETHING : 0) + (defining.get(key) ?? 0),
       };
       line[kind] = Math.max(line[kind], value);
       line.gap = Math.max(line.gap, above);
@@ -191,6 +244,7 @@ function bestLines(
       worth: line.worth + line.passage + TELLING_WORTH * line.telling,
     }))
   );
+  const byWorth = [...left].sort((a, b) => b.worth - a.worth);
   const picked: Line[] = [];
   const texts = new Set<string>();
   const perFile = new Map<string, Set<number>>();
@@ -198,6 +252,13 @@ function bestLines(
   // what differs beside it still counts.
   const anchors = new Map<string, Set<number>>();
   let room = SHORT_CHARS;
+  // Files still to be named: a few long answers must not push out where else to look.
+  const owed = new Set(files.named);
+  const owedBut = (shown: string): number =>
+    [...owed].reduce(
+      (sum, file) => sum + (file === shown ? 0 : file.length + FILE_CHARS + NAMED_CHARS),
+      0
+    );
   let top = 0;
   while (left.size > 0) {
     let next: Line | undefined;
@@ -217,17 +278,24 @@ function bestLines(
     if (nextWorth < top * WORTH_SHOWING) break;
     const { file, at, text, speaks } = next;
     const beside = perFile.get(file);
-    if (!beside && perFile.size >= maxFiles) continue;
-    if (speaks) anchors.set(file, (anchors.get(file) ?? new Set()).add(at));
-    if (texts.has(text)) continue;
+    if (!beside && perFile.size >= files.max) continue;
     const joins = beside?.has(at - 1) || beside?.has(at + 1);
     const around = joins ? 0 : beside ? PLACE_CHARS : file.length + FILE_CHARS;
     const size = JSON.stringify(text).length + around;
-    if (size > room && picked.length > 0) continue;
+    const fits = size <= room - owedBut(file) || picked.length === 0;
+    if (!fits && !texts.has(text)) continue;
+    if (speaks) anchors.set(file, (anchors.get(file) ?? new Set()).add(at));
+    if (texts.has(text)) continue;
     room -= size;
+    owed.delete(file);
     picked.push({ ...next, worth: nextWorth });
     texts.add(text);
     perFile.set(file, (beside ?? new Set()).add(at));
+  }
+  for (const file of owed) {
+    const line = byWorth.find((one) => one.file === file);
+    if (line && perFile.size < files.max)
+      picked.push({ ...line, text: fitting(line.text, lineWorth, NAMED_CHARS) });
   }
   return joined(picked);
 }
@@ -258,12 +326,16 @@ function joined(picked: Line[]): Place[] {
 }
 
 /** A very long line is cut to the part that fits the question best, on word borders. */
-function fitting(text: string, lineWorth: (text: string) => number): string {
-  if (text.length <= LONGEST_LINE) return text;
+function fitting(
+  text: string,
+  lineWorth: (text: string) => number,
+  longest = LONGEST_LINE
+): string {
+  if (text.length <= longest) return text;
   const parts: string[] = [];
-  for (let at = 0; at < text.length; at += LONGEST_LINE / 2) {
+  for (let at = 0; at < text.length; at += longest / 2) {
     const from = at === 0 ? 0 : text.indexOf(' ', at) + 1 || at;
-    const end = from + LONGEST_LINE;
+    const end = from + longest;
     const to = end < text.length ? Math.max(text.lastIndexOf(' ', end), from + 1) : text.length;
     parts.push(text.slice(from, to));
   }
@@ -340,6 +412,9 @@ interface CutFile {
   /** In how many of them each word stands. */
   inBlocks: Map<string, number>;
   inTelling: Map<string, number>;
+  /** The names it defines, and the words they are made of. */
+  defines: Set<string>;
+  definesOf: Set<string>;
 }
 
 /** Cutting files into words is most of the work of a question, and the same for every question. */
@@ -354,7 +429,12 @@ async function cutFile(rootDir: string, file: string): Promise<CutFile> {
     unit(file, line, text, says)
   );
   const inBlocks = countUnits(blocks);
-  const made = { file, blocks, telling, inBlocks, inTelling: countUnits(telling) };
+  const defines = blocks.flatMap((one) => one.defines);
+  const made = {
+    ...{ file, blocks, telling, inBlocks, inTelling: countUnits(telling) },
+    defines: new Set(defines.map(({ name }) => name)),
+    definesOf: new Set(defines.flatMap(({ roots }) => roots)),
+  };
   cut.set(lines, made);
   return made;
 }
@@ -363,7 +443,12 @@ function unit(file: string, line: number, text: string, more: string): Unit {
   const all = wordRoots(`${text} ${more} ${file}`);
   const words = new Map<string, number>();
   for (const word of all) words.set(word, (words.get(word) ?? 0) + 1);
-  return { file, line, lines: text.split('\n'), words, size: all.length };
+  const lines = text.split('\n');
+  const defines = lines.flatMap((one, i) => {
+    const name = definedName(file, one);
+    return name ? [{ name, roots: [...new Set(wordRoots(name))], line: line + i }] : [];
+  });
+  return { file, line, lines, words, size: all.length, defines };
 }
 
 function countUnits(units: Unit[]): Map<string, number> {
@@ -416,14 +501,19 @@ function withLinks(
     const strongest: Array<{ other: string; link: number }> = [];
     // Often seen together first. No later one can link closer than sqrt(n / own), because it
     // stands in at least n passages itself; so most words are never counted in every file.
-    const often = [...near]
-      .filter(([other, n]) => other !== word && n >= 2 && !FILLER.has(other))
-      .sort((a, b) => b[1] - a[1]);
-    for (const [other, n] of often) {
-      if (strongest.length === LINKS && Math.sqrt(n / own) <= strongest[LINKS - 1].link) break;
-      if (counts(other) >= units * 0.1) continue;
-      strongest.push({ other, link: n / Math.sqrt(own * counts(other)) });
-      strongest.sort((a, b) => b.link - a.link).splice(LINKS);
+    const closest = (n: number): boolean =>
+      strongest.length === LINKS && Math.sqrt(n / own) <= strongest[LINKS - 1].link;
+    const often: string[][] = [];
+    for (const [other, n] of near) if (n >= 2) (often[n] ??= []).push(other);
+    for (let n = often.length - 1; n >= 2; n--) {
+      if (closest(n)) break;
+      for (const other of often[n] ?? []) {
+        if (other === word || FILLER.has(other)) continue;
+        if (closest(n)) break;
+        if (counts(other) >= units * 0.1) continue;
+        strongest.push({ other, link: n / Math.sqrt(own * counts(other)) });
+        strongest.sort((a, b) => b.link - a.link).splice(LINKS);
+      }
     }
     for (const { other, link } of strongest)
       wanted.set(other, Math.max(wanted.get(other) ?? 0, LINK_SHARE * link));

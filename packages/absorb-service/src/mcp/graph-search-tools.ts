@@ -315,7 +315,7 @@ async function handleSemanticSearch(args: Record<string, unknown>): Promise<unkn
       : await searchByPlaces(
           async () => {
             const picked = index.pickFiles?.(query, PLACE_FILES, filters, fingerprint) ?? [];
-            if (picked.length === PLACE_FILES) return picked;
+            if (picked.length >= ENOUGH_FILES) return picked;
             // Few files share a word with the question: add what is closest otherwise.
             const seen = new Set(picked.flatMap(({ file, alsoIn = [] }) => [file, ...alsoIn]));
             const more = await find(PLACE_FILES, { includeWeak: true, fingerprint });
@@ -422,6 +422,8 @@ async function searchByPlaces(
 
 /** How many files, found by words, are read for places. */
 const PLACE_FILES = 40;
+/** With fewer files that share a word with the question, those closest otherwise are read too. */
+const ENOUGH_FILES = 10;
 
 /** Adds the best lines: most for the first result, fewer for the rest, to keep replies short. */
 async function addMatchingLines(results: SearchResult[], query: string): Promise<void> {

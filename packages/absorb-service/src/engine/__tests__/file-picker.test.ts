@@ -1,7 +1,8 @@
 /** Which files are worth reading for a question. */
 import { expect, it } from 'vitest';
 import { EmbeddingIndex } from '../EmbeddingIndex';
-import { FilePicker } from '../file-picker';
+import { FilePicker, spelledOut } from '../file-picker';
+import { wordRoots } from '../HybridRetrieval';
 import { HoloEmbedProvider } from '../providers/HoloEmbedProvider';
 import type { ExternalSymbolDefinition } from '../types';
 
@@ -88,4 +89,51 @@ it('tells in how many files a word stands, by text or by path', () => {
   ]).words();
   expect(words.files).toBe(3);
   expect(['parcel', 'shelf', 'elephant'].map(words.holding)).toEqual([2, 1, 0]);
+});
+
+it('puts the file that defines what is asked for before those that use it', () => {
+  const symbol = (file: string, name: string) => entry(file, { name, type: 'class' });
+  const others = Array.from({ length: 40 }, (_, i) => code(`o${i}.py`, `hill${i}x`));
+  const uses = [...others, code('u1.py', 'parcel desk file'), code('u2.py', 'parcel desk file')];
+  const words = Array.from({ length: 60 }, (_, i) => `word${i}x`).join(' ');
+  const long = code('desk.py', `parcel desk ${words}`);
+  const first = (name: string, query: string) =>
+    pick([...uses, long, symbol('desk.py', name)], query)[0];
+  expect(first('ParcelDesk', 'In which file is ParcelDesk defined?')).toBe('desk.py');
+  expect(first('Parcel', 'In which file is Parcel defined?')).toBe('desk.py');
+  // Not named, but its name is made of the words asked for.
+  expect(first('desk_parcel', 'which file has the parcel desk')).toBe('desk.py');
+  expect(first('parcel_shop', 'which file has the parcel desk')).not.toBe('desk.py');
+});
+
+it('counts a name less for every word in it that was not asked for', () => {
+  const worth = new Map([
+    ['parcel', 2],
+    ['desk', 1],
+  ]);
+  expect(spelledOut(['parcel', 'desk'], worth)).toBe(3);
+  expect(spelledOut(['parcel', 'desk', 'shelf', 'door'], worth)).toBe(1.5);
+  expect(spelledOut(['parcel'], worth)).toBe(0);
+});
+
+it('takes a page and its translations for one, and code in such folders for several', () => {
+  const page = (language: string, body: string) => text(`docs/${language}/desk.md`, body);
+  const pages = [
+    page('de', 'Der parcel courier kommt um neun.'),
+    page('en', 'The parcel courier comes at nine.'),
+    page('zh-hant', 'parcel courier'),
+    text('docs/en/yard.md', 'A parcel in the yard.'),
+  ];
+  expect(pick(pages, 'when does the parcel courier get here').sort()).toEqual([
+    'docs/en/desk.md',
+    'docs/en/yard.md',
+  ]);
+  expect(pick(pages, 'wann kommt der parcel courier')[0]).toBe('docs/de/desk.md');
+  // A word is not common because it was translated often.
+  expect(new FilePicker(pages).words().holding(wordRoots('courier')[0])).toBe(1);
+
+  const symbol = (file: string) => entry(file, { name: 'open', type: 'function' });
+  const apart = ['src/db/run.ts', 'src/ui/run.ts'];
+  const entries = apart.flatMap((file) => [code(file, 'parcel courier'), symbol(file)]);
+  expect(pick(entries, 'parcel courier').sort()).toEqual(apart);
 });
