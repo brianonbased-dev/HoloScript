@@ -20,7 +20,7 @@
  */
 
 import type { HoloExpression, SourceLocation } from '../HoloCompositionTypes';
-import type { Token, TokenType } from './tokens';
+import type { EmbeddedSource, Token, TokenType } from './tokens';
 
 // =============================================================================
 // STRUCTURAL INTERFACE — no circular dep on HoloCompositionParser
@@ -45,6 +45,8 @@ export interface ExpressionParserApi {
   currentLocation(): SourceLocation;
   error(message: string, suggestion?: string): void;
   expressionToString(expr: HoloExpression): string;
+  /** Reads the one expression in a `${...}` of a text in backticks. */
+  parseEmbedded(embedded: EmbeddedSource): HoloExpression;
   /** Static-domain token set — accessed via the parser's static property */
   DOMAIN_TOKENS: Set<TokenType>;
 }
@@ -365,6 +367,9 @@ function parsePrimaryExpr(api: ExpressionParserApi): HoloExpression {
     };
   }
   if (api.match('STRING')) {
+    const { parts, unended } = api.previous();
+    if (unended) api.error('This text never ends: its closing ` is missing');
+    if (parts) return joinParts(api, parts, startLoc);
     return {
       loc: { start: startLoc, end: api.currentLocation() },
       type: 'Literal',
@@ -423,6 +428,27 @@ function parsePrimaryExpr(api: ExpressionParserApi): HoloExpression {
     type: 'Literal',
     value: null,
   };
+}
+
+/** A text with values in it is its texts and values joined by `+`. The first is a text, always. */
+function joinParts(
+  api: ExpressionParserApi,
+  parts: NonNullable<Token['parts']>,
+  start: SourceLocation
+): HoloExpression {
+  const loc = { start, end: api.currentLocation() };
+  return parts
+    .map((part): HoloExpression =>
+      typeof part === 'string' ? { loc, type: 'Literal', value: part } : api.parseEmbedded(part)
+    )
+    .reduce((left, right) => ({
+      loc,
+      type: 'BinaryExpression',
+      operator: '+',
+      left,
+      right,
+      joinsText: true,
+    }));
 }
 
 function parseArrayExpression(api: ExpressionParserApi): HoloExpression {

@@ -309,6 +309,17 @@ export interface Token {
   value: string;
   line: number;
   column: number;
+  /** A text in backticks that has values in it: its texts, and the source of each `${...}`. */
+  parts?: (string | EmbeddedSource)[];
+  /** A text in backticks that is never closed. */
+  unended?: true;
+}
+
+/** What stands in one `${...}`, and where. */
+export interface EmbeddedSource {
+  source: string;
+  line: number;
+  column: number;
 }
 
 // =============================================================================

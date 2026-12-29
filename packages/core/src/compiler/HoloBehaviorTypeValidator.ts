@@ -167,6 +167,7 @@ function expressionType(
       if (childEvidence.status === 'rejected') {
         return { type: 'unknown', evidence: childEvidence };
       }
+      if (expression.joinsText) return { type: 'string', evidence: childEvidence };
       if (left.type === 'unknown' || right.type === 'unknown') {
         return {
           type: 'unknown',
