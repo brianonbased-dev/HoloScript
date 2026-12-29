@@ -261,14 +261,14 @@ confidence shape.
 
 ## Performance
 
-- **10K neurons @ 60Hz**: ~5.2ms per timestep on RTX 3080 (not reproduced)
-- **100K neurons @ 30Hz**: ~18ms per timestep (not reproduced)
+- **10K neurons @ 60Hz**: ~5.2ms per timestep on RTX 3080 (no receipt found)
+- **100K neurons @ 30Hz**: ~18ms per timestep (no receipt found)
 - **WebGPU compute shaders**: WGSL-based LIF kernel with workgroup size 256 (`src/shaders/lif-neuron.wgsl:38,83`)
 - **Double-buffered**: Ping-pong buffers for voltage/spike state
 
 ## Neuromorphic Export
 
-> Not reproduced: the following claim and command.
+> No receipt found: the following claim and command.
 
 HoloScript supports NIR (Neuromorphic Intermediate Representation) export, enabling compilation to Intel Loihi 2 and other neuromorphic hardware.
 
@@ -290,4 +290,4 @@ npm run dev     # Watch mode
 
 The tropical-algebra and botanical-extraction helpers accept caller-supplied buffers and provenance metadata directly; this package does not ship or assume any wallet, signing key, or private ingestion pipeline — hashing and wallet-signature attachment are the operator's own trusted step, performed before data reaches this library.
 
-**Known limitations:** the performance figures above were measured on specific hardware (RTX 3080) and are illustrative, not a guarantee — actual throughput on your own GPU will vary. Interfaces (WGSL kernel layout, tropical solver thresholds) may change before v1; validate throughput on your own hardware (`npm run test`, `benchmark:automate:local`) before depending on exact numbers.
+**Known limitations:** Earlier docs attribute these figures to an RTX 3080; no receipt for them was found in the repo. Interfaces (WGSL kernel layout, tropical solver thresholds) may change before v1; validate throughput on your own hardware (`npm run test`, `benchmark:automate:local`) before depending on exact numbers.
