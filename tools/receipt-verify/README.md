@@ -1,6 +1,6 @@
 # HoloScript receipt verifier
 
-Offline, zero-dependency. Needs Node 18 or newer (tested on v20.19.2). No install, no network.
+Offline, no install, no network. Needs Node 18 or newer (tested on v20.19.2). ML-DSA-65 verification uses @noble/post-quantum 0.6.1, vendored under `vendor/noble/` (see `vendor/noble/VERSIONS.md`).
 
 From the repository root:
 
@@ -10,7 +10,7 @@ python3 tools/receipt-verify/vectors/tools/check-hashes.py
 node tools/receipt-verify/verify.mjs [--aer1] [--json] [--with dir] [--trust keys.json] <receipt.json>
 ```
 
-The first command is the proving test: it must print `262 passed, 0 failed`.
+The first command is the proving test: it must print `285 passed, 0 failed`.
 
 `--aer1` reads an AER-1 receipt by AER-1's own single-receipt rules and reports a passing one as
 exactly `integrity only, outcome unproven`. **HoloScript reads AER-1 and never emits it.**

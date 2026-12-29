@@ -1,8 +1,13 @@
 #!/usr/bin/env node
 // HoloScript receipt verifier, 0.1.0-draft.2. Introduced in PR #711 (public draft; Joseph's recorded approval covers `0.1.0-draft.2`; `0.1.0-draft.3` (the hybrid signature fields, per a Chief of Staff ruling) is a draft awaiting review and is not approved); no npm publish; merges only through the Release gate.
 //
-// Offline and zero-dependency: Node built-ins only (node:crypto, node:fs,
-// node:path, node:url). No network access, ever.
+// Offline, no install, no network: Node built-ins only (node:crypto, node:fs,
+// node:path, node:url), plus ML-DSA-65 from @noble/post-quantum 0.6.1 vendored
+// unmodified (apart from relative import paths) under ./vendor/noble/.
+//
+// Signature rules: docs/spec/receipts/SPEC.md 0.1.0-draft.3, Section 8 and
+// Section 11 steps 5 and 6. Both the Ed25519 and the ML-DSA-65 signature are
+// required and checked; there is no fallback to one signature.
 //
 //   node verify.mjs <receipt.json>                   HoloScript receipt (default mode)
 //   node verify.mjs --aer1 <receipt.json>            read an AER-1 receipt (read-only interop)
@@ -27,9 +32,10 @@ import { createHash, createPublicKey, verify as edVerify } from 'node:crypto';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { ml_dsa65 } from './vendor/noble/post-quantum/ml-dsa.js';
 
-export const VERIFIER = 'holoscript-receipt-verify/0.1.0-draft.2';
-export const SPEC_ID = 'holoscript-receipt/0.1.0-draft.2';
+export const VERIFIER = 'holoscript-receipt-verify/0.1.0-draft.3';
+export const SPEC_ID = 'holoscript-receipt/0.1.0-draft.3';
 export const CANONICALIZATION = 'jcs-rfc8785-int';
 
 export const LEVELS = ['integrity-only', 'executed', 'verified-against-contract', 'independently-reproduced'];
@@ -54,8 +60,12 @@ export const SIGNATURE_STATUSES = [
 // Scope (SPEC section 8.1): does the receipt leave the machine it was issued on?
 export const SCOPES = ['local-only', 'portable'];
 // 'portable, signed' is printed ONLY when the signer is in the trust roots handed to the verifier.
+// SPEC 8: a record that fails the signature checks, an unsigned portable record, and an unsigned
+// local-only record are labelled with this exact text and are never VALID.
+export const STUB_LABEL = 'Phase 0 stub: not a receipt';
 export const SCOPE_LABELS = {
   local: 'local-only',
+  local_unsigned_stub: 'local-only; "Phase 0 stub: not a receipt"',
   portable_trusted: 'portable, signed',
   portable_untrusted: 'portable, signature valid, signer not in trust roots (trust unproven)',
   portable_wrong_agent: 'portable, signature valid, signer trusted for a different agent (issuer unproven)',
@@ -64,6 +74,16 @@ export const SCOPE_LABELS = {
 export const LABEL_NAMES_ONLY = 'independence unproven (names only)';
 export const REVIEW_VERDICTS = ['clear', 'clear-with-notes', 'block', 'hold'];
 const B64_KEY_RE = /^[A-Za-z0-9+/]{43}=$/;
+const HYBRID_ALGORITHM = 'hybrid-ed25519-ml-dsa-65';
+const SIG_FIELDS = ['classicalSignature', 'pqSignature', 'algorithm', 'signedAt', 'kid', 'publicKeys'];
+
+// Standard padded base64 (RFC 4648 Section 4) of exactly `len` bytes, or null.
+function decodeB64(v, len) {
+  if (typeof v !== 'string' || v.length === 0 || v.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(v)) return null;
+  const b = Buffer.from(v, 'base64');
+  if (b.length !== len || b.toString('base64') !== v) return null;
+  return b;
+}
 
 // Verdict codes, in precedence order (the first one found is the verdict).
 export const CODES = [
@@ -75,6 +95,9 @@ export const CODES = [
   'INVALID_SIGNATURE',
   'INVALID_UNSIGNED_PORTABLE',
   'INVALID_OVERCLAIM',
+  // An unsigned local-only record is not VALID (SPEC 8.1, Section 11 step 6). Placed last, as SPEC 11
+  // defines, so that any other problem in the same record is still the verdict.
+  'INVALID_UNSIGNED_LOCAL_ONLY',
 ];
 
 const TOP_LEVEL = new Set(['spec', 'id', 'scope', 'subject', 'issuer', 'issued_at', 'claim_level', 'proven',
@@ -353,7 +376,9 @@ export function verifyReceiptText(text, ctx = {}) {
     }
   }
 
-  // -- integrity: canonical hash; ed25519 signature (required when scope is "portable")
+  // -- integrity: canonical hash; hybrid Ed25519 + ML-DSA-65 signature (required when scope is "portable")
+  let stub = false; // set when the record is a "Phase 0 stub: not a receipt"
+  let unsignedLocalOnly = false;
   const integ = r.integrity;
   let canonicalBytes = null;
   if (!isObj(integ) || integ.canonicalization !== CANONICALIZATION || !DIGEST_RE.test(integ.hash || '')) {
@@ -374,43 +399,114 @@ export function verifyReceiptText(text, ctx = {}) {
       add('INVALID_SCHEMA', `cannot canonicalize: ${e.message}`);
     }
     if (integ.signature !== undefined) {
+      // Hybrid signature (SPEC 8, draft.3). Fail closed: every field is required, both signatures
+      // must verify over the signed bytes, and there is no fallback to the Ed25519-only form.
       const s = integ.signature;
-      if (!isObj(s) || s.alg !== 'ed25519' || !isStr(s.public_key) || !isStr(s.value)) {
-        add('INVALID_SCHEMA', 'integrity.signature needs alg "ed25519", public_key, value (base64)');
-      } else if (canonicalBytes) {
-        const pk = Buffer.from(s.public_key, 'base64');
-        const sig = Buffer.from(s.value, 'base64');
-        let ok = false;
-        if (pk.length === 32 && sig.length === 64 && pk.toString('base64') === s.public_key) {
-          try {
-            const key = createPublicKey({ key: Buffer.concat([ED25519_SPKI_PREFIX, pk]), format: 'der', type: 'spki' });
-            ok = edVerify(null, canonicalBytes, key, sig);
-          } catch {
-            ok = false;
-          }
+      const why = [];
+      let classicalKey = null;
+      if (!isObj(s)) {
+        why.push('integrity.signature must be an object');
+      } else {
+        if (s.alg !== undefined || s.public_key !== undefined || s.value !== undefined) {
+          why.push('the earlier Ed25519-only {alg, public_key, value} form is not accepted');
         }
-        if (!ok) {
-          out.integrity.signature = 'invalid';
-          add('INVALID_SIGNATURE', 'ed25519 signature does not verify over the canonical bytes');
-        } else {
-          if (isObj(issuer) && issuer.public_key !== undefined && issuer.public_key !== s.public_key) {
-            out.integrity.signature = 'invalid';
-            add('INVALID_SIGNATURE', 'issuer.public_key differs from the signing key');
-          } else {
-            const t = trust.find((k) => k.public_key === s.public_key);
-            if (t && isObj(issuer) && t.agent !== issuer.agent) {
-              // Key is in the trust file, but not as this issuer. Treat like not-in-trust-roots (N14).
-              out.integrity.signature = 'valid, trusted for a different agent';
-              out.integrity.signer = t.agent;
-              notices.push(`signing key is trusted for "${t.agent}", but the receipt names issuer "${issuer.agent}" (issuer unproven)`);
-            } else if (t) {
-              out.integrity.signature = 'valid, trusted key';
-              out.integrity.signer = t.agent;
-            } else {
-              out.integrity.signature = 'valid, key not in trust roots';
-              notices.push('signing key is not in the trust file; trust roots and key holders are TBD (SPEC 8.2), so the signer is not established');
+        for (const k of Object.keys(s)) {
+          if (!SIG_FIELDS.includes(k)) why.push(`integrity.signature.${k} is not a field of the hybrid signature`);
+        }
+        for (const k of SIG_FIELDS) {
+          if (s[k] === undefined) why.push(`integrity.signature.${k} is missing`);
+        }
+        if (s.algorithm !== undefined && s.algorithm !== HYBRID_ALGORITHM) {
+          why.push(`integrity.signature.algorithm must be exactly "${HYBRID_ALGORITHM}"`);
+        }
+        if (s.signedAt !== undefined) {
+          const e = typeof s.signedAt === 'string' && s.signedAt.length ? validTimestamp(s.signedAt) : 'not an ISO 8601 timestamp';
+          if (e) why.push(`integrity.signature.signedAt: ${e} (ISO 8601 with a time zone required)`);
+        }
+        if (s.kid !== undefined && !isStr(s.kid)) why.push('integrity.signature.kid must be a non-empty string');
+        const classicalSig = s.classicalSignature === undefined ? null : decodeB64(s.classicalSignature, 64);
+        const pqSig = s.pqSignature === undefined ? null : decodeB64(s.pqSignature, 3309);
+        if (s.classicalSignature !== undefined && !classicalSig) why.push('integrity.signature.classicalSignature must be standard padded base64 of 64 bytes');
+        if (s.pqSignature !== undefined && !pqSig) why.push('integrity.signature.pqSignature must be standard padded base64 of 3309 bytes');
+        let pqKey = null;
+        const pk = s.publicKeys;
+        if (s.publicKeys !== undefined) {
+          if (!isObj(pk)) why.push('integrity.signature.publicKeys must be an object');
+          else {
+            for (const k of Object.keys(pk)) {
+              if (k !== 'classical' && k !== 'pq') why.push(`integrity.signature.publicKeys.${k} is not allowed`);
+            }
+            if (pk.classical === undefined) why.push('integrity.signature.publicKeys.classical is missing');
+            else {
+              classicalKey = decodeB64(pk.classical, 32);
+              if (!classicalKey) why.push('integrity.signature.publicKeys.classical must be standard padded base64 of the raw 32-byte Ed25519 key');
+            }
+            if (pk.pq === undefined) why.push('integrity.signature.publicKeys.pq is missing');
+            else {
+              pqKey = decodeB64(pk.pq, 1952);
+              if (!pqKey) why.push('integrity.signature.publicKeys.pq must be standard padded base64 of the raw 1952-byte ML-DSA-65 key');
             }
           }
+        }
+        if (!why.length) {
+          // Signed bytes: the whole receipt, including integrity, with only the two signature
+          // values removed (removed, not nulled), canonicalized as jcs-rfc8785-int.
+          let bytes = null;
+          try {
+            const copy = structuredClone(r);
+            delete copy.integrity.signature.classicalSignature;
+            delete copy.integrity.signature.pqSignature;
+            bytes = Buffer.from(canonicalize(copy), 'utf8');
+          } catch (e) {
+            if (!(e instanceof CanonError)) throw e;
+            why.push(`cannot canonicalize the signed bytes: ${e.message}`);
+          }
+          if (bytes) {
+            let edOk = false;
+            try {
+              const key = createPublicKey({ key: Buffer.concat([ED25519_SPKI_PREFIX, classicalKey]), format: 'der', type: 'spki' });
+              edOk = edVerify(null, bytes, key, classicalSig);
+            } catch {
+              edOk = false;
+            }
+            let pqOk = false;
+            try {
+              pqOk = ml_dsa65.verify(pqSig, bytes, pqKey) === true;
+            } catch {
+              pqOk = false;
+            }
+            if (!edOk) why.push('classicalSignature (Ed25519) does not verify over the signed bytes');
+            if (!pqOk) why.push('pqSignature (ML-DSA-65) does not verify over the signed bytes');
+          }
+        }
+      }
+      if (why.length) {
+        out.integrity.signature = 'invalid';
+        add('INVALID_SIGNATURE', `hybrid signature check failed (SPEC 8, fail closed): ${why.join('; ')}`);
+        stub = true;
+      } else {
+        const classicalPub = s.publicKeys.classical;
+        if (isObj(issuer) && issuer.public_key !== undefined && issuer.public_key !== classicalPub) {
+          out.integrity.signature = 'invalid';
+          add('INVALID_SIGNATURE', 'issuer.public_key differs from publicKeys.classical');
+          stub = true;
+        } else {
+          // Known gap (SPEC 8, "Known gaps"): --trust carries one key per entry, matched against
+          // publicKeys.classical only. Binding publicKeys.pq to a trust root is still open.
+          const t = trust.find((k) => k.public_key === classicalPub);
+          if (t && isObj(issuer) && t.agent !== issuer.agent) {
+            // Key is in the trust file, but not as this issuer. Treat like not-in-trust-roots (N14).
+            out.integrity.signature = 'valid, trusted for a different agent';
+            out.integrity.signer = t.agent;
+            notices.push(`signing key is trusted for "${t.agent}", but the receipt names issuer "${issuer.agent}" (issuer unproven)`);
+          } else if (t) {
+            out.integrity.signature = 'valid, trusted key';
+            out.integrity.signer = t.agent;
+          } else {
+            out.integrity.signature = 'valid, key not in trust roots';
+            notices.push('signing key is not in the trust file; trust roots and key holders are TBD (SPEC 8.2), so the signer is not established');
+          }
+          notices.push('--trust is matched against publicKeys.classical only; publicKeys.pq is not bound to a trust root (known gap, SPEC 8)');
         }
       }
     }
@@ -418,13 +514,20 @@ export function verifyReceiptText(text, ctx = {}) {
 
   // -- scope: a receipt that leaves the machine MUST be signed (SPEC 8.1)
   if (out.scope === 'portable' && isObj(integ) && integ.signature === undefined) {
-    add('INVALID_UNSIGNED_PORTABLE', 'scope is "portable" but there is no ed25519 signature; a receipt that leaves the machine MUST be signed (SPEC 8.1)');
+    add('INVALID_UNSIGNED_PORTABLE', 'scope is "portable" but there is no signature; a receipt that leaves the machine MUST carry both the Ed25519 and the ML-DSA-65 signature (SPEC 8.1)');
+    stub = true;
+  }
+  // Verdict code for an unsigned local-only record (SPEC 8.1 and 11: not VALID, labelled stub).
+  if (out.scope === 'local-only' && isObj(integ) && integ.signature === undefined) {
+    add('INVALID_UNSIGNED_LOCAL_ONLY', 'scope is "local-only" and there is no signature; an unsigned local-only record may pass the local integrity check but is "Phase 0 stub: not a receipt", never VALID (SPEC 8.1)');
+    stub = true;
+    unsignedLocalOnly = true;
   }
 
   // -- claims and evidence: what level does the recorded evidence support?
   const issuerAgent = isObj(issuer) ? issuer.agent : null;
   // The only key the verifier has actually checked: the one whose signature verified over this receipt.
-  const issuerKey = out.integrity.signature.startsWith('valid') ? integ.signature.public_key : null;
+  const issuerKey = out.integrity.signature.startsWith('valid') ? integ.signature.publicKeys.classical : null;
   const seenHere = isObj(integ) && DIGEST_RE.test(integ.hash || '') ? new Set([...seen, integ.hash]) : seen;
   let supported = out.integrity.hash === 'match' ? 0 : -1;
   if (Array.isArray(r.proven)) {
@@ -459,7 +562,7 @@ export function verifyReceiptText(text, ctx = {}) {
   if (out.claimed_level && lvl(out.claimed_level) > supported) {
     add('INVALID_OVERCLAIM', `claim_level "${out.claimed_level}" is above what the evidence supports (${out.supported_level})`);
   }
-  return finish(out, problems);
+  return finish(out, problems, { stub, unsignedLocalOnly });
 }
 
 // Independence is claimed ONLY when the signing keys differ. Names alone prove nothing: anyone can
@@ -621,8 +724,10 @@ function judgeEvidence(e, env) {
   }
 }
 
-function finish(out, problems) {
+function finish(out, problems, flags = {}) {
   out.reasons = problems;
+  const stub = !!flags.stub;
+  out.stub_label = stub ? STUB_LABEL : null;
   if (!problems.length) {
     out.verdict = 'VALID';
     out.label = LEVEL_LABELS[out.claimed_level];
@@ -634,7 +739,13 @@ function finish(out, problems) {
     }
   } else {
     out.verdict = CODES.find((c) => problems.some((p) => p.code === c));
-    out.label = `not verified: ${out.verdict}`;
+    if (flags.unsignedLocalOnly && out.verdict === 'INVALID_UNSIGNED_LOCAL_ONLY') {
+      // SPEC 11 labels: the stub text itself, and the stub scope label, never only "local-only".
+      out.label = STUB_LABEL;
+    } else {
+      out.label = `not verified: ${out.verdict}`;
+    }
+    if (flags.unsignedLocalOnly) out.scope_label = SCOPE_LABELS.local_unsigned_stub;
   }
   return out;
 }
@@ -967,6 +1078,7 @@ export function render(res, file) {
     for (const n of res.not_implemented) L.push(`  - ${n}`);
   } else {
     L.push(`Result: ${res.verdict} - ${res.label}`);
+    if (res.stub_label && res.label !== res.stub_label) L.push(`Stub: ${res.stub_label}`);
     for (const x of res.reasons) L.push(`  reason [${x.code}]: ${x.reason}`);
     L.push(`Claimed level: ${res.claimed_level ?? '(none)'}; level the evidence supports: ${res.supported_level}`);
     L.push('What was proven (as recorded; this verifier re-runs nothing):');
@@ -989,7 +1101,7 @@ export function render(res, file) {
     else if (res.not_proven.items === 'unknown') L.push('  unknown (the issuer says so)');
     else if (!res.not_proven.items.length) L.push(`  nothing listed; issuer states: "${res.not_proven.empty_statement}"`);
     else for (const n of res.not_proven.items) L.push(`  - ${n.what}${n.status ? ` [${n.status}]` : ''}${n.why ? ` (${n.why})` : ''}`);
-    if (res.scope_label) L.push(`Scope: ${res.scope_label}${res.scope_label === 'local-only' ? ' (must not leave the machine it was issued on)' : ''}`);
+    if (res.scope_label) L.push(`Scope: ${res.scope_label}${res.scope_label === 'local-only' || res.scope_label === SCOPE_LABELS.local_unsigned_stub ? ' (must not leave the machine it was issued on)' : ''}`);
     else L.push(`Scope: ${res.scope ?? '(missing)'} (not verified)`);
     L.push(`Integrity: hash ${res.integrity.hash}; signature ${res.integrity.signature}${res.integrity.signer ? ` (${res.integrity.signer})` : ''}${res.integrity.signature === 'absent' ? ' (origin is self-asserted)' : ''}`);
     for (const l of res.links) L.push(`Link: ${l.rel} ${l.receipt_hash} (${l.note})`);
@@ -1033,6 +1145,7 @@ export function runCli(argv) {
     res = verifyReceiptText(text, { files: indexDir(opt.with), trust });
   }
   res.file = file;
+  // Exit 0 only for VALID. Every stub verdict is not VALID, so it exits 1 like any other failure.
   return { code: res.verdict === 'VALID' ? 0 : 1, text: opt.json ? JSON.stringify(res, null, 2) : render(res, file), res };
 }
 

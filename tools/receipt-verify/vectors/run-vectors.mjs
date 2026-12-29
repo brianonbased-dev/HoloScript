@@ -87,7 +87,9 @@ console.log('\n== CLI smoke (spawned node processes)');
 const smoke = [
   { args: [join(HERE, 'holoscript', 'valid-integrity-only.receipt.json')], code: 0, text: 'Result: VALID - integrity only, outcome unproven' },
   { args: [join(HERE, 'holoscript', 'tampered-hash.receipt.json')], code: 1, text: 'Result: INVALID_HASH' },
-  { args: [join(HERE, 'holoscript', 'scope-local-only-unsigned.receipt.json')], code: 0, text: 'Scope: local-only (must not leave' },
+  { args: [join(HERE, 'holoscript', 'scope-local-only-unsigned.receipt.json')], code: 1, text: 'Result: INVALID_UNSIGNED_LOCAL_ONLY - Phase 0 stub: not a receipt' },
+  { args: [join(HERE, 'holoscript', 'scope-local-only-unsigned.receipt.json')], code: 1, text: 'Scope: local-only; "Phase 0 stub: not a receipt" (must not leave' },
+  { args: [join(HERE, 'holoscript', 'hybrid-tampered-pq-signature.receipt.json')], code: 1, text: 'Stub: Phase 0 stub: not a receipt' },
   { args: [join(HERE, 'holoscript', 'scope-portable-unsigned.receipt.json')], code: 1, text: 'Result: INVALID_UNSIGNED_PORTABLE' },
   { args: [join(HERE, 'holoscript', 'non-integer-number.receipt.json')], code: 1, text: 'decimals MUST be written as strings' },
   { args: ['--aer1', join(HERE, 'aer1', 'published', 'valid', 'receipt-01.json')], code: 0, text: 'Result: VALID - integrity only, outcome unproven' },
@@ -116,7 +118,7 @@ for (const s of smoke) {
 //   PR / full repo: tools/receipt-verify/, docs/spec/receipts/, and proposals/
 //   original standalone layout: vectors/ and schema/ (the same files, different paths);
 //   proposals/ is included when present. The walk does not depend on the repo around us.
-const EXPECTED_JSON_FILES = 129;
+const EXPECTED_JSON_FILES = 140;
 function receiptJsonRoots() {
   const prVerify = join(HERE, '..');
   const prDocs = join(HERE, '..', '..', '..', 'docs', 'spec', 'receipts');

@@ -1,9 +1,14 @@
 #!/usr/bin/env node
 // Builds the HoloScript conformance vectors (vectors/holoscript/) deterministically.
-// Every receipt here is HAND-BUILT BY US for the 0.1.0-draft.2 spec.
+// Every receipt here is HAND-BUILT BY US for the 0.1.0-draft.3 spec.
 //
 // TEST-ONLY KEYS. The two Ed25519 keys below are generated deterministically from
 // public strings (seed = sha256("holoscript-receipt-spec TEST KEY <A|B> - never trust")).
+// The ML-DSA-65 test keys are generated the same way: keygen seed =
+// sha256("holoscript-receipt-spec TEST ML-DSA-65 KEY <A|B> - never trust"), and ML-DSA
+// signing is deterministic (extraEntropy: false), so rerunning this script gives
+// byte-identical output. ML-DSA-65 comes from @noble/post-quantum 0.6.1, vendored
+// under tools/receipt-verify/vendor/noble/ (see VERSIONS.md there).
 // Anyone can rebuild their private halves, so they prove nothing about who signed.
 // They exist only to exercise the signature code. No private key is written to disk,
 // and no real key is minted anywhere: trust roots and key holders are TBD pending
@@ -19,6 +24,7 @@ import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { canonicalize } from '../../verify.mjs';
+import { ml_dsa65 } from '../../vendor/noble/post-quantum/ml-dsa.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT = join(HERE, '..', 'holoscript');
@@ -35,6 +41,15 @@ function testKey(label) {
 }
 const KEY_A = testKey('A');
 const KEY_B = testKey('B');
+function testPqKey(label) {
+  const seed = new Uint8Array(createHash('sha256').update(`holoscript-receipt-spec TEST ML-DSA-65 KEY ${label} - never trust`).digest());
+  const kp = ml_dsa65.keygen(seed);
+  return { secret: kp.secretKey, pub: Buffer.from(kp.publicKey).toString('base64') };
+}
+const PQ_A = testPqKey('A');
+const PQ_B = testPqKey('B');
+const HYBRID = { A: { ed: KEY_A, pq: PQ_A, kid: 'test-only-hybrid-A' }, B: { ed: KEY_B, pq: PQ_B, kid: 'test-only-hybrid-B' } };
+const SIGNED_AT = '2026-12-01T16:00:00.000Z';
 
 // Small evidence files a verifier can be handed with --with.
 const files = {
@@ -54,7 +69,7 @@ const OTHER_SHA = '2222222222222222222222222222222222222222';
 
 function base(over = {}) {
   return {
-    spec: 'holoscript-receipt/0.1.0-draft.2',
+    spec: 'holoscript-receipt/0.1.0-draft.3',
     id: 'hsr-example-0001',
     scope: 'local-only',
     subject: { kind: 'git-commit', name: 'packages/core receipt helpers', digest: D['artifact.bin'], git_sha: SHA },
@@ -75,14 +90,48 @@ function base(over = {}) {
     ...over,
   };
 }
+// draft.3 hybrid seal (SPEC 8): hash over every top-level member except integrity; both signatures
+// over the canonical bytes of the whole receipt, including integrity, with only classicalSignature
+// and pqSignature removed.
 function seal(r, key = null) {
   const body = { ...r };
   delete body.integrity;
   const bytes = Buffer.from(canonicalize(body), 'utf8');
   const integrity = { canonicalization: 'jcs-rfc8785-int', hash: sha(bytes) };
-  if (key) integrity.signature = { alg: 'ed25519', public_key: key.pub, value: sign(null, bytes, key.priv).toString('base64') };
-  return { ...body, integrity };
+  const out = { ...body, integrity };
+  if (key) {
+    const k = HYBRID[key === KEY_A ? 'A' : 'B'];
+    integrity.signature = {
+      algorithm: 'hybrid-ed25519-ml-dsa-65',
+      signedAt: SIGNED_AT,
+      kid: k.kid,
+      publicKeys: { classical: k.ed.pub, pq: k.pq.pub },
+    };
+    const signed = signedBytes(out);
+    integrity.signature = {
+      classicalSignature: sign(null, signed, k.ed.priv).toString('base64'),
+      pqSignature: Buffer.from(ml_dsa65.sign(signed, k.pq.secret, { extraEntropy: false })).toString('base64'),
+      ...integrity.signature,
+    };
+  }
+  return out;
 }
+function signedBytes(receipt) {
+  const copy = structuredClone(receipt);
+  delete copy.integrity.signature.classicalSignature;
+  delete copy.integrity.signature.pqSignature;
+  return Buffer.from(canonicalize(copy), 'utf8');
+}
+// The earlier draft.2 Ed25519-only seal, kept ONLY to build must-fail vectors: the signature is over
+// the canonical bytes of the receipt without integrity, in the {alg, public_key, value} form.
+function sealEd25519Only(r, key) {
+  const body = { ...r };
+  delete body.integrity;
+  const bytes = Buffer.from(canonicalize(body), 'utf8');
+  return { ...body, integrity: { canonicalization: 'jcs-rfc8785-int', hash: sha(bytes),
+    signature: { alg: 'ed25519', public_key: key.pub, value: sign(null, bytes, key.priv).toString('base64') } } };
+}
+const clone = (x) => JSON.parse(JSON.stringify(x));
 const testRun = { claim: 'the receipt helper tests pass', level: 'executed', evidence: { kind: 'test-run', command: 'pnpm --filter @holoscript/core test -- receipt', exit_code: 0, log_digest: D['test.log'] } };
 const simRun = { claim: 'the bridge composition meets contract bridge-static-load-v1', level: 'verified-against-contract', evidence: { kind: 'sim-contract', contract_id: 'bridge-static-load-v1', result: 'pass', report_digest: D['sim-report.txt'] } };
 const review = { claim: 'a second seat cleared this exact commit', level: 'verified-against-contract', evidence: { kind: 'second-seat-review', reviewer: 'release-agent', reviewed_sha: SHA, verdict: 'clear-with-notes', report_digest: D['review.md'],
@@ -100,12 +149,15 @@ const VALID = (label, level, sig = 'absent', scope = 'local-only') => ({ verdict
 const PORTABLE = 'portable, signed';
 const PORTABLE_UNTRUSTED = 'portable, signature valid, signer not in trust roots (trust unproven)';
 const PORTABLE_WRONG_AGENT = 'portable, signature valid, signer trusted for a different agent (issuer unproven)';
+const STUB = 'Phase 0 stub: not a receipt';
+// Verdict code for an unsigned local-only record (SPEC 8.1 and 11 at draft.3: not VALID).
+const STUB_LOCAL = { verdict: 'INVALID_UNSIGNED_LOCAL_ONLY', label: STUB, stub_label: STUB, 'integrity.signature': 'absent', 'integrity.hash': 'match', scope_label: 'local-only; "Phase 0 stub: not a receipt"' };
 const L0 = 'integrity only, outcome unproven';
 const L1 = 'executed, outcome recorded but not checked against a contract';
 const L2 = 'verified against contract, not independently reproduced';
 const L3 = 'independently reproduced (by declared key; reproducer signature not checked)';
 
-add('valid-integrity-only', 'Smallest valid receipt: subject digest only.', seal(base()), VALID(L0, 'integrity-only'), W);
+add('valid-integrity-only', 'Smallest valid receipt: subject digest only, local-only, hybrid-signed with TEST KEY A (an unsigned local-only record is a stub).', seal(base(), KEY_A), VALID(L0, 'integrity-only', 'valid, key not in trust roots'), W);
 
 const exec = seal(base({ id: 'hsr-example-0002', scope: 'portable', claim_level: 'executed', proven: [testRun],
   not_proven: { items: [{ what: 'that the tests cover the behaviour that matters', status: 'unknown' }, { what: 'any simulation contract', status: 'unproven' }] } }), KEY_A);
@@ -153,7 +205,7 @@ add('empty-not-proven-without-statement', 'Empty list with no positive statement
   { verdict: 'INVALID_MISSING_NOT_PROVEN' }, W);
 
 add('not-proven-unknown', '"unknown" is a legitimate answer.',
-  seal(base({ id: 'hsr-example-0010', not_proven: { items: 'unknown' } })), VALID(L0, 'integrity-only'), W);
+  seal(base({ id: 'hsr-example-0010', not_proven: { items: 'unknown' } }), KEY_A), VALID(L0, 'integrity-only', 'valid, key not in trust roots'), W);
 
 const noA = base({ id: 'hsr-example-0011' });
 delete noA.assumptions;
@@ -164,29 +216,29 @@ delete partA.assumptions.trust_roots;
 add('missing-assumption-key', 'assumptions.trust_roots omitted (write "unknown" instead).', seal(partA), { verdict: 'INVALID_MISSING_ASSUMPTIONS' }, W);
 
 const badSig = JSON.parse(JSON.stringify(exec));
-const sigBytes = Buffer.from(badSig.integrity.signature.value, 'base64');
+const sigBytes = Buffer.from(badSig.integrity.signature.classicalSignature, 'base64');
 sigBytes[10] ^= 0x01;
-badSig.integrity.signature.value = sigBytes.toString('base64');
-add('bad-signature', 'Hash intact, one signature bit flipped.', badSig,
+badSig.integrity.signature.classicalSignature = sigBytes.toString('base64');
+add('bad-signature', 'Hash intact, one bit of classicalSignature flipped (pqSignature intact).', badSig,
   { verdict: 'INVALID_SIGNATURE', 'integrity.signature': 'invalid', 'integrity.hash': 'match' }, W);
 
 const wrongKey = JSON.parse(JSON.stringify(exec));
-wrongKey.integrity.signature.public_key = KEY_B.pub;
-add('signature-wrong-key', 'Signature from key A presented with key B.', wrongKey, { verdict: 'INVALID_SIGNATURE' }, W);
+wrongKey.integrity.signature.publicKeys.classical = KEY_B.pub;
+add('signature-wrong-key', 'Signatures from key A presented with the classical public key of key B.', wrongKey, { verdict: 'INVALID_SIGNATURE' }, W);
 
 // Chain: a receipt that cites the executed receipt as its evidence.
 writeFileSync(join(FILES, 'chain-base.receipt.json'), JSON.stringify(exec, null, 2) + '\n');
 const cite = seal(base({ id: 'hsr-example-0013', claim_level: 'executed', subject: { ...base().subject },
   proven: [{ claim: 'the tests recorded in the cited receipt passed', level: 'executed', evidence: { kind: 'receipt', receipt_hash: exec.integrity.hash } }],
-  links: [{ rel: 'depends-on', receipt_hash: exec.integrity.hash }] }));
-add('chain-ref-resolved', 'Cites another receipt; the cited receipt is supplied and verifies.', cite, VALID(L1, 'executed'), W);
+  links: [{ rel: 'depends-on', receipt_hash: exec.integrity.hash }] }), KEY_A);
+add('chain-ref-resolved', 'Cites another receipt; the cited receipt is supplied and verifies.', cite, VALID(L1, 'executed', 'valid, key not in trust roots'), W);
 add('chain-ref-unresolved', 'Same receipt, cited receipt not supplied: nothing supports "executed".', cite,
   { verdict: 'INVALID_OVERCLAIM', supported_level: 'integrity-only' }, []);
 
 const unk = seal(base({ id: 'hsr-example-0014', x_team_note: 'free-form note from a newer producer',
-  proven: [...base().proven, { claim: 'a future kind of evidence', evidence: { kind: 'formal-proof', checker: 'lean4' } }] }));
+  proven: [...base().proven, { claim: 'a future kind of evidence', evidence: { kind: 'formal-proof', checker: 'lean4' } }] }), KEY_A);
 add('unknown-fields', 'Unknown top-level member and unknown evidence kind: allowed, reported, no level gained.', unk,
-  { ...VALID(L0, 'integrity-only'), unknown_members: ['x_team_note'] }, W);
+  { ...VALID(L0, 'integrity-only', 'valid, key not in trust roots'), unknown_members: ['x_team_note'] }, W);
 
 add('unknown-evidence-overclaim', 'Unknown evidence kind cannot raise the level.',
   seal(base({ id: 'hsr-example-0015', claim_level: 'executed', proven: [{ claim: 'a future kind of evidence', evidence: { kind: 'formal-proof', checker: 'lean4' } }] })),
@@ -215,14 +267,14 @@ add('seat-contract-ref-malformed', 'Contract reference present but its digest is
 // ---- Q3 (CoS ruling, Dec 1): decimals as strings in hashed content.
 add('decimal-as-string', 'A decimal written as a string ("12.75") is ordinary string content and hashes fine.',
   seal(base({ id: 'hsr-example-0023', claim_level: 'executed', proven: [{ ...testRun, evidence: { ...testRun.evidence, duration_seconds: '12.75', pass_rate: '1.0' } }],
-    not_proven: { items: [{ what: 'that the timing is representative', status: 'unknown' }] } })),
-  VALID(L1, 'executed'), W);
+    not_proven: { items: [{ what: 'that the timing is representative', status: 'unknown' }] } }), KEY_A),
+  VALID(L1, 'executed', 'valid, key not in trust roots'), W);
 
 // ---- Q4 (CoS ruling, Dec 1): receipts that leave the machine must be signed.
 add('scope-portable-signed', 'scope "portable", signed with TEST KEY A: valid, labelled "portable, signed".',
   seal(base({ id: 'hsr-example-0024', scope: 'portable' }), KEY_A), VALID(L0, 'integrity-only', 'valid, trusted key', PORTABLE), [...W, '--trust', 'trust.json']);
-add('scope-local-only-unsigned', 'scope "local-only", unsigned: valid, labelled exactly "local-only".',
-  seal(base({ id: 'hsr-example-0025' })), VALID(L0, 'integrity-only', 'absent', 'local-only'), W);
+add('scope-local-only-unsigned', 'scope "local-only", unsigned: passes the local integrity check but is NOT VALID; label "Phase 0 stub: not a receipt", scope label local-only; "Phase 0 stub: not a receipt".',
+  seal(base({ id: 'hsr-example-0025' })), STUB_LOCAL, W);
 add('scope-portable-unsigned', 'scope "portable" with no signature: fails.',
   seal(base({ id: 'hsr-example-0026', scope: 'portable' })),
   { verdict: 'INVALID_UNSIGNED_PORTABLE', label: 'not verified: INVALID_UNSIGNED_PORTABLE', reason_codes: ['INVALID_UNSIGNED_PORTABLE'], scope_label: null }, W);
@@ -243,8 +295,8 @@ const seatLabelClaim = (extra) => ({ claim: 'a second seat checked this exact co
 // N6(a): independence is judged by signing keys, not name strings.
 add('seat-names-only-independence-unproven', 'Names differ but no reviewer key is recorded: labelled "independence unproven (names only)"; level capped at executed.',
   seal(base({ id: 'hsr-example-0030', claim_level: 'executed', proven: [noLevel(review)],
-    not_proven: { items: [{ what: 'that the reviewer is independent of the issuer', status: 'unproven' }] } })),
-  { ...VALID(L1, 'executed'), claim_labels_include: [NAMES_ONLY] }, W);
+    not_proven: { items: [{ what: 'that the reviewer is independent of the issuer', status: 'unproven' }] } }), KEY_A),
+  { ...VALID(L1, 'executed', 'valid, key not in trust roots'), claim_labels_include: [NAMES_ONLY] }, W);
 add('seat-names-only-overclaim', 'A names-only seat claims verified-against-contract: the level is not raised on names.',
   seal(base({ id: 'hsr-example-0031', claim_level: 'verified-against-contract', proven: [review] })),
   { verdict: 'INVALID_OVERCLAIM', supported_level: 'executed', reason_codes: ['INVALID_OVERCLAIM'], claim_labels_include: [NAMES_ONLY] }, W);
@@ -321,6 +373,71 @@ add('portable-signer-trusted-for-different-agent', 'Portable, signature valid, k
   seal(base({ id: 'hsr-example-0044', scope: 'portable' }), KEY_A),
   VALID(L0, 'integrity-only', 'valid, trusted for a different agent', PORTABLE_WRONG_AGENT), [...W, '--trust', 'trust-other-agent.json']);
 
+// ---- draft.3: hybrid signature must-fail vectors (SPEC 8). Each starts from the hybrid-signed
+// portable receipt `exec` (TEST KEY A) and breaks exactly one signature rule.
+const SIGFAIL = (extra = {}) => ({ verdict: 'INVALID_SIGNATURE', 'integrity.signature': 'invalid', stub_label: STUB, ...extra });
+const flipBit = (b64, i) => { const b = Buffer.from(b64, 'base64'); b[i] ^= 0x01; return b.toString('base64'); };
+
+{
+  const v = clone(exec);
+  delete v.integrity.signature.pqSignature;
+  add('hybrid-missing-pq-signature', 'Portable, hybrid signature without pqSignature (Ed25519 half intact).', v,
+    SIGFAIL({ reason_includes: ['integrity.signature.pqSignature is missing'] }), W);
+}
+{
+  const v = clone(exec);
+  v.integrity.signature.pqSignature = flipBit(v.integrity.signature.pqSignature, 100);
+  add('hybrid-tampered-pq-signature', 'pqSignature has one bit flipped; classicalSignature still verifies.', v,
+    SIGFAIL({ 'integrity.hash': 'match', reason_includes: ['pqSignature (ML-DSA-65) does not verify', ] }), W);
+}
+{
+  const v = clone(exec);
+  v.integrity.signature.classicalSignature = flipBit(v.integrity.signature.classicalSignature, 20);
+  add('hybrid-tampered-classical-signature', 'classicalSignature has one bit flipped; pqSignature still verifies.', v,
+    SIGFAIL({ 'integrity.hash': 'match', reason_includes: ['classicalSignature (Ed25519) does not verify'] }), W);
+}
+{
+  const v = clone(exec);
+  v.integrity.signature.algorithm = 'hybrid-ed25519-ml-dsa-44';
+  add('hybrid-wrong-algorithm', 'algorithm is not exactly "hybrid-ed25519-ml-dsa-65".', v,
+    SIGFAIL({ reason_includes: ['algorithm must be exactly "hybrid-ed25519-ml-dsa-65"'] }), W);
+}
+{
+  const v = clone(exec);
+  delete v.integrity.signature.publicKeys.pq;
+  add('hybrid-missing-pq-public-key', 'publicKeys.pq is missing.', v,
+    SIGFAIL({ reason_includes: ['publicKeys.pq is missing'] }), W);
+}
+{
+  const v = clone(exec);
+  v.integrity.signature.signedAt = '2026-12-01T16:00:01.000Z';
+  add('hybrid-signed-at-changed', 'signedAt changed after signing; both signatures cover it.', v,
+    SIGFAIL({ 'integrity.hash': 'match', reason_includes: ['does not verify over the signed bytes'] }), W);
+}
+{
+  const v = clone(exec);
+  v.integrity.signature.kid = 'test-only-hybrid-B';
+  add('hybrid-kid-changed', 'kid changed after signing; both signatures cover it.', v,
+    SIGFAIL({ 'integrity.hash': 'match', reason_includes: ['does not verify over the signed bytes'] }), W);
+}
+
+// The earlier draft.2 Ed25519-only portable receipts, byte for byte as draft.2 generated them
+// (spec string included), kept as must-fail vectors.
+const draft2Body = (r) => { const b = { ...r }; delete b.integrity; return b; };
+const oldExec = sealEd25519Only(draft2Body({ ...clone(exec), spec: 'holoscript-receipt/0.1.0-draft.2' }), KEY_A);
+add('ed25519-only-portable-draft2', 'The draft.2 Ed25519-only portable receipt valid-executed-signed-trusted, unchanged: must fail under draft.3.', oldExec,
+  { ...SIGFAIL({ reason_includes: ['Ed25519-only {alg, public_key, value} form is not accepted'] }), verdict: 'INVALID_SCHEMA', reason_codes: ['INVALID_SCHEMA', 'INVALID_SIGNATURE'] }, [...W, '--trust', 'trust.json']);
+const oldPortableSigned = sealEd25519Only(draft2Body({ ...clone(exec), spec: 'holoscript-receipt/0.1.0-draft.2', id: 'hsr-example-0024', claim_level: 'integrity-only',
+  proven: clone(base().proven), not_proven: clone(base().not_proven) }), KEY_A);
+add('ed25519-only-scope-portable-signed-draft2', 'The draft.2 Ed25519-only portable receipt scope-portable-signed, unchanged: must fail under draft.3.', oldPortableSigned,
+  { ...SIGFAIL({ reason_includes: ['Ed25519-only {alg, public_key, value} form is not accepted'] }), verdict: 'INVALID_SCHEMA', reason_codes: ['INVALID_SCHEMA', 'INVALID_SIGNATURE'] }, [...W, '--trust', 'trust.json']);
+// A draft.3 receipt carrying the Ed25519-only signature form, so the spec string is not the only defect.
+{
+  const d3 = sealEd25519Only(draft2Body(exec), KEY_A);
+  add('ed25519-only-portable-draft3', 'A draft.3 portable receipt with the earlier Ed25519-only {alg, public_key, value} signature.', d3,
+    SIGFAIL({ reason_includes: ['Ed25519-only {alg, public_key, value} form is not accepted'] }), [...W, '--trust', 'trust.json']);
+}
+
 // Raw-text vectors (cannot be expressed as a parsed object).
 const dupText = JSON.stringify(seal(base({ id: 'hsr-example-0017' })), null, 2).replace('"claim_level": "integrity-only",', '"claim_level": "integrity-only",\n  "claim_level": "independently-reproduced",');
 V.push({ name: 'duplicate-member', note: 'claim_level appears twice; JSON.parse would keep the last.', raw: dupText, expect: { verdict: 'INVALID_MALFORMED' }, args: W });
@@ -348,7 +465,7 @@ not real logs, reports, or contracts. The signing keys are test-only (see \`TEST
 These shas were left as they are, and marked here and in \`manifest.json\` (\`synthetic_values\`), so that
 marking them did not change any receipt hash.
 `);
-const manifest = { suite: 'holoscript-receipt 0.1.0-draft.2 conformance vectors', origin: 'hand-built by HoloScript (ours)',
+const manifest = { suite: 'holoscript-receipt 0.1.0-draft.3 conformance vectors', origin: 'hand-built by HoloScript (ours)',
   synthetic_values: {
     note: 'Made-up placeholders, not real commits or artifacts. See SYNTHETIC-VALUES.md.',
     git_sha_forty_1s: SHA, git_sha_forty_2s: OTHER_SHA,
@@ -357,6 +474,11 @@ const manifest = { suite: 'holoscript-receipt 0.1.0-draft.2 conformance vectors'
     warning: 'TEST-ONLY. Deterministic from public strings; the private halves are reproducible by anyone. Never trust these keys. Real trust roots and key holders are TBD pending a keys decision by Joseph.',
     derivation: 'ed25519 seed = sha256(utf8("holoscript-receipt-spec TEST KEY <label> - never trust"))',
     A: KEY_A.pub, B: KEY_B.pub,
+    ml_dsa_65: {
+      library: '@noble/post-quantum 0.6.1 (vendored under tools/receipt-verify/vendor/noble/)',
+      derivation: 'ml_dsa65.keygen seed = sha256(utf8("holoscript-receipt-spec TEST ML-DSA-65 KEY <label> - never trust")); signing deterministic (extraEntropy: false)',
+      A: PQ_A.pub, B: PQ_B.pub,
+    },
   },
   vectors: [] };
 for (const v of V) {

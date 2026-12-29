@@ -1,0 +1,70 @@
+{
+  "spec": "holoscript-receipt/0.1.0-draft.3",
+  "id": "hsr-example-0002",
+  "scope": "portable",
+  "subject": {
+    "kind": "git-commit",
+    "name": "packages/core receipt helpers",
+    "digest": "sha256:9b852626f7b8adcb045db7621b6f45e4940425cce1d897479797049a76de2587",
+    "git_sha": "1111111111111111111111111111111111111111"
+  },
+  "issuer": {
+    "agent": "conformance-agent",
+    "role": "Conformance"
+  },
+  "issued_at": "2026-12-01T16:00:00Z",
+  "claim_level": "executed",
+  "proven": [
+    {
+      "claim": "the receipt helper tests pass",
+      "level": "executed",
+      "evidence": {
+        "kind": "test-run",
+        "command": "pnpm --filter @holoscript/core test -- receipt",
+        "exit_code": 0,
+        "log_digest": "sha256:2a9f187e5f1c0c1a8760fd9a1710c0a23ef32782ea3eeccf22fd533f95542700"
+      }
+    }
+  ],
+  "assumptions": {
+    "environment": [
+      "linux x64 box, Node 20"
+    ],
+    "inputs": [
+      "artifact.bin as supplied"
+    ],
+    "versions": [
+      "verifier 0.1.0-draft.2"
+    ],
+    "trust_roots": [],
+    "taken_on_faith": [
+      "the issuer clock (issued_at)"
+    ]
+  },
+  "not_proven": {
+    "items": [
+      {
+        "what": "that the tests cover the behaviour that matters",
+        "status": "unknown"
+      },
+      {
+        "what": "any simulation contract",
+        "status": "unproven"
+      }
+    ]
+  },
+  "integrity": {
+    "canonicalization": "jcs-rfc8785-int",
+    "hash": "sha256:519204695805e1c3806b7a33f1f52da1313e977027a9e51d302537e5f6db0a89",
+    "signature": {
+      "classicalSignature": "JpTg0AXtIvzZJ83p9SUwC1qdfetx37USpXv+ym9VjfTgfMfRYTPR7QGOH8WeKfRGR4rY8LFK3cppqIMbKJSnDg==",
+      "pqSignature": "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",
+      "algorithm": "hybrid-ed25519-ml-dsa-65",
+      "signedAt": "2026-12-01T16:00:00.000Z",
+      "kid": "test-only-hybrid-A",
+      "publicKeys": {
+        "classical": "7ZB0AwESyG+Wshm/A66603d4iFXHpFR0ZAZkq/1SnGM="
+      }
+    }
+  }
+}

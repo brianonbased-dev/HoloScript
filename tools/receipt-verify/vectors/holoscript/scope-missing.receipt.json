@@ -1,5 +1,5 @@
 {
-  "spec": "holoscript-receipt/0.1.0-draft.2",
+  "spec": "holoscript-receipt/0.1.0-draft.3",
   "id": "hsr-example-0028",
   "subject": {
     "kind": "git-commit",
@@ -49,6 +49,6 @@
   },
   "integrity": {
     "canonicalization": "jcs-rfc8785-int",
-    "hash": "sha256:287a1b499d8c42255f0ccd9edd7786249f8c49103bf6d300937466f856939011"
+    "hash": "sha256:cf9d76ce1d04a3f4ef62fb3b5f9cb27399ad5fefa1dc80fb91d84ce39590e1a4"
   }
 }

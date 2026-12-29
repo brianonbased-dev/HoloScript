@@ -1,5 +1,5 @@
 {
-  "spec": "holoscript-receipt/0.1.0-draft.2",
+  "spec": "holoscript-receipt/0.1.0-draft.3",
   "id": "hsr-example-0008",
   "scope": "local-only",
   "subject": {
@@ -41,6 +41,6 @@
   },
   "integrity": {
     "canonicalization": "jcs-rfc8785-int",
-    "hash": "sha256:48273ca1a96a55e31f67395748d11af26f01c733bf81d80a40eeab0299acbb9f"
+    "hash": "sha256:faac5c19e1c55a589145ac10d771c381155b1740ece192f81f625cd137999ab1"
   }
 }

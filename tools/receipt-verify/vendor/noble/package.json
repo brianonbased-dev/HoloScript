@@ -1,0 +1,5 @@
+{
+  "type": "module",
+  "private": true,
+  "description": "Marks the vendored @noble ML-DSA-65 files as ES modules. Not an npm package; nothing is installed from here."
+}
