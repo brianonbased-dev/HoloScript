@@ -186,6 +186,7 @@ const tropicalPaths = new TropicalShortestPaths(ctx, {
   sparseCpuThreshold: 256,
 });
 
+// illustrative fragment: supply your own inputs
 const apsp = await tropicalPaths.computeAPSP(adjacencyMatrix, nodeCount);
 
 const csr: TropicalCSRGraph = { rowPtr, colIdx, values };
@@ -203,6 +204,7 @@ import {
   csrToDense,
 } from '@holoscript/snn-webgpu';
 
+// illustrative fragment: supply your own inputs
 const normalized = normalizeAdjacency(rawAdjacency, n);
 const csr = denseToCSR(normalized, n);
 const csrFromEdges = fromEdges(n, [
@@ -230,6 +232,7 @@ import {
   toBotanicalLotusTrait,
 } from '@holoscript/snn-webgpu';
 
+// illustrative fragment: supply your own inputs
 const extraction = extractBotanicalLotusMaterial([
   {
     id: 'lotus-reference-01',
@@ -258,12 +261,14 @@ confidence shape.
 
 ## Performance
 
-- **10K neurons @ 60Hz**: ~5.2ms per timestep on RTX 3080
-- **100K neurons @ 30Hz**: ~18ms per timestep
-- **WebGPU compute shaders**: WGSL-based LIF kernel with workgroup size 64
+- **10K neurons @ 60Hz**: ~5.2ms per timestep on RTX 3080 (no receipt found)
+- **100K neurons @ 30Hz**: ~18ms per timestep (no receipt found)
+- **WebGPU compute shaders**: WGSL-based LIF kernel with workgroup size 256 (`src/shaders/lif-neuron.wgsl:38,83`)
 - **Double-buffered**: Ping-pong buffers for voltage/spike state
 
 ## Neuromorphic Export
+
+> No receipt found: the following claim and command.
 
 HoloScript supports NIR (Neuromorphic Intermediate Representation) export, enabling compilation to Intel Loihi 2 and other neuromorphic hardware.
 
@@ -285,4 +290,4 @@ npm run dev     # Watch mode
 
 The tropical-algebra and botanical-extraction helpers accept caller-supplied buffers and provenance metadata directly; this package does not ship or assume any wallet, signing key, or private ingestion pipeline — hashing and wallet-signature attachment are the operator's own trusted step, performed before data reaches this library.
 
-**Known limitations:** the performance figures above were measured on specific hardware (RTX 3080) and are illustrative, not a guarantee — actual throughput on your own GPU will vary. Interfaces (WGSL kernel layout, tropical solver thresholds) may change before v1; validate throughput on your own hardware (`npm run test`, `benchmark:automate:local`) before depending on exact numbers.
+**Known limitations:** Earlier docs attribute these figures to an RTX 3080; no receipt for them was found in the repo. Interfaces (WGSL kernel layout, tropical solver thresholds) may change before v1; validate throughput on your own hardware (`npm run test`, `benchmark:automate:local`) before depending on exact numbers.
