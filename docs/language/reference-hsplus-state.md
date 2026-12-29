@@ -138,6 +138,25 @@ composition "Game" {
 }
 ```
 
+## Calls on Values
+
+In the steps of a `.holo` action or event, a call runs on the value it is written on.
+
+| On a | You can ask for |
+| ---- | --------------- |
+| number | `toFixed` `toLocaleString` `toString` |
+| text | `toUpperCase` `toLowerCase` `trim` `includes` `indexOf` `startsWith` `endsWith` `slice` `substring` `split` `replace`, and `length` or a letter by its number |
+| list | `push` `pop` `shift` `unshift` `splice` `slice` `concat` `includes` `indexOf` `join` `reverse`, and with a function `map` `forEach` `filter` `find` `findIndex` `some` `every` `reduce` |
+
+```holo
+on(Knob, "turned") {
+  state.angle = "Angle: " + event.angle.toFixed(1)
+  state.place = event.position.map(v => v.toFixed(2)).join(", ")
+}
+```
+
+Any other name is refused. `toLocaleString()` writes a number the way the device's language does; give it a language, as in `n.toLocaleString("en-US")`, to always get the same.
+
 ## Local Object State
 
 Objects can have their own state:

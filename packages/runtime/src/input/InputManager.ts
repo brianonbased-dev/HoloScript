@@ -7,12 +7,16 @@ export interface InputEvent {
   point?: THREE.Vector3;
 }
 
+/** A press that moves further than this, in pixels, is a drag and no click. */
+const MAX_CLICK_MOVE = 6;
+
 export class InputManager {
   private raycaster = new THREE.Raycaster();
   private mouse = new THREE.Vector2();
   private hoveredObject: THREE.Object3D | null = null;
   private heldObject: THREE.Object3D | null = null;
   private isMouseDown = false;
+  private press: { x: number; y: number; thing?: THREE.Object3D } | null = null;
 
   // VR Controllers
   private controllers: THREE.XRTargetRaySpace[] = [];
@@ -20,9 +24,64 @@ export class InputManager {
   constructor(
     private scene: THREE.Scene,
     private camera: THREE.Camera,
-    private canvas: HTMLElement
+    private canvas: HTMLElement,
+    /** Told of a click or a tap on a thing: pressed and let go on it, without a drag. */
+    private onClick?: (object: THREE.Object3D, point: THREE.Vector3) => void
   ) {
     this.setupMouse();
+    this.canvas.addEventListener('pointerdown', this.pressed);
+    this.canvas.addEventListener('pointerup', this.released);
+    this.canvas.addEventListener('pointercancel', this.forgotten);
+  }
+
+  /** Stops telling of clicks. */
+  dispose() {
+    this.canvas.removeEventListener('pointerdown', this.pressed);
+    this.canvas.removeEventListener('pointerup', this.released);
+    this.canvas.removeEventListener('pointercancel', this.forgotten);
+  }
+
+  private readonly pressed = (e: PointerEvent) => {
+    // A second finger makes it a pinch, not a tap.
+    if (!e.isPrimary) this.press = null;
+    else if (e.button === 0) {
+      this.press = { x: e.clientX, y: e.clientY, thing: this.thingAt(e)?.thing };
+    }
+  };
+
+  private readonly forgotten = () => {
+    this.press = null;
+  };
+
+  private readonly released = (e: PointerEvent) => {
+    const { press } = this;
+    if (!e.isPrimary || e.button !== 0) return;
+    this.press = null;
+    if (!press || Math.hypot(e.clientX - press.x, e.clientY - press.y) > MAX_CLICK_MOVE) return;
+    const at = this.thingAt(e);
+    if (at && at.thing === press.thing) this.onClick?.(at.thing, at.point);
+  };
+
+  /** The nearest thing of the scene that can be seen under the pointer. */
+  private thingAt(e: PointerEvent): { thing: THREE.Object3D; point: THREE.Vector3 } | undefined {
+    const rect = this.canvas.getBoundingClientRect();
+    const at = new THREE.Vector2(
+      ((e.clientX - rect.left) / rect.width) * 2 - 1,
+      -((e.clientY - rect.top) / rect.height) * 2 + 1
+    );
+    this.camera.updateMatrixWorld();
+    this.scene.updateMatrixWorld();
+    this.raycaster.setFromCamera(at, this.camera);
+    for (const { object, point } of this.raycaster.intersectObjects(this.scene.children, true)) {
+      let thing: THREE.Object3D | undefined;
+      let seen = true;
+      for (let up: THREE.Object3D | null = object; up; up = up.parent) {
+        seen &&= up.visible;
+        if (!thing && up.userData.holoObject) thing = up;
+      }
+      if (seen && thing) return { thing, point };
+    }
+    return undefined;
   }
 
   setupVR(renderer: THREE.WebGLRenderer) {

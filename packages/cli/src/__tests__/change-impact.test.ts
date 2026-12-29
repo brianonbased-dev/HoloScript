@@ -12,7 +12,8 @@ import {
 } from '../commands/change-impact';
 import { parseArgs } from '../args';
 
-const ROOT = 'C:/repo';
+/** Absolute where the test runs: on Linux `C:/repo` is a relative path, and nothing under it is found. */
+const ROOT = process.platform === 'win32' ? 'C:/repo' : '/repo';
 
 /** A tiny two-package repo: pkg-a (changed) and pkg-b (depends on pkg-a by name). */
 const FILES = [
@@ -392,7 +393,7 @@ function repo2(opts: {
     opts.graphNodes ?? Array.from(tree).filter((f) => /\.[cm]?[jt]sx?$/.test(f))
   );
   const abs = (f: string) => `${ROOT}/${f}`;
-  const rel = (p: string) => p.replace(/\\/g, '/').replace(/^[A-Za-z]:\/repo\//i, '');
+  const rel = (p: string) => p.replace(/\\/g, '/').replace(/^(?:[A-Za-z]:)?\/repo\//i, '');
   return {
     git: (args) => {
       if (args[0] === 'ls-files') {

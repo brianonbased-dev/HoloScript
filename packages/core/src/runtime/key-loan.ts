@@ -146,10 +146,10 @@ export async function callHost<Value>(
   operation: string,
   host: Function,
   args: readonly Value[],
-  call: (args: Value[]) => unknown
+  call: (args: Value[], isLent: boolean) => unknown
 ): Promise<unknown> {
   const loans = args.flatMap((arg) => (isStandIn(arg) ? [open.get(arg)] : []));
-  if (loans.length === 0) return call([...args]);
+  if (loans.length === 0) return call([...args], false);
 
   const refuse = (message: string): never => {
     for (const loan of loans) if (loan) loan.fault ??= message;
@@ -180,7 +180,7 @@ export async function callHost<Value>(
   }
   let answer: unknown;
   try {
-    answer = await call(real);
+    answer = await call(real, true);
   } catch {
     // Its own words could hold the key, so they stop here.
     refuse('An operation failed while it held a borrowed key.');

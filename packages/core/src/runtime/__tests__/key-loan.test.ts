@@ -440,3 +440,79 @@ it('two loans of one name, one inside the other, each give their own key', async
     `${KEY} vault:A`,
   ]);
 });
+
+describe('with a small function', () => {
+  const block = (body: string) => `borrow key from "vault:A" for ask until "5m" {\n${body}\n}`;
+
+  it('the operation gets the key for each item', async () => {
+    const results = await run(block('let replies = ["a", "b"].map(q => ask(key, q))'));
+    expect(results).toEqual([{ success: true }]);
+    expect(got).toEqual([
+      ['ask', KEY, 'a'],
+      ['ask', KEY, 'b'],
+    ]);
+    expect(runtime.getVariable('replies')).toEqual(['hi', 'hi']);
+  });
+
+  it.each([
+    ['kept past its block', `${block('let later = q => ask(key, q)')}\nlater("a")`],
+    ['used after the key is given back', block('let f = q => ask(key, q)\nrevoke key\nf("a")')],
+  ])('one %s is refused', async (_, body) => {
+    const results = await run(body);
+    expect(results.some(({ success }) => !success)).toBe(true);
+    expect(got).toEqual([]);
+  });
+
+  it.each([
+    ['the program', 'let f = k => k\nf(key)'],
+    ['a list', 'let xs = []\nxs.push(key)'],
+    ['a list, through another', '[1].reduce((a, b) => a, key)'],
+  ])('a function of %s is not handed the key', async (_, body) => {
+    const [result] = await run(block(body));
+    expect(result.success).toBe(false);
+  });
+
+  it('a misuse that a function of the host swallows still fails the block', async () => {
+    runtime.registerFunction('quietly', (async ([use]: HoloScriptValue[]) => {
+      await (use as unknown as () => Promise<unknown>)().catch(() => {});
+      return 'fine';
+    }) as never);
+    const [result] = await run(block('quietly(() => tell(key))'));
+    expect(result).toMatchObject({ success: false, error: expect.stringMatching(/refused to/) });
+    expect(ended).toEqual(['failed']);
+  });
+
+  it('an operation is not told what it was called on, which the program may have made', async () => {
+    const on: unknown[] = [];
+    const send = takesKey(function (this: unknown) {
+      on.push(this);
+      return 'sent';
+    });
+    runtime.setVariable('send', send as unknown as HoloScriptValue);
+    await run(
+      'let box = { go: send }\nbox.go("no key")\nborrow key from "vault:A" for box.go until "5m" {\nbox.go(key)\n}'
+    );
+    expect(on).toHaveLength(2);
+    expect(on[0]).toHaveProperty('go');
+    expect(on[1]).toBeUndefined();
+  });
+});
+
+describe('a return in a borrow in an if', () => {
+  const inIf = (inner: string) =>
+    `if (true) {\n${LOAN.replace('\n}', `\n${inner}\n}`)}\n}\ntell("on")`;
+
+  it('ends the action, once the key is back', async () => {
+    const results = await run(inIf('return reply'));
+    expect(results.at(-1)).toEqual({ success: true, output: 'hi' });
+    expect(ended).toEqual(['returned']);
+    expect(got.map(([name]) => name)).toEqual(['ask']);
+  });
+
+  it('also when it returns nothing, or a step before it failed', async () => {
+    await run(inIf('return'));
+    await run(inIf('tell(key)\nreturn reply'));
+    expect(got.map(([name]) => name)).toEqual(['ask', 'ask']);
+    expect(ended).toEqual(['returned', 'failed']);
+  });
+});

@@ -7780,6 +7780,11 @@ export declare const DERIVED_TRAIT_CONFLICTS: string[];
  *  design: editors import this instead of DERIVED_TRAIT_SCHEMAS (~590 KB). A trait absent
  *  here declares no affordances and the editor falls back to its own defaults. */
 export declare const TRAIT_UI_AFFORDANCES: Readonly<Record<string, readonly TraitPropertySchema[]>>;
+/** The host function behind \`xs.push\`, \`name.trim\` or \`n.toFixed\`; undefined for any other name. */
+export declare function ownCall(
+  value: unknown,
+  key: string
+): ((...args: unknown[]) => unknown) | undefined;
 `;
 
 const finalMainDTS =

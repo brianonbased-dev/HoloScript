@@ -283,8 +283,59 @@ scene VRSocialSpace {
   // DEMO CONTROLS
   // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
+  // A click on a button is told to DemoControls, with the button's name in event.target
   entity DemoControls {
     traits: [interactive];
+    position: [0, 1, 0.3]
+    object "add_avatar4_button" {
+      @ui_panel(text: "Add avatar4", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [-1.02, 0.42, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
+    object "remove_avatar3_button" {
+      @ui_panel(text: "Remove avatar3", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [0, 0.42, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
+    object "strategy_priority_button" {
+      @ui_panel(text: "Strategy priority", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [1.02, 0.42, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
+    object "strategy_distance_button" {
+      @ui_panel(text: "Strategy distance", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [-1.02, 0, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
+    object "force_fallback_button" {
+      @ui_panel(text: "Force fallback", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [0, 0, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
+    object "reset_quality_button" {
+      @ui_panel(text: "Reset quality", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [1.02, 0, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
+    object "get_budget_stats_button" {
+      @ui_panel(text: "Get budget stats", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [0, -0.42, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
   }
 
   // Demo 1: Add 4th avatar (exceeds budget)

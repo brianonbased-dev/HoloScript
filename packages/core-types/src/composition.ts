@@ -579,6 +579,8 @@ export interface HoloAssignment extends HoloNode {
   target: string; // e.g., "state.visitors", "enemy.health"
   operator: '=' | '+=' | '-=' | '*=' | '/=';
   value: HoloExpression;
+  /** The whole target, when it has a[b] in it: `target` cannot say what b is. */
+  place?: HoloExpression;
 }
 
 export interface HoloMethodCall extends HoloNode {
@@ -659,6 +661,7 @@ export type HoloExpression =
   | HoloObjectExpression
   | HoloConditionalExpression
   | HoloUpdateExpression
+  | HoloFunctionExpression
   | HoloBindExpression;
 
 export interface HoloLiteral extends HoloNode {
@@ -676,6 +679,8 @@ export interface HoloBinaryExpression extends HoloNode {
   operator: string; // +, -, *, /, ==, !=, <, >, <=, >=, &&, ||
   left: HoloExpression;
   right: HoloExpression;
+  /** Set on each `+` of a text in backticks: it joins texts, whatever its sides are. */
+  joinsText?: true;
 }
 
 export interface HoloUnaryExpression extends HoloNode {
@@ -689,6 +694,8 @@ export interface HoloMemberExpression extends HoloNode {
   object: HoloExpression;
   property: string;
   computed: boolean; // true for a[b], false for a.b
+  /** What stands between the brackets of a[b]. `property` is its text, or '' when it is worked out. */
+  index?: HoloExpression;
 }
 
 export interface HoloCallExpression extends HoloNode {
@@ -719,6 +726,13 @@ export interface HoloUpdateExpression extends HoloNode {
   operator: '++' | '--';
   argument: HoloExpression;
   prefix: boolean;
+}
+
+/** A small function, `x => x + 1` or `(a, b) => a + b`: what it gives is one expression. */
+export interface HoloFunctionExpression extends HoloNode {
+  type: 'FunctionExpression';
+  parameters: string[];
+  body: HoloExpression;
 }
 
 export interface HoloBindExpression extends HoloNode {

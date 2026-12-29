@@ -45,7 +45,7 @@ The program never holds the key, only a stand-in with nothing in it. When it cal
 - An operation that fails, or hands the key back, does not get its words or the key to the program.
 - **Beside a key, only copies of plain data go in and come out**: text, numbers, true, false, nothing, and lists and objects of these. Anything else is refused, because a key can hide in it, such as in a function or in bytes. A copy also means the operation cannot leave the key in something the program gave it, or change its answer later.
 - Each loan leaves two receipts on one chain, lent and returned, and a refused one leaves a refusal. They say who, which pointer, what for, how long and how it ended, never the key.
-- A function written in the program gets the stand-in, not the key.
+- A function written in the program never gets the key, at most the stand-in. One that calls the operation itself, such as `questions.map(q => ask(key, q))`, works while the block runs and is refused after it.
 
 ## What Remains After This Plan
 

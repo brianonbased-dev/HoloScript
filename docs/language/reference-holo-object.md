@@ -72,6 +72,22 @@ The looks are `color`, `scale`, `position`, `rotation`, `opacity`, `emissive`, `
 is left out whole, and new Studio says so. See the [proposal](../proposals/when-this-then-that.md)
 for the rules.
 
+The browser runtime runs the steps of `on_click` in full, and also tells the rest of the scene. A click
+or a tap on a thing is the event `click` of that thing, and then of each thing it is inside.
+`event.target` is the name of the one that was clicked and `event.point` is where:
+
+```holo
+object "Panel" {
+  geometry: "box"
+  object "Yes" { geometry: "box"  position: [0, 0, 1] }
+}
+on(Panel, "click") {
+  if (event.target === "Yes") { log("yes") }
+}
+```
+
+A press that moves is a drag and no click. The browser runtime does not follow pointing yet.
+
 
 ## On top of, and next to
 
