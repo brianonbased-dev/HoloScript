@@ -184,6 +184,7 @@ and graph shortest paths.
 
 ```ts
 import {
+  GPUContext,
   TropicalActivationTrait,
   TropicalShortestPaths,
   type TropicalCSRGraph,
@@ -198,7 +199,10 @@ const activations = tropicalAct.forward(new Float32Array([0.2, 0.9, 1.6]), {
 });
 
 // GPU + CPU-auto shortest paths
-const tropicalPaths = new TropicalShortestPaths(gpuContext, {
+const ctx = new GPUContext();
+await ctx.initialize();
+
+const tropicalPaths = new TropicalShortestPaths(ctx, {
   denseCpuThreshold: 128,
   sparseCpuThreshold: 256,
 });
