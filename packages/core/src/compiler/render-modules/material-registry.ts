@@ -366,10 +366,8 @@ export function massFor(material: Material, volume: number): number {
 }
 
 // ── material-pair reactions (objects reacting to OTHER objects) ────────────────
-/** Coefficient of restitution for a contact between two materials (geometric mean). */
-export function combineRestitution(a: Material, b: Material): number {
-  return Math.sqrt(Math.max(0, a.restitution) * Math.max(0, b.restitution));
-}
+// How two of them bounce is the physics' to say, and only there: the softer decides (restitutionOf
+// in @holoscript/engine's PhysicsWorldImpl.ts).
 /** Kinetic friction for a contact between two materials (geometric mean). */
 export function combineFriction(a: Material, b: Material): number {
   return Math.sqrt(Math.max(0, a.friction) * Math.max(0, b.friction));

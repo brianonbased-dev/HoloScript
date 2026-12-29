@@ -997,6 +997,11 @@ export class PhysicsWorldImpl implements IPhysicsWorld {
     return true;
   }
 
+  /** Of what a body lands on at once, these answer before the rest. Among themselves all keep their order. */
+  public askFirst(ids: ReadonlySet<string>): void {
+    this.bodiesArray.sort((a, b) => Number(ids.has(b.id)) - Number(ids.has(a.id)));
+  }
+
   public getBody(id: string): IRigidBodyState | undefined {
     const body = this.bodies.get(id);
     return body?.getState();

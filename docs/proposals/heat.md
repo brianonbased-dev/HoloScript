@@ -71,7 +71,7 @@ Tests take what is expected from the physics: heat is neither made nor lost betw
 - Other targets (Unity, Unreal, Quest) would not follow the words, and would have to say so.
 - Whether the house AI writes the words well is not known until it is tried.
 
-## Settled, and still open
+## Settled
 
 - **`clock`** is 1 unless said, because that is true (Joseph, 2026-12-28).
-- **`stays_at: true`** is easy to take for `stays_at: 400`. Studio says so when it is written that way. Another word may be better before this lands.
+- **`stays_at: true`** keeps its name (Harbor's desk, 2026-12-28). Written as `stays_at: 400` it does nothing, and whatever reads the scene warns and says what to write (`HS1014`). The scene still opens.

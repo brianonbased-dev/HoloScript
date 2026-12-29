@@ -119,6 +119,16 @@ describe('touching', () => {
     expect(heat.of(hot)).toBeCloseTo(70, 3);
     expect(heat.of(cold)).toBeCloseTo(70, 3);
   });
+  // Harbor's probe of 2026-12-28. Straight sums would have both at 70 at once.
+  it('a long step goes as far as many short ones would, and no further', () => {
+    const [hot, cold] = pair('material: "copper" temperature: 100', 'material: "copper" temperature: 40');
+    const heat = new Heat();
+    heat.update(scene(hot, cold), 1, { temperature: 70, clock: 60 });
+    // 0.055² / (1/2000 + 2 x 0.0275/385) = 4.71 watts a degree, between two of 1.12 kg of 385 each.
+    const expected = 70 + 30 * Math.exp((-4.71 * 60 * 2) / 431.2);
+    expect(heat.of(hot)).toBeGreaterThan(expected - 1);
+    expect(heat.of(hot)).toBeLessThan(expected + 0.5);
+  });
   it('as much goes over as the two and the joint let through', () => {
     const [hot, cold] = pair('material: "steel" temperature: 100', 'material: "stone" temperature: 0');
     const wide = 0.055 ** 2; // each is felt 2.5 mm further out than it is

@@ -91,6 +91,49 @@ describe('how it bounces', () => {
     expect(back('ice', 'rubber')).toBeGreaterThan(0.6);
   });
 
+  // Harbor's fault of 2026-12-28: a floor that is changed was made anew, behind the plain ground.
+  describe('and still does not once the scene is changed', () => {
+    const start = () => {
+      const plain = thing(new PlaneGeometry(1, 1), [0, 0, 0], [100, 100, 1]);
+      plain.children[0].rotation.x = -Math.PI / 2;
+      const [clay, one] = [floor({ madeOf: 'clay' }), thing(ball(), [0, 2.2, 0], [0.4, 0.4, 0.4], of('steel'))];
+      const [root, falling] = [new Scene().add(plain, clay, one), new Falling()];
+      let from = 2.2;
+      /** Drops it anew, from a hair higher each time, and says how much of the way it comes back. */
+      const drop = () => {
+        one.children[0].position.y = from += 0.01;
+        let [last, turned, top] = [Infinity, false, 0];
+        for (let i = 0; i < 96; i++) {
+          falling.update(root, 1 / 60);
+          const { y } = place(one);
+          if (y > last + 1e-4) turned = true;
+          if (turned) top = Math.max(top, y - 0.2);
+          last = y;
+        }
+        return top / 2;
+      };
+      return { root, plain, clay, drop };
+    };
+    it.each([['its grip', { madeOf: 'clay', physics: { type: 'static', friction: 0.501 } }], ['its stuff', { madeOf: 'foam', physics: { type: 'static', restitution: 0 } }]])('%s', (_what, said) => {
+      const { clay, drop } = start();
+      expect(drop()).toBeLessThan(0.02);
+      clay.children[0].userData = { body: body(said) };
+      expect(drop()).toBeLessThan(0.02);
+    });
+    it('its size', () => {
+      const { clay, drop } = start();
+      drop();
+      clay.children[0].scale.x += 1;
+      expect(drop()).toBeLessThan(0.02);
+    });
+    it('or when it is only put there later', () => {
+      const { root, clay, drop } = start();
+      root.remove(clay);
+      expect(drop()).toBeGreaterThan(0.2);
+      root.add(clay);
+      expect(drop()).toBeLessThan(0.02);
+    });
+  });
   it('what the scene says itself comes first', () => {
     const said = (restitution: number) => ({ rigidBody: { type: 'dynamic', restitution } });
     expect(comesBack({ ...said(0), madeOf: 'rubber' })).toBeLessThan(0.01);

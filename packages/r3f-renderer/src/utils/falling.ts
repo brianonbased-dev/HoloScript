@@ -215,9 +215,7 @@ export class Falling {
       this.stop();
       return;
     }
-    // The physics asks in this order: a floor of something answers before a plain ground that is level with it.
-    const says = ({ falls, bounce }: DrawnBody) => Number(!falls && bounce !== null);
-    for (const one of asOne(drawn).sort((a, b) => says(b) - says(a))) {
+    for (const one of asOne(drawn)) {
       const { mesh, falls } = one;
       here.add(mesh);
       const holder = falls ? (one.whole ?? mesh.parent) : null;
@@ -243,6 +241,9 @@ export class Falling {
       same = false;
     }
     if (!changed) return;
+    // A floor of something answers before a plain ground that is level with it, however late it was made.
+    const says = [...this.things.values()].filter(({ body, holder }) => !holder && body.bounce !== null);
+    this.world.askFirst(new Set(says.flatMap(({ ids }) => ids)));
     const ground = unseenGround([...this.things.values()].map(({ box, body }) => ({ box, falls: body.falls })));
     // The ground does not bob up and down with a thing that does.
     this.lay(same && ground !== null && this.ground !== null ? Math.min(ground, this.ground) : ground);
