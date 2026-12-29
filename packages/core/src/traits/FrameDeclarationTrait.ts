@@ -37,7 +37,7 @@
  * @D101-compatible pure language work
  */
 
-import type { FrameDeclarationContract } from '@holoscript/agent-protocol';
+import type { FrameDeclarationContract } from '@holoscript/agent-protocol/frame-declaration';
 import type { HSPlusNode } from './TraitTypes';
 
 // ─── Types ────────────────────────────────────────────────────────────────────

@@ -21,6 +21,11 @@ status: active
 - **On main since 2026-12-26:** keys masked before indexing; no default remote server; no built-in
   HoloScript folder layout; a "not here" answer; search without a downloaded model.
 - **With this change:** local tools split from networked ones (HABS.G.15).
+- **Weight (2026-12-27):** a change to the local door reaches 250 files, 2.7 MB, down from 2,249
+  files, 27.4 MB. The plan's limit is 250 files and 5 MB, so there is no room left; 144 of them are
+  core's trait lists. `src/local-weight.test.ts` holds it.
+- **Tests alone:** with no other package built, two test files still need one: the HoloScript scan
+  worker (core) and the self-improvement integration test (framework).
 - **In open PRs, not on main:** end-to-end seam test and cache fingerprint (#745); install crash (#667).
 - **Not started:** one contract module; field-drift test; copies removed by content hash; stale gate;
   the before-measurement; the sealed rerun; the compatibility package.

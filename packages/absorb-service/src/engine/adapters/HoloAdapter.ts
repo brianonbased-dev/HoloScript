@@ -696,7 +696,7 @@ export class HoloAdapter implements LanguageAdapter {
     this.coreLoadAttempted = true;
 
     try {
-      const mod = (await import('@holoscript/core/parser')) as unknown as {
+      const mod = (await import('@holoscript/core/parser/read')) as unknown as {
         parseHoloPartial?: HoloCoreSurface['parseHoloPartial'];
         parse?: HoloCoreSurface['parseHsplus'];
         default?: {
@@ -706,7 +706,7 @@ export class HoloAdapter implements LanguageAdapter {
       };
       const parseHoloPartial = mod.parseHoloPartial ?? mod.default?.parseHoloPartial;
       if (typeof parseHoloPartial !== 'function') {
-        this.coreLoadError = '@holoscript/core/parser does not export parseHoloPartial';
+        this.coreLoadError = '@holoscript/core/parser/read does not export parseHoloPartial';
         return null;
       }
       // The .hsplus (trait/brain) parser is core's `parse`. Optional — .hsplus falls back to
