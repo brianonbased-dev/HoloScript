@@ -16,6 +16,7 @@ import {
   type HoloObjectDecl,
   TraitCompositor,
   MATERIAL_PRESETS,
+  ownCall,
   type R3FMaterialProps,
 } from '@holoscript/core';
 import { bridgeCoreEventBus, emit, on } from '../events.js';
@@ -991,6 +992,8 @@ class BrowserRuntime implements HoloScriptRuntime {
   // detach the previous composition's handlers before attaching the new ones.
   private unsubscribeHandlers: (() => void) | null = null;
   private answersDeep = 0;
+  /** How many calls run in one another at this moment. */
+  private callsDeep = 0;
   private answersStopped = false;
   // Forwards core-bus traffic (where traits emit) onto this runtime's bus (where declared
   // hooks listen). Held so dispose can detach it.
@@ -2823,7 +2826,27 @@ class BrowserRuntime implements HoloScriptRuntime {
 
   /** `name(...)` runs the action of that name, or a function that every action is given. */
   private executeCall(expr: Record<string, unknown>, context: Record<string, unknown>): unknown {
-    const name = this.nameOf(expr.callee) ?? '';
+    const callee = expr.callee as Record<string, unknown>;
+    if (callee.type === 'MemberExpression') {
+      const place = this.placeInState(callee.object as Record<string, unknown>, context);
+      const value =
+        place === undefined
+          ? this.evaluateExpression(callee.object, context)
+          : this.getStatePath(place);
+      const key = String(
+        callee.index ? this.evaluateExpression(callee.index, context) : callee.property
+      );
+      const run = this.callOf(value, key);
+      if (run) {
+        const args = ((expr.arguments as unknown[]) ?? []).map((arg) =>
+          this.evaluateExpression(arg, context)
+        );
+        const result = this.attempt(key, () => run.apply(value, args));
+        if (place !== undefined && CHANGES_LIST.has(key)) this.setState(place, value);
+        return result;
+      }
+    }
+    const name = this.nameOf(callee) ?? '';
     const dot = name.lastIndexOf('.');
     if (dot < 0 && !this.composition?.logic.actions.has(name)) {
       const given = Object.hasOwn(context, name) ? context[name] : undefined;
@@ -2840,6 +2863,80 @@ class BrowserRuntime implements HoloScriptRuntime {
       { object, method: name.slice(dot + 1), arguments: expr.arguments },
       context
     );
+  }
+
+  /** The function that `value.key(...)` runs, or undefined when `value` has none of that name. */
+  private callOf(value: unknown, key: string): ((...args: unknown[]) => unknown) | undefined {
+    const own = ownCall(value, key);
+    if (own) return own;
+    if (!isHolder(value)) return undefined;
+    if (Array.isArray(value) && LIST_CALLS_WITH_FUNCTION.has(key)) {
+      return (use, ...rest) => {
+        if (typeof use !== 'function') throw new Error('it needs a function, such as x => x + 1');
+        // The list as it stood at the start, whatever the function does to it.
+        const items = [...value] as unknown as Record<string, (...args: unknown[]) => unknown>;
+        return items[key](use, ...rest);
+      };
+    }
+    // What else every list has is refused; `sort`, for one, would put 10 before 9.
+    if (Array.isArray(value) && !Object.hasOwn(value, key)) return undefined;
+    const kept = readKey(value, key);
+    return typeof kept === 'function' ? (kept as (...args: unknown[]) => unknown) : undefined;
+  }
+
+  /** Runs a call. One that fails is named and gives nothing, so the scene goes on. */
+  private attempt(name: string, run: () => unknown): unknown {
+    if (this.callsDeep >= MAX_CALLS_DEEP) throw new Error('a function calls itself without an end');
+    this.callsDeep++;
+    try {
+      return run();
+    } catch (error) {
+      if (this.callsDeep > 1) throw error;
+      const why = error instanceof Error ? error.message : String(error);
+      console.error(`[HoloScript] '${name}' could not be done: ${why}`);
+      return undefined;
+    } finally {
+      this.callsDeep--;
+    }
+  }
+
+  /** The function `x => ...` as a value. Its own names are its own; the rest are those around it. */
+  private makeFunction(
+    expr: Record<string, unknown>,
+    outer: Record<string, unknown>
+  ): (...args: unknown[]) => unknown {
+    return (...args) => {
+      const own: Record<PropertyKey, unknown> = {};
+      (expr.parameters as string[]).forEach((name, i) => (own[name] = args[i]));
+      const holderOf = (key: PropertyKey) =>
+        (Object.hasOwn(own, key) ? own : outer) as Record<PropertyKey, unknown>;
+      const inside = new Proxy(own, {
+        get: (_, key) => holderOf(key)[key],
+        set: (_, key, value) => {
+          holderOf(key)[key] = value;
+          return true;
+        },
+        getOwnPropertyDescriptor: (_, key) => Reflect.getOwnPropertyDescriptor(holderOf(key), key),
+      });
+      return this.attempt('=>', () => this.evaluateExpression(expr.body, inside));
+    };
+  }
+
+  /** The path in the state that a value is read from, or undefined when it is not from there. */
+  private placeInState(
+    expr: Record<string, unknown>,
+    context: Record<string, unknown>
+  ): string | undefined {
+    let root = expr;
+    while (root.type === 'MemberExpression') root = root.object as Record<string, unknown>;
+    if (root.type !== 'Identifier') return undefined;
+    const name = root.name as string;
+    const isState = name === 'state' && context.state === this.state;
+    if (!isState && (Object.hasOwn(context, name) || !Object.hasOwn(this.state, name))) {
+      return undefined;
+    }
+    const path = this.pathOf(expr, context);
+    return isState ? path?.split('.').slice(1).join('.') || undefined : path;
   }
 
   /** `x++` and `x--` give the value before the change; `++x` and `--x` the one after it. */
@@ -2978,7 +3075,14 @@ class BrowserRuntime implements HoloScriptRuntime {
         if (obj && typeof obj === 'object') {
           return readKey(obj, prop);
         }
+        // A text has a length, and its letters by number.
+        if (typeof obj === 'string' && (prop === 'length' || /^\d+$/.test(prop))) {
+          return (obj as unknown as Record<string, unknown>)[prop];
+        }
         return undefined;
+
+      case 'FunctionExpression':
+        return this.makeFunction(e, context);
 
       case 'BinaryExpression':
         const left = this.evaluateExpression(e.left, context);
@@ -3646,6 +3750,20 @@ const SELF = Symbol('self');
 
 /** After this many turns a loop is stopped, so a page does not hang. */
 const MAX_LOOP_TURNS = 10000;
+
+/**
+ * One call in another, this deep, is a function that calls itself without an end. Each one takes
+ * several of the page's own calls, and the page runs out of those before 1000.
+ */
+const MAX_CALLS_DEEP = 250;
+
+/** What a list does with a function. */
+const LIST_CALLS_WITH_FUNCTION = new Set(
+  'map forEach filter find findIndex some every reduce'.split(' ')
+);
+
+/** The calls that change the list they are written on. */
+const CHANGES_LIST = new Set('push pop shift unshift splice reverse'.split(' '));
 
 /** How a thing looks, which its steps can change. */
 const LOOKS = new Set(['color', 'emissive', 'emissiveIntensity', 'opacity']);

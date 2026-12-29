@@ -159,7 +159,7 @@ const OWN_CALLS: Record<string, Set<string>> = {
       ' '
     )
   ),
-  number: new Set(['toFixed', 'toString']),
+  number: new Set(['toFixed', 'toLocaleString', 'toString']),
 };
 
 type HoloFunction = (...args: HoloScriptValue[]) => HoloScriptValue | Promise<HoloScriptValue>;
@@ -236,11 +236,23 @@ function makeFunction(
   };
 }
 
+/**
+ * The host function behind `xs.push`, `name.trim` or `n.toFixed`, or undefined for any other name.
+ * Every runner asks here, so one list says what a program may run on a value.
+ */
+export function ownCall(
+  value: unknown,
+  key: string
+): ((...args: unknown[]) => unknown) | undefined {
+  if (!OWN_CALLS[Array.isArray(value) ? 'list' : typeof value]?.has(key)) return undefined;
+  return (value as Record<string, (...args: unknown[]) => unknown>)[key];
+}
+
 /** The function that `value.key(...)` runs, or undefined when `value` has none of that name. */
 function callOf(value: HoloScriptValue, key: string): HoloScriptValue {
   const isList = Array.isArray(value);
-  if (OWN_CALLS[isList ? 'list' : typeof value]?.has(key))
-    return (value as unknown as Record<string, HoloScriptValue>)[key];
+  const own = ownCall(value, key);
+  if (own) return own as unknown as HoloScriptValue;
   if (isList && Object.hasOwnProperty.call(LIST_CALLS_WITH_FUNCTION, key)) {
     const run = async (use: HoloScriptValue, ...rest: HoloScriptValue[]) => {
       if (typeof use !== 'function')
