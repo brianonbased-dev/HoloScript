@@ -54,6 +54,7 @@ import type {
   HoloUI,
   HoloUIElement,
   HoloUIProperty,
+  HoloPanel,
   HoloTransition,
   HoloTransitionProperty,
   HoloConditionalBlock,
@@ -226,6 +227,11 @@ export function getPropDefaults(parsedObject: unknown): Record<string, unknown> 
     : undefined;
 }
 
+/** The words a panel on the screen is made of. */
+const PANEL_KINDS = new Set(
+  'panel section text button slider checkbox dropdown color_picker'.split(' ')
+);
+
 export class HoloCompositionParser {
   private tokens: Token[] = [];
   private pos: number = 0;
@@ -308,6 +314,7 @@ export class HoloCompositionParser {
       let ast: HoloComposition;
       if (this.check('COMPOSITION')) {
         ast = this.parseComposition();
+        this.readAfterComposition(ast);
       } else {
         // Parse as implicit composition (no wrapper)
         ast = this.parseImplicitComposition();
@@ -782,7 +789,8 @@ export class HoloCompositionParser {
     } else if (this.check('ZONE')) {
       composition.zones.push(this.parseZone());
     } else if (this.check('UI')) {
-      composition.ui = this.parseUI();
+      const ui = this.parseUI(composition);
+      if (ui.elements.length || !composition.panels) composition.ui = ui;
     } else if (this.check('TRANSITION')) {
       composition.transitions.push(this.parseTransition());
     } else if (this.check('IF')) {
@@ -2023,9 +2031,57 @@ export class HoloCompositionParser {
   // UI (HUD overlay)
   // ===========================================================================
 
-  private parseUI(): HoloUI {
+  /**
+   * What stands after the closing bracket of the composition. Its panels are read; for the rest a
+   * warning says that it is not.
+   */
+  private readAfterComposition(composition: HoloComposition): void {
+    let unread: { word: string; loc: SourceLocation } | undefined;
+    for (this.skipStatementSeparators(); !this.isAtEnd(); this.skipStatementSeparators()) {
+      if (this.check('UI')) {
+        const loc = this.currentLocation();
+        const { found, end, warnings, problem } = this.tryRead(() => {
+          const before = this.warnings.length;
+          const found: Pick<HoloComposition, 'ui' | 'panels'> = {};
+          const ui = this.parseUI(found);
+          if (ui.elements.length) found.ui = ui;
+          return { found, end: this.pos, warnings: this.warnings.slice(before) };
+        });
+        if (found) {
+          this.pos = end!;
+          this.warnings.push(...warnings!);
+          composition.ui ??= found.ui;
+          if (found.panels) (composition.panels ??= []).push(...found.panels);
+          continue;
+        }
+        this.warnings.push({
+          message: `This "ui" is skipped, because it could not be read: ${problem}`,
+          loc,
+        });
+      } else {
+        const { value, type } = this.current();
+        unread ??= { word: value || type, loc: this.currentLocation() };
+      }
+      if (!this.check('LBRACE')) this.advance();
+      while (!this.check(['LBRACE', 'NEWLINE']) && !this.isAtEnd()) this.advance();
+      this.skipBlock();
+    }
+    // A file with a mistake in it may only seem to end early.
+    if (unread && !this.errors.length) {
+      this.warnings.push({
+        message: `Nothing from "${unread.word}" on is read, apart from panels: the composition ends before it`,
+        loc: unread.loc,
+      });
+    }
+  }
+
+  /** `ui { element "x" { ... } }`, or `ui Name { panel "Title" { ... } }`, whose panels go to `into`. */
+  private parseUI(into: Pick<HoloComposition, 'panels'>): HoloUI {
     const startLoc = this.currentLocation();
     this.expect('UI');
+    if (this.check('STRING')) this.advance();
+    else if (!this.check('LBRACE')) this.expectIdentifier();
+    this.skipNewlines();
     this.expect('LBRACE');
     this.skipNewlines();
 
@@ -2036,6 +2092,8 @@ export class HoloCompositionParser {
 
       if (this.check('ELEMENT')) {
         elements.push(this.parseUIElement());
+      } else if (this.isPanelStart() && PANEL_KINDS.has(this.current().value)) {
+        (into.panels ??= []).push(this.parsePanel());
       } else {
         this.error(`Expected 'element' in ui block, got ${this.current().type}`);
         this.advance();
@@ -2049,6 +2107,110 @@ export class HoloCompositionParser {
       type: 'UI',
       elements,
     };
+  }
+
+  /** `panel "Title" {`, `button "Reset" -> () {` and so on: a word of a panel and what it says. */
+  private isPanelStart(): boolean {
+    return /^\w+$/.test(this.current().value) && this.peek(1).type === 'STRING';
+  }
+
+  private parsePanel(): HoloPanel {
+    const start = this.currentLocation();
+    const kind = this.advance().value;
+    const label = this.expectString();
+    const panel: HoloPanel = {
+      type: 'Panel',
+      kind,
+      label,
+      properties: [],
+      handlers: [],
+      parts: [],
+    };
+    if (this.isArrow()) {
+      this.skipArrow();
+      this.keepPanelSteps('onClick', panel);
+    } else {
+      this.skipNewlines();
+      this.expect('LBRACE');
+      for (
+        this.skipBlockMemberSeparators();
+        !this.check('RBRACE') && !this.isAtEnd();
+        this.skipBlockMemberSeparators()
+      ) {
+        if (this.isPanelStart()) {
+          const part = this.parsePanel();
+          if (PANEL_KINDS.has(part.kind)) panel.parts.push(part);
+          else {
+            this.warnings.push({
+              message: `A panel has no "${part.kind}", so "${part.label}" is left out`,
+              loc: part.loc?.start,
+            });
+          }
+          continue;
+        }
+        const key = this.parsePropertyKey();
+        this.expect('COLON');
+        if (this.isFunctionStart()) this.keepPanelSteps(key, panel);
+        else panel.properties.push({ type: 'UIProperty', key, value: this.parseValue() });
+      }
+      this.expect('RBRACE');
+    }
+    panel.loc = { start, end: this.currentLocation() };
+    return panel;
+  }
+
+  /** `->` or `=>`. */
+  private isArrow(at = 0): boolean {
+    const { type } = this.peek(at);
+    return type === 'ARROW' || (type === 'MINUS' && this.peek(at + 1).type === 'GREATER');
+  }
+
+  private skipArrow(): void {
+    if (!this.match('ARROW')) this.pos += 2;
+  }
+
+  /** `(v) => ...`, or `() => ...`. */
+  private isFunctionStart(): boolean {
+    if (!this.check('LPAREN')) return false;
+    const { pos } = this;
+    this.skipParens();
+    const found = this.isArrow();
+    this.pos = pos;
+    return found;
+  }
+
+  /** The steps in `(v) => { ... }` or `() => value`. Steps that do not read are left out with a warning. */
+  private keepPanelSteps(event: string, into: HoloPanel): void {
+    const loc = this.currentLocation();
+    const { handler, end, problem } = this.tryRead(() => {
+      const parameters = this.parseParameterList();
+      if (this.isArrow()) this.skipArrow();
+      this.skipNewlines();
+      const body: HoloStatement[] = this.check('LBRACE')
+        ? this.parseBody()
+        : [{ type: 'ReturnStatement', value: this.parseExpression() }];
+      const handler: HoloEventHandler = { type: 'EventHandler', event, parameters, body };
+      return { handler, end: this.pos };
+    });
+    if (handler) {
+      this.pos = end!;
+      into.handlers.push(handler);
+      return;
+    }
+    this.warnings.push({
+      message: `What ${into.kind} "${into.label}" does is skipped, because it could not be read: ${problem}`,
+      loc,
+    });
+    this.skipParens();
+    if (this.isArrow()) this.skipArrow();
+    this.skipNewlines();
+    if (this.check('LBRACE')) return this.skipBlock();
+    for (let depth = 0; !this.isAtEnd(); this.advance()) {
+      const { type } = this.current();
+      if (depth === 0 && (type === 'NEWLINE' || type === 'RBRACE' || type === 'COMMA')) return;
+      if (/^L(PAREN|BRACE|BRACKET)$/.test(type)) depth++;
+      if (/^R(PAREN|BRACE|BRACKET)$/.test(type)) depth--;
+    }
   }
 
   private parseUIElement(): HoloUIElement {

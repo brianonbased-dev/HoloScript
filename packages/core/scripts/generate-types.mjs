@@ -671,6 +671,7 @@ export interface HoloComposition extends ASTNode {
   state?: any;
   templates: any[];
   objects: any[];
+  panels?: HoloPanel[];
   spatialGroups: any[];
   lights: any[];
   effects?: any;
@@ -701,6 +702,15 @@ export interface HoloTemplate extends ASTNode {
   type: 'Template';
   name: string;
   properties: any[];
+}
+
+export interface HoloPanel extends ASTNode {
+  type: 'Panel';
+  kind: string;
+  label: string;
+  properties: Array<{ key: string; value: any }>;
+  handlers: HoloEventHandler[];
+  parts: HoloPanel[];
 }
 
 export interface HoloObjectDecl extends ASTNode {

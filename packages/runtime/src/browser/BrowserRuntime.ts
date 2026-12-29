@@ -8,12 +8,14 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { ScenePanels } from './ScenePanels';
 import {
   parseHolo,
   parseHoloScriptPlus,
   type HoloComposition,
   type HoloEventHandler,
   type HoloObjectDecl,
+  type HoloPanel,
   TraitCompositor,
   MATERIAL_PRESETS,
   ownCall,
@@ -206,6 +208,7 @@ interface LoadedComposition {
   objects: ParsedObject[];
   imports: ModuleImport[];
   templates: Map<string, ParsedTemplate>;
+  panels?: HoloPanel[];
 }
 
 interface ModuleImport {
@@ -250,6 +253,8 @@ interface ParsedObject {
   metadata: Record<string, unknown>;
   /** Runtime properties bag for UI components and model configuration */
   properties?: Record<string, unknown>;
+  /** All that is written on it, with what its template says, for its steps and panels to use. */
+  written?: Record<string, unknown>;
   // Animation properties
   animation?: string;
   animationLoop?: boolean;
@@ -295,6 +300,16 @@ function readKey(value: object, key: string): unknown {
   if (shared && !Object.prototype.hasOwnProperty.call(value, key)) return undefined;
   return (value as Record<string, unknown>)[key];
 }
+
+/** One step into a value: a key of an object, an item of a list, or the length of a text. */
+function readPart(value: unknown, key: string): unknown {
+  if (typeof value === 'string' && key === 'length') return value.length;
+  return isHolder(value) ? readKey(value, key) : undefined;
+}
+
+const isPlainObject = (value: unknown) => typeof value === 'object' && !Array.isArray(value);
+
+const isNoValue = (value: unknown) => value === undefined || value === null || Number.isNaN(value);
 
 /** Whether a value has places of its own inside it, as a list or an object does. */
 function isHolder(value: unknown): value is object {
@@ -544,6 +559,10 @@ function extractFromHoloAST(source: HoloComposition): LoadedComposition {
       directiveLoop,
       reps,
       restTime,
+      written: structuredClone({
+        ...Object.fromEntries(parentTemplate?.properties ?? []),
+        ...Object.fromEntries((obj.properties ?? []).map(({ key, value }) => [key, value])),
+      }),
     });
 
     for (const child of obj.children ?? []) {
@@ -573,6 +592,7 @@ function extractFromHoloAST(source: HoloComposition): LoadedComposition {
     logic: extractLogicFromAST(ast, ownListeners),
     imports,
     templates,
+    panels: ast.panels,
   };
 }
 
@@ -995,6 +1015,9 @@ class BrowserRuntime implements HoloScriptRuntime {
   /** How many calls run in one another at this moment. */
   private callsDeep = 0;
   private answersStopped = false;
+  private panels: ScenePanels | null = null;
+  /** Set while a panel's text is worked out: whether a value it needs was not there. */
+  private readout: { missing: boolean } | null = null;
   // Forwards core-bus traffic (where traits emit) onto this runtime's bus (where declared
   // hooks listen). Held so dispose can detach it.
   private unbridgeCoreBus: (() => void) | null = null;
@@ -1321,6 +1344,7 @@ class BrowserRuntime implements HoloScriptRuntime {
 
       // Build scene from world
       this.buildScene();
+      this.buildPanels();
 
       emit('runtime:loaded', { composition: this.composition });
     } catch (error) {
@@ -1474,6 +1498,9 @@ class BrowserRuntime implements HoloScriptRuntime {
     // Remove from DOM
     this.renderer.domElement.remove();
 
+    this.panels?.dispose();
+    this.panels = null;
+
     // Cleanup UI components
     this.uiComponents.forEach((component) => component.dispose());
     this.uiComponents.clear();
@@ -1603,6 +1630,35 @@ class BrowserRuntime implements HoloScriptRuntime {
     for (const obj of this.composition.objects) {
       this.createSceneObject(obj);
     }
+  }
+
+  /** Puts the scene's panels on the page, in place of those of the scene before. */
+  private buildPanels(): void {
+    this.panels?.dispose();
+    this.panels = null;
+    const panels = this.composition?.panels;
+    if (!panels?.length || typeof document === 'undefined') return;
+    const start = ({ event, parameters, body }: HoloEventHandler, value?: unknown) =>
+      this.runAction(
+        { name: event, params: parameters.map(({ name }: { name: string }) => name), body },
+        [value]
+      );
+    this.panels = new ScenePanels(this.config.container || document.body, panels, {
+      run: (steps, value) => void start(steps, value),
+      read: (steps) => {
+        const readout = (this.readout = { missing: false });
+        try {
+          const value = start(steps);
+          return readout.missing || isNoValue(value) || isPlainObject(value)
+            ? undefined
+            : String(value);
+        } catch {
+          return undefined;
+        } finally {
+          this.readout = null;
+        }
+      },
+    });
   }
 
   /**
@@ -2892,6 +2948,10 @@ class BrowserRuntime implements HoloScriptRuntime {
       return run();
     } catch (error) {
       if (this.callsDeep > 1) throw error;
+      if (this.readout) {
+        this.readout.missing = true;
+        return undefined;
+      }
       const why = error instanceof Error ? error.message : String(error);
       console.error(`[HoloScript] '${name}' could not be done: ${why}`);
       return undefined;
@@ -3001,7 +3061,8 @@ class BrowserRuntime implements HoloScriptRuntime {
       return console[method](...args);
     }
 
-    console.warn('[HoloScript] Unknown method call:', obj, method);
+    if (this.readout) this.readout.missing = true;
+    else console.warn('[HoloScript] Unknown method call:', obj, method);
     return undefined;
   }
 
@@ -3133,6 +3194,10 @@ class BrowserRuntime implements HoloScriptRuntime {
   }
 
   private evaluateBinaryOp(op: string, left: unknown, right: unknown): unknown {
+    // A panel that says "undefined m", or picks a word on a value that is not there, says too much.
+    if (this.readout && NEEDS_BOTH.has(op) && [left, right].some(isNoValue)) {
+      this.readout.missing = true;
+    }
     switch (op) {
       case '+':
         return (left as number) + (right as number);
@@ -3178,7 +3243,15 @@ class BrowserRuntime implements HoloScriptRuntime {
     if ((part === 'position' || part === 'rotation') && /^[xyz]$/.test(axis ?? '')) {
       return obj[part][axis as 'x' | 'y' | 'z'];
     }
-    return readKey(obj.userData, propPath);
+    if (propPath === 'position' || propPath === 'rotation') {
+      const { x, y, z } = obj[propPath];
+      return [x, y, z];
+    }
+    const changed = readKey(obj.userData, propPath);
+    if (changed !== undefined) return changed;
+    return propPath
+      .split('.')
+      .reduce(readPart, (obj.userData.holoObject as ParsedObject | undefined)?.written);
   }
 
   /** A colour reads as it was written, so `this.color == "#cc3333"` can ask for it. */
@@ -3226,6 +3299,18 @@ class BrowserRuntime implements HoloScriptRuntime {
       obj.visible = Boolean(value);
     } else if (LOOKS.has(propPath)) {
       this.changeLook(obj, propPath, value);
+    }
+
+    // What is written on it in a block, `knob: { angle: 90 }`, changes in that block.
+    if (parts.length > 1) {
+      const last = parts.at(-1)!;
+      const block = parts
+        .slice(0, -1)
+        .reduce(readPart, (obj.userData.holoObject as ParsedObject | undefined)?.written);
+      if (isHolder(block)) {
+        (block as Record<string, unknown>)[last] = value;
+        return;
+      }
     }
 
     // Handle userData properties (like health, etc.)
@@ -3589,6 +3674,7 @@ class BrowserRuntime implements HoloScriptRuntime {
   }
 
   public update(delta: number): void {
+    this.panels?.tick(performance.now());
     if (this.isPaused) return;
 
     // Update physics
@@ -3756,6 +3842,9 @@ const MAX_LOOP_TURNS = 10000;
  * several of the page's own calls, and the page runs out of those before 1000.
  */
 const MAX_CALLS_DEEP = 250;
+
+/** What gives nothing true when one side of it is not there. */
+const NEEDS_BOTH = new Set('+ - * / % < > <= >='.split(' '));
 
 /** What a list does with a function. */
 const LIST_CALLS_WITH_FUNCTION = new Set(
