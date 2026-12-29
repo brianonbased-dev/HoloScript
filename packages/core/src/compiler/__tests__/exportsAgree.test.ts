@@ -374,6 +374,7 @@ describe.each(READERS)('%s', (target, read) => {
     expect(colour('color: "Red"')).toEqual([1, 0, 0]);
     expect(colour('color: "#808080"')).toEqual([0.216, 0.216, 0.216]);
     expect(colour('color: "#0a0a0a"')).toEqual([0.003, 0.003, 0.003]);
+    expect(colour('color: "#010101"')).toEqual([0, 0, 0]);
     expect(colour('material: { color: "#ff0033" }')).toEqual([1, 0, 0.033]);
     expect(colour('material: { baseColor: "#ff0033" }')).toEqual([1, 0, 0.033]);
     expect(colour('color: "#ff0033" material: { color: "#00ff00" }')).toEqual([1, 0, 0.033]);

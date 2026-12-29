@@ -19,6 +19,7 @@ import {
   type HoloSpatialGroup,
   TraitCompositor,
   MATERIAL_PRESETS,
+  everyday,
   ownCall,
   type R3FMaterialProps,
 } from '@holoscript/core';
@@ -2968,7 +2969,7 @@ class BrowserRuntime implements HoloScriptRuntime {
     const name = this.nameOf(callee) ?? '';
     const dot = name.lastIndexOf('.');
     if (dot < 0 && !this.composition?.logic.actions.has(name)) {
-      const given = Object.hasOwn(context, name) ? context[name] : undefined;
+      const given = Object.hasOwn(context, name) ? context[name] : everyday(name);
       if (typeof given === 'function') {
         return given(
           ...((expr.arguments as unknown[]) ?? []).map((arg) =>
@@ -3183,7 +3184,7 @@ class BrowserRuntime implements HoloScriptRuntime {
         // Check context first, then state
         if (Object.hasOwn(context, name)) return context[name];
         if (Object.hasOwn(this.state, name)) return this.state[name];
-        return undefined;
+        return this.thingCalled(name, context) ? undefined : everyday(name);
 
       case 'MemberExpression':
         // `door.position.x`, where the scene has a door and nothing nearer has its name

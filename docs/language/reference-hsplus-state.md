@@ -142,11 +142,11 @@ composition "Game" {
 
 In the steps of a `.holo` action or event, a call runs on the value it is written on.
 
-| On a | You can ask for |
-| ---- | --------------- |
-| number | `toFixed` `toLocaleString` `toString` |
-| text | `toUpperCase` `toLowerCase` `trim` `includes` `indexOf` `startsWith` `endsWith` `slice` `substring` `split` `replace`, and `length` or a letter by its number |
-| list | `push` `pop` `shift` `unshift` `splice` `slice` `concat` `includes` `indexOf` `join` `reverse`, and with a function `map` `forEach` `filter` `find` `findIndex` `some` `every` `reduce` |
+| On a   | You can ask for                                                                                                                                                                         |
+| ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| number | `toFixed` `toLocaleString` `toString`                                                                                                                                                   |
+| text   | `toUpperCase` `toLowerCase` `trim` `includes` `indexOf` `startsWith` `endsWith` `slice` `substring` `split` `replace`, and `length` or a letter by its number                           |
+| list   | `push` `pop` `shift` `unshift` `splice` `slice` `concat` `includes` `indexOf` `join` `reverse`, and with a function `map` `forEach` `filter` `find` `findIndex` `some` `every` `reduce` |
 
 ```holo
 on(Knob, "turned") {
@@ -156,6 +156,22 @@ on(Knob, "turned") {
 ```
 
 Any other name is refused. `toLocaleString()` writes a number the way the device's language does; give it a language, as in `n.toLocaleString("en-US")`, to always get the same.
+
+## Everyday Helpers
+
+Steps can use these by name, in the browser and in a program without a scene:
+
+| For                                         | You can write                                                                                                                                             |
+| ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| rounding                                    | `round(x)` `floor(x)` `ceil(x)`, or `Math.round(x)` and so on                                                                                             |
+| the smallest, the largest, without its sign | `min(a, b)` `max(a, b)` `abs(x)`                                                                                                                          |
+| chance                                      | `random()`, from 0 up to 1: `floor(random() * 6) + 1` throws a die                                                                                        |
+| more maths                                  | `Math.` with `sqrt` `cbrt` `pow` `hypot` `sign` `trunc` `sin` `cos` `tan` `asin` `acos` `atan` `atan2` `exp` `log` `log2` `log10`, and `Math.PI` `Math.E` |
+| time                                        | `Date.now()`, in thousandths of a second                                                                                                                  |
+| what is in a record                         | `Object.keys(o)` `Object.values(o)` `Object.entries(o)`, `Array.isArray(x)`                                                                               |
+| to and from text                            | `String(x)` `Number(t)` `parseInt(t)` `parseFloat(t)`, `JSON.stringify(o)` `JSON.parse(t)`                                                                |
+
+A name of your own comes first: with an action or a state called `round`, `round` is yours. `new Date()` and `max(...list)` are not understood; for a list write `list.reduce((a, b) => max(a, b))`.
 
 ## Panels on the Screen
 

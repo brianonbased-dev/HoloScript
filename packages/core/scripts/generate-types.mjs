@@ -7796,6 +7796,8 @@ export declare function ownCall(
   value: unknown,
   key: string
 ): ((...args: unknown[]) => unknown) | undefined;
+/** \`Math.floor\`, \`Date.now\`, \`round\`: the helper a program may use by that name, or undefined. */
+export declare function everyday(name: string): unknown;
 `;
 
 const finalMainDTS =

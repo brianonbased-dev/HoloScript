@@ -55,6 +55,7 @@ interface AgentRuntime {
   onEvent(event: string, data?: unknown): Promise<void>;
   think(prompt?: string): Promise<string>;
 }
+import { CONVERSIONS } from './everyday';
 import { resolveHoloValue } from './holo-value';
 import {
   handleShop,
@@ -349,6 +350,9 @@ export function createBuiltinsMap(
   builtins.set('min', (args): HoloScriptValue => Math.min(...args.map(Number)));
   builtins.set('max', (args): HoloScriptValue => Math.max(...args.map(Number)));
   builtins.set('random', (): HoloScriptValue => Math.random());
+  for (const [name, convert] of Object.entries(CONVERSIONS)) {
+    builtins.set(name, (args): HoloScriptValue => convert(...args) as HoloScriptValue);
+  }
 
   // ── String functions ─────────────────────────────────────────
   builtins.set('concat', (args): HoloScriptValue => args.map(String).join(''));
