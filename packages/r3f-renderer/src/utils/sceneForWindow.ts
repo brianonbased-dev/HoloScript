@@ -3,7 +3,7 @@
  * Pure: it returns a new tree and leaves the one it was given alone.
  *
  *   angles   the language's are degrees (docs/guides/objects.md); three.js wants radians
- *   planes   a plane with no angle lies flat as a floor, unless its own numbers make it a wall
+ *   planes   lie flat as a floor or stand as a wall, as core's planeLiesFlat has it
  *   cones    round, unless the scene says how many sides
  *   shadows  things that ask to cast one do, and then everything catches them; a scene whose
  *            environment asks for them (or refuses them) speaks for all that do not say
@@ -15,6 +15,7 @@
  *
  * Only HoloSceneIRRenderer does this. MeshNode on its own (old Studio's viewers) is unchanged.
  */
+import { Euler, Matrix4 } from 'three';
 import type { R3FNode } from '@holoscript/core';
 import { planeLiesFlat } from '@holoscript/core/compiler/scene-render-helpers';
 
@@ -23,6 +24,13 @@ type Props = Record<string, unknown>;
 const COMPILER_GROUND = '__ground';
 const FLAT = [-Math.PI / 2, 0, 0];
 const ROUND = 32;
+
+/** The turn that lays an upright plane down, and then turns it. */
+function laidThenTurned([x, y, z]: number[]): number[] {
+  const turn = new Matrix4().makeRotationFromEuler(new Euler(x, y, z));
+  const { x: a, y: b, z: c } = new Euler().setFromRotationMatrix(turn.multiply(new Matrix4().makeRotationX(FLAT[0])));
+  return [a, b, c];
+}
 /** The lights that three.js can cast a shadow from. */
 const CASTS = ['directionalLight', 'pointLight', 'spotLight'];
 
@@ -69,7 +77,7 @@ function meshProps(node: R3FNode, shadows: boolean, all: boolean): Props {
     const size = isGround ? numbers(props.args) : null;
     if (size) [props.width, props.height] = size;
     else if (planeLiesFlat(node.props)) {
-      props.rotation = FLAT;
+      props.rotation = turn?.length === 3 ? laidThenTurned(props.partsTurn as number[]) : FLAT;
       // The plane is drawn upright and laid down, so its depth is the third number, not the second.
       const scale = numbers(props.scale);
       if (scale?.length === 3) props.scale = [scale[0], scale[2], scale[1]];

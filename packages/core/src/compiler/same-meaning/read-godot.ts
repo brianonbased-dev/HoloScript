@@ -37,13 +37,15 @@ interface Node {
   name?: string;
   position: Vec3;
   degrees: Vec3;
+  /** Whether it turns about Y before X. */
+  yFirst?: boolean;
   scale: Vec3;
   look: Material;
   children: string[];
 }
 
-/** Godot turns about Z first, then X, then Y. */
-function turned([x, y, z]: Vec3): Placement['axes'] {
+/** Godot turns about Z first, then X, then Y. Told so, it turns about Z, then Y, then X. */
+function turned([x, y, z]: Vec3, yFirst: boolean): Placement['axes'] {
   const [a, b, c] = [x, y, z].map((degrees) => (degrees * Math.PI) / 180);
   const about = (axes: Placement['axes']): Placement => ({ axes, middle: [0, 0, 0] });
   const [sa, ca, sb, cb, sc, cc] = [a, b, c].flatMap((angle) => [Math.sin(angle), Math.cos(angle)]);
@@ -62,7 +64,8 @@ function turned([x, y, z]: Vec3): Placement['axes'] {
     [-sc, cc, 0],
     [0, 0, 1],
   ]);
-  return within(within(aboutY, aboutX), aboutZ).axes;
+  const last = yFirst ? within(aboutX, aboutY) : within(aboutY, aboutX);
+  return within(last, aboutZ).axes;
 }
 
 const NUMBER = String.raw`(-?[\d.]+(?:e[+-]?\d+)?)`;
@@ -182,6 +185,20 @@ export function readGodot(output: string): Reading {
       },
     ],
     [
+      /^(\w+)\.rotation_order = EULER_ORDER_XYZ$/,
+      (v) => {
+        get(nodes, v).yFirst = true;
+      },
+    ],
+    [
+      /^(\w+)\.mesh\.orientation = PlaneMesh\.FACE_Z$/,
+      (v) => {
+        const { mesh } = get(nodes, v);
+        if (mesh?.[0] !== 'plane') throw new UnreadableOutput(`${v} is stood up as a plane is`);
+        mesh[1] = [mesh[1][0], mesh[1][2], 0];
+      },
+    ],
+    [
       /^(\w+)\.add_child\((\w+)\)$/,
       (into, v) => {
         get(nodes, v);
@@ -202,8 +219,11 @@ export function readGodot(output: string): Reading {
 
   const reading: Reading = new Map();
   const visit = (outer: Placement) => (v: string) => {
-    const { mesh, name, position, degrees, scale, look, children } = get(nodes, v);
-    const own = within(outer, stretched({ axes: turned(degrees), middle: position }, scale));
+    const { mesh, name, position, degrees, yFirst = false, scale, look, children } = get(nodes, v);
+    const own = within(
+      outer,
+      stretched({ axes: turned(degrees, yFirst), middle: position }, scale)
+    );
     if (!mesh || name === undefined) throw new UnreadableOutput(`${v} has no mesh or no name`);
     if (reading.has(name)) throw new UnreadableOutput(`"${name}" is shown twice`);
     reading.set(name, { shape: mesh[0], placed: stretched(own, mesh[1]), ...look });

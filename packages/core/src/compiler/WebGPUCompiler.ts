@@ -25,6 +25,7 @@ import type {
   HoloDomainBlock,
 } from '../parser/HoloCompositionTypes';
 import { CompilerBase } from './CompilerBase';
+import { planeLiesFlat } from './ScenePlaces';
 import { resolveGeometry } from './render-modules/geometry-registry';
 import { resolveSkyboxColor } from './render-modules/skybox-registry';
 import { resolveGeometryRole } from './render-modules/geometry-purpose';
@@ -72,7 +73,7 @@ const WORLD: Place = {
 
 /**
  * A place given by the words of a thing that stands inside another. A turn is in
- * degrees, about Z first, then X, then Y, as the Godot and Unity exports have it.
+ * degrees, about Z first, then Y, then X, as Studio's window has it.
  */
 function within(
   { axes: [x, y, z], middle }: Place,
@@ -87,9 +88,9 @@ function within(
   const along = (v: Vec3): Vec3 =>
     [0, 1, 2].map((i) => v[0] * x[i] + v[1] * y[i] + v[2] * z[i]) as Vec3;
   const turned: Vec3[] = [
-    [cy * cz + sy * sx * sz, cx * sz, cy * sx * sz - sy * cz],
-    [sy * sx * cz - cy * sz, cx * cz, cy * sx * cz + sy * sz],
-    [sy * cx, -sx, cy * cx],
+    [cy * cz, cx * sz + sx * sy * cz, sx * sz - cx * sy * cz],
+    [-cy * sz, cx * cz - sx * sy * sz, sx * cz + cx * sy * sz],
+    [sy, -sx * cy, cx * cy],
   ];
   return {
     axes: turned.map((axis, i) => along(axis.map((n) => n * scale[i]) as Vec3)) as Place['axes'],
@@ -568,6 +569,15 @@ export class WebGPUCompiler extends CompilerBase {
     );
     this.dedent();
     this.emit('}');
+    // The same, standing: it faces +Z.
+    this.emit('function generateStandingPlaneVertices(width, height) {');
+    this.indent();
+    this.emit('const x = width / 2, y = height / 2;');
+    this.emit(
+      'return new Float32Array([-x,-y,0,0,0,1, x,-y,0,0,0,1, x,y,0,0,0,1, -x,-y,0,0,0,1, x,y,0,0,0,1, -x,y,0,0,0,1]);'
+    );
+    this.dedent();
+    this.emit('}');
     // --- Tessellated XY plane (facing +Z) for water: per-vertex wave displacement
     //     needs a dense grid; the flat 6-vertex quad above can only move 4 corners.
     if (this.hasWater) {
@@ -841,6 +851,15 @@ export class WebGPUCompiler extends CompilerBase {
     );
   }
 
+  private liesFlat(obj: HoloObjectDecl): boolean {
+    const prop = (key: string) => this.findObjProp(obj, key);
+    return planeLiesFlat({
+      rotation: prop('rotation'),
+      height: prop('height'),
+      scale: prop('scale') || prop('size'),
+    });
+  }
+
   /** The buffer that holds a place, as the four columns of a matrix. */
   private emitModelBuffer(v: string, { axes: [x, y, z], middle }: Place): void {
     this.emit(
@@ -1092,7 +1111,9 @@ export class WebGPUCompiler extends CompilerBase {
 
   private emitMeshObject(v: string, obj: HoloObjectDecl, meshType: string): void {
     const place = this.placeOf(obj);
-    this.emit(`const ${v}Vertices = ${this.geometryVertexDataFn(meshType, sizeOf(place))};`);
+    this.emit(
+      `const ${v}Vertices = ${this.geometryVertexDataFn(meshType, sizeOf(place), this.liesFlat(obj))};`
+    );
     this.emit(`const ${v}VBO = createBuffer(device, ${v}Vertices, GPUBufferUsage.VERTEX);`);
     this.emit(`const ${v}VertexCount = ${v}Vertices.length / 6;`);
 
@@ -1276,13 +1297,18 @@ export class WebGPUCompiler extends CompilerBase {
   private emitGroup(group: HoloSpatialGroup): void {
     const v = this.sanitizeName(group.name);
     this.emit(`// Spatial Group: ${this.escapeStringValue(group.name as string, 'TypeScript')}`);
-    const pos = group.properties.find((p) => p.key === 'position')?.value;
-    const [px, py, pz] = this.vec3Prop(group.name, 'position', pos, 0);
+    const prop = (key: string) => group.properties.find((p) => p.key === key)?.value;
+    const [px, py, pz] = this.vec3Prop(group.name, 'position', prop('position'), 0);
     this.emit(
       `const ${v}GroupXform = createBuffer(device, new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, ${px},${py},${pz},1]), GPUBufferUsage.UNIFORM);`
     );
     const around = this.around;
-    this.around = within(around, [px, py, pz]);
+    this.around = within(
+      around,
+      [px, py, pz],
+      this.vec3Prop(group.name, 'rotation', prop('rotation'), 0),
+      this.vec3Prop(group.name, 'scale', prop('scale'), 1, true)
+    );
     for (const obj of group.objects) this.emitObject(obj);
     if (group.groups) {
       for (const sub of group.groups) this.emitGroup(sub);
@@ -2266,7 +2292,11 @@ export class WebGPUCompiler extends CompilerBase {
     return [0, 0, 0];
   }
 
-  private geometryVertexDataFn(meshType: string, [wide, high, deep]: Vec3): string {
+  private geometryVertexDataFn(
+    meshType: string,
+    [wide, high, deep]: Vec3,
+    liesFlat: boolean
+  ): string {
     if (String(meshType).trim().toLowerCase() === 'capsule') {
       // The ends are as high as the thing is wide, so that they are round once scaled.
       const end = Math.max(Math.abs(wide), Math.abs(deep)) / 2 / Math.abs(high);
@@ -2274,7 +2304,10 @@ export class WebGPUCompiler extends CompilerBase {
     }
     // Resolution lives in the shared geometry registry (render-modules) so the shape
     // vocabulary grows as data, and physics/vfx/sim can resolve the same primitives.
-    return resolveGeometry(meshType).webgpuVertexFn;
+    const { kind, webgpuVertexFn } = resolveGeometry(meshType);
+    return kind === 'plane' && !liesFlat
+      ? 'generateStandingPlaneVertices(1.0, 1.0)'
+      : webgpuVertexFn;
   }
 
   private materialName(material: HoloValue | undefined): string | undefined {

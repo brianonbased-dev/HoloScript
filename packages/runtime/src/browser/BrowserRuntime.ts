@@ -16,11 +16,13 @@ import {
   type HoloEventHandler,
   type HoloObjectDecl,
   type HoloPanel,
+  type HoloSpatialGroup,
   TraitCompositor,
   MATERIAL_PRESETS,
   ownCall,
   type R3FMaterialProps,
 } from '@holoscript/core';
+import { planeLiesFlat } from '@holoscript/core/compiler/scene-render-helpers';
 import { bridgeCoreEventBus, emit, on } from '../events.js';
 import { isVRCapable } from '../device.js';
 import { PhysicsWorld } from '../physics/PhysicsWorld';
@@ -291,6 +293,17 @@ interface DirectiveState {
   gltf: unknown;
 }
 
+/** Turns a thing. The language's angles are degrees (docs/guides/objects.md), three.js wants radians. */
+function turn(thing: THREE.Object3D, rotation: ParsedObject['rotation']): void {
+  const { x, y, z } = rotation ?? {};
+  thing.rotation.set(
+    ...([x, y, z].map((n) => THREE.MathUtils.degToRad(n || 0)) as [number, number, number])
+  );
+}
+
+/** An angle as it was written: 45, not 45.00000000000001. */
+const inDegrees = (radians: number): number => Number(THREE.MathUtils.radToDeg(radians).toFixed(9));
+
 /** The names that lead to what every object shares, where a change would reach the page. */
 const SHARED_NAMES = new Set(['__proto__', 'constructor', 'prototype']);
 
@@ -442,12 +455,11 @@ function extractFromHoloAST(source: HoloComposition): LoadedComposition {
   // EXTRACT OBJECTS (inheriting from templates via "using" clause)
   // ═══════════════════════════════════════════════════════════════════════════
   const ownListeners: ActionDefinition[] = [];
-  const outermost = [
-    ...(ast.objects ?? []),
-    ...(ast.spatialGroups ?? []).flatMap(
-      (group: { objects?: HoloObjectDecl[] }) => group.objects ?? []
-    ),
+  const inGroup = (group: HoloSpatialGroup): HoloObjectDecl[] => [
+    ...(group.objects ?? []),
+    ...(group.groups ?? []).flatMap(inGroup),
   ];
+  const outermost = [...(ast.objects ?? []), ...(ast.spatialGroups ?? []).flatMap(inGroup)];
   // A name belongs to the outermost thing that has it. A thing inside another that finds its name
   // taken goes by both: `Lamp.Bulb`.
   const taken = new Set<string>(outermost.map(({ name }) => name));
@@ -476,6 +488,8 @@ function extractFromHoloAST(source: HoloComposition): LoadedComposition {
 
     const position = extractPosition(getProperty('position'));
     const scale = extractScale(getProperty('scale'));
+    const turned = getProperty('rotation');
+    const rotation = turned ? extractPosition(turned) : undefined;
 
     // Object color/geometry override template color/geometry
     const color = (getProperty('color') as string | undefined) || parentTemplate?.color;
@@ -544,6 +558,7 @@ function extractFromHoloAST(source: HoloComposition): LoadedComposition {
       parent,
       type: geometry || objType || 'box',
       position,
+      rotation,
       scale,
       color,
       model,
@@ -569,7 +584,34 @@ function extractFromHoloAST(source: HoloComposition): LoadedComposition {
       addObject(child, freeName(child.name, id), id);
     }
   };
-  for (const obj of outermost) addObject(obj, obj.name);
+  for (const obj of ast.objects ?? []) addObject(obj, obj.name);
+
+  // A group shows nothing itself. It moves, turns and sizes what is in it.
+  const addGroup = (group: HoloSpatialGroup, parent?: string): void => {
+    const written = Object.fromEntries(
+      (group.properties ?? []).map(({ key, value }: { key: string; value: unknown }) => [
+        key,
+        value,
+      ])
+    );
+    const id = taken.has(group.name) ? freeName(group.name, parent ?? 'group') : group.name;
+    taken.add(id);
+    objects.push({
+      id,
+      name: group.name,
+      parent,
+      type: 'group',
+      position: extractPosition(written.position),
+      rotation: extractPosition(written.rotation),
+      scale: extractScale(written.scale),
+      traits: [],
+      metadata: {},
+      written: structuredClone(written),
+    });
+    for (const obj of group.objects ?? []) addObject(obj, obj.name, id);
+    for (const inner of group.groups ?? []) addGroup(inner, id);
+  };
+  for (const group of ast.spatialGroups ?? []) addGroup(group);
 
   // Extract imports
   const imports: ModuleImport[] = [];
@@ -1675,7 +1717,7 @@ class BrowserRuntime implements HoloScriptRuntime {
     if (parent) {
       const { position, rotation, scale } = parent;
       standIn.position.set(position?.x || 0, position?.y || 0, position?.z || 0);
-      standIn.rotation.set(rotation?.x || 0, rotation?.y || 0, rotation?.z || 0);
+      turn(standIn, rotation);
       standIn.scale.set(scale?.x || 1, scale?.y || 1, scale?.z || 1);
       standIn.userData = { holoObject: parent };
       this.holderOf(parent).add(standIn);
@@ -1724,6 +1766,18 @@ class BrowserRuntime implements HoloScriptRuntime {
       return;
     }
 
+    if (type === 'group') {
+      const group = new THREE.Group();
+      group.position.set(obj.position.x, obj.position.y, obj.position.z);
+      turn(group, obj.rotation);
+      group.scale.set(obj.scale.x, obj.scale.y, obj.scale.z);
+      group.name = obj.id;
+      group.userData = { holoObject: obj };
+      this.holderOf(obj).add(group);
+      this.objectMap.set(obj.id, group);
+      return;
+    }
+
     // Create 3D object
     let geometry: THREE.BufferGeometry;
     switch (type) {
@@ -1737,6 +1791,7 @@ class BrowserRuntime implements HoloScriptRuntime {
         break;
       case 'plane':
         geometry = new THREE.PlaneGeometry(1, 1);
+        if (planeLiesFlat(obj.written ?? {})) geometry.rotateX(-Math.PI / 2);
         break;
       case 'cylinder':
         geometry = new THREE.CylinderGeometry(0.5, 0.5, 1, 32);
@@ -1852,7 +1907,7 @@ class BrowserRuntime implements HoloScriptRuntime {
 
     // Position, rotation, scale
     mesh.position.set(obj.position.x, obj.position.y, obj.position.z);
-    mesh.rotation.set(obj.rotation?.x || 0, obj.rotation?.y || 0, obj.rotation?.z || 0);
+    turn(mesh, obj.rotation);
     mesh.scale.set(obj.scale?.x || 1, obj.scale?.y || 1, obj.scale?.z || 1);
 
     mesh.name = obj.id;
@@ -1903,7 +1958,7 @@ class BrowserRuntime implements HoloScriptRuntime {
 
         // Position, rotation, scale
         model.position.set(obj.position?.x || 0, obj.position?.y || 0, obj.position?.z || 0);
-        model.rotation.set(obj.rotation?.x || 0, obj.rotation?.y || 0, obj.rotation?.z || 0);
+        turn(model, obj.rotation);
 
         const scale = obj.scale?.x || obj.scale || 1;
         if (typeof scale === 'number') {
@@ -3241,11 +3296,12 @@ class BrowserRuntime implements HoloScriptRuntime {
     if (part === 'visible') return obj.visible;
     if (LOOKS.has(propPath)) return this.readLook(obj, propPath);
     if ((part === 'position' || part === 'rotation') && /^[xyz]$/.test(axis ?? '')) {
-      return obj[part][axis as 'x' | 'y' | 'z'];
+      const now = obj[part][axis as 'x' | 'y' | 'z'];
+      return part === 'rotation' ? inDegrees(now) : now;
     }
     if (propPath === 'position' || propPath === 'rotation') {
       const { x, y, z } = obj[propPath];
-      return [x, y, z];
+      return propPath === 'rotation' ? [x, y, z].map(inDegrees) : [x, y, z];
     }
     const changed = readKey(obj.userData, propPath);
     if (changed !== undefined) return changed;
@@ -3284,14 +3340,23 @@ class BrowserRuntime implements HoloScriptRuntime {
     // Handle common 3D object properties
     const parts = propPath.split('.');
 
-    if (parts[0] === 'position') {
+    if (propPath === 'position' && isHolder(value)) {
+      const { x, y, z } = extractPosition(value);
+      obj.position.set(x, y, z);
+    } else if (propPath === 'rotation' && isHolder(value)) {
+      turn(obj, extractPosition(value));
+    } else if (propPath === 'scale' && isHolder(value)) {
+      const { x, y, z } = extractScale(value);
+      obj.scale.set(x, y, z);
+    } else if (parts[0] === 'position') {
       if (parts[1] === 'x') obj.position.x = value as number;
       else if (parts[1] === 'y') obj.position.y = value as number;
       else if (parts[1] === 'z') obj.position.z = value as number;
     } else if (parts[0] === 'rotation') {
-      if (parts[1] === 'x') obj.rotation.x = value as number;
-      else if (parts[1] === 'y') obj.rotation.y = value as number;
-      else if (parts[1] === 'z') obj.rotation.z = value as number;
+      const radians = THREE.MathUtils.degToRad(value as number);
+      if (parts[1] === 'x') obj.rotation.x = radians;
+      else if (parts[1] === 'y') obj.rotation.y = radians;
+      else if (parts[1] === 'z') obj.rotation.z = radians;
     } else if (parts[0] === 'scale') {
       const s = value as number;
       obj.scale.set(s, s, s);
@@ -3346,7 +3411,7 @@ class BrowserRuntime implements HoloScriptRuntime {
   private getPropertyValue(obj: THREE.Object3D, property: string): number {
     const parts = property.split('.');
     if (parts[0] === 'position') return getVec3Component(obj.position, parts[1]);
-    if (parts[0] === 'rotation') return getVec3Component(obj.rotation, parts[1]);
+    if (parts[0] === 'rotation') return inDegrees(getVec3Component(obj.rotation, parts[1]));
     if (parts[0] === 'scale') return obj.scale.x;
     return 0;
   }

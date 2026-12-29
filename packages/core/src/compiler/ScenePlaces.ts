@@ -86,15 +86,24 @@ function three(value: unknown, unsaid: Three, single = false): Three | null {
 }
 
 /**
- * Does this plane lie flat, as a floor? One with no turn does, unless its own numbers make it a
- * sign or a wall: [4, 2, 1] is 4 wide and 2 high, [20, 1, 20] is a floor.
+ * Does this plane lie flat, as a floor, before it is turned? Its own numbers say so first:
+ *
+ *   - [4, 2, 1] and [4, 2, 0.1] are 4 wide and 2 high: a sign or a wall, which stands;
+ *   - [20, 1, 20] is a floor, also when it is turned: with [180, 0, 0] it is a ceiling.
+ *
+ * Where they do not, one with no turn lies, and one with a turn stands until it is turned.
+ *
+ * This is the language's rule (docs/guides/objects.md, "Planes"). Whatever draws a plane follows it.
  */
 export function planeLiesFlat(props: Record<string, unknown>): boolean {
-  const turn = props.rotation;
-  if (Array.isArray(turn) && turn.every(isNumber)) return false;
   if (typeof props.height === 'number') return false;
-  const scale = Array.isArray(props.scale) && props.scale.every(isNumber) ? (props.scale as number[]) : null;
-  return !(scale?.length === 3 && scale[2] < scale[0] && scale[2] <= scale[1]);
+  const { scale, rotation } = props;
+  if (Array.isArray(scale) && scale.length === 3 && scale.every(isNumber)) {
+    const [wide, high, deep] = scale as number[];
+    if ((deep === 1 && high !== 1) || (deep < wide && deep <= high)) return false;
+    if (high <= 1 && wide > 1 && deep > 1) return true;
+  }
+  return !(Array.isArray(rotation) && rotation.every(isNumber));
 }
 
 function ring(radius: number, sides: unknown, at: (a: number, b: number) => Three): Three[] {

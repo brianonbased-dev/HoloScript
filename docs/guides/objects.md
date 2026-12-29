@@ -38,6 +38,36 @@ composition myObject {
 }
 ```
 
+A thing is sized first, then turned, then moved. It is turned about its z axis, then about its
+y axis, then about its x axis, so `rotation: [90, 45, 0]` turns it 45 degrees about y and then
+90 degrees about x. The axes are those of whatever it is in, not its own.
+
+### Planes
+
+A `plane` has no thickness. Its own numbers say whether it lies like a floor or stands like a wall:
+
+```holo
+geometry: "plane"
+
+scale: [20, 1, 20]      // a floor, 20 wide and 20 deep
+scale: [2, 0.5, 1]      // a sign, 2 wide and half a unit high. It faces +z
+width: 2  height: 0.5   // a sign, as it has a height
+scale: 6                // a floor: one with nothing else said lies flat
+```
+
+The number that would be its thickness is written as `1` or as something thin.
+
+A `rotation` turns it from there. When the numbers do not say, a plane that has a `rotation` stands
+before it is turned. These two are the same floor:
+
+```holo
+scale: [20, 1, 20]
+scale: [20, 20, 1]  rotation: [-90, 0, 0]
+```
+
+A plane is seen from one side: a floor from above, a sign from the front. A ceiling is a floor that
+is turned over, `scale: [20, 1, 20]  rotation: [180, 0, 0]`.
+
 ### Visual Properties
 
 ```hs

@@ -38,7 +38,7 @@ describe('WebGPU', () => {
     expect(output).not.toContain('axes: [');
   });
 
-  it('turns by degrees, about Z, then X, then Y', () => {
+  it('turns by degrees, about Z, then Y, then X', () => {
     const turned = (rotation: string) =>
       place(webgpu(`object "A" { mesh: "cube" rotation: ${rotation} scale: [1, 2, 3] }`), 'A');
     expect(turned('[90, 0, 0]')).toEqual([1, 0, 0, 0, 0, 0, 2, 0, 0, -3, 0, 0, 0, 0, 0, 1]);
@@ -46,7 +46,7 @@ describe('WebGPU', () => {
     expect(turned('[0, 0, 90]')).toEqual([0, 1, 0, 0, -2, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 1]);
     expect(turned('[90, 0, 90]')).toEqual([0, 0, 1, 0, -2, 0, 0, 0, 0, -3, 0, 0, 0, 0, 0, 1]);
     expect(turned('[0, 90, 90]')).toEqual([0, 1, 0, 0, 0, 0, 2, 0, 3, 0, 0, 0, 0, 0, 0, 1]);
-    expect(turned('[90, 90, 0]')).toEqual([0, 0, -1, 0, 2, 0, 0, 0, 0, -3, 0, 0, 0, 0, 0, 1]);
+    expect(turned('[90, 90, 0]')).toEqual([0, 1, 0, 0, 0, 0, 2, 0, 3, 0, 0, 0, 0, 0, 0, 1]);
   });
 
   it('writes a quarter turn exactly', () => {
@@ -59,6 +59,12 @@ describe('WebGPU', () => {
     const output = webgpu(`spatial_group "One" { position: [0, 0, 5] object "A" { mesh: "cube" } }
       spatial_group "Two" { position: [1, 0, 0] object "B" { mesh: "cube" } }`);
     expect(place(output, 'B').slice(12, 15)).toEqual([1, 0, 0]);
+  });
+
+  it('turns and sizes what is in a group with the group', () => {
+    const output = webgpu(`spatial_group "Out" { position: [0, 0, 5] rotation: [0, 90, 0] scale: 2
+      object "A" { mesh: "cube" position: [1, 0, 0] } }`);
+    expect(place(output, 'A')).toEqual([0, 0, -2, 0, 0, 2, 0, 0, 2, 0, 0, 0, 0, 0, 3, 1]);
   });
 
   it('warns of a turn that is no three numbers', () => {
@@ -167,6 +173,13 @@ describe('Godot', () => {
     expect(output).toContain('var A = Label3D.new()');
     expect(output).toContain('A.text = "say \\"hi\\""');
     expect(output).toContain('A.modulate = Color.html("#00ff00")');
+  });
+
+  it('turns and sizes a group', () => {
+    const output = godot('spatial_group "G" { rotation: [10, 20, 0] scale: 2 object "A" { geometry: "cube" } }');
+    expect(output).toContain('G.rotation_order = EULER_ORDER_XYZ');
+    expect(output).toContain('G.rotation_degrees = Vector3(10, 20, 0)');
+    expect(output).toContain('G.scale = Vector3(2, 2, 2)');
   });
 
   it('a light stays a light when it is given a shape', () => {

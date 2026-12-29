@@ -502,6 +502,7 @@ export class GodotCompiler extends CompilerBase {
       } else if (gdMesh === 'PlaneMesh') {
         const side = typeof size === 'number' ? size : 1;
         this.emit(`${varName}.mesh.size = Vector2(${side}, ${side})`);
+        if (this.planeStands(obj)) this.emit(`${varName}.mesh.orientation = PlaneMesh.FACE_Z`);
       } else if (gdMesh === 'CylinderMesh') {
         if ((geometry || meshType) === 'cone') this.emit(`${varName}.mesh.top_radius = 0`);
         this.emit(`${varName}.mesh.height = 1`);
@@ -562,9 +563,7 @@ export class GodotCompiler extends CompilerBase {
     const pos = this.findObjProp(obj, 'position');
     if (pos) this.emit(`${varName}.position = ${this.toVector3(pos)}`);
     const rot = this.findObjProp(obj, 'rotation');
-    if (rot && Array.isArray(rot)) {
-      this.emit(`${varName}.rotation_degrees = ${this.toVector3(rot)}`);
-    }
+    if (Array.isArray(rot)) this.emitTurn(varName, rot);
     const scale = this.findObjProp(obj, 'scale');
     if (scale && !roundCapsule) this.emit(`${varName}.scale = ${this.toVector3(scale)}`);
 
@@ -726,6 +725,10 @@ export class GodotCompiler extends CompilerBase {
     for (const prop of group.properties) {
       if (prop.key === 'position' && Array.isArray(prop.value)) {
         this.emit(`${varName}.position = ${this.toVector3(prop.value)}`);
+      } else if (prop.key === 'rotation' && Array.isArray(prop.value)) {
+        this.emitTurn(varName, prop.value);
+      } else if (prop.key === 'scale' && prop.value) {
+        this.emit(`${varName}.scale = ${this.toVector3(prop.value)}`);
       }
     }
 
@@ -926,6 +929,31 @@ export class GodotCompiler extends CompilerBase {
 
   private sanitizeName(name: string): string {
     return name.replace(/[^a-zA-Z0-9_]/g, '_');
+  }
+
+  /** Turns a node. Godot does so about Z, then X, then Y, and HoloScript about Z, then Y, then X. */
+  private emitTurn(varName: string, turn: HoloValue[]): void {
+    if (turn.filter(Boolean).length > 1) {
+      this.emit(`${varName}.rotation_order = EULER_ORDER_XYZ`);
+    }
+    this.emit(`${varName}.rotation_degrees = ${this.toVector3(turn)}`);
+  }
+
+  /**
+   * Does this plane stand up before it is turned (docs/guides/objects.md, "Planes")? Worked out here
+   * and not shared with the WebGPU export, so that the cross-target check can hold them together.
+   */
+  private planeStands(obj: HoloObjectDecl): boolean {
+    if (typeof this.findObjProp(obj, 'height') === 'number') return true;
+    const numbers = (value: unknown): number[] =>
+      Array.isArray(value) && value.every((n) => Number.isFinite(n)) ? value : [];
+    const isTurned = numbers(this.findObjProp(obj, 'rotation')).length > 0;
+    const size = numbers(this.findObjProp(obj, 'scale') || this.findObjProp(obj, 'size'));
+    if (size.length !== 3) return isTurned;
+    const [x, y, z] = size;
+    const isSign = z === 1 ? y !== 1 || x > 1 : z < x && z <= y;
+    const isFloor = x > 1 && z > 1 && y <= 1;
+    return isSign || (isTurned && !isFloor);
   }
 
   private toVector3(arr: HoloValue): string {
