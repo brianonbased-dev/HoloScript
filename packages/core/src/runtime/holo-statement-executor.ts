@@ -247,6 +247,9 @@ async function runStep(
         const val = await ctx.evaluateHoloExpression(stmt.expression, scopeOverride);
         return { result: { success: true, output: val } };
       }
+      case 'BorrowStatement':
+        // Nothing lends a key yet, so the block does not run: it must not run without one.
+        return failed('borrow cannot lend a key yet, so its block was not run');
       default:
         return failed(`Unknown stmt type: ${(stmt as { type?: string }).type}`);
     }
