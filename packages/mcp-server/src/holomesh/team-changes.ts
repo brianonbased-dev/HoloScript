@@ -174,18 +174,21 @@ const checkTask: Check = (before, ours, theirs) => {
   throw new TeamChangedError(`Task ${name} was just changed to ${t.status}${who}.`);
 };
 
-/** A bounty is claimed once and paid once, so its second change is never saved. */
-const checkBounty: Check = (before, ours, theirs) => {
-  if (!before || sameJson(ours, before) || sameJson(theirs, before)) return;
-  const { id, status } = (theirs ?? { ...(before as Bounty), status: 'removed' }) as Bounty;
-  throw new TeamChangedError(`Bounty ${id} was just changed to ${status} by someone else.`);
-};
+/** A bounty is claimed and paid once, a listing sold once. A second change is never saved. */
+const once =
+  (name: string): Check =>
+  (before, ours, theirs) => {
+    if (!before || sameJson(ours, before) || sameJson(theirs, before)) return;
+    const { id, status } = (theirs ?? { ...(before as Bounty), status: 'removed' }) as Bounty;
+    throw new TeamChangedError(`${name} ${id} was just changed to ${status} by someone else.`);
+  };
 
 /** What to save: `stored` with the change one request made from `before` to `ours`. */
 export function saveOnto(before: Team | undefined, ours: Team, stored: Team): Team {
   const merged = combine(before, ours, stored, {
     taskBoard: checkTask,
-    bounties: checkBounty,
+    bounties: once('Bounty'),
+    knowledgeListings: once('Listing'),
   }) as Team;
   const count = (team: Team) => team.members?.length ?? 0;
   if (

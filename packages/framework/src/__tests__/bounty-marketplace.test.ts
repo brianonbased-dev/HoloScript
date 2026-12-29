@@ -1,6 +1,10 @@
 import { describe, it, expect, vi } from 'vitest';
 import { BountyManager, type Bounty } from '../economy/BountyManager';
-import { KnowledgeMarketplace } from '../economy/KnowledgeMarketplace';
+import {
+  KnowledgeMarketplace,
+  type KnowledgeListing,
+  type PurchaseResult,
+} from '../economy/KnowledgeMarketplace';
 import { KnowledgeStore } from '../knowledge/knowledge-store';
 import type { StoredEntry } from '../knowledge/knowledge-store';
 import { defineAgent } from '../define-agent';
@@ -181,6 +185,33 @@ describe('KnowledgeMarketplace', () => {
     createdAt: new Date().toISOString(),
     authorAgent: 'alice',
     ...overrides,
+  });
+
+  it('works on the lists it is given, and those are all there is to store', () => {
+    const listings: KnowledgeListing[] = [];
+    const purchases: PurchaseResult[] = [];
+    const market = new KnowledgeMarketplace({}, listings, purchases);
+    const { listingId } = market.sellKnowledge(mockEntry(), 0.1, 'alice');
+    market.buyKnowledge(listingId, 'bob');
+    const [l, p] = JSON.parse(JSON.stringify([listings, purchases]));
+    const later = new KnowledgeMarketplace({}, l, p);
+    expect(later.purchaseHistory('bob')).toMatchObject([{ listingId, price: 0.1 }]);
+    expect(later.purchaseHistory('alice')).toEqual([]);
+    expect(later.buyKnowledge(listingId, 'carol').error).toBe('Listing is sold');
+  });
+
+  it('never gives out a listing id twice, also not in another marketplace', () => {
+    const ids = Array.from({ length: 200 }, () => {
+      return new KnowledgeMarketplace().sellKnowledge(mockEntry(), 1, 'alice').listingId;
+    });
+    expect(new Set(ids).size).toBe(200);
+    const random = vi.spyOn(Math, 'random');
+    for (const draw of [0.1, 0.1, 0.2]) random.mockReturnValueOnce(draw);
+    vi.spyOn(Date, 'now').mockReturnValue(1);
+    const market = new KnowledgeMarketplace();
+    const pair = ['a', 'b'].map((id) => market.sellKnowledge(mockEntry({ id }), 1, 'alice'));
+    vi.restoreAllMocks();
+    expect(pair[0].listingId).not.toBe(pair[1].listingId);
   });
 
   it('prices knowledge based on type, confidence, and reuse', () => {
