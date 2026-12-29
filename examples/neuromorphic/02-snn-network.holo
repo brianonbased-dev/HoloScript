@@ -235,8 +235,80 @@ scene SpikingNeuralNetwork {
   // DEMO CONTROLS
   // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
+  // A click on a button is told to DemoControls, with the button's name in event.target
   entity DemoControls {
     traits: [interactive];
+    position: [0, 1, 0.3]
+    object "initialize_network_button" {
+      @ui_panel(text: "Initialize network", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [-1.02, 0.63, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
+    object "forward_pass_button" {
+      @ui_panel(text: "Forward pass", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [0, 0.63, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
+    object "train_button" {
+      @ui_panel(text: "Train", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [1.02, 0.63, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
+    object "inference_button" {
+      @ui_panel(text: "Inference", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [-1.02, 0.21, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
+    object "adjust_stdp_button" {
+      @ui_panel(text: "Adjust stdp", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [0, 0.21, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
+    object "visualize_weights_button" {
+      @ui_panel(text: "Visualize weights", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [1.02, 0.21, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
+    object "save_network_button" {
+      @ui_panel(text: "Save network", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [-1.02, -0.21, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
+    object "load_network_button" {
+      @ui_panel(text: "Load network", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [0, -0.21, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
+    object "reset_network_button" {
+      @ui_panel(text: "Reset network", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [1.02, -0.21, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
+    object "benchmark_button" {
+      @ui_panel(text: "Benchmark", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [0, -0.63, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
   }
 
   // Demo 1: Initialize network

@@ -289,6 +289,7 @@ export const UIPanelTrait: TraitHandler = {
     renderCanvasText(canvas, text, bgColor, textColor, fontSize);
 
     const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
     texture.minFilter = THREE.LinearFilter;
     texture.magFilter = THREE.LinearFilter;
 
@@ -302,6 +303,11 @@ export const UIPanelTrait: TraitHandler = {
     });
     const panelMesh = new THREE.Mesh(planeGeometry, planeMaterial);
     panelMesh.name = context.object.name + '_uiPanel';
+    // On the front of the thing, not buried in it, and as large as it says whatever the thing's size.
+    const { geometry, scale } = context.object as THREE.Mesh;
+    geometry?.computeBoundingBox();
+    panelMesh.scale.set(1 / (scale.x || 1), 1 / (scale.y || 1), 1);
+    panelMesh.position.z = (geometry?.boundingBox?.max.z ?? 0) + 0.01 / (scale.z || 1);
     context.object.add(panelMesh);
 
     context.data.canvas = canvas;
