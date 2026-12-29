@@ -200,8 +200,10 @@ git objects) is not leaving.
 
 The issuer says which it is in the top-level `scope` member, which is covered by the hash:
 
-- `"scope": "portable"`: the receipt may leave the machine. It **MUST** carry a valid Ed25519
-  `integrity.signature`. An unsigned portable receipt is `INVALID_UNSIGNED_PORTABLE`.
+- `"scope": "portable"`: the receipt may leave the machine. It **MUST** carry both a valid Ed25519
+  `integrity.signature` and a valid ML-DSA-65 signature over the same canonical bytes (hybrid, [PR #714](https://github.com/brianonbased-dev/HoloScript/pull/714)).
+  An unsigned portable receipt is `INVALID_UNSIGNED_PORTABLE`. Verification fails closed: if either
+  signature is missing or invalid, the verifier **MUST NOT** report the portable receipt as `VALID`.
 - `"scope": "local-only"`: the receipt stays on the issuing machine. A signature is optional. An
   unsigned receipt is valid, and for any VALID local-only receipt the verifier's scope label is
   exactly `local-only`.
@@ -264,7 +266,7 @@ interpreted", and they never raise a level. An unknown evidence `kind` supports 
 4. The canonical hash matches `integrity.hash` (a raw non-integer number stops here, Section 8).
 5. If there is a signature, it verifies over the canonical bytes, and `issuer.public_key` (if
    given) is the same key.
-6. If `scope` is `portable`, a signature is present (Section 8.1).
+6. If `scope` is `portable`, both the Ed25519 signature and the ML-DSA-65 signature are present and valid; if either is missing or invalid, the receipt is not `VALID` (Section 8.1).
 7. Each claim's evidence is complete; the level each claim supports is worked out (Section 4: contract
    file matched, independence by signing keys, failed verdicts); each claim's `level` and the receipt's
    `claim_level` are not above it (Section 5).

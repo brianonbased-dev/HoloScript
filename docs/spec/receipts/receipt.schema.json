@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://holoscript.dev/schema/receipt/0.1.0-draft.2/receipt.schema.json",
   "title": "HoloScript receipt 0.1.0-draft.2 (introduced in PR #711)",
-  "description": "A receipt says what was proven, under which assumptions, and what wasn't. Shape only: the hash, the signature, and level consistency are checked by tools/receipt-verify/verify.mjs, not by this schema. Unknown top-level members are allowed so newer receipts stay readable; they are covered by the hash and never raise a level. Numbers in hashed content MUST be integers in +/-(2^53 - 1); decimals are written as strings (SPEC 8). A receipt with scope \"portable\" MUST carry an ed25519 signature (SPEC 8.1). HoloScript reads AER-1 receipts and never emits them; this schema is not AER-1.",
+  "description": "A receipt says what was proven, under which assumptions, and what wasn't. Shape only: the hash, the signature, and level consistency are checked by tools/receipt-verify/verify.mjs, not by this schema. Unknown top-level members are allowed so newer receipts stay readable; they are covered by the hash and never raise a level. Numbers in hashed content MUST be integers in +/-(2^53 - 1); decimals are written as strings (SPEC 8). A receipt with scope \"portable\" MUST carry both an Ed25519 signature and an ML-DSA-65 signature (SPEC 8.1; hybrid per https://github.com/brianonbased-dev/HoloScript/pull/714); verification fails closed if either is missing or invalid. HoloScript reads AER-1 receipts and never emits them; this schema is not AER-1.",
   "type": "object",
   "required": ["spec", "id", "scope", "subject", "issuer", "issued_at", "claim_level", "proven", "assumptions", "not_proven", "integrity"],
   "properties": {

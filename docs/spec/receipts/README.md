@@ -28,8 +28,9 @@ See [`tools/receipt-verify/README.md`](../../../tools/receipt-verify/README.md) 
 Every receipt has a subject (by hash), an issuer, a time, a `scope`, and three required parts:
 **proven** (each claim with its evidence kind), **assumptions**, and **not_proven** (an empty
 list must be stated in words; "unknown" is allowed). Claims sit on a ladder: integrity-only <
-executed < verified-against-contract < independently-reproduced. A `portable` receipt must be
-Ed25519-signed; an unsigned one is valid but labelled exactly `local-only`. Trust roots and key
+executed < verified-against-contract < independently-reproduced. A `portable` receipt **MUST** carry
+both an Ed25519 and an ML-DSA-65 signature ([PR #714](https://github.com/brianonbased-dev/HoloScript/pull/714)); verification fails closed if either is missing
+or invalid. An unsigned one is valid but labelled exactly `local-only`. Trust roots and key
 holders are TBD; the keys in the vectors are test-only. Decimals are written as strings. The
 verifier works out the highest level the recorded evidence supports and rejects any receipt that
 claims more. It re-runs nothing.

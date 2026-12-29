@@ -14,8 +14,9 @@ Two drafts, one folder:
    evidence kind), **assumptions** (environment, inputs, versions, trust roots, taken on faith), and
    **not_proven** (an explicit list, where an empty list must come with a sentence and "unknown" is
    allowed). Plus subject by content hash, issuer, time, and integrity (RFC 8785 canonical JSON with
-   integers only and decimals as strings, SHA-256, Ed25519 signature required when the receipt
-   leaves the machine). Four claim levels that only rise with
+   integers only and decimals as strings, SHA-256). When the receipt leaves the machine, it **MUST**
+   carry both an Ed25519 and an ML-DSA-65 signature ([PR #714](https://github.com/brianonbased-dev/HoloScript/pull/714)); verification fails closed if either is
+   missing or invalid. Four claim levels that only rise with
    evidence: integrity-only < executed < verified-against-contract < independently-reproduced. The
    offline, zero-dependency verifier refuses any level the evidence does not support.
 2. **Draft 2, the AER-1 reader** (`tools/receipt-verify/verify.mjs --aer1`, `tools/receipt-verify/vectors/aer1/`). It checks AER-1 receipts
@@ -162,6 +163,8 @@ Each was an open question in draft.1. **CoS ruling from the record, Dec 1** for 
   an Ed25519 signature; unsigned receipts are valid but labelled exactly `local-only`. Applied:
   required, hashed `scope` member (`local-only` | `portable`), "leaves the machine" defined in
   SPEC 8.1, new code `INVALID_UNSIGNED_PORTABLE`, scope label in output; 5 vectors.
+  CoS ruling Dec 29 (ask-edou7r, on CI ask-y2xa33): a portable receipt **MUST** carry both an Ed25519
+  and an ML-DSA-65 signature ([PR #714](https://github.com/brianonbased-dev/HoloScript/pull/714)); verification fails closed if either is missing or invalid.
 - **Q5, trust roots.** CoS ruling from the record, Dec 1: trust roots and key holders are TBD
   pending a keys decision by Joseph; no key minting, no real keys anywhere; test keys clearly
   labelled test-only and generated deterministically. Applied: SPEC 8.2 "Trust roots (TBD)";
