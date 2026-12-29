@@ -29,7 +29,11 @@ import {
   resetGraphRAGStateForTests,
   setGraphRAGState,
 } from './graph-search-tools';
-import { ABSORB_CODEBASE_LOAD_ERROR, ABSORB_HOLO_ABSORB_REPO_HINT } from './graph-rag-prerequisite';
+import {
+  ABSORB_HOLO_ABSORB_REPO_HINT,
+  describeGraphUnavailable,
+  type ChangesSinceRead,
+} from './graph-rag-prerequisite';
 import { absorbRootRefusal } from '../engine/absorb-root-policy';
 import {
   isOutsideGit,
@@ -6738,6 +6742,12 @@ async function ensureCachedGraph(options: { warmGraphRAG?: boolean } = {}): Prom
   stale?: boolean;
   coverage?: GraphCoverageStatus;
   graphUnavailableReceipt?: GraphUnavailableReceipt;
+  /**
+   * What the refused graph read, to name what changed. Only for a graph with authority
+   * pins, which a scan of the folder sets: files a caller sent in have none, and their
+   * names are not for whoever asks next.
+   */
+  refusedFileHashes?: Record<string, string>;
   warmJobId?: string;
 }> {
   if (cachedGraph) {
@@ -6870,6 +6880,8 @@ async function ensureCachedGraph(options: { warmGraphRAG?: boolean } = {}): Prom
         rootDir: memoryRootDir,
         stale: true,
         ...(coverage && { coverage }),
+        ...(memoryRootDirs.length === 1 &&
+          memoryGraph.rootAuthorityPins?.length && { refusedFileHashes: memoryFileHashes }),
         graphUnavailableReceipt: buildGraphUnavailableReceipt({
           reason,
           requestedPath: memoryRootDir,
@@ -7010,6 +7022,8 @@ async function ensureCachedGraph(options: { warmGraphRAG?: boolean } = {}): Prom
           rootDir: envelope.rootDir,
           stale: true,
           coverage,
+          ...(declaredDiskRoots.length === 1 &&
+            envelope.rootAuthorityPins?.length && { refusedFileHashes: envelope.fileHashes }),
           graphUnavailableReceipt: buildGraphUnavailableReceipt({
             reason,
             requestedPath: envelope.rootDir,
@@ -7081,21 +7095,44 @@ async function ensureCachedGraph(options: { warmGraphRAG?: boolean } = {}): Prom
  * Call this first so a nested package-slice index cannot answer as the
  * workspace language graph.
  */
-export async function refuseNestedWorkspaceSliceForSemanticTools(): Promise<{
-  error: string;
-  hint: string;
-  graphUnavailableReceipt: GraphUnavailableReceipt;
-} | null> {
+export async function refuseNestedWorkspaceSliceForSemanticTools(): Promise<GraphRefusal | null> {
   const state = await ensureCachedGraph({ warmGraphRAG: false });
   if (state.graphUnavailableReceipt?.reason !== 'cache_root_mismatch') {
     return null;
   }
   resetGraphRAGState();
+  return graphRefusal(state);
+}
+
+/** What a tool replies when it has no graph it may answer from: why, and what to do. */
+function graphRefusal(state: Awaited<ReturnType<typeof ensureCachedGraph>>): GraphRefusal {
+  const { graphUnavailableReceipt: receipt, rootDir, refusedFileHashes: read, coverage } = state;
+  let changes: ChangesSinceRead | undefined;
+  if (receipt && receipt.reason !== 'cache_root_mismatch' && rootDir && read) {
+    const now = buildGraphFileHashFreshnessStatus(rootDir, read);
+    changes = [
+      { what: 'edited', count: now.modifiedFileCount, files: now.modifiedFileSample },
+      { what: 'gone', count: now.deletedFileCount, files: now.deletedFileSample },
+    ];
+    // A capped read leaves files out on purpose.
+    if (!coverage?.cappedByMaxFiles)
+      changes.push({
+        what: 'not read yet',
+        count: coverage?.missingGraphFiles ?? 0,
+        files: coverage?.missingGraphFileSample ?? [],
+      });
+  }
   return {
-    error: ABSORB_CODEBASE_LOAD_ERROR,
+    error: describeGraphUnavailable(receipt, changes),
     hint: ABSORB_HOLO_ABSORB_REPO_HINT,
-    graphUnavailableReceipt: state.graphUnavailableReceipt,
+    ...(receipt && { graphUnavailableReceipt: receipt }),
   };
+}
+
+interface GraphRefusal {
+  error: string;
+  hint: string;
+  graphUnavailableReceipt?: GraphUnavailableReceipt;
 }
 
 /**
@@ -7108,11 +7145,14 @@ export async function refuseNestedWorkspaceSliceForSemanticTools(): Promise<{
 export async function ensureCachedGraphRAGStateFromCodebaseTools(): Promise<{
   loaded: boolean;
   graphRAGReady: boolean;
+  /** Set when the project was read, but may not be answered from. */
+  refusal?: GraphRefusal;
   warmJobId?: string;
 }> {
   const state = await ensureCachedGraph({ warmGraphRAG: true });
   return {
     loaded: state.loaded,
+    ...(state.graphUnavailableReceipt && { refusal: graphRefusal(state) }),
     graphRAGReady: isGraphRAGReady(),
     ...(state.warmJobId && { warmJobId: state.warmJobId }),
     ...(!state.warmJobId && graphRAGWarmJobId && { warmJobId: graphRAGWarmJobId }),
@@ -10490,11 +10530,7 @@ async function handleQuery(args: Record<string, unknown>): Promise<unknown> {
   const graphState = await ensureCachedGraph();
   if (!graphState.loaded) {
     return {
-      error: ABSORB_CODEBASE_LOAD_ERROR,
-      hint: ABSORB_HOLO_ABSORB_REPO_HINT,
-      ...(graphState.graphUnavailableReceipt && {
-        graphUnavailableReceipt: graphState.graphUnavailableReceipt,
-      }),
+      ...graphRefusal(graphState),
       ...(graphState.coverage && { coverage: graphState.coverage }),
     };
   }
@@ -10670,11 +10706,7 @@ async function handleImpact(args: Record<string, unknown>): Promise<unknown> {
   const graphState = await ensureCachedGraph();
   if (!graphState.loaded) {
     return {
-      error: ABSORB_CODEBASE_LOAD_ERROR,
-      hint: ABSORB_HOLO_ABSORB_REPO_HINT,
-      ...(graphState.graphUnavailableReceipt && {
-        graphUnavailableReceipt: graphState.graphUnavailableReceipt,
-      }),
+      ...graphRefusal(graphState),
       ...(graphState.coverage && { coverage: graphState.coverage }),
     };
   }
@@ -10858,7 +10890,7 @@ async function handleDetectDrift(args: Record<string, unknown>): Promise<unknown
   if (driftRootRefusal) return { error: 'rootDir_not_allowed', message: driftRootRefusal };
   const graphState = await ensureCachedGraph();
   if (!graphState.loaded) {
-    return { error: ABSORB_CODEBASE_LOAD_ERROR, hint: ABSORB_HOLO_ABSORB_REPO_HINT };
+    return graphRefusal(graphState);
   }
 
   const rootDir = args.rootDir as string;
@@ -11919,8 +11951,10 @@ async function handleResolveSymbol(args: Record<string, unknown>): Promise<unkno
   //    Previously this handler was federated-only, so a transient orchestrator
   //    outage ("fetch failed") returned zero results despite a fully loaded graph.
   const localResults: Array<Record<string, unknown>> = [];
+  let localProblem: string | undefined;
   try {
     const graphState = await ensureCachedGraph();
+    if (!graphState.loaded) localProblem = graphRefusal(graphState).error;
     if (graphState.loaded && cachedGraph) {
       const { matchMode, results } = cachedGraph.searchSymbolsByName(symbolName, { limit });
       for (const sym of results) {
@@ -11957,7 +11991,10 @@ async function handleResolveSymbol(args: Record<string, unknown>): Promise<unkno
       symbolName,
       results: [],
       ...(federatedError && { federatedError }),
-      hint: 'No local match; ensure the graph is absorbed (holo_graph_status) or the symbol name is correct.',
+      ...(localProblem && { localProblem }),
+      hint: localProblem
+        ? 'This project was not searched, so the name may well be in it. See localProblem.'
+        : 'No local match; ensure the graph is absorbed (holo_graph_status) or the symbol name is correct.',
     };
   }
 
@@ -11966,6 +12003,7 @@ async function handleResolveSymbol(args: Record<string, unknown>): Promise<unkno
     results,
     counts: { local: localResults.length, federated: federatedResults.length },
     ...(federatedError && { federatedError }),
+    ...(localProblem && { localProblem }),
   };
 }
 

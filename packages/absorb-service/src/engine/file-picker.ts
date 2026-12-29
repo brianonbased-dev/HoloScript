@@ -5,6 +5,7 @@
  */
 import { QUESTION_FILLER, wordRoots } from './HybridRetrieval';
 import type { ProjectWords } from './is-it-here';
+import type { FileFingerprint } from './SearchIndex';
 import type { ExternalSymbolDefinition } from './types';
 
 export interface PickedFile {
@@ -12,7 +13,7 @@ export interface PickedFile {
   entry: number;
   /** Share of the best possible match, 0 to 1 */
   score: number;
-  /** Text files that hold exactly the same */
+  /** Files that hold exactly the same */
   alsoIn?: string[];
 }
 
@@ -22,7 +23,7 @@ interface Known {
   language: string;
   roots: Set<string>;
   inPath: Set<string>;
-  /** Of a text file, to tell copies; code files are never folded. */
+  /** Of a text file, to tell copies; a code file needs its fingerprint for that. */
   text: string;
 }
 
@@ -81,7 +82,8 @@ export class FilePicker {
   pick(
     query: string,
     max: number,
-    filters: { language?: string; file?: string } = {}
+    filters: { language?: string; file?: string } = {},
+    fingerprint?: FileFingerprint
   ): PickedFile[] {
     const scores = new Map<number, number>();
     let most = 0;
@@ -107,12 +109,13 @@ export class FilePicker {
       const { entry, file, language, text } = this.files[at];
       if (filters.language && language !== filters.language) continue;
       if (filters.file && !file.includes(filters.file)) continue;
-      const first = text ? byText.get(text) : undefined;
+      const same = text || fingerprint?.(file);
+      const first = same ? byText.get(same) : undefined;
       if (first) first.alsoIn = [...(first.alsoIn ?? []), file];
       if (first || picked.length === max) continue;
       const one: PickedFile = { entry, score: score / most };
       picked.push(one);
-      if (text) byText.set(text, one);
+      if (same) byText.set(same, one);
     }
     return picked;
   }

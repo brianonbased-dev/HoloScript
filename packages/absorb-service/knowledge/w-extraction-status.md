@@ -26,8 +26,11 @@ status: active
   core's trait lists. `src/local-weight.test.ts` holds it.
 - **Tests alone:** with no other package built, two test files still need one: the HoloScript scan
   worker (core) and the self-improvement integration test (framework).
+- **Copies and changes (2026-12-27):** copied code takes one place in search (HABS.G.17). The stale
+  gate already refused after an edit, but said nothing had been read; it now names the files. Limit:
+  an edit that keeps a file's size and date is not seen, because git does not report it.
 - **In open PRs, not on main:** end-to-end seam test and cache fingerprint (#745); install crash (#667).
-- **Not started:** one contract module; field-drift test; copies removed by content hash; stale gate;
+- **Not started:** one contract module; field-drift test;
   the before-measurement; the sealed rerun; the compatibility package.
 - **Bar for the rerun:** accuracy no worse, citations at least 95% right, and 40% less context or 30%
   less time, with every planted fault caught.
