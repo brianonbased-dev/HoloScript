@@ -16,7 +16,7 @@
  *   - Objects with neuron traits -> NIR neuron nodes (LIF, CubaLIF, IF, LI)
  *   - Objects with synapse traits -> NIR connection nodes (Affine, Linear, Conv2d)
  *   - Objects with encoder traits -> NIR encoding subgraphs (Threshold + Affine)
- *   - Object hierarchy -> NIR edges (directed signal flow)
+ *   - connect statements -> NIR edges (or declaration-order auto-connect when no connect lines)
  *   - Templates -> Reusable NIR subgraph patterns
  *
  * Output: JSON serialization of NIR graph (compatible with nir.read()/nir.write())
@@ -32,6 +32,7 @@ import { CompilerBase } from './CompilerBase';
 import { ANSCapabilityPath, type ANSCapabilityPathValue } from '@holoscript/core-types/ans';
 import type {
   HoloComposition,
+  HoloConnection,
   HoloObjectDecl,
   HoloTemplate,
   HoloState,
@@ -45,6 +46,139 @@ import {
   getNIRTraitMapping,
   validateNIRGraph,
 } from './NIRTraitMap';
+import { NEUROMORPHIC_NIR_TRAITS } from '../traits/constants/neuromorphic-nir';
+import { isKnownTrait } from '../validation/KnownTraits';
+
+// =============================================================================
+// DIAGNOSTIC CODES & ERROR CLASS
+// =============================================================================
+
+/** NIR target: scene asks for neurons (or misspells an SNN word) and makes none. */
+export const NIR_NO_NEURONS_CODE = 'HS1037' as const;
+
+/** NIR target: a connect statement names an endpoint that is not an SNN part. */
+export const NIR_BAD_CONNECT_CODE = 'HS1038' as const;
+
+export type NIRErrorCode = typeof NIR_NO_NEURONS_CODE | typeof NIR_BAD_CONNECT_CODE;
+
+export class NIRCompileError extends Error {
+  readonly code: NIRErrorCode;
+  readonly objectName: string;
+  readonly line: number;
+
+  constructor(code: NIRErrorCode, objectName: string, line: number, message: string) {
+    super(message);
+    this.name = 'NIRCompileError';
+    this.code = code;
+    this.objectName = objectName;
+    this.line = line;
+  }
+}
+
+// =============================================================================
+// SNN TRAIT / SPELLING HELPERS
+// =============================================================================
+
+function normalizeSNNWord(raw: string): string {
+  return raw.replace(/^@/, '').trim().toLowerCase().replace(/-/g, '_');
+}
+
+function damerauLevenshtein(a: string, b: string): number {
+  const m = a.length;
+  const n = b.length;
+  const d: number[][] = Array.from({ length: m + 1 }, () => Array(n + 1).fill(0));
+  for (let i = 0; i <= m; i++) d[i][0] = i;
+  for (let j = 0; j <= n; j++) d[0][j] = j;
+
+  for (let i = 1; i <= m; i++) {
+    for (let j = 1; j <= n; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
+        d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+      }
+    }
+  }
+  return d[m][n];
+}
+
+function findMisspelledSNNWord(rawName: string): string | null {
+  const norm = normalizeSNNWord(rawName);
+  if (!norm || norm in NIR_TRAIT_MAP) return null;
+  if (isKnownTrait(norm)) return null;
+
+  let bestWord: string | null = null;
+  let bestDist = Infinity;
+
+  for (const word of NEUROMORPHIC_NIR_TRAITS) {
+    const maxDist = word.length <= 7 ? 1 : 2;
+    const dist = damerauLevenshtein(norm, word);
+    if (dist > 0 && dist <= maxDist && dist < bestDist) {
+      bestDist = dist;
+      bestWord = word;
+    }
+  }
+  return bestWord;
+}
+
+function isSNNLookingName(rawName: string): boolean {
+  const norm = normalizeSNNWord(rawName);
+  if (!norm) return false;
+  if (norm in NIR_TRAIT_MAP) return true;
+  return /^(snn_|nir_|spike_|loihi)/.test(norm) || /_neuron$/.test(norm);
+}
+
+function findClosestName(badName: string, candidates: Iterable<string>): string | null {
+  const normBad = badName.toLowerCase();
+  let best: string | null = null;
+  let bestDist = Infinity;
+  let first: string | null = null;
+
+  for (const cand of candidates) {
+    if (first === null) first = cand;
+    const dist = damerauLevenshtein(normBad, cand.toLowerCase());
+    if (dist < bestDist) {
+      bestDist = dist;
+      best = cand;
+    }
+  }
+  return best ?? first;
+}
+
+function extractTraitsListEntries(obj: HoloObjectDecl): Array<{ name: string; line: number }> {
+  const out: Array<{ name: string; line: number }> = [];
+  if (!obj.properties) return out;
+  for (const prop of obj.properties) {
+    if (prop.key !== 'traits' || !Array.isArray(prop.value)) continue;
+    const line = prop.loc?.start?.line ?? obj.loc?.start?.line ?? 1;
+    for (const entry of prop.value) {
+      if (typeof entry === 'string') {
+        out.push({ name: entry, line });
+      } else if (
+        entry &&
+        typeof entry === 'object' &&
+        'name' in entry &&
+        typeof (entry as { name?: unknown }).name === 'string'
+      ) {
+        out.push({ name: (entry as { name: string }).name, line });
+      }
+    }
+  }
+  return out;
+}
+
+function formatHS1038Message(
+  sceneName: string,
+  line: number,
+  badEndpoint: string,
+  snnObjectNames: Iterable<string>
+): string {
+  const suggestion = findClosestName(badEndpoint, snnObjectNames);
+  if (suggestion) {
+    return `In "${sceneName}" at line ${line}, connect names "${badEndpoint}", which is not a neuron part in this scene. Change "${badEndpoint}" to the name of an object that has an SNN word, such as "${suggestion}".`;
+  }
+  return `In "${sceneName}" at line ${line}, connect names "${badEndpoint}", which is not a neuron part in this scene. Add an SNN word such as @lif_neuron to the connected objects.`;
+}
 
 // =============================================================================
 // COMPILER OPTIONS
@@ -63,7 +197,7 @@ export interface NIRCompilerOptions {
   defaultNeuronSize?: number;
   /** Auto-generate Input/Output nodes (default: true) */
   autoGenerateBoundaryNodes?: boolean;
-  /** Auto-connect objects based on declaration order (default: true) */
+  /** Auto-connect objects based on declaration order when no connect lines are present (default: true) */
   autoConnect?: boolean;
 }
 
@@ -132,6 +266,10 @@ export class NIRCompiler extends CompilerBase {
     const encoderNodeIds: string[] = [];
     const decoderNodeIds: string[] = [];
 
+    // Map object name -> first/last generated NIR sub-node IDs for explicit connect lines
+    const snnObjectNodes = new Map<string, { firstNodeId: string; lastNodeId: string }>();
+    let askedForNeurons: { objectName: string; line: number; reasonWord: string } | null = null;
+
     // Add Input node
     if (this.options.autoGenerateBoundaryNodes) {
       const inputSize = this.inferInputSize(composition);
@@ -154,7 +292,58 @@ export class NIRCompiler extends CompilerBase {
     // Process objects - convert neuromorphic traits to NIR nodes
     if (composition.objects) {
       for (const obj of composition.objects) {
+        const objLine = obj.loc?.start?.line ?? composition.loc?.start?.line ?? 1;
+
+        // Inspect @ traits for misspelled SNN words or SNN intent
+        const collectedTraits = this.collectTraits(obj, templateMap);
+        for (const trait of collectedTraits) {
+          const traitName = typeof trait === 'string' ? trait : trait.name;
+          const traitLine =
+            (typeof trait !== 'string' && trait.line) || objLine;
+
+          if (getNIRTraitMapping(traitName)) {
+            if (!askedForNeurons) {
+              askedForNeurons = { objectName: obj.name, line: traitLine, reasonWord: traitName };
+            }
+          } else {
+            const closest = findMisspelledSNNWord(traitName);
+            if (closest) {
+              throw new NIRCompileError(
+                NIR_NO_NEURONS_CODE,
+                obj.name,
+                traitLine,
+                `In "${obj.name}" at line ${traitLine}, "@${traitName}" is not an SNN word, so this scene makes no neurons. Change it to @${closest}.`
+              );
+            }
+            if (isSNNLookingName(traitName) && !askedForNeurons) {
+              askedForNeurons = { objectName: obj.name, line: traitLine, reasonWord: traitName };
+            }
+          }
+        }
+
+        // Inspect plain property `traits: [...]` lists for misspelled or SNN-looking names
+        for (const entry of extractTraitsListEntries(obj)) {
+          const closest = findMisspelledSNNWord(entry.name);
+          if (closest) {
+            throw new NIRCompileError(
+              NIR_NO_NEURONS_CODE,
+              obj.name,
+              entry.line,
+              `In "${obj.name}" at line ${entry.line}, "${entry.name}" is not an SNN word, so this scene makes no neurons. Change it to @${closest}.`
+            );
+          }
+          if (isSNNLookingName(entry.name) && !askedForNeurons) {
+            askedForNeurons = { objectName: obj.name, line: entry.line, reasonWord: entry.name };
+          }
+        }
+
         const result = this.processObject(obj, templateMap);
+        if (result.nodes.length > 0) {
+          snnObjectNodes.set(obj.name, {
+            firstNodeId: result.nodes[0].id,
+            lastNodeId: result.nodes[result.nodes.length - 1].id,
+          });
+        }
         for (const node of result.nodes) {
           nodes[node.id] = node;
 
@@ -178,8 +367,39 @@ export class NIRCompiler extends CompilerBase {
       this.applyStateOverrides(nodes, composition.state);
     }
 
-    // Auto-connect sequential layers if enabled
-    if (this.options.autoConnect) {
+    // Explicit connect statements decide NIR wiring when present
+    const explicitConnections: HoloConnection[] = composition.connections ?? [];
+    const hasExplicitConnections = explicitConnections.length > 0;
+
+    if (hasExplicitConnections) {
+      const sceneName = composition.name || 'scene';
+      for (const conn of explicitConnections) {
+        const connLine = conn.loc?.start?.line ?? composition.loc?.start?.line ?? 1;
+        if (!conn.from || !snnObjectNodes.has(conn.from)) {
+          throw new NIRCompileError(
+            NIR_BAD_CONNECT_CODE,
+            sceneName,
+            connLine,
+            formatHS1038Message(sceneName, connLine, conn.from || '', snnObjectNodes.keys())
+          );
+        }
+        if (!conn.to || !snnObjectNodes.has(conn.to)) {
+          throw new NIRCompileError(
+            NIR_BAD_CONNECT_CODE,
+            sceneName,
+            connLine,
+            formatHS1038Message(sceneName, connLine, conn.to || '', snnObjectNodes.keys())
+          );
+        }
+        const sourceId = snnObjectNodes.get(conn.from)!.lastNodeId;
+        const targetId = snnObjectNodes.get(conn.to)!.firstNodeId;
+        const edgeExists = edges.some((e) => e.source === sourceId && e.target === targetId);
+        if (!edgeExists) {
+          edges.push({ source: sourceId, target: targetId });
+        }
+      }
+    } else if (this.options.autoConnect) {
+      // Auto-connect sequential layers when the scene has no connect lines
       const autoEdges = this.autoConnectLayers(
         nodes,
         encoderNodeIds,
@@ -188,6 +408,25 @@ export class NIRCompiler extends CompilerBase {
         decoderNodeIds
       );
       edges.push(...autoEdges);
+    }
+
+    // HS1037: scene asked for neurons, but no NIR nodes were produced
+    if (askedForNeurons !== null && snnObjectNodes.size === 0) {
+      const { objectName, line, reasonWord } = askedForNeurons;
+      if (getNIRTraitMapping(reasonWord)) {
+        throw new NIRCompileError(
+          NIR_NO_NEURONS_CODE,
+          objectName,
+          line,
+          `In "${objectName}" at line ${line}, this scene asks for neurons with "@${reasonWord}" but makes none for the selected target platforms. Include a compatible target platform or choose a supported SNN word such as @lif_neuron.`
+        );
+      }
+      throw new NIRCompileError(
+        NIR_NO_NEURONS_CODE,
+        objectName,
+        line,
+        `In "${objectName}" at line ${line}, this scene asks for neurons but makes none, because "${reasonWord}" is not a neuron word the SNN compiler reads. Write the neurons with @lif_neuron (or another SNN word) and wire them with connect.`
+      );
     }
 
     // Add Output node
@@ -200,25 +439,45 @@ export class NIRCompiler extends CompilerBase {
         metadata: { role: 'graph_output' },
       };
 
-      // Connect input to first encoder or first connection
-      const firstEncoderId = encoderNodeIds[0];
-      const firstConnectionId = connectionNodeIds[0];
-      if (firstEncoderId) {
-        // Find the first sub-node of the encoder
-        const firstSubNode = this.findFirstSubNode(firstEncoderId, nodes);
-        edges.push({ source: 'input', target: firstSubNode });
-      } else if (firstConnectionId) {
-        const firstSubNode = this.findFirstSubNode(firstConnectionId, nodes);
-        edges.push({ source: 'input', target: firstSubNode });
-      }
+      if (hasExplicitConnections) {
+        const targets = new Set(explicitConnections.map((c) => c.to));
+        const sources = new Set(explicitConnections.map((c) => c.from));
+        const entryObj =
+          explicitConnections.find((c) => !targets.has(c.from))?.from ??
+          explicitConnections[0].from;
+        const exitObj =
+          [...explicitConnections].reverse().find((c) => !sources.has(c.to))?.to ??
+          explicitConnections[explicitConnections.length - 1].to;
 
-      // Connect last decoder or last neuron to output
-      const lastDecoderId = decoderNodeIds[decoderNodeIds.length - 1];
-      const lastNeuronId = neuronNodeIds[neuronNodeIds.length - 1];
-      if (lastDecoderId) {
-        edges.push({ source: lastDecoderId, target: 'output' });
-      } else if (lastNeuronId) {
-        edges.push({ source: lastNeuronId, target: 'output' });
+        const entryNode = snnObjectNodes.get(entryObj)?.firstNodeId;
+        if (entryNode) {
+          edges.push({ source: 'input', target: entryNode });
+        }
+        const exitNode = snnObjectNodes.get(exitObj)?.lastNodeId;
+        if (exitNode) {
+          edges.push({ source: exitNode, target: 'output' });
+        }
+      } else {
+        // Connect input to first encoder or first connection
+        const firstEncoderId = encoderNodeIds[0];
+        const firstConnectionId = connectionNodeIds[0];
+        if (firstEncoderId) {
+          // Find the first sub-node of the encoder
+          const firstSubNode = this.findFirstSubNode(firstEncoderId, nodes);
+          edges.push({ source: 'input', target: firstSubNode });
+        } else if (firstConnectionId) {
+          const firstSubNode = this.findFirstSubNode(firstConnectionId, nodes);
+          edges.push({ source: 'input', target: firstSubNode });
+        }
+
+        // Connect last decoder or last neuron to output
+        const lastDecoderId = decoderNodeIds[decoderNodeIds.length - 1];
+        const lastNeuronId = neuronNodeIds[neuronNodeIds.length - 1];
+        if (lastDecoderId) {
+          edges.push({ source: lastDecoderId, target: 'output' });
+        } else if (lastNeuronId) {
+          edges.push({ source: lastNeuronId, target: 'output' });
+        }
       }
     }
 
@@ -258,9 +517,11 @@ export class NIRCompiler extends CompilerBase {
 
       // Merge object properties into trait config
       const config = { ...traitConfig };
-      for (const prop of obj.properties) {
-        if (!(prop.key in config) && prop.value !== null && prop.value !== undefined) {
-          config[prop.key] = prop.value as unknown;
+      if (obj.properties) {
+        for (const prop of obj.properties) {
+          if (!(prop.key in config) && prop.value !== null && prop.value !== undefined) {
+            config[prop.key] = prop.value as unknown;
+          }
         }
       }
 
@@ -291,8 +552,9 @@ export class NIRCompiler extends CompilerBase {
   private collectTraits(
     obj: HoloObjectDecl,
     templateMap: Map<string, HoloTemplate>
-  ): Array<string | { name: string; config: Record<string, unknown> }> {
-    const traits: Array<string | { name: string; config: Record<string, unknown> }> = [];
+  ): Array<string | { name: string; config: Record<string, unknown>; line?: number }> {
+    const traits: Array<string | { name: string; config: Record<string, unknown>; line?: number }> =
+      [];
 
     // Add template traits first
     if (obj.template && templateMap.has(obj.template)) {
@@ -302,7 +564,11 @@ export class NIRCompiler extends CompilerBase {
           if (typeof t === 'string') {
             traits.push(t);
           } else {
-            traits.push({ name: t.name, config: (t.config || {}) as Record<string, unknown> });
+            traits.push({
+              name: t.name,
+              config: (t.config || {}) as Record<string, unknown>,
+              line: t.loc?.start?.line,
+            });
           }
         }
       }
@@ -314,7 +580,11 @@ export class NIRCompiler extends CompilerBase {
         if (typeof t === 'string') {
           traits.push(t);
         } else {
-          traits.push({ name: t.name, config: (t.config || {}) as Record<string, unknown> });
+          traits.push({
+            name: t.name,
+            config: (t.config || {}) as Record<string, unknown>,
+            line: t.loc?.start?.line,
+          });
         }
       }
     }

@@ -28,6 +28,7 @@
  */
 
 import { VR_TRAITS } from '../constants';
+import { NEUROMORPHIC_NIR_TRAITS } from './constants/neuromorphic-nir';
 
 /**
  * Native2D / panel reactive-composition trait names.
@@ -122,6 +123,7 @@ export function buildKnownTraitSet(
     ...NATIVE2D_TRAITS,
     ...CODE_GRAPH_TRAITS,
     ...RUNTIME_DIRECTIVE_TRAITS,
+    ...NEUROMORPHIC_NIR_TRAITS,
     ...extras.flat(),
   ]);
 }

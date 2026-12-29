@@ -880,3 +880,6 @@ export {
 
 // Atmosphere, Sky & Environment Rendering (A-009 corona_simulation)
 export { ATMOSPHERE_SKY_TRAITS, type AtmosphereSkyTraitName } from './atmosphere-sky';
+
+// Neuromorphic NIR compiler traits (15 traits — kept in sync with NIRTraitMap.ts)
+export { NEUROMORPHIC_NIR_TRAITS, type NeuromorphicNIRTraitName } from './neuromorphic-nir';
