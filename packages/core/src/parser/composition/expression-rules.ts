@@ -256,8 +256,9 @@ function parsePostfixExpr(api: ExpressionParserApi): HoloExpression {
     } else if (api.match('LBRACKET')) {
       const index = parseExpression(api);
       api.expect('RBRACKET');
-      const property = api.expressionToString(index);
-      expr = { type: 'MemberExpression', object: expr, property, computed: true };
+      const property =
+        index.type === 'Literal' ? String(index.value) : api.expressionToString(index);
+      expr = { type: 'MemberExpression', object: expr, property, computed: true, index };
     } else if (api.match('LPAREN')) {
       const args = parseArgumentList(api);
       expr = { type: 'CallExpression', callee: expr, arguments: args };
@@ -281,6 +282,11 @@ function parsePostfixExpr(api: ExpressionParserApi): HoloExpression {
   }
 
   return expr;
+}
+
+/** Whether a[b] stands anywhere in `a.b.c`. */
+export function hasIndex(expr: HoloExpression): boolean {
+  return expr.type === 'MemberExpression' && (expr.computed || hasIndex(expr.object));
 }
 
 function parseArgumentList(api: ExpressionParserApi): HoloExpression[] {

@@ -141,6 +141,7 @@ function checkStatement(statement: HoloStatement, known: KnownNames, hook: strin
   switch (statement.type) {
     case 'Assignment': {
       const target = statement.target;
+      if (statement.place) refuse(`${hook} assigns to a computed member ([...]), which it cannot`);
       if (!NAME_PATH.test(target)) refuse(`${hook} cannot assign to "${target}"`);
       const [head, ...rest] = target.split('.');
       if (head === 'state') {
