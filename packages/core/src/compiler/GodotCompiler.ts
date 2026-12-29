@@ -501,7 +501,11 @@ export class GodotCompiler extends CompilerBase {
         this.emit(`${varName}.mesh.size = ${this.toVector3(size)}`);
       } else if (gdMesh === 'PlaneMesh') {
         const side = typeof size === 'number' ? size : 1;
-        this.emit(`${varName}.mesh.size = Vector2(${side}, ${side})`);
+        const [wide, high] = ['width', 'height'].map((word) => {
+          const long = this.findObjProp(obj, word);
+          return typeof long === 'number' ? long : side;
+        });
+        this.emit(`${varName}.mesh.size = Vector2(${wide}, ${high})`);
         if (this.planeStands(obj)) this.emit(`${varName}.mesh.orientation = PlaneMesh.FACE_Z`);
       } else if (gdMesh === 'CylinderMesh') {
         if ((geometry || meshType) === 'cone') this.emit(`${varName}.mesh.top_radius = 0`);

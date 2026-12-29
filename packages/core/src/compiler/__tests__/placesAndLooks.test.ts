@@ -67,6 +67,15 @@ describe('WebGPU', () => {
     expect(place(output, 'A')).toEqual([0, 0, -2, 0, 0, 2, 0, 0, 2, 0, 0, 0, 0, 0, 3, 1]);
   });
 
+  it('has a plane as wide and high as it says, and stands one that has a height', () => {
+    const plane = (words: string) =>
+      /const AVertices = (.*);/.exec(webgpu(`object "A" { mesh: "plane" ${words} }`))![1];
+    expect(plane('width: 20 height: 10')).toBe('generateStandingPlaneVertices(20, 10)');
+    expect(plane('width: 20')).toBe('generatePlaneVertices(20, 1.0)');
+    expect(plane('size: [4, 2, 1]')).toBe('generateStandingPlaneVertices(1.0, 1.0)');
+    expect(plane('')).toBe('generatePlaneVertices(1.0, 1.0)');
+  });
+
   it('warns of a turn that is no three numbers', () => {
     expect(webgpu('object "A" { mesh: "cube" rotation: "left" }')).toContain(
       '// WARNING: the rotation of "A" is not three numbers'
@@ -173,6 +182,12 @@ describe('Godot', () => {
     expect(output).toContain('var A = Label3D.new()');
     expect(output).toContain('A.text = "say \\"hi\\""');
     expect(output).toContain('A.modulate = Color.html("#00ff00")');
+  });
+
+  it('has a plane as wide and high as it says, standing', () => {
+    const output = godot('object "A" { geometry: "plane" width: 20 height: 10 }');
+    expect(output).toContain('A.mesh.size = Vector2(20, 10)');
+    expect(output).toContain('A.mesh.orientation = PlaneMesh.FACE_Z');
   });
 
   it('turns and sizes a group', () => {

@@ -1751,6 +1751,15 @@ class BrowserRuntime implements HoloScriptRuntime {
     for (const { id } of things) emit(`${id}.click`, event);
   };
 
+  /** As large as its `width` and `height` say, lying or standing (docs/guides/objects.md). */
+  private planeOf(written: Record<string, unknown>): THREE.BufferGeometry {
+    const [wide, high] = [written.width, written.height].map((n) =>
+      typeof n === 'number' ? n : 1
+    );
+    const plane = new THREE.PlaneGeometry(wide, high);
+    return planeLiesFlat(written) ? plane.rotateX(-Math.PI / 2) : plane;
+  }
+
   private createSceneObject(obj: ParsedObject): void {
     const type = obj.type;
 
@@ -1790,8 +1799,7 @@ class BrowserRuntime implements HoloScriptRuntime {
         geometry = new THREE.BoxGeometry(1, 1, 1);
         break;
       case 'plane':
-        geometry = new THREE.PlaneGeometry(1, 1);
-        if (planeLiesFlat(obj.written ?? {})) geometry.rotateX(-Math.PI / 2);
+        geometry = this.planeOf(obj.written ?? {});
         break;
       case 'cylinder':
         geometry = new THREE.CylinderGeometry(0.5, 0.5, 1, 32);

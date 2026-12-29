@@ -51,7 +51,7 @@ geometry: "plane"
 
 scale: [20, 1, 20]      // a floor, 20 wide and 20 deep
 scale: [2, 0.5, 1]      // a sign, 2 wide and half a unit high. It faces +z
-width: 2  height: 0.5   // a sign, as it has a height
+width: 2  height: 0.5   // the same sign: one with a height stands
 scale: 6                // a floor: one with nothing else said lies flat
 ```
 

@@ -55,6 +55,8 @@ describe('a plane', () => {
     ['scale: [2, 0.5, 1]', [2, 0.5, 0], [0, 0, 1]],
     ['scale: [2, 0.5, 1]\nrotation: [0, 90, 0]', [0, 0.5, 2], [1, 0, 0]],
     ['scale: 6', [6, 0, 6], [0, 1, 0]],
+    ['width: 2\nheight: 0.5', [2, 0.5, 0], [0, 0, 1]],
+    ['width: 20\nheight: 10\nrotation: [-90, 0, 0]', [20, 0, 10], [0, 1, 0]],
   ])('written %j', async (words, size, faces) => {
     await world(`object "P" { geometry: "plane"\n${words} }`);
     expect(seen('P')).toEqual({ size, faces });
@@ -120,12 +122,13 @@ describe('what a plane stops', () => {
       'P'
     )!.halfExtents;
   };
-  const standing = () => new THREE.Mesh(new THREE.PlaneGeometry(1, 1));
+  const standing = (wide = 1, high = 1) => new THREE.Mesh(new THREE.PlaneGeometry(wide, high));
   it('is all of the ground when it lies, and only as much as it shows when it stands', () => {
     const lying = standing();
     lying.geometry.rotateX(-Math.PI / 2);
     expect(body(lying, [20, 1, 20])).toEqual([500, 0.01, 500]);
     expect(body(standing(), [4, 2, 1])).toEqual([2, 1, 0.01]);
+    expect(body(standing(4, 2), [1, 3, 1])).toEqual([2, 3, 0.01]);
     expect(body(standing(), [20, 10, 1], -Math.PI / 2)).toEqual([10, 5, 0.01]);
   });
 });
@@ -145,9 +148,12 @@ describe('what is in a group', () => {
     [10, 6, 0].forEach((n, i) => expect(at('B')[i]).toBeCloseTo(n, 9));
     expect(seen('A').size).toEqual([2, 2, 2]);
   });
-  it('keeps its name when its group has the same', async () => {
-    await world(`spatial_group "A" { position: [0, 5, 0]\nobject "A" { geometry: "cube" } }`);
+  it('is not mixed up with a group of the same name', async () => {
+    await world(`spatial_group "A" { position: [0, 5, 0]
+      object "A" { geometry: "cube"\nposition: [1, 0, 0] }
+      object "B" { geometry: "cube" } }`);
     expect(thing('A').isMesh).toBe(true);
-    expect(at('A')).toEqual([0, 5, 0]);
+    expect(at('A')).toEqual([1, 5, 0]);
+    expect(at('B')).toEqual([0, 5, 0]);
   });
 });

@@ -120,13 +120,13 @@ const BODY_KINEMATIC = 4;
 // Helpers
 // ============================================================================
 
-/** Is this a plane that has not been laid flat? */
-function stands(mesh: THREE.Object3D): boolean {
-  const { geometry } = mesh as THREE.Mesh;
-  if (!(geometry instanceof THREE.PlaneGeometry)) return false;
+/** How wide and high a plane is drawn, when it has not been laid flat. */
+function standingPlane(mesh: THREE.Object3D): [number, number] | undefined {
+  const { geometry, scale } = mesh as THREE.Mesh;
+  if (!(geometry instanceof THREE.PlaneGeometry)) return undefined;
   geometry.computeBoundingBox();
-  const { min, max } = geometry.boundingBox!;
-  return max.y - min.y > max.z - min.z;
+  const { x, y, z } = geometry.boundingBox!.getSize(new THREE.Vector3());
+  return y > z ? [x * scale.x, y * scale.y] : undefined;
 }
 
 function toNativeShape(shapeType: string, mesh: THREE.Object3D): CollisionShape {
@@ -146,13 +146,15 @@ function toNativeShape(shapeType: string, mesh: THREE.Object3D): CollisionShape 
         radius: scale.x * 0.5,
         height: scale.y,
       };
-    case 'plane':
+    case 'plane': {
       // One that stands is a wall or a sign, or a floor that is turned: as large as it is drawn.
-      if (stands(mesh)) {
-        return { type: 'box', halfExtents: [scale.x * 0.5, scale.y * 0.5, 0.01] };
+      const standing = standingPlane(mesh);
+      if (standing) {
+        return { type: 'box', halfExtents: [standing[0] * 0.5, standing[1] * 0.5, 0.01] };
       }
       // Represent plane as a very flat box (PhysicsWorldImpl has no infinite plane)
       return { type: 'box', halfExtents: [500, 0.01, 500] };
+    }
     case 'box':
     default:
       return {

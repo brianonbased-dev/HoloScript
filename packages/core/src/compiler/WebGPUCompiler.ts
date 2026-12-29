@@ -851,13 +851,18 @@ export class WebGPUCompiler extends CompilerBase {
     );
   }
 
-  private liesFlat(obj: HoloObjectDecl): boolean {
+  /** A plane as large as its `width` and `height` say, lying or standing (docs/guides/objects.md). */
+  private planeVertices(obj: HoloObjectDecl): string {
     const prop = (key: string) => this.findObjProp(obj, key);
-    return planeLiesFlat({
-      rotation: prop('rotation'),
-      height: prop('height'),
-      scale: prop('scale') || prop('size'),
-    });
+    const [rotation, height, scale] = [
+      prop('rotation'),
+      prop('height'),
+      prop('scale') || prop('size'),
+    ];
+    const long = (side: unknown) => (typeof side === 'number' ? side : '1.0');
+    return planeLiesFlat({ rotation, height, scale })
+      ? `generatePlaneVertices(${long(prop('width'))}, 1.0)`
+      : `generateStandingPlaneVertices(${long(prop('width'))}, ${long(height)})`;
   }
 
   /** The buffer that holds a place, as the four columns of a matrix. */
@@ -1111,9 +1116,7 @@ export class WebGPUCompiler extends CompilerBase {
 
   private emitMeshObject(v: string, obj: HoloObjectDecl, meshType: string): void {
     const place = this.placeOf(obj);
-    this.emit(
-      `const ${v}Vertices = ${this.geometryVertexDataFn(meshType, sizeOf(place), this.liesFlat(obj))};`
-    );
+    this.emit(`const ${v}Vertices = ${this.geometryVertexDataFn(meshType, sizeOf(place), obj)};`);
     this.emit(`const ${v}VBO = createBuffer(device, ${v}Vertices, GPUBufferUsage.VERTEX);`);
     this.emit(`const ${v}VertexCount = ${v}Vertices.length / 6;`);
 
@@ -2295,7 +2298,7 @@ export class WebGPUCompiler extends CompilerBase {
   private geometryVertexDataFn(
     meshType: string,
     [wide, high, deep]: Vec3,
-    liesFlat: boolean
+    obj: HoloObjectDecl
   ): string {
     if (String(meshType).trim().toLowerCase() === 'capsule') {
       // The ends are as high as the thing is wide, so that they are round once scaled.
@@ -2305,9 +2308,7 @@ export class WebGPUCompiler extends CompilerBase {
     // Resolution lives in the shared geometry registry (render-modules) so the shape
     // vocabulary grows as data, and physics/vfx/sim can resolve the same primitives.
     const { kind, webgpuVertexFn } = resolveGeometry(meshType);
-    return kind === 'plane' && !liesFlat
-      ? 'generateStandingPlaneVertices(1.0, 1.0)'
-      : webgpuVertexFn;
+    return kind === 'plane' ? this.planeVertices(obj) : webgpuVertexFn;
   }
 
   private materialName(material: HoloValue | undefined): string | undefined {

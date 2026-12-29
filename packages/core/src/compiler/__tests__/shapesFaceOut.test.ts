@@ -48,7 +48,8 @@ function triangles(output: string): Array<{ points: Vec3[]; normals: Vec3[]; lit
 
 /** Which way a shape's surface looks at a point: away from its middle, or from its tube's. */
 const outside: Record<string, (at: Vec3) => Vec3> = {
-  plane: () => [0, 1, 0],
+  // One that is 2 high stands, and faces front.
+  plane: ([, y]) => (y ? [0, 0, 1] : [0, 1, 0]),
   torus: ([x, y, z]) => {
     const far = Math.hypot(x, z) / 0.5;
     return [x - x / far, y, z - z / far];
@@ -62,6 +63,7 @@ describe('a shape is seen from outside', () => {
     ['cylinder', 1],
     ['cone', 1],
     ['plane', 1],
+    ['plane', 2],
     ['torus', 1],
     ['capsule', 1],
     ['capsule', 3],
