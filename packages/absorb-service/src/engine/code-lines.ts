@@ -48,7 +48,7 @@ const MAX_KEPT_CHARS = 8 * 1024 * 1024;
  */
 export async function readProjectLines(rootDir: string, file: string): Promise<readonly string[]> {
   try {
-    const root = await fs.promises.realpath(rootDir);
+    const root = await realRoot(rootDir);
     const target = await fs.promises.realpath(path.resolve(root, file));
     if (!target.startsWith(root + path.sep)) return [];
     const { size, mtimeNs, ctimeNs, ino } = await fs.promises.stat(target, { bigint: true });
@@ -67,6 +67,17 @@ export async function readProjectLines(rootDir: string, file: string): Promise<r
   } catch {
     return [];
   }
+}
+
+const askedNow = new Map<string, Promise<string>>();
+/** The files of one question are read at the same time, so they share one look at the folder. */
+function realRoot(rootDir: string): Promise<string> {
+  let root = askedNow.get(rootDir);
+  if (!root) {
+    root = fs.promises.realpath(rootDir).finally(() => askedNow.delete(rootDir));
+    askedNow.set(rootDir, root);
+  }
+  return root;
 }
 
 function keep(target: string, file: KeptFile): void {

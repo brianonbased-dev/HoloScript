@@ -90,10 +90,14 @@ it('answers from notes, follows edits, masks keys and names files cut short', as
   });
 
   // The reply holds what helps and nothing empty; the scores are there on request.
-  expect(Object.keys(refund)).toEqual(['name', 'type', 'file', 'line', 'text', 'alsoIn', 'score']);
+  expect(Object.keys(refund)).toEqual(['file', 'line', 'text', 'alsoIn']);
   expect(refund).toMatchObject({ alsoIn: ['old/refunds.md'] });
   const [scored] = (await ask(undefined, { includeScores: true })).results;
-  expect(scored).toMatchObject({ language: 'plaintext', lexicalScore: expect.any(Number) });
+  expect(scored).toMatchObject({
+    score: expect.any(Number),
+    language: 'plaintext',
+    lexicalScore: expect.any(Number),
+  });
   const [code] = (await ask('pay')).results;
   expect(Object.keys(code)).toEqual(['name', 'type', 'file', 'line', 'signature', 'score']);
 
