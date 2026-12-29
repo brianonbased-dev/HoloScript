@@ -6,6 +6,7 @@ import {
 } from '../parser/HoloScriptPlusParser';
 import { checkLikeness, LIKENESS_CODE, type ConsentRules } from './LikenessCheck';
 import { WAY_CODE, checkWays } from './WayCheck';
+import { CUSTODY_CODE, checkCustody, custodyPosition } from './CustodyCheck';
 import { findUnknownTraits, isKnownTrait, UNKNOWN_TRAIT_CODE } from './KnownTraits';
 import {
   checkImpossibleValues,
@@ -319,6 +320,17 @@ function impossibleValueDiagnostics(
   });
 }
 
+/** HS1015 diagnostics, each at the setting that is not a pointer. */
+function custodyDiagnostics(source: string, ast: unknown): CanonicalDiagnostic[] {
+  return checkCustody(ast, source).map((finding) => ({
+    severity: 'error' as const,
+    code: CUSTODY_CODE,
+    message: finding.message,
+    ...custodyPosition(source, finding),
+    suggestion: finding.hint,
+  }));
+}
+
 /** HS1011 diagnostics, each at the k-th written `@name` of its trait, else at its object. */
 function likenessDiagnostics(
   source: string,
@@ -361,6 +373,7 @@ function validateHolo(
       ...normalizeDiagnosticList(result.errors, 'error'),
       ...likenessDiagnostics(source, result.ast, consentRules),
       ...impossibleValueDiagnostics(source, result.ast, 'error'),
+      ...custodyDiagnostics(source, result.ast),
       ...checkWays(result.ast).map(({ message, hint, loc }) => ({
         severity: 'error' as const,
         code: WAY_CODE,
@@ -421,6 +434,7 @@ function validateHsplus(
     let errors = [
       ...normalizeDiagnosticList(result.errors, 'error'),
       ...impossibleValueDiagnostics(parserSource, result.ast, 'error'),
+      ...custodyDiagnostics(parserSource, result.ast),
     ];
     const known = [...(knownTraits ?? []), ...hsplusDeclaredTraits(parserSource)];
     const reconciled = reconcileHsp001(
