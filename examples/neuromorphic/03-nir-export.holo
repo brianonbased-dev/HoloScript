@@ -248,8 +248,80 @@ scene NIRExportWorkflow {
   // DEMO CONTROLS
   // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
+  // A click on a button is told to DemoControls, with the button's name in event.target
   entity DemoControls {
     traits: [interactive];
+    position: [0, 1, 0.3]
+    object "export_nir_button" {
+      @ui_panel(text: "Export nir", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [-1.02, 0.63, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
+    object "validate_nir_button" {
+      @ui_panel(text: "Validate nir", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [0, 0.63, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
+    object "inspect_graph_button" {
+      @ui_panel(text: "Inspect graph", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [1.02, 0.63, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
+    object "connect_loihi_button" {
+      @ui_panel(text: "Connect loihi", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [-1.02, 0.21, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
+    object "map_network_button" {
+      @ui_panel(text: "Map network", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [0, 0.21, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
+    object "deploy_button" {
+      @ui_panel(text: "Deploy", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [1.02, 0.21, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
+    object "run_inference_button" {
+      @ui_panel(text: "Run inference", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [-1.02, -0.21, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
+    object "profile_button" {
+      @ui_panel(text: "Profile", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [0, -0.21, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
+    object "compare_button" {
+      @ui_panel(text: "Compare", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [1.02, -0.21, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
+    object "stop_network_button" {
+      @ui_panel(text: "Stop network", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [0, -0.63, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
   }
 
   // Demo 1: Export to NIR format

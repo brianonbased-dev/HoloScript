@@ -218,8 +218,73 @@ scene AdaptiveQualitySystem {
   // DEMO SCENARIO: Simulated Metric Tracking
   // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
+  // A click on a button is told to DemoControls, with the button's name in event.target
   entity DemoControls {
     traits: [interactive];
+    position: [0, 1, 0.3]
+    object "fps_drop_button" {
+      @ui_panel(text: "Fps drop", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [-1.02, 0.42, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
+    object "error_spike_button" {
+      @ui_panel(text: "Error spike", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [0, 0.42, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
+    object "memory_pressure_button" {
+      @ui_panel(text: "Memory pressure", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [1.02, 0.42, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
+    object "latency_button" {
+      @ui_panel(text: "Latency", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [-1.02, 0, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
+    object "engagement_button" {
+      @ui_panel(text: "Engagement", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [0, 0, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
+    object "positive_feedback_button" {
+      @ui_panel(text: "Positive feedback", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [1.02, 0, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
+    object "negative_feedback_button" {
+      @ui_panel(text: "Negative feedback", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [-1.02, -0.42, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
+    object "neutral_feedback_button" {
+      @ui_panel(text: "Neutral feedback", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [0, -0.42, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
+    object "report_button" {
+      @ui_panel(text: "Report", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [1.02, -0.42, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
   }
 
   // Scenario 1: Simulate FPS drop (triggers auto-optimization)
