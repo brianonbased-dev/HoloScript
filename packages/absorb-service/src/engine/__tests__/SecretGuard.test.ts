@@ -146,6 +146,23 @@ describe('maskSecrets', () => {
     }
   });
 
+  it('masks an unquoted value of any other length under an Amazon name', () => {
+    // Unquoted text needs four digits to count as a key, else code names would be hidden.
+    const lower = (alnum(64, 43) + alnum(64, 47)).toLowerCase();
+    for (const key of [
+      lower.slice(0, 64),
+      lower.slice(0, 40),
+      `${alnum(20, 53)}2468`,
+      `${alnum(39, 59)}1357`,
+    ])
+      for (const text of [
+        `AWS_SECRET_ACCESS_KEY=${key}`,
+        `secret_access_key: ${key}`,
+        `aws_secret_access_key = ${key}`,
+      ])
+        expect(maskSecrets(text).content, text).not.toContain(key.slice(0, 12));
+  });
+
   it('masks a quoted value of any length under an Amazon name', () => {
     const key = alnum(16, 43);
     expect(maskSecrets(`secretAccessKey: '${key}'`).content).not.toContain(key);
@@ -162,11 +179,9 @@ describe('maskSecrets', () => {
 
   it('leaves 40 characters alone when no secret name leads to them', () => {
     const run = alnum(40, 71);
-    const sha = 'f042b947c8602014fa8f17724a4ad6497bdde6b8';
     const plain = [
       `const digest = "${run}";`,
       `aws_secret_access_key = load("${run}")`,
-      `aws_secret_access_key = ${sha}`,
       `aws_secret_access_key = os.environ["AWS_SECRET_ACCESS_KEY"]`,
       `const secretName = "${run}";`,
       `aws_secret_access_key=getSecretFromVault(accountName)`,

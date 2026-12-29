@@ -142,7 +142,7 @@ const RULES: SecretRule[] = [
   {
     rule: 'unquoted-secret-assignment',
     pattern: new RegExp(
-      `${SECRET_NAME}\\s{0,4}[:=]\\s{0,4}([A-Za-z0-9+/=_-]{20,512})(?![A-Za-z0-9+/=_.([-])`,
+      `(?:${SECRET_NAME}|${AWS_SECRET_NAME})\\s{0,4}[:=]\\s{0,4}([A-Za-z0-9+/=_-]{20,512})(?![A-Za-z0-9+/=_.([-])`,
       'gi'
     ),
     group: 1,
