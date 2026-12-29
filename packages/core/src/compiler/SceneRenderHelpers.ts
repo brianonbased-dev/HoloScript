@@ -28,6 +28,8 @@ export {
 } from './SceneMotion';
 export {
   animatedWord,
+  checkSceneAnimations,
+  movesPlace,
   readSceneAnimation,
   readSceneAnimations,
   sceneAnimationValues,
@@ -40,8 +42,10 @@ export {
   applySceneReaction,
   reactingKey,
   sceneWithChanges,
+  startedAnimation,
   type SceneChanges,
   type SceneMoment,
+  type ScenePlay,
 } from './SceneReactions';
 export { cutThing } from './CutShape';
 export { planeLiesFlat } from './ScenePlaces';

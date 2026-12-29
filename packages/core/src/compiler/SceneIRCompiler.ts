@@ -2,6 +2,7 @@ import { HSPlusAST, ASTNode, HSPlusDirective, VRTraitName } from '../types';
 import type { HoloComposition, CompositionChild } from '../types/index';
 import type { HoloDomainBlock, HoloEffect, HoloEventHandler, HoloValue } from '../parser/HoloCompositionTypes';
 import { fillTemplates } from './fillTemplates';
+import { animatedWord, canAnimate, readSceneAnimations, type SceneAnimation } from './SceneAnimation';
 import { readSceneReactions, settleSceneReactions, type SceneMoment, type SceneReaction } from './SceneReactions';
 import { settleScenePlaces, type ScenePlaceWord } from './ScenePlaces';
 import { readCuts } from './CutShape';
@@ -90,6 +91,8 @@ const sceneIRNodePool = new ASTNodePool<R3FNode>(
     node.assetMaturity = undefined;
     delete node.whenThen;
     delete node.whenThenLeftOut;
+    delete node.animations;
+    delete node.animationsLeftOut;
     delete node.placeLeftOut;
     delete node.cutLeftOut;
     delete node.ways;
@@ -163,6 +166,9 @@ export interface R3FNode {
   whenThen?: SceneReaction[];
   /** Moments the scene asks it to react to in a way a window cannot follow. Absent when none. */
   whenThenLeftOut?: SceneMoment[];
+  /** The animations it has, and the names of those that cannot play (SceneAnimation.ts). Absent when none. */
+  animations?: SceneAnimation[];
+  animationsLeftOut?: string[];
   /** Words for where it stands that were not followed (ScenePlaces.ts). Absent when none. */
   placeLeftOut?: ScenePlaceWord[];
   /** How many of its cuts could not be made (CutShape.ts). Absent when none. */
@@ -4104,6 +4110,8 @@ export class SceneIRCompiler {
     if (whenThen.length) r3fNode.whenThen = whenThen;
     if (leftOut.length) r3fNode.whenThenLeftOut = [...new Set(leftOut)];
 
+    this.addAnimations(r3fNode, obj, templateMap?.get(obj.template as string));
+
     if (cuts.length) {
       const made = readCuts(geometryType, props, cuts);
       if (made.cuts.length) props.cut = made.cuts;
@@ -4350,6 +4358,28 @@ export class SceneIRCompiler {
     return this.createNode('Template', props, node.name as string | undefined);
   }
 
+  /** Puts on a thing the animations it has (SceneAnimation.ts), and the names of those it cannot play. */
+  private addAnimations(node: R3FNode, said: Record<string, unknown>, template?: unknown): void {
+    const left: string[] = [];
+    const animations = readSceneAnimations(said, template as Record<string, unknown>, (name) =>
+      left.push(name)
+    ).filter(({ name, tracks }) => {
+      const can = tracks.every(({ property }) => canAnimate(node.type, property));
+      if (!can) left.push(name);
+      return can;
+    });
+    // `@animated(animation: "spin")` is `animate: "spin"`, unless the thing says that itself.
+    const { animated } = node.props;
+    const settings = animated && typeof animated === 'object' ? Object.keys(animated) : [];
+    const word = animatedWord(animated);
+    if (word && node.props.animate === undefined)
+      for (const [key, value] of Object.entries(word)) if (value !== undefined) node.props[key] = value;
+    const moves = node.props.animate !== undefined || animations.length > 0;
+    if (settings.length && !word && !moves && !left.length) left.push('@animated');
+    if (animations.length) node.animations = animations;
+    if (left.length) node.animationsLeftOut = [...new Set(left)];
+  }
+
   private compileSpatialGroup(
     group: Record<string, unknown>,
     templateMap?: Map<string, unknown>
@@ -4386,6 +4416,7 @@ export class SceneIRCompiler {
     }
 
     const node = this.createNode('group', props, group.name as string | undefined);
+    this.addAnimations(node, { properties: group.properties });
 
     if (group.objects) {
       for (const obj of group.objects as Array<Record<string, unknown>>)

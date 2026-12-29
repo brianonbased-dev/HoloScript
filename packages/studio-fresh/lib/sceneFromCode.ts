@@ -22,7 +22,7 @@
 // parser is never set up (core's package-exports-bundled test).
 import { parseHolo, SceneIRCompiler, toPlainSceneIR } from '@holoscript/core/compiler/scene-ir';
 import { outline, sameName } from './gatherParts';
-import { MOTIONS, fromFiles, noSuchPart, notAimed, notControlled, notCut, notFalling, notFollowed, notHollow, notInWays, notNumbers, notPlaced, notShown, nowhere } from './whatStudioShows';
+import { MOTIONS, fromFiles, noSuchPart, notAimed, notControlled, notCut, notFalling, notFollowed, notHollow, notInWays, notNumbers, notPlaced, notPlayed, notShown, nowhere } from './whatStudioShows';
 
 /** Longer answers are refused before they are read. */
 export const MAX_SCENE_CHARS = 100_000;
@@ -186,15 +186,22 @@ function oddPlaces({ position, rotation, scale }: Record<string, unknown>): stri
   ];
 }
 
+/** Has it an animation that takes it somewhere? Then it does not fall (r3f-renderer's playing.ts holds the same rule). */
+const movesByItself = (animations: unknown): boolean =>
+  Array.isArray(animations) &&
+  animations.some(({ tracks }) => tracks.some(({ property }: { property: string }) => /^(?:position|rotation|scale)/.test(property)));
+
 /** The reactions, places, walls and views a scene asks for that could not be followed, in plain words. */
 export function leftOut(node: unknown, depth = 0): string[] {
   if (!node || typeof node !== 'object' || depth > MAX_DEPTH) return [];
-  const { type, id, props, children, whenThenLeftOut, placeLeftOut, cutLeftOut, controlsLeftOut, ways, startWay, waysLeftOut } = node as {
+  const { type, id, props, children, whenThenLeftOut, animations, animationsLeftOut, placeLeftOut, cutLeftOut, controlsLeftOut, ways, startWay, waysLeftOut } = node as {
     type?: unknown;
     id?: unknown;
     props?: object;
     children?: unknown;
     whenThenLeftOut?: unknown;
+    animations?: unknown;
+    animationsLeftOut?: unknown;
     placeLeftOut?: unknown;
     cutLeftOut?: unknown;
     controlsLeftOut?: unknown;
@@ -208,6 +215,7 @@ export function leftOut(node: unknown, depth = 0): string[] {
   const { type: weight } = (said.rigidBody ?? said.physics ?? {}) as { type?: unknown };
   const own = [
     ...(Array.isArray(whenThenLeftOut) ? whenThenLeftOut.map((moment) => notFollowed(String(moment), name)) : []),
+    ...(Array.isArray(animationsLeftOut) ? animationsLeftOut.map((word) => notPlayed(String(word), name)) : []),
     ...(Array.isArray(placeLeftOut) ? placeLeftOut.map((word) => notPlaced(String(word), name, props ?? {})) : []),
     ...(cutLeftOut ? [notCut(name)] : []),
     ...(typeof said.notAPartOf === 'string' ? [noSuchPart(name, said.notAPartOf)] : []),
@@ -217,7 +225,7 @@ export function leftOut(node: unknown, depth = 0): string[] {
     ...(Array.isArray(waysLeftOut) ? waysLeftOut.map((one) => String(one).replace(/\.$/, '')) : []),
     ...(Array.isArray(ways) ? notInWays(ways as Parameters<typeof notInWays>[0]) : []),
     ...(type === 'mesh' && said.hollow !== undefined && !drawnHollow(said) ? [notHollow(name)] : []),
-    ...(type === 'mesh' && weight === 'dynamic' && MOTIONS.includes(String(said.animate).toLowerCase()) ? [notFalling(name)] : []),
+    ...(type === 'mesh' && weight === 'dynamic' && (MOTIONS.includes(String(said.animate).toLowerCase()) || movesByItself(animations)) ? [notFalling(name)] : []),
     ...(type === 'Camera' && aimed && !(said.position && said.lookAt) ? [notAimed(said.target)] : []),
   ];
   return [...own, ...(Array.isArray(children) ? children.flatMap((child) => leftOut(child, depth + 1)) : [])];

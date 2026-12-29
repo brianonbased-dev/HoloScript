@@ -9,14 +9,16 @@
  *
  * The compiler turns what is inside `on_click`, `on_hover_enter` and `on_hover_exit` into plain
  * data (a list of "make this look be that"), and a window follows the list. Nothing here runs
- * code, calls a function or opens an address: a scene can come from a stranger. A reaction with
+ * code, calls a function or opens an address: a scene can come from a stranger. A step can also start
+ * an animation (`animate "Door" { animation: "open" }`, SceneAnimation.ts). A reaction with
  * one line that is not on the list is left out whole and named in `whenThenLeftOut`, so a window
  * can say so instead of doing half of it.
  *
- * Browser-safe and pure: the only import is SceneMotion, for the names of the movements.
+ * Browser-safe and pure: it imports SceneMotion, for the names of the movements, and SceneAnimation.
  */
 import type { HoloEventHandler, HoloExpression, HoloStatement } from '../parser/HoloCompositionTypes';
 import type { SceneIRNode } from './scene-ir-types';
+import { canAnimate, checkSceneAnimations, readSceneAnimation, type SceneAnimation } from './SceneAnimation';
 import { SCENE_MOTIONS } from './SceneMotion';
 
 export type SceneMoment = 'click' | 'hover_enter' | 'hover_exit';
@@ -34,12 +36,24 @@ export interface SceneChange {
   look: SceneLook;
   to: SceneChoice;
 }
+/** The name of an animation the thing has, or the words of one that is written in the step. */
+export type SceneMove = string | Readonly<Record<string, unknown>>;
+export interface SceneStart {
+  of: string;
+  play: SceneMove;
+}
 export interface SceneReaction {
   on: SceneMoment;
-  then: SceneChange[];
+  then: (SceneChange | SceneStart)[];
+}
+/** An animation that was started, and how many had been for this thing by then. */
+export interface ScenePlay {
+  move: SceneMove;
+  count: number;
 }
 /** What has changed since the scene was opened, by the thing's place in the tree ('0', '2.1'). */
-export type SceneChanges = Readonly<Record<string, Readonly<Partial<Record<SceneLook, SceneLookValue>>>>>;
+type SceneChanged = Partial<Record<SceneLook, SceneLookValue>> & { plays?: readonly ScenePlay[] };
+export type SceneChanges = Readonly<Record<string, Readonly<SceneChanged>>>;
 
 const MOMENTS: ReadonlyMap<string, SceneMoment> = new Map([
   ['on_click', 'click'],
@@ -127,7 +141,11 @@ function readChoice(look: SceneLook, e: HoloExpression | undefined, depth = 0): 
   return { ask: { ...about, is, ...(test.operator.startsWith('!') ? { not: true as const } : {}) }, yes, no };
 }
 
-function readChange(line: HoloStatement): SceneChange | null {
+function readChange(line: HoloStatement): SceneChange | SceneStart | null {
+  if (line.type === 'AnimateStatement') {
+    const { target, properties } = line;
+    return { of: target, play: typeof properties.animation === 'string' ? properties.animation : { ...properties } };
+  }
   if (line.type !== 'Assignment' || line.operator !== '=') return null;
   const about = nameAndLook(line.target);
   const to = about && readChoice(about.look, line.value);
@@ -148,7 +166,7 @@ export function readSceneReactions(handlers: readonly HoloEventHandler[] | undef
     const on = MOMENTS.get(event);
     if (!on) continue;
     const then = body.length <= MAX_CHANGES ? body.map(readChange) : [];
-    if (then.length && then.every((change) => change !== null)) whenThen.push({ on, then: then as SceneChange[] });
+    if (then.length && then.every((change) => change !== null)) whenThen.push({ on, then: then as SceneReaction['then'] });
     else leftOut.push(on);
   }
   return { whenThen, leftOut };
@@ -181,6 +199,30 @@ function targets(all: readonly Placed[], self: Placed, of: string, look: string)
   return found.every(({ node }) => has(node, look)) ? found : [];
 }
 
+/** Where a thing is and how it looks, for an animation that does not say where it begins. */
+const saidBy = ({ props }: SceneIRNode) => (word: string) =>
+  props[word] ?? (props.materialProps as Record<string, unknown> | undefined)?.[word];
+
+/**
+ * The animation a step starts on a thing, or null when it has none of that name, or nothing to move.
+ * `now` says how the thing is at this moment.
+ */
+export function startedAnimation(node: SceneIRNode, move: unknown, now: (word: string) => unknown = saidBy(node)): SceneAnimation | null {
+  const found =
+    typeof move === 'string'
+      ? checkSceneAnimations(node.animations).find(({ name }) => name === move)
+      : readSceneAnimation(move, now);
+  if (!found || !found.tracks.every(({ property }) => canAnimate(node.type, property))) return null;
+  // Someone who asked for less motion gets the end of it at once.
+  return node.props.motionReduced ? { ...found, seconds: 0.001, delay: 0, runs: 1, backAndForth: false } : found;
+}
+
+/** The things a step starts an animation of. Empty when there are none, or one of them cannot. */
+function starts(all: readonly Placed[], self: Placed, { of, play }: SceneStart): Placed[] {
+  const found = of === 'this' ? [self] : all.filter(({ node }) => node.id === of);
+  return found.every(({ node }) => startedAnimation(node, play)) ? found : [];
+}
+
 /** Everything a reaction names is there and has the look it names. */
 function canFollow(all: readonly Placed[], self: Placed, reaction: SceneReaction): boolean {
   const choice = (to: SceneChoice, look: string): boolean => {
@@ -188,7 +230,10 @@ function canFollow(all: readonly Placed[], self: Placed, reaction: SceneReaction
     const about = LOOKS.get(to.ask.look);
     return !!about && about.read(to.ask.is) !== null && targets(all, self, to.ask.of, to.ask.look).length > 0 && choice(to.yes, look) && choice(to.no, look);
   };
-  return reaction.then.every(({ of, look, to }) => LOOKS.has(look) && targets(all, self, of, look).length > 0 && choice(to, look));
+  return reaction.then.every((step) => {
+    if ('play' in step) return starts(all, self, step).length > 0;
+    return LOOKS.has(step.look) && targets(all, self, step.of, step.look).length > 0 && choice(step.to, step.look);
+  });
 }
 
 /**
@@ -206,6 +251,18 @@ export function settleSceneReactions(root: SceneIRNode): void {
     if (lost.length) node.whenThenLeftOut = [...new Set([...(node.whenThenLeftOut ?? []), ...lost])];
     if (kept.length) node.whenThen = kept;
     else delete node.whenThen;
+  }
+  // An animation that waits for a step nobody wrote never plays.
+  const started = new Set(
+    all.flatMap((self) =>
+      (self.node.whenThen ?? []).flatMap(({ then }) =>
+        then.flatMap((step) => ('play' in step ? starts(all, self, step).map(({ key }) => `${key} ${String(step.play)}`) : []))
+      )
+    )
+  );
+  for (const { key, node } of all) {
+    const idle = (node.animations ?? []).filter((one) => !one.starts && !node.props.motionReduced && !started.has(`${key} ${one.name}`));
+    if (idle.length) node.animationsLeftOut = [...new Set([...(node.animationsLeftOut ?? []), ...idle.map(({ name }) => name)])];
   }
 }
 
@@ -254,7 +311,18 @@ export function applySceneReaction(root: SceneIRNode, changes: SceneChanges, key
   let now = changes;
   for (const reaction of self?.node.whenThen ?? []) {
     if (reaction.on !== moment || !canFollow(all, self!, reaction)) continue;
-    for (const { of, look, to } of reaction.then) {
+    for (const step of reaction.then) {
+      if ('play' in step) {
+        const next = { ...now };
+        for (const { key: at } of starts(all, self!, step)) {
+          const before = now[at]?.plays ?? [];
+          const count = (before[before.length - 1]?.count ?? 0) + 1;
+          next[at] = { ...now[at], plays: [...before, { move: step.play, count }].slice(-MAX_CHANGES) };
+        }
+        now = next;
+        continue;
+      }
+      const { of, look, to } = step;
       let choice = to;
       while ('ask' in choice) {
         const { ask }: { ask: { of: string; look: SceneLook; is: SceneLookValue; not?: true } } = choice;
@@ -271,7 +339,7 @@ export function applySceneReaction(root: SceneIRNode, changes: SceneChanges, key
   return now;
 }
 
-function changedProps(node: SceneIRNode, change: SceneChanges[string]): Record<string, unknown> {
+function changedProps(node: SceneIRNode, { plays: _plays, ...change }: SceneChanges[string]): Record<string, unknown> {
   const props: Record<string, unknown> = { ...node.props, ...change };
   if (node.type !== 'mesh') return props;
   const before = node.props.materialProps as Record<string, unknown> | undefined;
@@ -295,6 +363,7 @@ export function sceneWithChanges(root: SceneIRNode, changes: SceneChanges): Scen
   const walk = (node: SceneIRNode, key: string): SceneIRNode => ({
     ...node,
     props: changes[key] ? changedProps(node, changes[key]) : node.props,
+    ...(changes[key]?.plays && { plays: changes[key].plays }),
     children: node.children?.map((child, i) => walk(child, key ? `${key}.${i}` : `${i}`)),
   });
   return walk(root, '');

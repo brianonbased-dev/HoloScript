@@ -5,7 +5,7 @@ import { reactingKey, readSceneMotion, type SceneWay } from '@holoscript/core/co
 import { MeshNode } from './MeshNode';
 import { ReactionsContext, useSceneReactions } from './SceneReactions';
 import { SceneControls, type ControlsLook } from './SceneControls';
-import { SceneMotionGroup } from './SceneMotionGroup';
+import { AnimatedGroup, SceneMotionGroup } from './SceneMotionGroup';
 import { SceneSurroundings } from './SceneSurroundings';
 import { TextSign } from './TextSign';
 import { sameWorld, worldsOf } from '../utils/doors';
@@ -200,14 +200,18 @@ export function renderSceneIRNode(
 
   if (node.type === 'Text') {
     const key = node.id ?? stableKey(node, keyIndex);
-    const sign = createElement(TextSign, { key, props: node.props, reacts: !!node.whenThen });
+    const sign = createElement(TextSign, { key, node });
     return readSceneMotion(node.props)
       ? createElement(SceneMotionGroup, { key, motion: node.props }, sign)
       : sign;
   }
 
   const elementType = kind === 'light' ? node.type : 'group';
-  const element = createElement(elementType, renderableProps(node, keyIndex), ...children);
+  const said = renderableProps(node, keyIndex);
+  const element =
+    node.type === 'group' && node.id
+      ? createElement(AnimatedGroup, { key: said.key as string, node, said }, ...children)
+      : createElement(elementType, said, ...children);
   if (kind === 'group' && readSceneMotion(node.props)) {
     const key = node.id ?? stableKey(node, keyIndex);
     return createElement(SceneMotionGroup, { key, motion: node.props }, element);

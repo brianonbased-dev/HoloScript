@@ -26,7 +26,7 @@ const FLAT = [-Math.PI / 2, 0, 0];
 const ROUND = 32;
 
 /** The turn that lays an upright plane down, and then turns it. */
-function laidThenTurned([x, y, z]: number[]): number[] {
+export function laidThenTurned([x, y, z]: number[]): number[] {
   const turn = new Matrix4().makeRotationFromEuler(new Euler(x, y, z));
   const { x: a, y: b, z: c } = new Euler().setFromRotationMatrix(turn.multiply(new Matrix4().makeRotationX(FLAT[0])));
   return [a, b, c];
@@ -77,6 +77,7 @@ function meshProps(node: R3FNode, shadows: boolean, all: boolean): Props {
     const size = isGround ? numbers(props.args) : null;
     if (size) [props.width, props.height] = size;
     else if (planeLiesFlat(node.props)) {
+      props.laidFlat = true;
       props.rotation = turn?.length === 3 ? laidThenTurned(props.partsTurn as number[]) : FLAT;
       // The plane is drawn upright and laid down, so its depth is the third number, not the second.
       const scale = numbers(props.scale);

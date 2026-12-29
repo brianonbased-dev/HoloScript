@@ -2,8 +2,12 @@
  * Writing in a scene, drawn with the visitor's own fonts onto a clear sheet. drei's Text fetches
  * a font from another site; this fetches nothing.
  */
-import { createElement, useContext, useLayoutEffect, useMemo, type ReactElement } from 'react';
-import { CanvasTexture, DoubleSide, FrontSide, SRGBColorSpace } from 'three';
+import { createElement, useContext, useLayoutEffect, useMemo, useRef, type ReactElement } from 'react';
+import type { R3FNode } from '@holoscript/core';
+import { checkSceneAnimations } from '@holoscript/core/compiler/scene-render-helpers';
+import { CanvasTexture, DoubleSide, FrontSide, SRGBColorSpace, type Object3D } from 'three';
+import { useSceneAnimations } from '../hooks/useSceneAnimations';
+import { restPlace } from '../utils/playing';
 import { ReactionsContext } from './SceneReactions';
 
 /** Longer writing is cut, with a mark to show it. */
@@ -40,12 +44,20 @@ export function drawSign(lines: string[], color: string): { texture: CanvasTextu
   return { texture, aspect: wide / high };
 }
 
-export function TextSign({ props, reacts = false }: { props: Record<string, unknown>; reacts?: boolean }): ReactElement | null {
+export function TextSign({ node }: { node: R3FNode }): ReactElement | null {
+  const { props, animations } = node;
+  const reacts = !!node.whenThen;
+  const ref = useRef<Object3D | null>(null);
   const pointer = useContext(ReactionsContext);
   const lines = signLines(props.text);
   const said = lines.join('\n');
   const color = typeof props.color === 'string' ? props.color : '#18181b';
-  const sign = useMemo(() => drawSign(said ? said.split('\n') : [], color), [said, color]);
+  // A colour that changes is laid over white letters, so that they are drawn once.
+  const changes = !!node.plays || checkSceneAnimations(animations).some(({ tracks }) => tracks.some(({ property }) => property === 'color'));
+  const ink = changes ? '#ffffff' : color;
+  const over = changes ? color : '#ffffff';
+  const sign = useMemo(() => drawSign(said ? said.split('\n') : [], ink), [said, ink]);
+  useSceneAnimations(node, ref, undefined, { color: over, opacity: 1, transparent: true });
   useLayoutEffect(() => () => sign?.texture.dispose(), [sign]);
   if (!sign) return null;
   const letter = Number(props.fontSize ?? props.size) > 0 ? Number(props.fontSize ?? props.size) : 0.5;
@@ -61,10 +73,11 @@ export function TextSign({ props, reacts = false }: { props: Record<string, unkn
     : {};
   return createElement(
     'mesh',
-    { ...listens, userData: reacts ? { sceneKey: key } : {}, position: props.position as never, rotation: props.rotation as never, scale: props.scale as never },
+    { ...listens, ref, userData: { ...(reacts && { sceneKey: key }), ...(animations && { rest: restPlace(props) }) }, position: props.position as never, rotation: props.rotation as never, scale: props.scale as never },
     createElement('planeGeometry', { args: [high * sign.aspect, high] }),
     createElement('meshBasicMaterial', {
       map: sign.texture,
+      color: over,
       transparent: true,
       toneMapped: false,
       side: props.oneSided ? FrontSide : DoubleSide,

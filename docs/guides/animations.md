@@ -1,6 +1,6 @@
 # Animations
 
-An animation on an object says what changes, from where to where, and how fast. The browser runner plays it.
+An animation on an object says what changes, from where to where, and how fast. The browser runner and Studio play it.
 
 ```holo
 composition "Lantern" {
@@ -100,6 +100,10 @@ When it is over the object stays where it is, and steps can move it again.
 
 An object marked `@motion_reduced` does not move by itself, and a step's animation goes straight to its end. Colours, glow and opacity never flash more than three times a second, whatever the scene says, because faster flashing can bring on seizures.
 
+## In Studio
+
+Studio names what it cannot play, and an animation that nothing starts. A sign can change its place, turn, size, colour and opacity, and a group its place, turn and size. In Studio a step starts an animation from `on_click`, `on_hover_enter` or `on_hover_exit`. A thing whose animation moves it does not also fall with `@physics`.
+
 ## Not yet
 
-Studio and the exports to other engines do not play these the same way yet. `bone.` and `morph.` properties of characters, `events` inside an animation, and animations that follow a `driver` or a `trigger` do not play.
+The exports to other engines do not play these the same way yet. `bone.` and `morph.` properties of characters, `events` inside an animation, and animations that follow a `driver` or a `trigger` do not play.

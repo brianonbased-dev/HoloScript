@@ -393,6 +393,65 @@ export function animatedWord(config: unknown): Words | null {
   return readSceneMotion(words) ? words : null;
 }
 
+/** Does a thing of this kind (`mesh`, `Text`, `group`) have what the animation changes? */
+export function canAnimate(kind: string, property: string): boolean {
+  if (kind === 'mesh') return true;
+  const place = movesPlace(property);
+  if (kind === 'Text') return place || property === 'color' || property === 'opacity';
+  return kind === 'group' && place;
+}
+
+/** Is this where a thing is, how it is turned or how big it is, and not how it looks? */
+export const movesPlace = (property: string): boolean => PLACES.includes(property.split('.')[0]);
+
+/** No more animations than this are taken from one thing of a scene that came as data. */
+const MOST_ANIMATIONS = 50;
+const isNumber = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value);
+
+/**
+ * The animations of a scene that came as data: from a page, a file or a stranger. What is not one is
+ * left out, and nothing may flash faster than it may in a scene read here. As text there is no
+ * Infinity: `runs` is null there.
+ */
+export function checkSceneAnimations(given: unknown): SceneAnimation[] {
+  return listOf(given)
+    .slice(0, MOST_ANIMATIONS)
+    .flatMap((one) => {
+      const tracks = listOf(one.tracks).flatMap(({ property, keys }): AnimationTrack[] => {
+        const known = plainName(property);
+        if (!known) return [];
+        const kept = listOf(keys).flatMap(({ at, value }) => {
+          const read = fits(known, value as AnimationValue);
+          const whole = [read].flat().every((n) => typeof n === 'string' || isNumber(n));
+          const three = !Array.isArray(read) || read.length === 3;
+          return read !== null && whole && three && isNumber(at) && at >= 0 && at <= 1
+            ? [{ at, value: read }]
+            : [];
+        });
+        kept.sort((a, b) => a.at - b.at);
+        return kept.length > 1 ? [{ property: known, keys: kept }] : [];
+      });
+      const { name, seconds, delay, runs, backAndForth, easing, starts } = one;
+      const times = runs === null || runs === Infinity ? Infinity : runs;
+      if (!tracks.length || !isNumber(seconds) || seconds <= 0) return [];
+      if (typeof times !== 'number' || !(times > 0)) return [];
+      const back = backAndForth === true;
+      return [
+        {
+          name: String(name ?? ''),
+          tracks,
+          seconds: safeSeconds(seconds, tracks, times, back),
+          delay: isNumber(delay) ? Math.max(delay, 0) : 0,
+          runs: times,
+          backAndForth: back,
+          easing: typeof easing === 'string' ? easing : 'linear',
+          starts: starts === true,
+        },
+      ];
+    });
+}
+
 const half = Math.PI / 2;
 /** Each curve as it starts slowly. The other ways round are made from it. */
 const STARTS: Record<string, (t: number) => number> = {
