@@ -141,6 +141,19 @@ async function runStep(
 ): Promise<Step> {
   const done: Step = { result: { success: true } };
   const failed = (error: string): Step => ({ result: { success: false, error } });
+  // The first failure among the steps inside this one. They go on after it, as the
+  // steps of an action do, and it is told at the end, also when they return.
+  let trouble: ExecutionResult | undefined;
+  const note = (results: ExecutionResult[]): void => {
+    trouble ??= results.find((result) => !result.success);
+  };
+  const runInside = async (steps: HoloStatement[]): Promise<Step | undefined> => {
+    const { results, returned } = await runSteps(steps, scopeOverride, ctx);
+    note(results);
+    return returned && ended(returned);
+  };
+  const ended = (step: Step): Step =>
+    trouble ? { ...step, result: { ...step.result, success: false, error: trouble.error } } : step;
   try {
     switch (stmt.type) {
       case 'Assignment': {
@@ -170,27 +183,27 @@ async function runStep(
       case 'IfStatement': {
         const condition = await ctx.evaluateHoloExpression(stmt.condition, scopeOverride);
         const branch = condition ? stmt.consequent : (stmt.alternate ?? []);
-        return (await runSteps(branch, scopeOverride, ctx)).returned ?? done;
+        return (await runInside(branch)) ?? ended(done);
       }
       case 'WhileStatement': {
         let iter = 0;
         while (await ctx.evaluateHoloExpression(stmt.condition, scopeOverride)) {
           if (iter++ > MAX_ITERATIONS) return failed('Infinite loop');
-          const { returned } = await runSteps(stmt.body, scopeOverride, ctx);
+          const returned = await runInside(stmt.body);
           if (returned) return returned;
         }
-        return done;
+        return ended(done);
       }
       case 'ClassicForStatement': {
-        if (stmt.init) await executeHoloStatement(stmt.init, scopeOverride, ctx);
+        if (stmt.init) note([await executeHoloStatement(stmt.init, scopeOverride, ctx)]);
         let iter = 0;
         while (!stmt.test || (await ctx.evaluateHoloExpression(stmt.test, scopeOverride))) {
           if (iter++ > MAX_ITERATIONS) return failed('Infinite loop');
-          const { returned } = await runSteps(stmt.body, scopeOverride, ctx);
+          const returned = await runInside(stmt.body);
           if (returned) return returned;
-          if (stmt.update) await executeHoloStatement(stmt.update, scopeOverride, ctx);
+          if (stmt.update) note([await executeHoloStatement(stmt.update, scopeOverride, ctx)]);
         }
-        return done;
+        return ended(done);
       }
       case 'ForStatement': {
         const list = await ctx.evaluateHoloExpression(stmt.iterable, scopeOverride);
@@ -199,10 +212,10 @@ async function runStep(
         // A copy, so a body that adds to the list cannot keep the loop going.
         for (const item of [...list]) {
           scope.variables.set(stmt.variable, item as HoloScriptValue);
-          const { returned } = await runSteps(stmt.body, scopeOverride, ctx);
+          const returned = await runInside(stmt.body);
           if (returned) return returned;
         }
-        return done;
+        return ended(done);
       }
       case 'VariableDeclaration': {
         const value = stmt.value
