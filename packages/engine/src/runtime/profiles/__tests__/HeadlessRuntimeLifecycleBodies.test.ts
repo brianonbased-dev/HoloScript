@@ -122,6 +122,12 @@ describe('HeadlessRuntime lifecycle bodies', () => {
 });
 
 describe('HeadlessLifecycleBody reads', () => {
+  it('refuses to change an item whose name is worked out', () => {
+    for (const body of ['state[k] = 1', 'state.xs[0] = 1', 'state.xs[k] += 1']) {
+      expect(() => parseLifecycleBody('on_mount', ['k'], body, {})).toThrow(/computed member/);
+    }
+  });
+
   it('refuses a value behind a getter instead of running it', () => {
     const statements = parseLifecycleBody('on_mount', [], 'state.label = node.label', {});
     let getterRan = false;

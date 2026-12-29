@@ -713,7 +713,12 @@ export class UaalBehaviorCompiler {
         return;
       }
       case 'Assignment': {
-        this.emit(OP.EXECUTE, [`assign:${stmt.target}`, stmt.operator, this.lowerExpr(stmt.value)]);
+        this.emit(OP.EXECUTE, [
+          `assign:${stmt.target}`,
+          stmt.operator,
+          this.lowerExpr(stmt.value),
+          ...(stmt.place ? [this.lowerExpr(stmt.place)] : []),
+        ]);
         this.stats.executeCalls++;
         return;
       }
@@ -918,6 +923,7 @@ export class UaalBehaviorCompiler {
           member: this.lowerExpr(expr.object),
           prop: expr.property,
           computed: expr.computed,
+          ...(expr.index ? { index: this.lowerExpr(expr.index) } : {}),
         };
       case 'CallExpression':
         return {
@@ -939,6 +945,8 @@ export class UaalBehaviorCompiler {
         };
       case 'UpdateExpression':
         return { op: expr.operator, arg: this.lowerExpr(expr.argument), prefix: expr.prefix };
+      case 'FunctionExpression':
+        throw new Error('A small function, such as x => x + 1, has no UAAL form yet');
       case 'BindExpression':
         return { bind: expr.source, transform: expr.transform ?? null };
       default: {

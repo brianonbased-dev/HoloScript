@@ -167,6 +167,7 @@ function expressionType(
       if (childEvidence.status === 'rejected') {
         return { type: 'unknown', evidence: childEvidence };
       }
+      if (expression.joinsText) return { type: 'string', evidence: childEvidence };
       if (left.type === 'unknown' || right.type === 'unknown') {
         return {
           type: 'unknown',
@@ -294,6 +295,19 @@ function expressionType(
             ),
           };
     }
+    case 'FunctionExpression': {
+      // Its own names hide the ones around it, and what they hold is known only when it runs.
+      const inner = new Map(scope);
+      for (const name of expression.parameters) inner.delete(name);
+      const body = expressionType(expression.body, inner, context).evidence;
+      return {
+        type: 'unknown',
+        evidence:
+          body.status === 'rejected'
+            ? body
+            : deferred('HS-HOLO-TYPE-FUNCTION-001', 'a small function has no declared type'),
+      };
+    }
     case 'BindExpression': {
       if (expression.source.startsWith('state.')) {
         const type = context.state.get(expression.source.slice('state.'.length));
@@ -403,6 +417,12 @@ function assignmentEvidence(
   let targetType: BehaviorType;
   let targetKind: 'state' | 'local';
 
+  if (statement.place) {
+    return deferred(
+      'HS-HOLO-TYPE-EXTERNAL-TARGET-001',
+      'the item this assigns to is only known at run time'
+    );
+  }
   if (statement.target.startsWith('state.')) {
     targetType = context.state.get(statement.target.slice('state.'.length)) ?? 'unknown';
     targetKind = 'state';

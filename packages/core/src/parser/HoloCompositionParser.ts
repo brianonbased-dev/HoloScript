@@ -154,6 +154,7 @@ import {
   LIGHT_PRIMITIVES,
 } from './composition/tokens';
 import { HoloLexer } from './composition/lexer';
+import type { EmbeddedSource } from './composition/tokens';
 import { findUnknownTraits, UNKNOWN_TRAIT_CODE } from '../validation/KnownTraits';
 import {
   checkImpossibleValues,
@@ -172,6 +173,7 @@ import {
   parseExpression as parseExpressionRule,
   isKeywordAsIdentifierType as isKeywordAsIdentifierTypeRule,
   isKeywordAsIdentifier as isKeywordAsIdentifierRule,
+  hasIndex,
 } from './composition/expression-rules';
 
 // Re-export token types so external consumers can import them from this module.
@@ -3438,6 +3440,7 @@ export class HoloCompositionParser {
         target,
         operator: op,
         value,
+        ...(hasIndex(expr) ? { place: expr } : {}),
       };
     }
 
@@ -3507,6 +3510,27 @@ export class HoloCompositionParser {
    */
   private get _exprApi(): ExpressionParserApi {
     return this as unknown as ExpressionParserApi;
+  }
+
+  /** Reads the one expression in a `${...}`, at its own place in the source. */
+  private parseEmbedded({ source, line, column }: EmbeddedSource): HoloExpression {
+    const { tokens, pos } = this;
+    this.tokens = new HoloLexer(source).tokenize().map((token) => ({
+      ...token,
+      line: token.line + line - 1,
+      column: token.line === 1 ? token.column + column - 1 : token.column,
+    }));
+    this.pos = 0;
+    try {
+      this.skipNewlines();
+      const value = this.parseExpression();
+      this.skipNewlines();
+      if (!this.isAtEnd()) this.error('A ${...} in a text holds one value');
+      return value;
+    } finally {
+      this.tokens = tokens;
+      this.pos = pos;
+    }
   }
 
   private parseExpression(): HoloExpression {
@@ -4259,6 +4283,7 @@ export class HoloCompositionParser {
 
   private expectString(): string {
     if (this.check('STRING')) {
+      if (this.current().parts) this.error('A name is a plain text: ${...} is not filled in here');
       return this.advance().value;
     }
 
