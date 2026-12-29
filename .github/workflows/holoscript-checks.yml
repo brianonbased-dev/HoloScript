@@ -27,6 +27,10 @@ env:
   ONNXRUNTIME_NODE_INSTALL_CUDA: skip
   # .npmrc asks for a 16 GB heap, which is the whole runner.
   npm_config_node_options: '--max-old-space-size=8192'
+  # Run every package's install step, also when the package comes from the saved
+  # store. Puppeteer's downloads the browser that a command line test draws with;
+  # skipped, that test passes on a first run and fails on every later one.
+  npm_config_side_effects_cache: 'false'
 
 jobs:
   core:
