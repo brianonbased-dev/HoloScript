@@ -1,6 +1,6 @@
 # HoloScript Receipt Specification
 
-**Version 0.1.0-draft.3. Introduced in PR #711 (public draft, approved by Joseph); no npm publish; merges only through the Release gate.**
+**Version 0.1.0-draft.3. Introduced in PR #711 (public draft; Joseph's recorded approval covers `0.1.0-draft.2`; `0.1.0-draft.3` (the hybrid signature fields, per a Chief of Staff ruling) is a draft awaiting review and is not approved); no npm publish; merges only through the Release gate.**
 Drafted 2026-12-01 for the Chief Linguist (language team). Status: proposal under review.
 draft.3 (2026-12-29) defines the signature as an Ed25519 and an ML-DSA-65 signature carried with both public keys (Section 8).
 
@@ -227,7 +227,7 @@ halves, Ed25519 and ML-DSA-65, were checked and both verified.
 **Known gaps.** The reference verifier and test vectors in this PR still accept Ed25519-only receipts
 until they are updated: `tools/receipt-verify/verify.mjs:376-422`,
 `tools/receipt-verify/vectors/holoscript/manifest.json`, `tools/receipt-verify/vectors/run-vectors.mjs:96`
-and `tools/receipt-verify/vectors/tools/make-vectors.mjs:83`. They implement `0.1.0-draft.2`. Also,
+and `tools/receipt-verify/vectors/tools/make-vectors.mjs:83`. They implement `0.1.0-draft.2` and still report an unsigned `local-only` record as passing, with only the scope label `local-only`. Also,
 core's `signComposite` (`HybridCryptoProvider.ts`, lines 493–500, at main `c2e4c75a`) can return a
 result whose `algorithm` is `"hybrid-ed25519-ml-dsa-65"` without `pqSignature`; producers MUST check
 that both signatures are present before writing a receipt. The existing `--trust` file (Section 8.2) carries one key per entry; that key is matched against `publicKeys.classical`, and binding the ML-DSA-65 key to a trust root is still open.
@@ -255,16 +255,18 @@ The issuer says which it is in the top-level `scope` member, which is covered by
   signature is missing or fails, if `algorithm` is not `"hybrid-ed25519-ml-dsa-65"`, or if either key
   is missing, the verifier **MUST NOT** report the portable receipt as `VALID`, and the record is
   labelled `"Phase 0 stub: not a receipt"`.
-- `"scope": "local-only"`: the receipt stays on the issuing machine. A signature is optional. An
-  unsigned receipt is valid, and for any VALID local-only receipt the verifier's scope label is
-  exactly `local-only`. If a local-only receipt carries `integrity.signature`, that signature MUST
-  meet every requirement in Section 8. An unsigned `local-only` record still passes only this local
-  integrity check; because it carries no signatures, it is also labelled `"Phase 0 stub: not a receipt"`.
+- `"scope": "local-only"`: the record stays on the issuing machine. An unsigned `local-only` record
+  may pass the local integrity check (its canonical hash matches `integrity.hash`), but it is labelled
+  `"Phase 0 stub: not a receipt"`. The verifier MUST NOT report it as `VALID` or call it a valid
+  receipt, and MUST NOT label it only `local-only`: its scope label is
+  `local-only; "Phase 0 stub: not a receipt"`. If a local-only record carries `integrity.signature`,
+  that signature MUST meet every requirement in Section 8; a valid local-only receipt has both
+  signatures verified as Section 8 requires.
 
-Because `scope` is hashed, a local-only receipt cannot be relabelled portable after the fact (the
-hash breaks). To send a local-only receipt off the machine, issue a new receipt with
+Because `scope` is hashed, a local-only record cannot be relabelled portable after the fact (the
+hash breaks). To send a local-only record off the machine, issue a new receipt with
 `"scope": "portable"`, sign it, and point back with `links: [{"rel": "supersedes", ...}]`. A tool
-that moves receipts off the machine SHOULD refuse any receipt whose scope label is `local-only`.
+that moves receipts off the machine SHOULD refuse any record whose scope is `local-only`.
 
 A signature on a portable receipt proves which key signed (Section 8). Who may hold signing keys,
 and which keys a verifier should trust, is open (Section 8.2).
@@ -327,7 +329,9 @@ interpreted", and they never raise a level. An unknown evidence `kind` supports 
    scope, verification fails closed if a required signature is missing or fails, if `algorithm` is
    not `"hybrid-ed25519-ml-dsa-65"`, or if either key is missing. A portable record without
    `integrity.signature`, and any record whose signature fails these checks, is not `VALID` and is
-   labelled `"Phase 0 stub: not a receipt"`.
+   labelled `"Phase 0 stub: not a receipt"`. If `scope` is `local-only` and `integrity.signature` is
+   absent, the record is not `VALID`, even if it passes the local integrity check, and is labelled
+   `"Phase 0 stub: not a receipt"` (Section 8.1).
 7. Each claim's evidence is complete; the level each claim supports is worked out (Section 4: contract
    file matched, independence by signing keys, failed verdicts); each claim's `level` and the receipt's
    `claim_level` are not above it (Section 5).
@@ -337,7 +341,7 @@ this order:
 
 | Code | Meaning |
 |---|---|
-| `VALID` | All checks passed. |
+| `VALID` | All checks passed, including verification of both signatures required by Section 8. |
 | `INVALID_MALFORMED` | Not JSON, not an object, or a member name repeated. |
 | `INVALID_SCHEMA` | A required member (including `scope`) is missing or the wrong shape, or a number is not a safe integer (decimals belong in strings). |
 | `INVALID_MISSING_ASSUMPTIONS` | `assumptions`, or one of its five members, is missing. |
@@ -356,19 +360,22 @@ this order:
 | verified-against-contract | `verified against contract, not independently reproduced` |
 | independently-reproduced | `independently reproduced (by declared key; reproducer signature not checked)` |
 
-For anything else the label is `not verified: <CODE>`. A record that fails the signature checks in
+For an unsigned `local-only` record that passes the local integrity check and has no other problem,
+the label is `"Phase 0 stub: not a receipt"`. For anything else that is not `VALID`, the label is
+`not verified: <CODE>`. A record that fails the signature checks in
 Section 8 or verification step 6 is also labelled `"Phase 0 stub: not a receipt"`.
 
 **Scope label.** For a VALID receipt the verifier also prints a scope label, exactly one of:
 
 | Situation | Scope label |
 |---|---|
-| `scope` is `local-only` (signed or not) | `local-only` |
+| `scope` is `local-only`, both signatures verified (Section 8) | `local-only` |
 | `scope` is `portable`, signature valid, signer **in** the trust roots as the named issuer | `portable, signed` |
 | `scope` is `portable`, signature valid, signer **not** in the trust roots | `portable, signature valid, signer not in trust roots (trust unproven)` |
 | `scope` is `portable`, signature valid, key in the trust roots but trusted for a **different** agent than the named issuer | `portable, signature valid, signer trusted for a different agent (issuer unproven)` |
 
-`portable, signed` is never printed for a signer outside the trust roots, or for a key trusted for a different agent than the named issuer. A receipt that is not VALID
+`portable, signed` is never printed for a signer outside the trust roots, or for a key trusted for a different agent than the named issuer. An unsigned `local-only` record has the scope label
+`local-only; "Phase 0 stub: not a receipt"`, never only `local-only`. Any other record that is not VALID
 has no scope label.
 
 **Signature status** is exactly one of: `absent`, `invalid`, `valid, key not in trust roots`,

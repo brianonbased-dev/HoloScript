@@ -140,4 +140,4 @@ a97027cce0ef2b1f847183c2062f59c18708bf6c7c8313d862dcc827f092db05  ./vectors/holo
 545bae91adc1a6709ce192e7a6a6a4342aeb85620c470f45f83b47a9f7790453  ./vectors/tools/check-hashes.py
 116bdf4c32c96ba8691c7f2c9264167626a22448b80ad6f69e61b8c7e343bb03  ./vectors/tools/make-aer1-vectors.py
 5edd03ceda7f629048a51fbcfd1d70ff1a7a4eb5acf904b87fa1fb30fdb5ca85  ./vectors/tools/make-vectors.mjs
-9c7abc6a52d268cd1b26c2a184545b700b015818ac62b0e667c6cfa46dc158fc  ./verify.mjs
+f1066089a35576cb064ddf318181c8b1d81bf8bcf60ddd65ce17f7349deaf9a4  ./verify.mjs

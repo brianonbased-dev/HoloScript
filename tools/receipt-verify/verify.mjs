@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// HoloScript receipt verifier, 0.1.0-draft.2. Introduced in PR #711 (public draft, approved by Joseph); no npm publish; merges only through the Release gate.
+// HoloScript receipt verifier, 0.1.0-draft.2. Introduced in PR #711 (public draft; Joseph's recorded approval covers `0.1.0-draft.2`; `0.1.0-draft.3` (the hybrid signature fields, per a Chief of Staff ruling) is a draft awaiting review and is not approved); no npm publish; merges only through the Release gate.
 //
 // Offline and zero-dependency: Node built-ins only (node:crypto, node:fs,
 // node:path, node:url). No network access, ever.

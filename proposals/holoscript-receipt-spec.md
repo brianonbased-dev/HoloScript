@@ -1,6 +1,6 @@
 # Proposal: an open HoloScript receipt spec, and an AER-1 reader that names the gap
 
-**Status: 0.1.0-draft.3, introduced in PR #711** (public draft, approved by Joseph; CoS rulings applied,
+**Status: 0.1.0-draft.3, introduced in PR #711** (public draft; Joseph's recorded approval covers `0.1.0-draft.2`; `0.1.0-draft.3` (the hybrid signature fields, per a Chief of Staff ruling) is a draft awaiting review and is not approved; CoS rulings applied,
 2026-12-01). Drafted for the Chief Linguist; due to CoS intake Mon Dec 7 noon MST. No npm publish;
 merges only through the Release gate (plus a second seat).
 Whether to publish it as a final public spec, and under which name, is still Joseph's call (Q1).
@@ -42,6 +42,12 @@ Two drafts, one folder:
   the word: anyone can check it, and it cannot overclaim.
 
 ## Examples
+
+The following output was recorded with the `0.1.0-draft.2` verifier. In the first example, that
+verifier shows `VALID` and only `local-only`. Under `0.1.0-draft.3`, an unsigned `local-only` record may
+pass the local integrity check, but it is labelled `"Phase 0 stub: not a receipt"` (scope label
+`local-only; "Phase 0 stub: not a receipt"`). It is never called a valid receipt or labelled only
+`local-only`.
 
 ```
 $ node tools/receipt-verify/verify.mjs --with tools/receipt-verify/vectors/holoscript/files tools/receipt-verify/vectors/holoscript/valid-integrity-only.receipt.json
@@ -105,8 +111,9 @@ v20.19.2) against 0.1.0-draft.2: **262 passed, 0 failed**:
     claiming it (INVALID_OVERCLAIM); seat claiming independently-reproduced (INVALID_OVERCLAIM);
     malformed contract ref (INVALID_SCHEMA).
   - Q3: decimal as string (VALID); unsafe integer (INVALID_SCHEMA, same rule).
-  - Q4: portable signed (VALID, `portable, signed`); unsigned local-only (VALID, exactly
-    `local-only`); unsigned portable (INVALID_UNSIGNED_PORTABLE); scope flipped to portable after
+  - Q4: portable signed (VALID, `portable, signed`); unsigned local-only (the draft.2 verifier
+    printed its passing result with only `local-only`; under draft.3 this record is
+    `"Phase 0 stub: not a receipt"`, not a valid receipt, and is never labelled only `local-only`); unsigned portable (INVALID_UNSIGNED_PORTABLE); scope flipped to portable after
     sealing (INVALID_HASH); scope missing (INVALID_SCHEMA).
   - Review fixes (N6/N7, below): names-only seat and names-only reproduction capped at executed;
     same-key reviewer; contract not supplied; contract digest unmatched; portable signer not in
@@ -118,7 +125,8 @@ v20.19.2) against 0.1.0-draft.2: **262 passed, 0 failed**:
   ours (a valid LOGGED BY AGENT 0.4 receipt, two metadata tamper cases, workflow and timeline
   inputs reported as not implemented).
 - 5 published AER-1 Unicode digest cases, 10 CLI smoke runs (exit codes, plain-English output,
-  the `local-only` scope line, the unsigned-portable failure, the decimals-as-strings message,
+  the draft.2 `local-only` scope line (draft.3 labels an unsigned local-only record
+  `"Phase 0 stub: not a receipt"`), the unsigned-portable failure, the decimals-as-strings message,
   the independently-reproduced headline qualifier, and the different-agent trust label).
 - 129 JSON parse checks (the schema and every `.json` under `tools/receipt-verify/`, `docs/spec/receipts/`, and `proposals/`; the expected count is asserted as a literal): each file
   must `JSON.parse`. This is how the unescaped-quote schema bug is kept from coming back.
@@ -163,7 +171,8 @@ Each was an open question in draft.1. **CoS ruling from the record, Dec 1** for 
   for a raw non-integer names the rule; 2 vectors (decimal-as-string passes; unsafe integer
   rejected) plus the existing non-integer vector now checks the message.
 - **Q4, signatures.** CoS ruling from the record, Dec 1: receipts that leave the machine must carry
-  an Ed25519 signature; unsigned receipts are valid but labelled exactly `local-only`. Applied:
+  an Ed25519 signature; unsigned records stay `local-only` (the Dec 1 rule for unsigned records is
+  superseded by the Dec 29 note below). Applied:
   required, hashed `scope` member (`local-only` | `portable`), "leaves the machine" defined in
   SPEC 8.1, new code `INVALID_UNSIGNED_PORTABLE`, scope label in output; 5 vectors.
   CoS ruling Dec 29 (ask-edou7r, on CI ask-y2xa33): a portable receipt **MUST** carry both an Ed25519
@@ -172,6 +181,10 @@ Each was an open question in draft.1. **CoS ruling from the record, Dec 1** for 
   with `algorithm` exactly `"hybrid-ed25519-ml-dsa-65"`, `signedAt`, `kid` and both raw base64 keys in
   `publicKeys.classical` and `publicKeys.pq`. A record missing either signature or key, using another
   algorithm, or failing either check is labelled `"Phase 0 stub: not a receipt"`.
+  Local-only records (Dec 29): an unsigned `local-only` record may pass the local integrity check, but
+  it is labelled `"Phase 0 stub: not a receipt"` (scope label
+  `local-only; "Phase 0 stub: not a receipt"`). It is never called a valid receipt or labelled only
+  `local-only`.
 - **Q5, trust roots.** CoS ruling from the record, Dec 1: trust roots and key holders are TBD
   pending a keys decision by Joseph; no key minting, no real keys anywhere; test keys clearly
   labelled test-only and generated deterministically. Applied: SPEC 8.2 "Trust roots (TBD)";

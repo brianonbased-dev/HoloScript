@@ -2,7 +2,7 @@
 
 > A receipt says what was proven, under which assumptions, and what wasn't.
 
-This folder holds the open receipt specification. Introduced in PR #711 (public draft, approved by Joseph); no npm publish; merges only through the Release gate.
+This folder holds the open receipt specification. Introduced in PR #711 (public draft; Joseph's recorded approval covers `0.1.0-draft.2`; `0.1.0-draft.3` (the hybrid signature fields, per a Chief of Staff ruling) is a draft awaiting review and is not approved); no npm publish; merges only through the Release gate.
 
 | File | What it is |
 |---|---|
@@ -33,7 +33,9 @@ both an Ed25519 and an ML-DSA-65 signature ([PR #714](https://github.com/brianon
 or invalid. It carries them in `integrity.signature` as `classicalSignature` and `pqSignature` (both required),
 with `algorithm` exactly `"hybrid-ed25519-ml-dsa-65"`, `signedAt`, `kid` and both raw base64 keys in
 `publicKeys.classical` and `publicKeys.pq`. A record missing either signature or key, using another
-algorithm, or failing either check is labelled `"Phase 0 stub: not a receipt"`. An unsigned one is valid but labelled exactly `local-only`. Trust roots and key
+algorithm, or failing either check is labelled `"Phase 0 stub: not a receipt"`. An unsigned `local-only` record
+may pass the local integrity check, but it is labelled `"Phase 0 stub: not a receipt"` (scope label
+`local-only; "Phase 0 stub: not a receipt"`). It is never called a valid receipt or labelled only `local-only`. Trust roots and key
 holders are TBD; the keys in the vectors are test-only. Decimals are written as strings. The
 verifier works out the highest level the recorded evidence supports and rejects any receipt that
 claims more. It re-runs nothing.

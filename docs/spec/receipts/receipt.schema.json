@@ -7,7 +7,7 @@
   "required": ["spec", "id", "scope", "subject", "issuer", "issued_at", "claim_level", "proven", "assumptions", "not_proven", "integrity"],
   "properties": {
     "spec": { "const": "holoscript-receipt/0.1.0-draft.3" },
-    "scope": { "enum": ["local-only", "portable"], "description": "Whether this receipt may leave the machine it was issued on (SPEC 8.1). portable requires integrity.signature; an unsigned receipt is labelled local-only." },
+    "scope": { "enum": ["local-only", "portable"], "description": "Whether this record may leave the machine it was issued on (SPEC 8.1). portable requires integrity.signature; an unsigned local-only record may pass the local integrity check, but it is labelled \"Phase 0 stub: not a receipt\" (scope label local-only; \"Phase 0 stub: not a receipt\"). It is never called a valid receipt or labelled only local-only." },
     "id": { "type": "string", "minLength": 1, "description": "Producer-chosen identifier. Not a proof of anything; the integrity.hash is the receipt's real name." },
     "subject": {
       "type": "object",
