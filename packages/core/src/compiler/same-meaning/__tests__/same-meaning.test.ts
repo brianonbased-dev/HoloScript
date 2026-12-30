@@ -59,8 +59,31 @@ describe('a scene both targets show alike', () => {
     'mesh: "plane" size: 4',
     'mesh: "cube" material: { color: "#010203" }',
     'mesh: "cube" material: { roughness: 0 metalness: 1 }',
+    'geometry: "sphere"',
+    'geometry: "plane" size: 4',
+    'mesh: "cube" color: "#ff0000"',
+    'mesh: "cube" rotation: [0, 90, 0]',
+    'mesh: "cube" rotation: [20, -30, 140] scale: [1, 2, 3] position: [4, 5, 6]',
+    'mesh: "cube" position: [1, 0, 0] object "B" { mesh: "sphere" position: [0, 1, 0] }',
+    'mesh: "cube" size: [2, 3, 4] object "B" { mesh: "sphere" position: [0, 1, 0] }',
+    `mesh: "cube" position: [1, 2, 3] rotation: [10, 20, 30] scale: [1, 2, 0.5]
+      object "B" { mesh: "sphere" position: [0, 1, 0] rotation: [-40, 5, 60] scale: 3
+        object "C" { mesh: "cube" position: [7, 0, 0] rotation: [0, 0, 90] } }`,
   ])('%s', (words) => {
     expect(checkSameMeaning(one(words))).toMatchObject({ verdict: 'same', notRead: [] });
+  });
+});
+
+it.each([
+  ['geometry: "sphere" mesh: "cube"', 'mesh'],
+  ['mesh: "cube" color: "#ff0000" material: { color: "#00ff00" }', 'material.color'],
+])('of two words for one thing both follow the same one: %s', (words, word) => {
+  expect(checkSameMeaning(one(words))).toMatchObject({
+    differences: [],
+    notRead: [
+      { thing: 'A', word, target: 'webgpu' },
+      { thing: 'A', word, target: 'godot' },
+    ],
   });
 });
 
@@ -195,10 +218,12 @@ describe('what a target wrote and the check does not know', () => {
 });
 
 describe('agreement by luck', () => {
-  it('a word one target does not know is found, though both show a box', () => {
-    const { verdict, differences, notRead } = checkSameMeaning(one('geometry: "cube"'));
+  it('a word one target does not know is found, though both show no metal', () => {
+    const { verdict, differences, notRead } = checkSameMeaning(
+      one('mesh: "cube" material: { metallic: 0 }')
+    );
     expect([verdict, differences]).toEqual(['different', []]);
-    expect(notRead).toEqual([{ thing: 'A', word: 'geometry', target: 'godot' }]);
+    expect(notRead).toEqual([{ thing: 'A', word: 'material.metallic', target: 'godot' }]);
   });
 
   it.each<[MeaningTarget, string, RegExp, string]>([
@@ -320,35 +345,6 @@ describe('a scene that is not still is refused', () => {
 /** What the check found on the day it was made. A cure of a compiler turns its line red. */
 describe('where the two part today', () => {
   it.each<[string, string, string[]]>([
-    [
-      'a turn',
-      'mesh: "cube" rotation: [0, 90, 0]',
-      [
-        'The turn of "A" differs. WebGPU: (1, 0, 0) (0, 1, 0) (0, 0, 1). Godot: (0, 0, -1) (0, 1, 0) (1, 0, 0).',
-        'WebGPU does not follow "rotation" of "A".',
-      ],
-    ],
-    [
-      'a thing in a thing',
-      'mesh: "cube" position: [1, 0, 0] object "B" { mesh: "sphere" position: [0, 1, 0] }',
-      ['The place of "B" differs. WebGPU: 0, 1, 0. Godot: 1, 1, 0.'],
-    ],
-    [
-      'a shape by its other word',
-      'geometry: "sphere"',
-      [
-        'The shape of "A" differs. WebGPU: sphere. Godot: box.',
-        'Godot does not follow "geometry" of "A".',
-      ],
-    ],
-    [
-      'a colour outside the material',
-      'mesh: "cube" color: "#ff0000"',
-      [
-        'The colour of "A" differs. WebGPU: 1, 0, 0. Godot: 1, 1, 1.',
-        'Godot does not follow "color" of "A".',
-      ],
-    ],
     [
       'metallic for metalness',
       'mesh: "cube" material: { metallic: 0.5 }',

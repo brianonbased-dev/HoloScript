@@ -55,6 +55,55 @@ export interface WebGPUCompilerOptions {
   provenanceHash?: string;
 }
 
+type Vec3 = [number, number, number];
+/** Where a thing stands in the world: what its three axes became, and its middle. */
+interface Place {
+  axes: [Vec3, Vec3, Vec3];
+  middle: Vec3;
+}
+const WORLD: Place = {
+  axes: [
+    [1, 0, 0],
+    [0, 1, 0],
+    [0, 0, 1],
+  ],
+  middle: [0, 0, 0],
+};
+
+/**
+ * A place given by the words of a thing that stands inside another. A turn is in
+ * degrees, about Z first, then X, then Y, as the Godot and Unity exports have it.
+ */
+function within(
+  { axes: [x, y, z], middle }: Place,
+  position: Vec3,
+  rotation: Vec3 = [0, 0, 0],
+  scale: Vec3 = [1, 1, 1]
+): Place {
+  // Cut to 12 digits, so that a quarter turn is exact.
+  const cut = (n: number): number => Math.round(n * 1e12) / 1e12;
+  const [cx, cy, cz] = rotation.map((degrees) => cut(Math.cos((degrees * Math.PI) / 180)));
+  const [sx, sy, sz] = rotation.map((degrees) => cut(Math.sin((degrees * Math.PI) / 180)));
+  const along = (v: Vec3): Vec3 =>
+    [0, 1, 2].map((i) => v[0] * x[i] + v[1] * y[i] + v[2] * z[i]) as Vec3;
+  const turned: Vec3[] = [
+    [cy * cz + sy * sx * sz, cx * sz, cy * sx * sz - sy * cz],
+    [sy * sx * cz - cy * sz, cx * cz, cy * sx * cz + sy * sz],
+    [sy * cx, -sx, cy * cx],
+  ];
+  return {
+    axes: turned.map((axis, i) => along(axis.map((n) => n * scale[i]) as Vec3)) as Place['axes'],
+    middle: along(position).map((n, i) => n + middle[i]) as Vec3,
+  };
+}
+
+const isTurned = ({ axes }: Place): boolean =>
+  axes.some((axis, i) => axis.some((n, j) => i !== j && n !== 0));
+
+/** How much larger a thing is than its shape, along each of its own axes. */
+const sizeOf = (place: Place): Vec3 =>
+  place.axes.map((axis, i) => (isTurned(place) ? Math.hypot(...axis) : axis[i])) as Vec3;
+
 export class WebGPUCompiler extends CompilerBase {
   protected readonly compilerName = 'WebGPUCompiler';
 
@@ -71,11 +120,9 @@ export class WebGPUCompiler extends CompilerBase {
   private hasWater: boolean = false;
   /** World facts collected at emission time, serialized as the HoloScene Manifest. */
   private manifestObjects: Array<Record<string, unknown>> = [];
-  /** Accumulated spatial-group translation for the objects currently being
-   *  emitted — manifest positions are WORLD-space (render applies the same
-   *  offsets via GroupXform; local coords would be a false fact for grouped
-   *  scenes). */
-  private manifestGroupOffset: [number, number, number] = [0, 0, 0];
+  /** Where the group or object around the one being emitted stands, in the
+   *  world. Model matrices and manifest positions are both worked out from it. */
+  private around: Place = WORLD;
   // The named channels the water surface's clarity/ripple are bound to (from the
   // .holo's water_clarity_binding / ripple_intensity_binding props). Host state
   // (e.g. Brittney receipts) drives these BY NAME via hsSetChannel.
@@ -111,7 +158,7 @@ export class WebGPUCompiler extends CompilerBase {
     this.indentLevel = 0;
     this.objectIndex = 0;
     this.manifestObjects = [];
-    this.manifestGroupOffset = [0, 0, 0];
+    this.around = WORLD;
     // Detect water BEFORE geometry helpers / shader sources are emitted so their
     // water-only additions can be gated on it.
     this.hasWater = this.compositionHasWater(composition);
@@ -686,8 +733,7 @@ export class WebGPUCompiler extends CompilerBase {
     });
     if (!role.visible) {
       const prim = resolveGeometry(meshType).kind;
-      const pos = this.findObjProp(obj, 'position');
-      const [px, py, pz] = this.vec3Prop(obj.name, 'position', pos, 0);
+      const [px, py, pz] = this.placeOf(obj).middle;
       this.emit(
         `// Functional geometry — purpose="${role.purpose}", not rendered; primitive="${prim}" is shared with physics/vfx/sim consumers.`
       );
@@ -702,16 +748,10 @@ export class WebGPUCompiler extends CompilerBase {
         visible: false,
         traits: traits.map((t) => t.name),
         affordances: this.extractAffordanceNames(obj),
-        position: [
-          px + this.manifestGroupOffset[0],
-          py + this.manifestGroupOffset[1],
-          pz + this.manifestGroupOffset[2],
-        ],
+        position: [px, py, pz],
       });
       this.emit('');
-      if (obj.children) {
-        for (const child of obj.children) this.emitObject(child);
-      }
+      this.emitChildren(obj);
       return;
     }
 
@@ -750,9 +790,40 @@ export class WebGPUCompiler extends CompilerBase {
       );
     }
     this.emit('');
-    if (obj.children) {
-      for (const child of obj.children) this.emitObject(child);
-    }
+    this.emitChildren(obj);
+  }
+
+  /** The things inside an object go where it goes, turn with it and grow with it. */
+  private emitChildren(obj: HoloObjectDecl): void {
+    if (!obj.children) return;
+    const around = this.around;
+    // `size` is how large the object itself is; only `scale` reaches what is inside.
+    this.around = within(
+      around,
+      this.vec3(this.findObjProp(obj, 'position'), 0).values,
+      this.vec3(this.findObjProp(obj, 'rotation'), 0).values,
+      this.vec3(this.findObjProp(obj, 'scale'), 1, true).values
+    );
+    for (const child of obj.children) this.emitObject(child);
+    this.around = around;
+  }
+
+  /** Where an object stands in the world, with a WARNING for each part that is no number. */
+  private placeOf(obj: HoloObjectDecl): Place {
+    const prop = (key: string) => this.findObjProp(obj, key);
+    return within(
+      this.around,
+      this.vec3Prop(obj.name, 'position', prop('position'), 0),
+      this.vec3Prop(obj.name, 'rotation', prop('rotation'), 0),
+      this.vec3Prop(obj.name, 'scale', prop('scale') || prop('size'), 1, true)
+    );
+  }
+
+  /** The buffer that holds a place, as the four columns of a matrix. */
+  private emitModelBuffer(v: string, { axes: [x, y, z], middle }: Place): void {
+    this.emit(
+      `const ${v}Model = createBuffer(device, new Float32Array([${x},0, ${y},0, ${z},0, ${middle},1]), GPUBufferUsage.UNIFORM);`
+    );
   }
 
   // ─── Water / fluid surfaces ────────────────────────────────────────────────
@@ -808,10 +879,7 @@ export class WebGPUCompiler extends CompilerBase {
    * mirrors the mesh path (0=Model, 2=vpUniform) plus 1=WaterStatic, 3=waterFrameU.
    */
   private emitWaterObject(v: string, obj: HoloObjectDecl): void {
-    const pos = this.findObjProp(obj, 'position');
-    const scale = this.findObjProp(obj, 'scale') || this.findObjProp(obj, 'size');
-    const [px, py, pz] = this.vec3Prop(obj.name, 'position', pos, 0);
-    const [sx, sy, sz] = this.vec3Prop(obj.name, 'scale', scale, 1, true);
+    const place = this.placeOf(obj);
     // Deep tone from the object's color; shallow tone is a MODERATE teal derived
     // from it (not the object's neon emissive — that would wash the backdrop out to
     // a bright cyan wall). The shallow tone only shows on lit wave slopes.
@@ -833,9 +901,7 @@ export class WebGPUCompiler extends CompilerBase {
     this.emit(`const ${v}Vertices = generateWaterPlaneVertices(1.0, 1.0, 48);`);
     this.emit(`const ${v}VBO = createBuffer(device, ${v}Vertices, GPUBufferUsage.VERTEX);`);
     this.emit(`const ${v}VertexCount = ${v}Vertices.length / 6;`);
-    this.emit(
-      `const ${v}Model = createBuffer(device, new Float32Array([${sx},0,0,0, 0,${sy},0,0, 0,0,${sz},0, ${px},${py},${pz},1]), GPUBufferUsage.UNIFORM);`
-    );
+    this.emitModelBuffer(v, place);
     this.emit(
       `const ${v}WaterStatic = createBuffer(device, new Float32Array([${amplitude},${choppiness},${clarity},${ripple}, ${deep[0]},${deep[1]},${deep[2]},0, ${shallow[0]},${shallow[1]},${shallow[2]},0, ${L[0]},${L[1]},${L[2]},0]), GPUBufferUsage.UNIFORM);`
     );
@@ -906,7 +972,9 @@ export class WebGPUCompiler extends CompilerBase {
     this.emit('  var lp = in.pos; lp.z = lp.z + h / sz;');
     this.emit('  let world = model.m * vec4<f32>(lp, 1.0);');
     this.emit('  o.wPos = world.xyz;');
-    this.emit('  o.wNorm = normalize(vec3<f32>(-dhdx, -dhdy, 1.0));');
+    this.emit(
+      '  o.wNorm = normalize(model.m[0].xyz / sx * -dhdx + model.m[1].xyz / sy * -dhdy + model.m[2].xyz / sz);'
+    );
     this.emit('  o.clip = cam.viewProj * world;');
     this.emit('  return o;');
     this.emit('}');
@@ -1006,14 +1074,10 @@ export class WebGPUCompiler extends CompilerBase {
     this.emit(`const ${v}VertexCount = ${v}Vertices.length / 6;`);
 
     // Model matrix
-    const pos = this.findObjProp(obj, 'position');
-    const scale = this.findObjProp(obj, 'scale') || this.findObjProp(obj, 'size');
-    const [px, py, pz] = this.vec3Prop(obj.name, 'position', pos, 0);
-    const [sx, sy, sz] = this.vec3Prop(obj.name, 'scale', scale, 1, true);
-
-    this.emit(
-      `const ${v}Model = createBuffer(device, new Float32Array([${sx},0,0,0, 0,${sy},0,0, 0,0,${sz},0, ${px},${py},${pz},1]), GPUBufferUsage.UNIFORM);`
-    );
+    const place = this.placeOf(obj);
+    const [px, py, pz] = place.middle;
+    const [sx, sy, sz] = sizeOf(place);
+    this.emitModelBuffer(v, place);
 
     // Material
     const material = this.findObjProp(obj, 'material');
@@ -1038,7 +1102,7 @@ export class WebGPUCompiler extends CompilerBase {
       `const ${v}Mat = createBuffer(device, new Float32Array([${cr},${cg},${cb},1.0, ${rough},${metal},${emissiveStrength},0, ${er},${eg},${eb},0]), GPUBufferUsage.UNIFORM);`
     );
     this.emit(
-      `holoGraphObjects.push({ id: "${this.escapeStringValue(obj.name as string, 'TypeScript')}", name: "${this.escapeStringValue(obj.name as string, 'TypeScript')}", geometry: "${this.escapeStringValue(meshType, 'TypeScript')}", traits: ${this.json((obj.traits || []).map((t) => t.name))}, properties: ${this.json(this.extractObjectProperties(obj))}, basePosition: [${px},${py},${pz}], position: [${px},${py},${pz}], baseScale: [${sx},${sy},${sz}], scale: [${sx},${sy},${sz}], baseColor: [${cr},${cg},${cb}], color: [${cr},${cg},${cb}], material: { roughness: ${rough}, metalness: ${metal}, emissiveStrength: ${emissiveStrength}, emissive: [${er},${eg},${eb}] }, modelBuffer: ${v}Model, matBuffer: ${v}Mat, visible: true });`
+      `holoGraphObjects.push({ id: "${this.escapeStringValue(obj.name as string, 'TypeScript')}", name: "${this.escapeStringValue(obj.name as string, 'TypeScript')}", geometry: "${this.escapeStringValue(meshType, 'TypeScript')}", traits: ${this.json((obj.traits || []).map((t) => t.name))}, properties: ${this.json(this.extractObjectProperties(obj))}, basePosition: [${px},${py},${pz}], position: [${px},${py},${pz}], baseScale: [${sx},${sy},${sz}], scale: [${sx},${sy},${sz}],${isTurned(place) ? ` axes: [${place.axes}],` : ''} baseColor: [${cr},${cg},${cb}], color: [${cr},${cg},${cb}], material: { roughness: ${rough}, metalness: ${metal}, emissiveStrength: ${emissiveStrength}, emissive: [${er},${eg},${eb}] }, modelBuffer: ${v}Model, matBuffer: ${v}Mat, visible: true });`
     );
     this.manifestObjects.push({
       id: String(obj.name ?? ''),
@@ -1046,11 +1110,7 @@ export class WebGPUCompiler extends CompilerBase {
       visible: true,
       traits: (obj.traits || []).map((t) => t.name),
       affordances: this.extractAffordanceNames(obj),
-      position: [
-        px + this.manifestGroupOffset[0],
-        py + this.manifestGroupOffset[1],
-        pz + this.manifestGroupOffset[2],
-      ],
+      position: [px, py, pz],
       scale: [sx, sy, sz],
       color: [cr, cg, cb],
     });
@@ -1199,15 +1259,13 @@ export class WebGPUCompiler extends CompilerBase {
     this.emit(
       `const ${v}GroupXform = createBuffer(device, new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, ${px},${py},${pz},1]), GPUBufferUsage.UNIFORM);`
     );
-    // Manifest positions are world-space: accumulate this group's translation
-    // for the children, restore on exit (nested groups chain).
-    const saved = this.manifestGroupOffset;
-    this.manifestGroupOffset = [saved[0] + px, saved[1] + py, saved[2] + pz];
+    const around = this.around;
+    this.around = within(around, [px, py, pz]);
     for (const obj of group.objects) this.emitObject(obj);
     if (group.groups) {
       for (const sub of group.groups) this.emitGroup(sub);
     }
-    this.manifestGroupOffset = saved;
+    this.around = around;
     this.emit('');
   }
 
@@ -1686,7 +1744,7 @@ export class WebGPUCompiler extends CompilerBase {
       'function hsGraphCenter() { if (!holoGraphObjects.length) return [0, 0, 0]; const sum = holoGraphObjects.reduce((acc, o) => [acc[0] + o.basePosition[0], acc[1] + o.basePosition[1], acc[2] + o.basePosition[2]], [0, 0, 0]); return hsMul(sum, 1 / holoGraphObjects.length); }'
     );
     this.emit(
-      'function hsWriteModel(o) { const s = o.visible ? o.scale : [0, 0, 0]; device.queue.writeBuffer(o.modelBuffer, 0, new Float32Array([s[0],0,0,0, 0,s[1],0,0, 0,0,s[2],0, o.position[0],o.position[1],o.position[2],1])); }'
+      'function hsWriteModel(o) { const s = o.scale, a = o.visible ? o.axes || [s[0],0,0, 0,s[1],0, 0,0,s[2]] : [0,0,0, 0,0,0, 0,0,0]; device.queue.writeBuffer(o.modelBuffer, 0, new Float32Array([a[0],a[1],a[2],0, a[3],a[4],a[5],0, a[6],a[7],a[8],0, o.position[0],o.position[1],o.position[2],1])); }'
     );
     this.emit(
       'function hsWriteMaterial(o, color) { o.color = [color[0], color[1], color[2]]; const m = o.material; device.queue.writeBuffer(o.matBuffer, 0, new Float32Array([color[0],color[1],color[2],1.0, m.roughness,m.metalness,m.emissiveStrength,0, m.emissive[0],m.emissive[1],m.emissive[2],0])); }'
@@ -1891,9 +1949,11 @@ export class WebGPUCompiler extends CompilerBase {
       for (const obj of composition.objects) this.emitDrawCall(obj);
     }
     if (composition.spatialGroups) {
-      for (const group of composition.spatialGroups) {
+      const drawGroup = (group: HoloSpatialGroup): void => {
         for (const obj of group.objects) this.emitDrawCall(obj);
-      }
+        group.groups?.forEach(drawGroup);
+      };
+      composition.spatialGroups.forEach(drawGroup);
     }
     this.emitDomainBlockDrawCalls(composition, false);
     this.emitDomainBlockDrawCalls(composition, true);

@@ -434,8 +434,9 @@ export class GodotCompiler extends CompilerBase {
 
   private compileObject(obj: HoloObjectDecl, parentVar: string): void {
     const varName = this.sanitizeName(obj.name);
+    const geometry = this.findObjProp(obj, 'geometry');
     const meshType = this.findObjProp(obj, 'mesh') || this.findObjProp(obj, 'type') || 'cube';
-    const isText = meshType === 'text';
+    const isText = meshType === 'text' || geometry === 'text';
     const isModel = !!this.findObjProp(obj, 'model') || !!this.findObjProp(obj, 'src');
     const isSparkles = meshType === 'sparkles';
     const isLight = ['directional', 'point', 'spot', 'hemisphere', 'ambient', 'area'].includes(
@@ -454,7 +455,8 @@ export class GodotCompiler extends CompilerBase {
     } else if (isText) {
       this.emit(`var ${varName} = Label3D.new()`);
       const text = this.findObjProp(obj, 'text');
-      if (text) this.emit(`${varName}.text = "${text}"`);
+      if (text)
+        this.emit(`${varName}.text = "${this.escapeStringValue(String(text), 'GDScript')}"`);
       const fontSize = this.findObjProp(obj, 'font_size');
       if (fontSize) this.emit(`${varName}.font_size = ${Math.round((fontSize as number) * 100)}`);
       const color = this.findObjProp(obj, 'color');
@@ -486,7 +488,7 @@ export class GodotCompiler extends CompilerBase {
         torus: 'TorusMesh',
         capsule: 'CapsuleMesh',
       };
-      const gdMesh = meshMap[meshType as string] || 'BoxMesh';
+      const gdMesh = meshMap[(geometry || meshType) as string] || 'BoxMesh';
       this.emit(`${varName}.mesh = ${gdMesh}.new()`);
 
       // Size
@@ -499,10 +501,13 @@ export class GodotCompiler extends CompilerBase {
 
       // Material
       const material = this.findObjProp(obj, 'material');
-      if (material && typeof material === 'object') {
-        const mat = material as Record<string, any>;
+      const color = this.findObjProp(obj, 'color');
+      const mat = (material && typeof material === 'object' ? material : {}) as Record<string, any>;
+      // A colour of the object itself wins over that of its material.
+      const albedo = color || mat.color;
+      if (mat === material || color) {
         this.emit(`var ${varName}_mat = StandardMaterial3D.new()`);
-        if (mat.color) this.emit(`${varName}_mat.albedo_color = ${this.toColor(mat.color)}`);
+        if (albedo) this.emit(`${varName}_mat.albedo_color = ${this.toColor(albedo)}`);
         if (mat.roughness !== undefined) this.emit(`${varName}_mat.roughness = ${mat.roughness}`);
         if (mat.metalness !== undefined) this.emit(`${varName}_mat.metallic = ${mat.metalness}`);
         if (mat.emissive) {
