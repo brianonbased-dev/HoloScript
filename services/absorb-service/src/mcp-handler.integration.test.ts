@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import express from 'express';
 import type { Server } from 'node:http';
 import { handleMcpStreamableHttp } from './mcp-handler.js';
@@ -138,5 +138,21 @@ describe('HoloAbsorb stateless MCP integration', () => {
 
     const named = { sourceFiles, rootDir: process.cwd() };
     expect(await use('ann', 'holo_absorb_repo', named)).toContain('upload_root_not_allowed');
+  }, 60_000);
+
+  it('refuses every call when the installed tools cannot be told who is asking', async () => {
+    // An installed package from before it could be told.
+    vi.doMock('@holoscript/absorb-service/mcp', async (real) => ({
+      ...(await real<Record<string, unknown>>()),
+      runAsCaller: undefined,
+    }));
+    try {
+      const params = { name: 'holo_graph_status', arguments: {} };
+      const { body } = await rpc({ jsonrpc: '2.0', id: 5, method: 'tools/call', params }, 'ann');
+      expect(body.result.isError).toBe(true);
+      expect(body.result.content[0].text).toContain('could not tell its tools who is asking');
+    } finally {
+      vi.doUnmock('@holoscript/absorb-service/mcp');
+    }
   }, 60_000);
 });

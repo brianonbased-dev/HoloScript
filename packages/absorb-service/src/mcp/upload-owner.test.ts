@@ -346,3 +346,17 @@ it('lists functions of the project asked about, not of files that arrive meanwhi
   expect(JSON.stringify(reply.functions)).toContain('openShopDoor');
   expect(JSON.stringify(reply)).not.toContain(SECRET);
 }, 60_000);
+
+it('answers from the project asked about when another one is read meanwhile', async () => {
+  project();
+  await read(owner);
+  const other = path.join(base, 'other');
+  fs.mkdirSync(other);
+  fs.writeFileSync(path.join(other, 'pan.ts'), 'export function fryEggs() {}\n');
+  const landed = during('a file is opened', () =>
+    tool(owner, 'holo_absorb_repo', { rootDir: other, outputFormat: 'graph' })
+  );
+  const reply = await search(bob, 'where is ShopDoor opened in the morning?');
+  expect(landed()).toBe(true);
+  expect(JSON.stringify(reply.results)).toContain('openShopDoor');
+}, 60_000);
