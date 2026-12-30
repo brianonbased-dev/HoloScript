@@ -1,6 +1,6 @@
 # Heat: things have a temperature, and it changes them
 
-Status: **part 1 is in**, 2026-12-30 (temperature, touching, air, glow: #807, and a flame that keeps its colour: #837). **Melting is up for review**, same day: ice, gold and copper. Landing it needs a yes of its own. Boiling, burning and decay are not built.
+Status: **part 1 is in**, 2026-12-30 (temperature, touching, air, glow: #807, and a flame that keeps its colour: #837). **Melting is in** too, same day (#841): ice, gold and copper. Boiling, burning and decay are not built.
 
 ```holo
 composition "Breakfast" {
@@ -30,7 +30,7 @@ The pan gets hot and its wooden handle stays cool for a good while. The ice warm
 1. **Touching.** Two things that touch even out. Copper passes heat on fast, wood hardly.
 2. **Air.** Everything goes slowly towards the temperature of the air.
 3. **Glow.** Steel shows a dull red from about 500 °C and brighter above, as real steel does. Only a thing with a `material` does. A flame has none, so it keeps the colour it was given, a blue one too, and still heats what it touches.
-4. **Melting.** Ice melts at 0 °C, gold at 1,064 °C and copper at 1,085 °C. A melting thing gets no warmer, however hot the stove, until all of it has melted. It shrinks on its foot and leaves a pool 3 mm deep; what does not fit on the thing under it has run off. What lies on it comes down with it.
+4. **Melting.** Ice melts at 0 °C, gold at 1,064 °C and copper at 1,085 °C. A melting thing gets no warmer, however hot the stove, until all of it has melted. It shrinks on its foot and leaves a pool 3 mm deep; what does not fit on the thing under it has run off. What lies on it comes down with it. An animation that moves it or changes its size makes it no less melted.
 5. **Still to come.** Wood that gets hot enough chars, burns, gives heat of its own and is used up. Water steams near 100 °C and boils down. Glass and butter go soft over a range of temperatures and do not melt all at once.
 
 | | Melts at | A kilo takes | The liquid weighs |
@@ -68,7 +68,7 @@ As built, 200 things with one of them hot take 1 ms, ten times a second, on a co
 In three parts, each of use alone. The guess was 200 lines for all three; part 1 alone came to 234, about 30 of them numbers in the table, and melting to 170 more. So the guess was too low.
 
 1. Temperature, touching, air and glow, with `stays_at` and `clock`.
-2. Ice and metals melt (up for review); then glass and butter go soft; then water steams and boils down.
+2. Ice and metals melt (in); then glass and butter go soft; then water steams and boils down.
 3. Wood chars and burns.
 
 **Decay branches from melting** (Joseph, 2026-12-30). An apple rotting, iron rusting and ice melting are the same kind of thing: something is used up little by little, how much is left is kept, it looks different as it goes, and it leaves something behind. What they share is only that count of what is left. What drives each is kept apart, so that one is never taken for another (Joseph, same day):
