@@ -104,7 +104,8 @@ export function readGodot(output: string): Reading {
       /^(\w+)\.mesh = (\w+)\.new\(\)$/,
       (v, mesh) => {
         if (!MESHES[mesh]) throw new UnreadableOutput(`the mesh ${mesh} is not known`);
-        get(nodes, v).mesh = MESHES[mesh];
+        const [shape, size] = MESHES[mesh];
+        get(nodes, v).mesh = [shape, [...size]];
       },
     ],
     [
@@ -121,6 +122,29 @@ export function readGodot(output: string): Reading {
         const node = get(nodes, v);
         if (node.mesh?.[0] !== 'plane') throw new UnreadableOutput(`${v} is given a plane's size`);
         node.mesh = ['plane', [Number(wide), 0, Number(deep)]];
+      },
+    ],
+    [
+      RegExp(
+        String.raw`^(\w+)\.mesh\.(height|radius|top_radius|inner_radius|outer_radius) = ${NUMBER}$`
+      ),
+      (v, what, number) => {
+        const { mesh } = get(nodes, v);
+        const n = Number(number);
+        if (what === 'height' && ['cylinder', 'cone', 'capsule'].includes(mesh?.[0] ?? '')) {
+          mesh![1][1] = n;
+        } else if (what === 'radius' && mesh?.[0] === 'capsule') {
+          mesh[1][0] = mesh[1][2] = 2 * n;
+        } else if (what === 'top_radius' && mesh?.[0] === 'cylinder' && n === 0) {
+          mesh[0] = 'cone';
+        } else if (what === 'inner_radius' && mesh?.[0] === 'torus') {
+          mesh[1][1] = mesh[1][0] / 2 - n;
+        } else if (what === 'outer_radius' && mesh?.[0] === 'torus') {
+          const inner = mesh[1][0] / 2 - mesh[1][1];
+          mesh[1] = [2 * n, n - inner, 2 * n];
+        } else {
+          throw new UnreadableOutput(`${v} is given a ${what} of ${number}`);
+        }
       },
     ],
     [/^var (\w+) = StandardMaterial3D\.new\(\)$/, (v) => make(materials, v, { ...BARE })],

@@ -649,6 +649,28 @@ export class WebGPUCompiler extends CompilerBase {
     this.emit('} return new Float32Array(out);');
     this.dedent();
     this.emit('}');
+    // --- Capsule: a side wall between two ends, each `end` high ---
+    this.emit('function generateCapsuleVertices(radius, height, end, segments) {');
+    this.indent();
+    this.emit('const segs = Math.max(3, segments | 0), rings = 8, hy = height / 2, out = [];');
+    // Down one side: the upper end from its pole, then the lower end to its pole.
+    this.emit('const P = (ri, si) => {');
+    this.emit('  const low = ri > rings, phi = Math.PI / 2 * (low ? ri - 1 : ri) / rings;');
+    this.emit('  const t = 2*Math.PI*si/segs, r = Math.sin(phi), c = Math.cos(phi);');
+    this.emit('  const y = (low ? end - hy : hy - end) + end * c;');
+    this.emit('  const l = Math.hypot(r / radius, c / end), n = r / radius / l;');
+    this.emit(
+      '  return [radius*r*Math.cos(t), y, radius*r*Math.sin(t), n*Math.cos(t), c / end / l, n*Math.sin(t)];'
+    );
+    this.emit('};');
+    this.emit('for (let ri = 0; ri <= 2 * rings; ri++) { for (let si = 0; si < segs; si++) {');
+    this.emit(
+      '  const a = P(ri, si), b = P(ri + 1, si), c = P(ri + 1, si + 1), d = P(ri, si + 1);'
+    );
+    this.emit('  out.push(...a, ...c, ...b, ...a, ...d, ...c);');
+    this.emit('} } return new Float32Array(out);');
+    this.dedent();
+    this.emit('}');
     // --- Torus ---
     this.emit('function generateTorusVertices(radius, tube, radial, tubular) {');
     this.indent();
@@ -1069,12 +1091,12 @@ export class WebGPUCompiler extends CompilerBase {
   }
 
   private emitMeshObject(v: string, obj: HoloObjectDecl, meshType: string): void {
-    this.emit(`const ${v}Vertices = ${this.geometryVertexDataFn(meshType)};`);
+    const place = this.placeOf(obj);
+    this.emit(`const ${v}Vertices = ${this.geometryVertexDataFn(meshType, sizeOf(place))};`);
     this.emit(`const ${v}VBO = createBuffer(device, ${v}Vertices, GPUBufferUsage.VERTEX);`);
     this.emit(`const ${v}VertexCount = ${v}Vertices.length / 6;`);
 
     // Model matrix
-    const place = this.placeOf(obj);
     const [px, py, pz] = place.middle;
     const [sx, sy, sz] = sizeOf(place);
     this.emitModelBuffer(v, place);
@@ -1575,8 +1597,15 @@ export class WebGPUCompiler extends CompilerBase {
     );
     this.emit('@vertex fn vs_main(i: VIn) -> VOut {');
     this.emit('  var o: VOut; let w = u.model * vec4<f32>(i.pos, 1.0);');
+    // A stretched surface does not face the stretched way: its normal goes by the
+    // cross products of the axes, not by the axes.
+    this.emit('  let x = u.model[0].xyz; let y = u.model[1].xyz; let z = u.model[2].xyz;');
     this.emit(
-      '  o.clip = cam.viewProj * w; o.wNorm = normalize((u.model * vec4<f32>(i.norm, 0.0)).xyz); o.wPos = w.xyz; return o; }`;'
+      '  let n = cross(y, z) * i.norm.x + cross(z, x) * i.norm.y + cross(x, y) * i.norm.z;'
+    );
+    this.emit('  let side = select(-1.0, 1.0, dot(x, cross(y, z)) >= 0.0);');
+    this.emit(
+      '  o.clip = cam.viewProj * w; o.wNorm = normalize(n * side); o.wPos = w.xyz; return o; }`;'
     );
     this.emit('');
     // Fragment shader (PBR)
@@ -2237,7 +2266,12 @@ export class WebGPUCompiler extends CompilerBase {
     return [0, 0, 0];
   }
 
-  private geometryVertexDataFn(meshType: string): string {
+  private geometryVertexDataFn(meshType: string, [wide, high, deep]: Vec3): string {
+    if (String(meshType).trim().toLowerCase() === 'capsule') {
+      // The ends are as high as the thing is wide, so that they are round once scaled.
+      const end = Math.max(Math.abs(wide), Math.abs(deep)) / 2 / Math.abs(high);
+      return `generateCapsuleVertices(0.5, 1.0, ${Number(Math.min(0.5, end || 0.5).toPrecision(4))}, 16)`;
+    }
     // Resolution lives in the shared geometry registry (render-modules) so the shape
     // vocabulary grows as data, and physics/vfx/sim can resolve the same primitives.
     return resolveGeometry(meshType).webgpuVertexFn;

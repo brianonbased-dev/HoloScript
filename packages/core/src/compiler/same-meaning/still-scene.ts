@@ -12,6 +12,8 @@ export interface WrittenValue {
   thing: string;
   word: string;
   value: HoloValue;
+  /** Whether its thing has others inside it. */
+  holds: boolean;
   /** Puts another value in its place. */
   change(value: HoloValue): void;
 }
@@ -71,6 +73,7 @@ const isEmpty = (value: unknown) =>
 
 export function readStillScene(scene: HoloComposition): StillScene {
   const still: StillScene = { refused: [], looks: new Map(), values: [] };
+  const holding = new Set<string>();
 
   const onlyPlain = (node: object, where: string) => {
     for (const [key, value] of Object.entries(node)) {
@@ -96,12 +99,14 @@ export function readStillScene(scene: HoloComposition): StillScene {
       still.refused.push(`"${whole}" of "${thing}" is not ${word.wants}`);
     } else {
       if (word.look) still.looks.get(thing)!.add(word.look);
-      still.values.push({ thing, word: whole, value, change: (other) => (holder[key] = other) });
+      const change = (other: HoloValue) => (holder[key] = other);
+      still.values.push({ thing, word: whole, value, holds: holding.has(thing), change });
     }
   };
 
   const visit = (thing: HoloObjectDecl) => {
     const { name } = thing;
+    if (thing.children?.length) holding.add(name);
     if (still.looks.has(name)) {
       still.refused.push(`two things are called "${name}", so they can not be told apart`);
       return;

@@ -436,6 +436,9 @@ export class GodotCompiler extends CompilerBase {
     const varName = this.sanitizeName(obj.name);
     const geometry = this.findObjProp(obj, 'geometry');
     const meshType = this.findObjProp(obj, 'mesh') || this.findObjProp(obj, 'type') || 'cube';
+    // Scaled, the round ends of a capsule are squeezed. One of its own size keeps them round.
+    const roundCapsule =
+      (geometry || meshType) === 'capsule' ? this.sizeOfRoundCapsule(obj) : undefined;
     const isText = meshType === 'text' || geometry === 'text';
     const isModel = !!this.findObjProp(obj, 'model') || !!this.findObjProp(obj, 'src');
     const isSparkles = meshType === 'sparkles';
@@ -491,12 +494,24 @@ export class GodotCompiler extends CompilerBase {
       const gdMesh = meshMap[(geometry || meshType) as string] || 'BoxMesh';
       this.emit(`${varName}.mesh = ${gdMesh}.new()`);
 
-      // Size
+      // Size. These are the sizes of the WebGPU export: one unit wide, high and deep.
+      // Godot's own cylinders, planes, tori and capsules are larger.
       const size = this.findObjProp(obj, 'size');
       if (size && gdMesh === 'BoxMesh' && Array.isArray(size)) {
         this.emit(`${varName}.mesh.size = ${this.toVector3(size)}`);
-      } else if (typeof size === 'number' && gdMesh === 'PlaneMesh') {
-        this.emit(`${varName}.mesh.size = Vector2(${size}, ${size})`);
+      } else if (gdMesh === 'PlaneMesh') {
+        const side = typeof size === 'number' ? size : 1;
+        this.emit(`${varName}.mesh.size = Vector2(${side}, ${side})`);
+      } else if (gdMesh === 'CylinderMesh') {
+        if ((geometry || meshType) === 'cone') this.emit(`${varName}.mesh.top_radius = 0`);
+        this.emit(`${varName}.mesh.height = 1`);
+      } else if (gdMesh === 'TorusMesh') {
+        this.emit(`${varName}.mesh.inner_radius = 0.35`);
+        this.emit(`${varName}.mesh.outer_radius = 0.65`);
+      } else if (gdMesh === 'CapsuleMesh') {
+        const [wide, high] = roundCapsule ?? [1, 1];
+        this.emit(`${varName}.mesh.radius = ${wide / 2}`);
+        this.emit(`${varName}.mesh.height = ${high}`);
       }
 
       // Material
@@ -504,12 +519,13 @@ export class GodotCompiler extends CompilerBase {
       const color = this.findObjProp(obj, 'color');
       const mat = (material && typeof material === 'object' ? material : {}) as Record<string, any>;
       // A colour of the object itself wins over that of its material.
-      const albedo = color || mat.color;
+      const albedo = color || mat.color || mat.baseColor;
       if (mat === material || color) {
         this.emit(`var ${varName}_mat = StandardMaterial3D.new()`);
         if (albedo) this.emit(`${varName}_mat.albedo_color = ${this.toColor(albedo)}`);
         if (mat.roughness !== undefined) this.emit(`${varName}_mat.roughness = ${mat.roughness}`);
-        if (mat.metalness !== undefined) this.emit(`${varName}_mat.metallic = ${mat.metalness}`);
+        const metalness = mat.metalness ?? mat.metallic;
+        if (metalness !== undefined) this.emit(`${varName}_mat.metallic = ${metalness}`);
         if (mat.emissive) {
           this.emit(`${varName}_mat.emission_enabled = true`);
           this.emit(`${varName}_mat.emission = ${this.toColor(mat.emissive)}`);
@@ -550,7 +566,7 @@ export class GodotCompiler extends CompilerBase {
       this.emit(`${varName}.rotation_degrees = ${this.toVector3(rot)}`);
     }
     const scale = this.findObjProp(obj, 'scale');
-    if (scale) this.emit(`${varName}.scale = ${this.toVector3(scale)}`);
+    if (scale && !roundCapsule) this.emit(`${varName}.scale = ${this.toVector3(scale)}`);
 
     // Add to parent
     const hasPhysics = obj.traits?.some((t) => t.name === 'physics' || t.name === 'grabbable');
@@ -687,6 +703,18 @@ export class GodotCompiler extends CompilerBase {
     }
 
     this.emit('');
+  }
+
+  /**
+   * [width, height] of a capsule that can be made at its own size: it is round, higher
+   * than wide, and nothing inside it would miss its scale.
+   */
+  private sizeOfRoundCapsule(obj: HoloObjectDecl): [number, number] | undefined {
+    const scale = this.findObjProp(obj, 'scale');
+    if (!Array.isArray(scale) || obj.children?.length) return undefined;
+    const [wide, high, deep] = scale;
+    if (typeof wide !== 'number' || typeof high !== 'number') return undefined;
+    return wide === deep && wide > 0 && high > wide ? [wide, high] : undefined;
   }
 
   private compileSpatialGroup(group: HoloSpatialGroup, parentVar: string): void {

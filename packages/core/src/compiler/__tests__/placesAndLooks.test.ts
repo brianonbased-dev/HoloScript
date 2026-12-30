@@ -185,4 +185,30 @@ describe('Godot', () => {
     expect(godot('object "A" { geometry: "cube" }')).not.toContain('A_mat');
     expect(godot('object "A" { geometry: "cube" material: "glass" }')).not.toContain('A_mat');
   });
+
+  it('makes a capsule at its own size, so that its ends stay round', () => {
+    const output = godot('object "A" { geometry: "capsule" scale: [0.4, 1.6, 0.4] }');
+    expect(output).toContain('A.mesh.radius = 0.2');
+    expect(output).toContain('A.mesh.height = 1.6');
+    expect(output).not.toContain('A.scale');
+  });
+
+  it.each([
+    'scale: [2, 1, 2]',
+    'scale: [1, 3, 2]',
+    'scale: [1, 2, 1] object "B" { mesh: "cube" }',
+    'scale: 2',
+  ])('scales a capsule that can not be made so: %s', (words) => {
+    const output = godot(`object "A" { geometry: "capsule" ${words} }`);
+    expect(output).toContain('A.mesh.radius = 0.5');
+    expect(output).toContain('A.mesh.height = 1');
+    expect(output).toContain('A.scale = Vector3(');
+  });
+
+  it('takes metalness over metallic, and color over baseColor', () => {
+    const output = godot(`object "A" { geometry: "cube" material: {
+      metalness: 0 metallic: 1 color: "#111111" baseColor: "#222222" } }`);
+    expect(output).toContain('A_mat.metallic = 0');
+    expect(output).toContain('Color.html("#111111")');
+  });
 });
