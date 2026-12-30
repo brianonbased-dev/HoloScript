@@ -157,6 +157,36 @@ on(Knob, "turned") {
 
 Any other name is refused. `toLocaleString()` writes a number the way the device's language does; give it a language, as in `n.toLocaleString("en-US")`, to always get the same.
 
+## Panels on the Screen
+
+In the browser, a `ui` block puts panels over the scene. It can stand inside the composition or after it.
+
+```holo
+composition "Studio" {
+  object "Lamp" { geometry: "sphere"  light: { power: 40, warm: true } }
+}
+
+ui LampControls {
+  panel "Lamp" {
+    section "Light" {
+      text "Power" { value: () => `${Lamp.light.power.toFixed(1)} W` }
+      slider "Dim" {
+        min: 0, max: 100, value: 40, step: 5,
+        onChange: (v) => { Lamp.light.power = v }
+      }
+      checkbox "Warm" { value: true, onChange: (v) => { Lamp.light.warm = v } }
+      button "Off" -> () { Lamp.light.power = 0 }
+    }
+  }
+}
+```
+
+- The parts are `section`, `text`, `button`, `slider`, `checkbox`, `dropdown` (with `options`) and `color_picker`. A word that is none of these is left out with a warning.
+- A `text` whose value is `() => ...` is worked out again about ten times a second, and at once after a control is used. It says `—` while a value it needs is not there.
+- What is written on a thing, `Lamp.light.power`, can be read and changed. To change it does not by itself change how the thing looks.
+- A control starts at the `value` written for it. It does not move when a step changes what it stands for.
+- A panel folds when its title is pressed, and starts folded on a narrow screen. It is part of the page, so it does not show inside a headset.
+
 ## Local Object State
 
 Objects can have their own state:

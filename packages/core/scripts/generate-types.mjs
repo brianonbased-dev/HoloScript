@@ -671,6 +671,7 @@ export interface HoloComposition extends ASTNode {
   state?: any;
   templates: any[];
   objects: any[];
+  panels?: HoloPanel[];
   spatialGroups: any[];
   lights: any[];
   effects?: any;
@@ -701,6 +702,15 @@ export interface HoloTemplate extends ASTNode {
   type: 'Template';
   name: string;
   properties: any[];
+}
+
+export interface HoloPanel extends ASTNode {
+  type: 'Panel';
+  kind: string;
+  label: string;
+  properties: Array<{ key: string; value: any }>;
+  handlers: HoloEventHandler[];
+  parts: HoloPanel[];
 }
 
 export interface HoloObjectDecl extends ASTNode {
@@ -3852,6 +3862,17 @@ export class AndroidCompiler { constructor(options?: any); [key: string]: any; }
 export class AndroidXRCompiler { constructor(options?: any); [key: string]: any; }
 export class IOSCompiler { constructor(options?: any); [key: string]: any; }
 export class WebGPUCompiler { constructor(options?: any); [key: string]: any; }
+export type MeaningTarget = 'webgpu' | 'godot';
+export type MeaningCompilers = Record<MeaningTarget, (scene: any) => string>;
+export interface SameMeaningReport {
+  verdict: 'same' | 'different' | 'refused' | 'unreadable';
+  reasons: string[];
+  differences: Array<{ thing: string; fact: string; shows: [string, string] }>;
+  notRead: Array<{ thing: string; word: string; target: MeaningTarget }>;
+  open: Array<{ thing: string; look: 'colour' | 'roughness' | 'metalness' }>;
+  says: string[];
+}
+export function checkSameMeaning(source: string, compilers?: MeaningCompilers): SameMeaningReport;
 export class WASMCompiler { constructor(options?: any); [key: string]: any; }
 export class DTDLCompiler { constructor(options?: any); [key: string]: any; }
 export class MultiLayerCompiler { constructor(options?: any); [key: string]: any; }
