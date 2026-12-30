@@ -173,6 +173,33 @@ describe('what goes with it', () => {
     near(page.at('Part'), [0, 1, -1.5]);
     near(page.size('Part'), [1.5, 1.5, 1.5]);
   });
+  it('its parts have its size with scale_parts, and grow with it', async () => {
+    const page = await open(
+      box(`scale: [2, 4, 1]\n scale_parts: true\n animation "a" { property: "scale" from: [2, 4, 1] to: [4, 8, 2] duration: 2 loop: infinite }\n${box('position: [0, 1, 0]\n scale: 0.5', 'Part')}`)
+    );
+    near(page.at('Part'), [0, 4, 0]);
+    near(page.size('Part'), [1, 2, 0.5]);
+    page.run(1);
+    near(page.at('Part'), [0, 6, 0]);
+    near(page.size('Part'), [1.5, 3, 0.75]);
+  });
+  it('a size that is set is of the thing alone, but for scale_parts', async () => {
+    const scene = (words: string) => box(`scale: 2\n ${words}\n on_click() { this.scale = 3 }\n${box('position: [0, 1, 0]', 'Part')}`);
+    const page = await open(scene(''));
+    await page.click();
+    near(page.size(), [3, 3, 3]);
+    near(page.size('Part'), [1, 1, 1]);
+    await page.show(scene('scale_parts: true'));
+    near(page.at('Part'), [0, 2, 0]);
+    await page.click();
+    near(page.at('Part'), [0, 3, 0]);
+    near(page.size('Part'), [3, 3, 3]);
+  });
+  it('a floor that lies flat sizes its parts the way it lies', async () => {
+    const page = await open(`object "Box" {\n geometry: "plane"\n scale: [4, 1, 6]\n scale_parts: true\n${box('position: [1, 1, 1]', 'Part')}\n}`);
+    near(page.at('Part'), [4, 1, 6]);
+    near(page.size('Part'), [4, 1, 6]);
+  });
   it('a part moves by itself, in what it is part of', async () => {
     const page = await open(box(`position: [5, 0, 0]\n${box(RISE, 'Part')}`));
     page.run(1);

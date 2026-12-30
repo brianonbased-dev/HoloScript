@@ -230,17 +230,24 @@ it('this is no thing in steps that belong to none', async () => {
   expect(said).toHaveBeenCalledTimes(1);
 });
 
-it('a thing inside another moves, turns and grows with it, however deep', async () => {
+/** Right inside it: in the holder its parts are in. */
+const isIn = (part: string, whole: string) => thing(part).parent?.parent === thing(whole);
+
+it.each([
+  ['', [2, 1, 0]],
+  ['scale_parts: true', [3, 2, 0]],
+])('a thing inside another moves and turns with it, however deep. %s', async (words, where) => {
   await world(`object "A" { geometry: "cube"
     position: [1, 0, 0]
     scale: 2
+    ${words}
     object "B" { geometry: "cube"
       position: [1, 0, 0]
       object "C" { geometry: "cube"
         position: [0, 1, 0] } } }`);
   const at = thing('C').getWorldPosition(new THREE.Vector3());
-  expect(at.toArray()).toEqual([3, 2, 0]);
-  expect(thing('C').parent).toBe(thing('B'));
+  expect(at.toArray()).toEqual(where);
+  expect(isIn('C', 'B')).toBe(true);
 });
 
 it('two parts with one name are two things, and each does its own steps', async () => {
@@ -263,8 +270,8 @@ it('two parts with one name are two things, and each does its own steps', async 
 it('a name belongs to the outermost thing that has it', async () => {
   await world(`object "Box" { geometry: "cube"
     object "Ball" { geometry: "cube" } }\n${BALL}`);
-  expect(thing('Ball').parent).not.toBe(thing('Box'));
-  expect(thing('Box.Ball').parent).toBe(thing('Box'));
+  expect(isIn('Ball', 'Box')).toBe(false);
+  expect(isIn('Box.Ball', 'Box')).toBe(true);
 });
 
 it('what is inside a model waits in its place while the model loads', async () => {

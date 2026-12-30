@@ -42,6 +42,8 @@ interface Node {
   scale: Vec3;
   look: Material;
   children: string[];
+  /** It shows nothing, and only holds the parts of a thing. */
+  holder?: boolean;
 }
 
 /** Godot turns about Z first, then X, then Y. Told so, it turns about Z, then Y, then X. */
@@ -102,6 +104,26 @@ export function readGodot(output: string): Reading {
           look: BARE,
           children: [],
         }),
+    ],
+    [
+      /^var (\w+) = Node3D\.new\(\)$/,
+      (v) =>
+        make(nodes, v, {
+          position: [0, 0, 0],
+          degrees: [0, 0, 0],
+          scale: [1, 1, 1],
+          look: BARE,
+          children: [],
+          holder: true,
+        }),
+    ],
+    [
+      RegExp(
+        String.raw`^(\w+)\.scale = Vector3\(1\.0 / ${NUMBER}, 1\.0 / ${NUMBER}, 1\.0 / ${NUMBER}\)$`
+      ),
+      (v, ...parts) => {
+        get(nodes, v).scale = three(parts).map((n) => 1 / n) as Vec3;
+      },
     ],
     [
       /^(\w+)\.mesh = (\w+)\.new\(\)$/,
@@ -219,11 +241,13 @@ export function readGodot(output: string): Reading {
 
   const reading: Reading = new Map();
   const visit = (outer: Placement) => (v: string) => {
-    const { mesh, name, position, degrees, yFirst = false, scale, look, children } = get(nodes, v);
+    const node = get(nodes, v);
+    const { mesh, name, position, degrees, yFirst = false, scale, look, children } = node;
     const own = within(
       outer,
       stretched({ axes: turned(degrees, yFirst), middle: position }, scale)
     );
+    if (node.holder && !mesh) return void children.forEach(visit(own));
     if (!mesh || name === undefined) throw new UnreadableOutput(`${v} has no mesh or no name`);
     if (reading.has(name)) throw new UnreadableOutput(`"${name}" is shown twice`);
     reading.set(name, { shape: mesh[0], placed: stretched(own, mesh[1]), ...look });

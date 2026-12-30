@@ -33,6 +33,7 @@ const CORE_ALLOWED = new Set([
   'compiler/SceneReactions.ts',
   'compiler/ScenePlaces.ts',
   'compiler/CutShape.ts', // arithmetic only: it imports nothing
+  'compiler/SceneParts.ts', // arithmetic only: it imports nothing
   'compiler/SceneWays.ts',
   'compiler/ScaleTexture.ts',
   'math/vec3.ts',

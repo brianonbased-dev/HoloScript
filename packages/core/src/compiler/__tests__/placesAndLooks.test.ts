@@ -120,9 +120,13 @@ describe('WebGPU', () => {
 
   it('says how large a thing is in the world, turned or not', () => {
     const output = webgpu(`object "A" { mesh: "cube" scale: [1, 2, 3] rotation: [0, 0, 90]
-      object "B" { mesh: "cube" scale: 2 } }`);
+      object "B" { mesh: "cube" scale: 2 } }
+      object "C" { mesh: "cube" scale: [1, 2, 3] scale_parts: true
+      object "D" { mesh: "cube" scale: 2 } }`);
     const sizes = manifest(output).map(({ scale }: { scale: number[] }) => scale);
     expect(sizes).toEqual([
+      [1, 2, 3],
+      [2, 2, 2],
       [1, 2, 3],
       [2, 4, 6],
     ]);
@@ -224,7 +228,7 @@ describe('Godot', () => {
   it.each([
     'scale: [2, 1, 2]',
     'scale: [1, 3, 2]',
-    'scale: [1, 2, 1] object "B" { mesh: "cube" }',
+    'scale: [1, 2, 1] scale_parts: true object "B" { mesh: "cube" }',
     'scale: 2',
   ])('scales a capsule that can not be made so: %s', (words) => {
     const output = godot(`object "A" { geometry: "capsule" ${words} }`);

@@ -42,6 +42,35 @@ A thing is sized first, then turned, then moved. It is turned about its z axis, 
 y axis, then about its x axis, so `rotation: [90, 45, 0]` turns it 45 degrees about y and then
 90 degrees about x. The axes are those of whatever it is in, not its own.
 
+### Parts
+
+A thing written inside another is a part of it. It is placed from the middle of that thing, and moves,
+turns and falls with it. Its size is its own:
+
+```holo
+object "Tower" {
+  geometry: "cube"
+  scale: [2, 8, 2]
+  object "Clock" { geometry: "sphere"  position: [0, 3, 1]  scale: 0.5 }   // half a unit, 3 up
+}
+```
+
+With `scale_parts: true` on the tower, its size is that of its parts too, and it stretches where they
+are. The clock is then 24 up, and 1 by 4 by 1:
+
+```holo
+object "Tower" { geometry: "cube"  scale: [2, 8, 2]  scale_parts: true  ... }
+```
+
+- It is said by the thing that has the parts, for those that are right inside it.
+- When an animation makes a thing grow, its parts grow as much, with or without it.
+- A `scale` that a click sets is of the thing alone, but for `scale_parts`.
+- A `spatial_group` always sizes everything in it.
+
+Studio, the browser runtime and the WebGPU, glTF, USDZ, USD, Unity, Godot and Vision Pro exports do this.
+In the Unreal and Lens Studio exports a part is still placed from the middle of the scene, and
+`scale_parts` is not read.
+
 ### Planes
 
 A `plane` has no thickness. Its own numbers say whether it lies like a floor or stands like a wall:

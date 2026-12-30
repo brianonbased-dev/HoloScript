@@ -80,6 +80,9 @@ describe('a scene both targets show alike', () => {
     `mesh: "cube" position: [1, 2, 3] rotation: [10, 20, 30] scale: [1, 2, 0.5]
       object "B" { mesh: "sphere" position: [0, 1, 0] rotation: [-40, 5, 60] scale: 3
         object "C" { mesh: "cube" position: [7, 0, 0] rotation: [0, 0, 90] } }`,
+    `mesh: "cube" position: [1, 2, 3] rotation: [10, 20, 30] scale: [1, 2, 0.5] scale_parts: true
+      object "B" { mesh: "sphere" position: [0, 1, 0] rotation: [-40, 5, 60] scale: 3 scale_parts: true
+        object "C" { mesh: "cube" position: [7, 0, 0] rotation: [0, 0, 90] } }`,
   ])('%s', (words) => {
     expect(checkSameMeaning(one(words))).toMatchObject({ verdict: 'same', notRead: [] });
   });
@@ -289,9 +292,9 @@ describe('the height of a plane', () => {
     expect(notRead).toEqual([{ thing: 'A', word: 'position', target: 'godot' }]);
   });
 
-  it('counts for what is inside it', () => {
+  it('counts for what is inside it, when that has its size', () => {
     const holding = one(
-      'mesh: "plane" scale: [4, 1, 6] object "B" { mesh: "cube" position: [0, 1, 0] }'
+      'mesh: "plane" scale: [4, 1, 6] scale_parts: true object "B" { mesh: "cube" position: [0, 1, 0] }'
     );
     expect(checkSameMeaning(holding)).toMatchObject({ verdict: 'same', notRead: [] });
     const { notRead } = checkSameMeaning(holding, deaf(/A\.scale = Vector3\(4, .*, 6\)/));

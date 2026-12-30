@@ -76,6 +76,7 @@ import {
   compileInputBlock,
   inputToGodot,
 } from './DomainBlockCompilerMixin';
+import { sizeToTakeBack, sizesItsParts } from './SceneParts';
 
 export interface GodotCompilerOptions {
   className?: string;
@@ -699,10 +700,23 @@ export class GodotCompiler extends CompilerBase {
     }
 
     // Children
-    if (obj.children) {
-      for (const child of obj.children) {
-        this.compileObject(child, varName);
+    if (obj.children?.length) {
+      let holder = varName;
+      const own = sizeToTakeBack(
+        roundCapsule ? undefined : scale,
+        this.findObjProp(obj, 'scale_parts')
+      );
+      if (own) {
+        // A part keeps its own size (SceneParts.ts).
+        holder = `${varName}_parts`;
+        this.emit(`var ${holder} = Node3D.new()`);
+        this.emit(
+          `${holder}.name = "${this.escapeStringValue(obj.name as string, 'GDScript')} parts"`
+        );
+        this.emit(`${holder}.scale = Vector3(${own.map((n) => `1.0 / ${n}`).join(', ')})`);
+        this.emit(`${varName}.add_child(${holder})`);
       }
+      for (const child of obj.children) this.compileObject(child, holder);
     }
 
     this.emit('');
@@ -710,11 +724,12 @@ export class GodotCompiler extends CompilerBase {
 
   /**
    * [width, height] of a capsule that can be made at its own size: it is round, higher
-   * than wide, and nothing inside it would miss its scale.
+   * than wide, and nothing inside it is to have its scale.
    */
   private sizeOfRoundCapsule(obj: HoloObjectDecl): [number, number] | undefined {
     const scale = this.findObjProp(obj, 'scale');
-    if (!Array.isArray(scale) || obj.children?.length) return undefined;
+    const misses = obj.children?.length && sizesItsParts(this.findObjProp(obj, 'scale_parts'));
+    if (!Array.isArray(scale) || misses) return undefined;
     const [wide, high, deep] = scale;
     if (typeof wide !== 'number' || typeof high !== 'number') return undefined;
     return wide === deep && wide > 0 && high > wide ? [wide, high] : undefined;

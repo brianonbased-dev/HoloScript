@@ -84,6 +84,7 @@ import {
   createPlatformTarget,
   type CompilePlatformTarget,
 } from './PlatformConditionalCompilerMixin';
+import { sizeToTakeBack } from './SceneParts';
 
 export interface UnityCompilerOptions {
   namespace?: string;
@@ -448,7 +449,7 @@ export class UnityCompiler extends CompilerBase {
     this.emit(
       `var ${varName}GO = new GameObject("${this.escapeStringValue(light.name as string, 'CSharp')}");`
     );
-    this.emit(`${varName}GO.transform.SetParent(transform);`);
+    this.emit(`${varName}GO.transform.SetParent(transform, false);`);
     this.emit(`var ${varName} = ${varName}GO.AddComponent<Light>();`);
 
     const typeMap: Record<string, string> = {
@@ -517,7 +518,7 @@ export class UnityCompiler extends CompilerBase {
       this.emit(
         `var ${varName}GO = new GameObject("${this.escapeStringValue(obj.name as string, 'CSharp')}");`
       );
-      this.emit(`${varName}GO.transform.SetParent(${parentVar});`);
+      this.emit(`${varName}GO.transform.SetParent(${parentVar}, false);`);
       this.emit(`var ${varName}TM = ${varName}GO.AddComponent<TextMesh>();`);
       const text = this.findObjProp(obj, 'text');
       if (text) this.emit(`${varName}TM.text = "${text}";`);
@@ -537,7 +538,7 @@ export class UnityCompiler extends CompilerBase {
         this.emit(`var ${varName}GO = GameObject.CreatePrimitive(PrimitiveType.Cube);`);
       }
       this.emit(`${varName}GO.name = "${this.escapeStringValue(obj.name as string, 'CSharp')}";`);
-      this.emit(`${varName}GO.transform.SetParent(${parentVar});`);
+      this.emit(`${varName}GO.transform.SetParent(${parentVar}, false);`);
     } else if (isSparkles) {
       this.emit(
         `// Sparkles: use ParticleSystem for "${this.escapeStringValue(obj.name as string, 'CSharp')}"`
@@ -545,7 +546,7 @@ export class UnityCompiler extends CompilerBase {
       this.emit(
         `var ${varName}GO = new GameObject("${this.escapeStringValue(obj.name as string, 'CSharp')}");`
       );
-      this.emit(`${varName}GO.transform.SetParent(${parentVar});`);
+      this.emit(`${varName}GO.transform.SetParent(${parentVar}, false);`);
       this.emit(`${varName}GO.AddComponent<ParticleSystem>();`);
     } else {
       const primitiveMap: Record<string, string> = {
@@ -569,10 +570,10 @@ export class UnityCompiler extends CompilerBase {
           : `var ${varName}GO = GameObject.CreatePrimitive(${primitive});`
       );
       this.emit(`${varName}GO.name = "${this.escapeStringValue(obj.name as string, 'CSharp')}";`);
-      this.emit(`${varName}GO.transform.SetParent(${parentVar});`);
+      this.emit(`${varName}GO.transform.SetParent(${parentVar}, false);`);
       if (fitted) {
         this.emit(`var ${varName}Shape = GameObject.CreatePrimitive(${primitive});`);
-        this.emit(`${varName}Shape.transform.SetParent(${varName}GO.transform);`);
+        this.emit(`${varName}Shape.transform.SetParent(${varName}GO.transform, false);`);
         drawn = `${varName}Shape`;
         for (const line of fitted) this.emit(`${varName}Shape.transform.${line};`);
       }
@@ -784,10 +785,20 @@ export class UnityCompiler extends CompilerBase {
     }
 
     // Children
-    if (obj.children) {
-      for (const child of obj.children) {
-        this.compileObject(child, `${varName}GO.transform`);
+    if (obj.children?.length) {
+      let holder = `${varName}GO.transform`;
+      const own = sizeToTakeBack((!isText && size) || scale, this.findObjProp(obj, 'scale_parts'));
+      if (own) {
+        // A part keeps its own size (SceneParts.ts).
+        const name = `${this.escapeStringValue(obj.name as string, 'CSharp')} parts`;
+        this.emit(`var ${varName}Parts = new GameObject("${name}");`);
+        this.emit(`${varName}Parts.transform.SetParent(${holder}, false);`);
+        this.emit(
+          `${varName}Parts.transform.localScale = new Vector3(${own.map((n) => `1f / ${n}f`).join(', ')});`
+        );
+        holder = `${varName}Parts.transform`;
       }
+      for (const child of obj.children) this.compileObject(child, holder);
     }
 
     this.emit('');
@@ -799,7 +810,7 @@ export class UnityCompiler extends CompilerBase {
     this.emit(
       `var ${varName}GO = new GameObject("${this.escapeStringValue(group.name as string, 'CSharp')}");`
     );
-    this.emit(`${varName}GO.transform.SetParent(${parentVar});`);
+    this.emit(`${varName}GO.transform.SetParent(${parentVar}, false);`);
 
     for (const prop of group.properties) {
       if (prop.key === 'position' && Array.isArray(prop.value)) {
@@ -830,7 +841,7 @@ export class UnityCompiler extends CompilerBase {
     this.emit(
       `var ${varName}GO = new GameObject("${this.escapeStringValue(audio.name as string, 'CSharp')}");`
     );
-    this.emit(`${varName}GO.transform.SetParent(transform);`);
+    this.emit(`${varName}GO.transform.SetParent(transform, false);`);
     this.emit(`var ${varName}AS = ${varName}GO.AddComponent<AudioSource>();`);
 
     for (const prop of audio.properties) {
@@ -858,7 +869,7 @@ export class UnityCompiler extends CompilerBase {
     this.emit(
       `var ${varName}GO = new GameObject("${this.escapeStringValue(zone.name as string, 'CSharp')}");`
     );
-    this.emit(`${varName}GO.transform.SetParent(transform);`);
+    this.emit(`${varName}GO.transform.SetParent(transform, false);`);
 
     for (const prop of zone.properties) {
       if (prop.key === 'position' && Array.isArray(prop.value)) {
@@ -957,7 +968,7 @@ export class UnityCompiler extends CompilerBase {
     this.emit('// === UI Setup ===');
     this.emit('// Create Canvas for HUD overlay');
     this.emit('var canvasGO = new GameObject("HoloUI");');
-    this.emit('canvasGO.transform.SetParent(transform);');
+    this.emit('canvasGO.transform.SetParent(transform, false);');
     this.emit('var canvas = canvasGO.AddComponent<Canvas>();');
     this.emit('canvas.renderMode = RenderMode.ScreenSpaceOverlay;');
     this.emit('canvasGO.AddComponent<CanvasScaler>();');
@@ -973,7 +984,7 @@ export class UnityCompiler extends CompilerBase {
       this.emit(
         `var ${varName}GO = new GameObject("${this.escapeStringValue(el.name as string, 'CSharp')}");`
       );
-      this.emit(`${varName}GO.transform.SetParent(canvasGO.transform);`);
+      this.emit(`${varName}GO.transform.SetParent(canvasGO.transform, false);`);
 
       if (elType === 'text') {
         this.emit(`var ${varName}Text = ${varName}GO.AddComponent<Text>();`);

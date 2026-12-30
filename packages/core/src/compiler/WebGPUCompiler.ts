@@ -825,16 +825,17 @@ export class WebGPUCompiler extends CompilerBase {
     this.emitChildren(obj);
   }
 
-  /** The things inside an object go where it goes, turn with it and grow with it. */
+  /** The things inside an object go where it goes and turn with it. */
   private emitChildren(obj: HoloObjectDecl): void {
     if (!obj.children) return;
     const around = this.around;
-    // `size` is how large the object itself is; only `scale` reaches what is inside.
+    // A part keeps its own size, unless the object says `scale_parts` (SceneParts.ts).
+    const scale = this.findObjProp(obj, 'scale_parts') === true && this.findObjProp(obj, 'scale');
     this.around = within(
       around,
       this.vec3(this.findObjProp(obj, 'position'), 0).values,
       this.vec3(this.findObjProp(obj, 'rotation'), 0).values,
-      this.vec3(this.findObjProp(obj, 'scale'), 1, true).values
+      this.vec3(scale || undefined, 1, true).values
     );
     for (const child of obj.children) this.emitObject(child);
     this.around = around;

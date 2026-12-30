@@ -72,6 +72,7 @@ import {
 } from './SceneClips';
 import { planeLiesFlat } from './ScenePlaces';
 import { usdShape, usdTurn } from './usdShapes';
+import { holderName, sizeToTakeBack, takenBack } from './SceneParts';
 
 function presetString(p: Record<string, unknown>, k: string): string | undefined {
   const v = p[k];
@@ -1063,11 +1064,25 @@ export class USDZPipeline {
 
     // Children
     if (obj.children) {
+      // A part keeps its own size (SceneParts.ts).
+      const own = obj.children.length > 0 && sizeToTakeBack(scale, word('scale_parts'));
+      const holder = holderName(
+        obj.children.map((part) => ({ name: this.sanitizeName(part.name) }))
+      );
+      if (own) {
+        this.indentLevel++;
+        lines.push('', `${indent}    def Xform "${holder}"`, `${indent}    {`);
+        lines.push(...this.placeLines(undefined, undefined, takenBack(own), `${indent}    `));
+      }
       this.indentLevel++;
       for (const child of obj.children) {
-        lines.push(...this.generateObjectPrim(child, primPath));
+        lines.push(...this.generateObjectPrim(child, own ? `${primPath}/${holder}` : primPath));
       }
       this.indentLevel--;
+      if (own) {
+        lines.push(`${indent}    }`);
+        this.indentLevel--;
+      }
     }
 
     lines.push(`${indent}}`);

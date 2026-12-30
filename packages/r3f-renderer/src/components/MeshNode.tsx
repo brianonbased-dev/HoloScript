@@ -16,7 +16,7 @@ import { ReactionsContext } from './SceneReactions';
 import { SurroundingsContext } from './SceneSurroundings';
 import { useSceneAnimations } from '../hooks/useSceneAnimations';
 import { useSceneMotion } from '../hooks/useSceneMotion';
-import { hasMovingPlace } from '../utils/playing';
+import { hasMovingPlace, sizeOfParts } from '../utils/playing';
 import { useHoloTextures, hasTextures } from '../hooks/useHoloTextures';
 import { useProceduralTexture } from '../hooks/useProceduralTexture';
 
@@ -92,6 +92,7 @@ export function MeshNode({
   const rotation = props.rotation || [0, 0, 0];
   const scale = props.scale || [1, 1, 1];
   const size3 = typeof scale === 'number' ? [scale, scale, scale] : scale;
+  const partsSize = sizeOfParts(props);
   const moving = hasMovingPlace(node);
   const body = bodyOf(props, moving);
 
@@ -260,13 +261,14 @@ export function MeshNode({
       </mesh>}
       {/* Fire ember particles */}
       {hasFire && <FireEmbers position={position} />}
-      {/* Parts are placed from what they belong to, and turn with it. A size is its own. */}
+      {/* Parts are placed from what they belong to, and turn with it. A size is its own, but for scale_parts. */}
       {childMeshes && childMeshes.length > 0 && (
         <group
           ref={partsRef}
           position={position}
           rotation={props.partsTurn ?? [0, 0, 0]}
-          userData={moving ? { rest: { position, rotation: props.partsTurn ?? [0, 0, 0], scale: [1, 1, 1] } } : undefined}
+          scale={partsSize}
+          userData={moving ? { rest: { position, rotation: props.partsTurn ?? [0, 0, 0], scale: partsSize } } : undefined}
         >
           {childMeshes}
         </group>

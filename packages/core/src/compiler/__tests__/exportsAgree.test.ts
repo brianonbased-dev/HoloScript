@@ -354,16 +354,25 @@ describe.each(READERS)('%s', (target, read) => {
     expect(Math.max(...tip.map(([x, , z]) => Math.hypot(x, z)))).toBeCloseTo(0, 5);
   });
 
-  it('moves, turns and sizes what is in a thing or a group with it', () => {
-    const things = read(`spatial_group "G" { position: [10, 0, 0] rotation: [0, 90, 0] scale: 2
-      object "A" { geometry: "cube" position: [1, 0, 0] scale: [1, 3, 1]
+  it('moves and turns what is in a thing, and sizes it when asked. A group always sizes it', () => {
+    const inside = (words: string) => {
+      const things = read(`spatial_group "G" { position: [10, 0, 0] rotation: [0, 90, 0] scale: 2
+      object "A" { geometry: "cube" position: [1, 0, 0] scale: [1, 3, 1] ${words}
         object "B" { geometry: "sphere" position: [0, 1, 0] } }
       spatial_group "H" { position: [0, 7, 0] object "C" { geometry: "cube" } } }`);
-    const where = Object.fromEntries(things.map((thing) => [thing.name, box(thing)]));
-    expect(where).toEqual({
-      A: { size: [2, 6, 2], middle: [10, 0, -2] },
+      return Object.fromEntries(things.map((thing) => [thing.name, box(thing)]));
+    };
+    const [A, C] = [
+      { size: [2, 6, 2], middle: [10, 0, -2] },
+      { size: [2, 2, 2], middle: [10, 14, 0] },
+    ];
+    const kept = { A, B: { size: [2, 2, 2], middle: [10, 2, -2] }, C };
+    expect(inside('')).toEqual(kept);
+    expect(inside('scale_parts: false')).toEqual(kept);
+    expect(inside('scale_parts: true')).toEqual({
+      A,
       B: { size: [2, 6, 2], middle: [10, 6, -2] },
-      C: { size: [2, 2, 2], middle: [10, 14, 0] },
+      C,
     });
   });
 
@@ -491,7 +500,7 @@ describe('Unity', () => {
       'localEulerAngles = new Vector3(90f, 0f, 0f)',
     ]);
     const nested = unity('object "A" { geometry: "cylinder" object "B" { geometry: "cube" } }');
-    expect(nested).toContain('BGO.transform.SetParent(AGO.transform);');
+    expect(nested).toContain('BGO.transform.SetParent(AGO.transform, false);');
     expect(one('geometry: "cylinder" color: "#ff0033"')).toContain(
       'AShape.GetComponent<Renderer>()'
     );

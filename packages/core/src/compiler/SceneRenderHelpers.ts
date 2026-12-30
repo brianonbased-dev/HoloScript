@@ -49,3 +49,4 @@ export {
 } from './SceneReactions';
 export { cutThing } from './CutShape';
 export { planeLiesFlat } from './ScenePlaces';
+export { sizesItsParts, takenBack } from './SceneParts';

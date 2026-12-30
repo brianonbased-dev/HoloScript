@@ -27,6 +27,8 @@ type Place = 'position' | 'rotation' | 'scale';
 export interface Rest extends Record<Place, Three> {
   /** A plane that is drawn upright and laid down (sceneForWindow.ts). */
   laidFlat: boolean;
+  /** Its size is that of its parts too: `scale_parts: true` (core's SceneParts.ts). */
+  scaleParts: boolean;
   looks: Record<string, unknown>;
 }
 
@@ -47,9 +49,14 @@ export function restOf(props: Record<string, unknown>, looks: Record<string, unk
     rotation: numbers(turn, 0).map(MathUtils.radToDeg) as Three,
     scale: laidFlat ? [x, z, y] : [x, y, z],
     laidFlat,
+    scaleParts: props.scale_parts === true,
     looks,
   };
 }
+
+/** How large the group is that the parts of a thing are in, before it grows. */
+export const sizeOfParts = (props: Record<string, unknown>): Three =>
+  props.scale_parts === true ? restOf(props).scale : [1, 1, 1];
 
 /** A place, turn and size for openingView.ts, in three.js's words: where a thing is before it moves. */
 export const restPlace = ({ position, rotation, scale }: Record<string, unknown>) => ({
@@ -162,7 +169,7 @@ export class Playing3D {
 
   private put(mesh: Object3D, parts: Object3D | null, place: Place): void {
     const now = this.placeNow(place);
-    const { laidFlat, scale } = this.rest;
+    const { laidFlat, scale, scaleParts } = this.rest;
     if (place === 'position') {
       mesh.position.set(...now);
       parts?.position.set(...now);
@@ -173,8 +180,10 @@ export class Playing3D {
     } else {
       const [x, y, z] = now;
       mesh.scale.set(...((laidFlat ? [x, z, y] : now) as Three));
-      // Parts keep their own size, and grow as much as it grows.
-      parts?.scale.set(...(now.map((n, i) => (scale[i] ? n / scale[i] : n)) as Three));
+      // Parts keep their own size, and grow as much as it grows. With `scale_parts` they have its size.
+      parts?.scale.set(
+        ...(now.map((n, i) => (scale[i] && !scaleParts ? n / scale[i] : n)) as Three)
+      );
     }
   }
 

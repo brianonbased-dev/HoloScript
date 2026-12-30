@@ -5,6 +5,7 @@
  * never heard of can not slip through as "the same".
  */
 import type { HoloComposition, HoloObjectDecl, HoloValue } from '../../parser/HoloCompositionTypes';
+import { sizesItsParts } from '../SceneParts';
 import type { Look } from './facts';
 
 /** One value of the scene: whose it is, its word, and where it is written. */
@@ -12,7 +13,7 @@ export interface WrittenValue {
   thing: string;
   word: string;
   value: HoloValue;
-  /** Whether its thing has others inside it. */
+  /** Whether its thing has others inside it that have its size too. */
   holds: boolean;
   /** Puts another value in its place. */
   change(value: HoloValue): void;
@@ -46,6 +47,7 @@ const shape: Word = { fits: isShape, wants: `one of ${SHAPES.join(', ')}` };
 const three: Word = { fits: isThree, wants: 'three numbers' };
 const size: Word = { fits: isSize, wants: 'one number or three, all above 0' };
 const colour: Word = { fits: isColour, wants: 'a colour such as #3366cc', look: 'colour' };
+const yesNo: Word = { fits: (value) => typeof value === 'boolean', wants: 'true or false' };
 const share = (look: Look): Word => ({ fits: isShare, wants: 'a number from 0 to 1', look });
 
 const WORDS = new Map<string, Word>([
@@ -57,6 +59,7 @@ const WORDS = new Map<string, Word>([
   ['scale', size],
   ['size', size],
   ['color', colour],
+  ['scale_parts', yesNo],
 ]);
 const MATERIAL_WORDS = new Map<string, Word>([
   ['color', colour],
@@ -106,7 +109,8 @@ export function readStillScene(scene: HoloComposition): StillScene {
 
   const visit = (thing: HoloObjectDecl) => {
     const { name } = thing;
-    if (thing.children?.length) holding.add(name);
+    const said = thing.properties.find(({ key }) => key === 'scale_parts');
+    if (thing.children?.length && sizesItsParts(said?.value)) holding.add(name);
     if (still.looks.has(name)) {
       still.refused.push(`two things are called "${name}", so they can not be told apart`);
       return;
@@ -138,6 +142,7 @@ export function readStillScene(scene: HoloComposition): StillScene {
 export function besides({ value }: WrittenValue): HoloValue[] {
   const beside = (n: number) => (n >= 0.5 && n <= 1 ? n - 0.25 : n + 0.25);
   if (typeof value === 'number') return [beside(value)];
+  if (typeof value === 'boolean') return [!value];
   if (Array.isArray(value)) {
     return value.map((n, i) => value.map((m, j) => (i === j ? beside(n as number) : m)));
   }

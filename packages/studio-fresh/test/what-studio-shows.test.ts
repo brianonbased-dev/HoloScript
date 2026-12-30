@@ -86,6 +86,7 @@ describe('found on 2026-12-22 while measuring "on top of": words that were passe
   });
 
   it('control: the same things written so the window can follow are not mentioned', () => {
+    expect(notShown(scene('object "Lamp" {\n  geometry: "sphere"\n  scale: 2\n  scale_parts: true\n}'))).toEqual([]);
     expect(notShown(scene('object "Lamp" @glowing @clickable {\n  geometry: "sphere"\n  position: [0, 1, 0]\n  scale: 2\n  on_click() { this.color = "#2255cc" }\n}'))).toEqual([]);
   });
 });

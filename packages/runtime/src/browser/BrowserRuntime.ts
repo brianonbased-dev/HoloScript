@@ -24,7 +24,11 @@ import {
   ownCall,
   type R3FMaterialProps,
 } from '@holoscript/core';
-import { planeLiesFlat } from '@holoscript/core/compiler/scene-render-helpers';
+import {
+  planeLiesFlat,
+  sizesItsParts,
+  takenBack,
+} from '@holoscript/core/compiler/scene-render-helpers';
 import { bridgeCoreEventBus, emit, on } from '../events.js';
 import { isVRCapable } from '../device.js';
 import { PhysicsWorld } from '../physics/PhysicsWorld';
@@ -1744,7 +1748,7 @@ class BrowserRuntime implements HoloScriptRuntime {
   private holderOf(obj: ParsedObject): THREE.Object3D {
     if (!obj.parent) return this.scene;
     const made = this.objectMap.get(obj.parent) ?? this.standIns.get(obj.parent);
-    if (made) return made;
+    if (made) return this.partsOf(made);
     const standIn = new THREE.Group();
     this.standIns.set(obj.parent, standIn);
     const parent = this.composition?.objects.find(({ id }) => id === obj.parent);
@@ -1758,7 +1762,38 @@ class BrowserRuntime implements HoloScriptRuntime {
     } else {
       this.scene.add(standIn);
     }
-    return standIn;
+    return this.partsOf(standIn);
+  }
+
+  /**
+   * What the parts of a thing are put into. A part keeps its own size, so it is a holder in the thing
+   * that takes back the size the thing has at rest (core's SceneParts.ts). A group, and a thing that
+   * says `scale_parts: true`, holds them itself.
+   */
+  private partsOf(made: THREE.Object3D): THREE.Object3D {
+    const thing = made.userData.holoObject as ParsedObject | undefined;
+    if (!thing || thing.type === 'group' || sizesItsParts(thing.written?.scale_parts)) return made;
+    const own = made.children.find((child) => child.userData.holdsParts);
+    if (own) return own;
+    const holder = new THREE.Group();
+    holder.userData = { holdsParts: true };
+    this.takeBackSize(holder, thing.scale);
+    made.add(holder);
+    return holder;
+  }
+
+  private takeBackSize(
+    holder: THREE.Object3D,
+    { x, y, z }: { x: number; y: number; z: number }
+  ): void {
+    holder.scale.set(...takenBack([x || 1, y || 1, z || 1]));
+  }
+
+  /** A size that is set, and not grown into, is of the thing alone. */
+  private setProperty(thing: THREE.Object3D, look: string, value: unknown): void {
+    this.updateObjectProperty(thing, look, value);
+    const holder = thing.children.find((child) => child.userData.holdsParts);
+    if (look.startsWith('scale') && holder) this.takeBackSize(holder, thing.scale);
   }
 
   /** What waited in the stand-in goes into the thing itself, and from then on moves with it. */
@@ -2006,12 +2041,7 @@ class BrowserRuntime implements HoloScriptRuntime {
         model.position.set(obj.position?.x || 0, obj.position?.y || 0, obj.position?.z || 0);
         turn(model, obj.rotation);
 
-        const scale = obj.scale?.x || obj.scale || 1;
-        if (typeof scale === 'number') {
-          model.scale.set(scale, scale, scale);
-        } else {
-          model.scale.set(obj.scale?.x || 1, obj.scale?.y || 1, obj.scale?.z || 1);
-        }
+        model.scale.set(obj.scale?.x || 1, obj.scale?.y || 1, obj.scale?.z || 1);
 
         model.name = obj.id;
         model.userData = { holoObject: obj };
@@ -2943,7 +2973,7 @@ class BrowserRuntime implements HoloScriptRuntime {
     return (
       thing && {
         read: () => this.readObjectProperty(thing, inner),
-        write: (value) => this.updateObjectProperty(thing, inner, value),
+        write: (value) => this.setProperty(thing, inner, value),
       }
     );
   }

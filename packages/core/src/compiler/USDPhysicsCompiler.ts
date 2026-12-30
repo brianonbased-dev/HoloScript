@@ -38,6 +38,7 @@ import {
   audioSourceToUSD,
   weatherToUSD,
 } from './DomainBlockCompilerMixin';
+import { sizesItsParts } from './SceneParts';
 import type {
   HoloComposition,
   HoloObjectDecl,
@@ -1313,6 +1314,7 @@ export class USDPhysicsCompiler extends CompilerBase {
     if (!obj.children?.length) return { ...place, typeName, shape, color, children: [], apis };
 
     // USD puts nothing inside a shape. So both the shape and what is in it are in an Xform.
+    const shared = sizesItsParts(obj.properties?.find(({ key }) => key === 'scale_parts')?.value);
     const inside = obj.children
       .map((child) => this.processObject(child, path))
       .filter((prim): prim is USDPhysicsPrim => prim !== null);
@@ -1327,12 +1329,15 @@ export class USDPhysicsCompiler extends CompilerBase {
         typeName,
         shape,
         color,
+        // A part keeps its own size, so the size of the thing is on its shape (SceneParts.ts).
+        ...(shared ? {} : { scale: drawnScale }),
         children: [],
         apis: apis.filter(isCollision),
       });
     }
     return {
       ...place,
+      ...(shared ? {} : { scale: undefined }),
       typeName: 'Xform',
       children: inside,
       apis: shape ? apis.filter((api) => !isCollision(api)) : apis,

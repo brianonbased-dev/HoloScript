@@ -268,9 +268,9 @@ export function settleScenePlaces(root: SceneIRNode): void {
   };
 
   let measured = 0;
-  /** Where a thing or a group puts what is in it. The size of a thing is its own. */
+  /** Where a thing or a group puts what is in it. The size of a thing is its own, but for `scale_parts`. */
   const holds = (node: SceneIRNode) =>
-    seats.has(node) ? EVERYWHERE : frameOf(node.type === 'mesh' ? { position: node.props.position, rotation: node.props.rotation } : node.props);
+    seats.has(node) ? EVERYWHERE : frameOf(node.type === 'mesh' && node.props.scale_parts !== true ? { position: node.props.position, rotation: node.props.rotation } : node.props);
   const frameAt = (around: SceneIRNode[]): Frame | null => {
     let frame: Frame | null = EVERYWHERE;
     for (const one of around) {

@@ -124,6 +124,7 @@ export interface GLTFPipelineOptions {
 
 import type { GLTFExportResult, GLTFExportStats } from './CompilerTypes';
 import { generateScaleTexture, generateScaleNormalMap } from './ScaleTexture';
+import { sizeToTakeBack, sizesItsParts, takenBack } from './SceneParts';
 export type { GLTFExportResult, GLTFExportStats } from './CompilerTypes';
 
 export interface GLTFNode {
@@ -1226,10 +1227,11 @@ export class GLTFPipeline extends CompilerBase {
     const position = this.extractVec3Prop(object, 'position', [0, 0, 0]);
     const rotation = this.extractVec3Prop(object, 'rotation', [0, 0, 0]);
     const scale = this.sizeOf(this.findProp(object, 'scale') || this.findProp(object, 'size'));
-    // What is inside a thing is scaled with it, so a thing with others inside has its scale on its node.
-    const holds = !!object.children?.length;
+    // The size is in the shape, but on the node when it changes or its parts are to have it too.
+    const scaleParts = this.findProp(object, 'scale_parts');
     const moves = readMoves(object);
-    const sizeOnNode = holds || changes(moves, 'scale');
+    const sizeOnNode =
+      (!!object.children?.length && sizesItsParts(scaleParts)) || changes(moves, 'scale');
     const own: [number, number, number] = sizeOnNode ? [1, 1, 1] : scale;
 
     // Determine geometry type from properties
@@ -1278,6 +1280,17 @@ export class GLTFPipeline extends CompilerBase {
       for (const child of object.children) {
         const childIdx = this.processObject(child);
         if (childIdx !== -1) childIndices.push(childIdx);
+      }
+      // A part keeps its own size, and grows as much as the thing grows (SceneParts.ts).
+      const own = sizeOnNode && sizeToTakeBack(scale, scaleParts);
+      if (own && childIndices.length > 0) {
+        const holder = gltfNodePool.acquire();
+        holder.name = `${node.name} parts`;
+        holder.scale = takenBack(own);
+        holder.children = [...childIndices];
+        childIndices.splice(0, Infinity, this.nodes.length);
+        this.nodes.push(holder);
+        this.stats.nodeCount++;
       }
       if (childIndices.length > 0) node.children = childIndices;
     }

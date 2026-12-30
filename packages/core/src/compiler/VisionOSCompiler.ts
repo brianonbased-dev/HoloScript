@@ -49,6 +49,7 @@ import {
   audioSourceToVisionOS,
 } from './DomainBlockCompilerMixin';
 import type { CompiledPostProcessing, CompiledWeather } from './DomainBlockCompilerMixin';
+import { sizeToTakeBack } from './SceneParts';
 
 export interface VisionOSCompilerOptions {
   structName?: string;
@@ -614,10 +615,20 @@ export class VisionOSCompiler extends CompilerBase {
     this.emit(`${parentVar}.addChild(${varName})`);
 
     // Children
-    if (obj.children) {
-      for (const child of obj.children) {
-        this.compileObject(child, varName);
+    if (obj.children?.length) {
+      let holder = varName;
+      const own = sizeToTakeBack(scale, this.findObjProp(obj, 'scale_parts'));
+      if (own) {
+        // A part keeps its own size (SceneParts.ts).
+        holder = `${varName}Parts`;
+        this.emit(`let ${holder} = Entity()`);
+        this.emit(
+          `${holder}.name = "${this.escapeStringValue(obj.name as string, 'Swift')} parts"`
+        );
+        this.emit(`${holder}.scale = SIMD3<Float>(${own.map((n) => `1.0 / ${n}`).join(', ')})`);
+        this.emit(`${varName}.addChild(${holder})`);
       }
+      for (const child of obj.children) this.compileObject(child, holder);
     }
   }
 

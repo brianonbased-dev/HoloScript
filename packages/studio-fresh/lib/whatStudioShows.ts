@@ -119,7 +119,7 @@ type Place = 'own_material' | 'repeat' | 'cut' | 'root' | 'portal' | 'object' | 
 /** The settings each kind of block may hold. */
 const SETTINGS: ReadonlyMap<Place, ReadonlySet<string>> = new Map<Place, ReadonlySet<string>>([
   ['root', new Set<string>()],
-  ['object', new Set(['geometry', 'mesh', 'material', ...PLACE, ...BY_NAME, ...SURFACE, ...MOTION, ...SIZE, ...PROCEDURAL, ...SHADOW, ...FALLING, ANIMATION, 'auto_play', 'visible'])],
+  ['object', new Set(['geometry', 'mesh', 'material', ...PLACE, 'scale_parts', ...BY_NAME, ...SURFACE, ...MOTION, ...SIZE, ...PROCEDURAL, ...SHADOW, ...FALLING, ANIMATION, 'auto_play', 'visible'])],
   ['text', new Set(['geometry', 'text', 'font_size', 'fontSize', 'size', 'color', ...PLACE, ...MOTION, ANIMATION, 'auto_play', 'visible'])],
   ['group', new Set([...PLACE, ...MOTION, ANIMATION])],
   ['repeat', new Set(['turn', 'move'])],
@@ -574,6 +574,7 @@ export function studioGuide(): string {
     "This scene is for Studio's 3D window, which draws only part of HoloScript. Use only:",
     `- shapes: ${shapes.join(', ')} (a plane with no rotation lies flat, so use one for ground)`,
     '- position, scale, rotation in degrees, color, roughness, metallic, opacity, emissive with emissiveIntensity, cast_shadows: true, @glowing, @transparent',
+    '- a part, an object inside another, is placed from the middle of that one and keeps its own size. scale_parts: true on that one gives its parts its scale too',
     '- to put an object on or beside another, name it and leave position out; the place is worked out from their sizes:',
     '  on_top_of: "Table"',
     '  next_to: "Table"',
