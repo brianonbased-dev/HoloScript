@@ -38,7 +38,7 @@
  */
 
 import type { EncoderOptions } from './types.js';
-import { ensureNodeWebGpu } from '@holoscript/snn-webgpu';
+import { ensureNodeWebGpu } from '@holoscript/snn-webgpu/ensure-node-webgpu';
 
 // =============================================================================
 // WGSL SHADER

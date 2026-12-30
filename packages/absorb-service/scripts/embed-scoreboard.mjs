@@ -10,12 +10,14 @@
  *            node scripts/embed-scoreboard.mjs run --corpus DIR --questions q.json --out answers.json
  *   grade  compare the saved replies with the key
  *            node scripts/embed-scoreboard.mjs grade --corpus DIR --questions q.json \
- *              --answers answers.json --key key.json --key-sha256 HASH [--out result.json]
+ *              --answers answers.json --key key.json --key-sha256 HASH [--heavy heavy.json] \
+ *              [--out result.json]
  *
  * questions: { "questions": [{ "id": "q1", "question": "..." }] }
  * key:       { "questionsSha256": "...", "answers": [
  *              { "id": "q1", "files": ["docs/refunds.md"], "proof": ["nine working days"] },
  *              { "id": "q2", "absent": true } ] }
+ * heavy:     { "q1": "why this answer needs its length" }, named by the grader, never by the tool's author
  *
  * What is measured, on the exact reply an agent receives:
  *   answered   every proof text is in the reply; for an absent answer, nothing is cited
@@ -24,10 +26,12 @@
  *              A hit on a file's name alone is not backed: nothing was read. It counts once
  *              the hit has a `text` field holding what stands at the cited line.
  *   context    characters in the reply
- *   ms         middle of three timings; setup is reported apart
+ *   ms         middle of three timings; the first is reported beside it, and setup apart
  *
- * The bar (docs/MODULARIZATION-PLAN.md, step 4): accuracy no worse, citations at least 95%
- * right, 40% less context or 30% less time, and every plant caught.
+ * The bar: accuracy no worse, citations at least 95% right, 40% less context and 30% less time,
+ * and every plant caught. A right answer that needs its length may be named in --heavy; its
+ * question then leaves the context comparison, for both arms, and the result lists it.
+ * Joseph's ruling of 2026-12-28. Before it, less context or less time was enough.
  *
  * This replaces twelve fixed questions whose wording also sits in EmbeddingIndex's search
  * hints, which made their score meaningless. HoloAbsorb answers only for a git folder that
@@ -243,7 +247,8 @@ async function askAll(questions, ask) {
       answer = await ask(question);
       times.push(performance.now() - start);
     }
-    answers.push({ id, ms: Number(median(times).toFixed(2)), ...answer });
+    const [ms, firstMs] = [median(times), times[0]].map((time) => Number(time.toFixed(2)));
+    answers.push({ id, ms, firstMs, ...answer });
   }
   return answers;
 }
@@ -390,6 +395,38 @@ export async function run({ corpus, questions: questionsFile, out, tool }) {
 
 // ── grade ───────────────────────────────────────────────────────────────────
 
+/** Every text a reply holds, as its reader sees it: quote marks inside JSON are not escaped. */
+function* textsIn(value) {
+  if (typeof value === 'string') yield value;
+  else if (value && typeof value === 'object')
+    for (const part of Object.values(value)) yield* textsIn(part);
+}
+
+function proves(reply, proofs) {
+  let texts = [reply];
+  try {
+    texts = [reply, ...textsIn(JSON.parse(reply))];
+  } catch {
+    // Plain text already reads as it stands.
+  }
+  const read = texts.map(flat);
+  return proofs.every((proof) => read.some((text) => text.includes(flat(proof))));
+}
+
+/** The replies whose length the grader calls needed. Only a right answer can need its length. */
+function checkHeavy(heavy, rows) {
+  if (heavy === null || typeof heavy !== 'object' || Array.isArray(heavy))
+    throw new Error('heavy is { "question id": "why the answer needs its length" }');
+  return Object.entries(heavy).map(([id, why]) => {
+    const row = rows.find((one) => one.id === id);
+    if (!row) throw new Error(`heavy names ${id}, which was not asked`);
+    if (typeof why !== 'string' || !why.trim()) throw new Error(`heavy ${id} needs a reason`);
+    if (!row.answered || row.fileRecall === null)
+      throw new Error(`heavy ${id} is not a right answer, so its length was not needed`);
+    return { id, why, context: row.context };
+  });
+}
+
 function gradeArm(arm, key, corpusDir) {
   const lines = new Map();
   const holds = ({ file, line, text }) => {
@@ -406,20 +443,19 @@ function gradeArm(arm, key, corpusDir) {
         .join('\n')
     ).includes(flat(text));
   };
-  const rows = arm.answers.map(({ id, reply, citations, ms }) => {
+  const rows = arm.answers.map(({ id, reply, citations, ms, firstMs }) => {
     const want = key.get(id);
     const cited = new Set(citations.map((c) => c.file));
     const backed = citations.filter((c) => c.text?.trim() && c.line > 0 && holds(c));
     return {
       id,
-      answered: want.absent
-        ? citations.length === 0
-        : want.proof.every((proof) => flat(reply).includes(flat(proof))),
+      answered: want.absent ? citations.length === 0 : proves(reply, want.proof),
       fileRecall: want.absent ? null : mean(want.files.map((file) => (cited.has(file) ? 1 : 0))),
       citations: citations.length,
       backed: backed.length,
       context: reply.length,
       ms,
+      firstMs: firstMs ?? null,
     };
   });
   const citations = rows.reduce((sum, row) => sum + row.citations, 0);
@@ -431,12 +467,23 @@ function gradeArm(arm, key, corpusDir) {
     backed: citations > 0 ? rows.reduce((sum, row) => sum + row.backed, 0) / citations : 0,
     context: mean(rows.map((row) => row.context)),
     ms: mean(rows.map((row) => row.ms)),
+    firstMs: rows.every((row) => row.firstMs !== null)
+      ? mean(rows.map((row) => row.firstMs))
+      : null,
     setupMs: arm.setupMs,
     rows,
   };
 }
 
-export function grade({ record, key, keySha256, questionsRaw, corpusDir, expectedKeySha256 }) {
+export function grade({
+  record,
+  key,
+  keySha256,
+  questionsRaw,
+  corpusDir,
+  expectedKeySha256,
+  heavy = {},
+}) {
   if (expectedKeySha256 && expectedKeySha256 !== keySha256)
     throw new Error('the key is not the one that was sealed');
   if (record.questionsSha256 !== sha256(questionsRaw))
@@ -453,18 +500,29 @@ export function grade({ record, key, keySha256, questionsRaw, corpusDir, expecte
   }
   const { plain, holoabsorb: holo } = arms;
   if (!record.plants?.length) throw new Error('no plants were run');
+  const excused = checkHeavy(heavy, holo.rows);
+  const judged = (arm) =>
+    arm.rows.filter(({ id }) => !excused.some((one) => one.id === id)).map((row) => row.context);
+  // With every reply excused nothing is left to show that the tool is light.
+  if (judged(holo).length === 0) throw new Error('heavy excuses every reply');
+  const lighter = {
+    contextRatio: mean(judged(holo)) / mean(judged(plain)),
+    timeRatio: holo.ms / plain.ms,
+    firstTimeRatio: holo.firstMs !== null && plain.firstMs ? holo.firstMs / plain.firstMs : null,
+    heavy: excused,
+  };
   const checks = {
     accuracy: holo.answered >= plain.answered && (holo.fileRecall ?? 0) >= (plain.fileRecall ?? 0),
     citations: holo.backed >= BAR.backed,
-    lighter:
-      holo.context <= plain.context * BAR.contextRatio || holo.ms <= plain.ms * BAR.timeRatio,
+    lighter: lighter.contextRatio <= BAR.contextRatio && lighter.timeRatio <= BAR.timeRatio,
     plants: record.plants.every((entry) => entry.caught === true),
   };
   return {
-    kind: 'embed-scoreboard-result-v1',
+    kind: 'embed-scoreboard-result-v2',
     sealed: Boolean(expectedKeySha256),
     pass: Object.values(checks).every(Boolean),
     checks,
+    lighter,
     arms,
     plants: record.plants,
     questionsSha256: record.questionsSha256,
@@ -476,6 +534,8 @@ export function grade({ record, key, keySha256, questionsRaw, corpusDir, expecte
 
 export function picture(result) {
   const { plain, holoabsorb } = result.arms;
+  const { contextRatio, timeRatio, firstTimeRatio, heavy } = result.lighter;
+  const times = (value) => (value === null ? 'n/a' : value.toFixed(2));
   const percent = (value) => (value === null ? 'n/a' : `${Math.round(value * 100)}%`);
   const row = (label, show) =>
     `${label.padEnd(26)}${String(show(plain)).padEnd(16)}${show(holoabsorb)}`;
@@ -486,7 +546,12 @@ export function picture(result) {
     row('citations backed', (arm) => percent(arm.backed)),
     row('characters per reply', (arm) => Math.round(arm.context)),
     row('ms per question', (arm) => arm.ms.toFixed(1)),
+    row('ms, first ask only', (arm) => arm.firstMs?.toFixed(1) ?? 'n/a'),
     row('ms to set up', (arm) => arm.setupMs),
+    '',
+    `length ${times(contextRatio)} of plain search, at most ${BAR.contextRatio} allowed`,
+    `time   ${times(timeRatio)} of plain search, at most ${BAR.timeRatio} allowed (first asks ${times(firstTimeRatio)})`,
+    ...heavy.map(({ id, why, context }) => `excused ${id}, ${context} characters: ${why}`),
     '',
     ...result.plants.map((p) => `plant ${p.caught ? 'CAUGHT' : 'MISSED'}  ${p.plant}: ${p.saw}`),
     '',
@@ -530,6 +595,7 @@ async function main([command, ...argv]) {
       expectedKeySha256: flags['key-sha256'],
       questionsRaw: fs.readFileSync(flags.questions, 'utf8'),
       corpusDir: path.resolve(flags.corpus),
+      heavy: flags.heavy ? JSON.parse(fs.readFileSync(flags.heavy, 'utf8')) : {},
     });
     if (flags.out) fs.writeFileSync(flags.out, `${JSON.stringify(result, null, 2)}\n`);
     console.log(picture(result));

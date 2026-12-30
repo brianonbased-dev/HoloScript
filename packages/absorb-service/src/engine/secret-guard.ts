@@ -32,7 +32,16 @@ export interface SecretFinding {
 }
 
 const SECRET_NAME =
-  '(?:api[_-]?key|client[_-]?secret|secret[_-]?key|access[_-]?token|auth[_-]?token|refresh[_-]?token|private[_-]?key|password|passwd)';
+  '(?:api[_-]?key|secret|secret[_-]?key|(?:access|auth|refresh|aws[_-]?session)[_-]?token|private[_-]?key|password|passwd)';
+
+/** `aws_secret_access_key`, `secretAccessKey`, `AWS_SECRET_KEY`, `aws_secret`. */
+const AWS_SECRET_NAME = '(?:secret[_-]?access[_-]?key|aws[_-]?secret(?:[_-]?key)?)';
+
+/**
+ * Amazon's own keys are exactly 40 characters without `=`. Other storage services use its names
+ * for secrets of their own, which may hold `=`, so one that does may have another length.
+ */
+const AWS_SECRET_VALUE = '(?:[A-Za-z0-9/+]{40}|(?=[A-Za-z0-9/+]{1,128}=)[A-Za-z0-9/+=]{20,128})';
 
 const PLACEHOLDER =
   /example|placeholder|changeme|your[_-]|xxx|redacted|dummy|sample|\$\{|env\.|environ|^[<{[]|^(?:vault|infra):/i;
@@ -88,6 +97,17 @@ const RULES: SecretRule[] = [
   { rule: 'huggingface-token', pattern: /\bhf_[A-Za-z0-9]{30,}/g },
   { rule: 'aws-access-key', pattern: /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g },
   {
+    // Its value has no shape of its own, only a fixed length, so the name has to lead to it:
+    // in code, JSON, an XML tag, an .env file or a command line.
+    rule: 'aws-secret-key',
+    pattern: new RegExp(
+      `${AWS_SECRET_NAME}["'\`]?\\]?(?:\\s{0,8}(?::\\s{0,4}string\\s{0,8}=|=>|[:=,>])|\\s)\\s{0,8}["'\`]?(${AWS_SECRET_VALUE})(?![A-Za-z0-9/+=_])`,
+      'gi'
+    ),
+    group: 1,
+    accept: (value) => isRealValue(value) && /[a-z]/.test(value) && /[A-Z]/.test(value),
+  },
+  {
     rule: 'stripe-secret',
     pattern: /\b[sr]k_(?:live|test)_[A-Za-z0-9]{16,}|\bwhsec_[A-Za-z0-9]{16,}/g,
   },
@@ -113,7 +133,7 @@ const RULES: SecretRule[] = [
   {
     rule: 'secret-assignment',
     pattern: new RegExp(
-      `${SECRET_NAME}["']?\\s{0,8}(?::\\s{0,4}string\\s{0,8})?[:=]\\s{0,8}["'\`]([^"'\`\\s]{8,512})["'\`]`,
+      `(?:${SECRET_NAME}|${AWS_SECRET_NAME})["']?\\]?\\s{0,8}(?::\\s{0,4}string\\s{0,8})?[:=]\\s{0,8}["'\`]([^"'\`\\s]{8,512})["'\`]`,
       'gi'
     ),
     group: 1,
@@ -122,7 +142,7 @@ const RULES: SecretRule[] = [
   {
     rule: 'unquoted-secret-assignment',
     pattern: new RegExp(
-      `${SECRET_NAME}\\s{0,4}[:=]\\s{0,4}([A-Za-z0-9+/=_-]{20,512})(?![A-Za-z0-9+/=_.([-])`,
+      `(?:${SECRET_NAME}|${AWS_SECRET_NAME})\\s{0,4}[:=]\\s{0,4}([A-Za-z0-9+/=_-]{20,512})(?![A-Za-z0-9+/=_.([-])`,
       'gi'
     ),
     group: 1,
