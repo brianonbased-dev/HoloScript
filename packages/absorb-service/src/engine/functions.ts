@@ -1,56 +1,35 @@
-/** The functions of a file, read from how the code is indented. */
-import { CODE_FILE } from './telling-lines';
+/** The functions of a file with their first and last line, as the parser of its language found them. */
+import type { CodebaseGraph } from './CodebaseGraph';
 
 export interface CodeFunction {
+  /** With the class it belongs to: `StaticFiles.lookup_path`. */
   name: string;
   /** First and last line. */
   from: number;
   to: number;
-  /** Its lines, without those of a function inside it. */
-  own: string[];
 }
 
-const BEFORE =
-  '(?:(?:export|default|async|public|private|protected|static|abstract|override|pub|final|get|set|unsafe)\\s+)*';
-const STATED = new RegExp(
-  `^\\s*${BEFORE}(?:def|function\\*?|func|fn|fun)\\s+(?:\\([^)]*\\)\\s*)?([\\w$]+)`
-);
-const ASSIGNED =
-  /^\s*(?:(?:export|const|let|var)\s+)*(?:[\w$]+\.)*([\w$]+)\s*(?::[^=]+)?[=:]\s*(?:async\s*)?(?:function\b|(?:\([^)]*\)|[\w$]+)\s*(?::[^=]+)?=>)/;
-const METHOD = new RegExp(
-  `^\\s*${BEFORE}[#*]?([\\w$]+)\\s*(?:<[^>]*>)?\\([^;]*\\)\\s*(?::\\s*[^;]+)?\\{\\s*$`
-);
-const NOT_A_NAME = /^(?:if|for|while|switch|catch|return|function|with|else|do|match|foreach)$/;
-/** A line this long is not written by hand, and slow to compare. */
-const MAX_LINE = 300;
+const FUNCTION_TYPES = new Set(['function', 'method']);
 
-const depthOf = (line: string): number => line.replace(/\t/g, '    ').search(/\S/);
+/** A line that says nothing: a comment below a Python function is parsed as part of it. */
+const NOTHING = /^\s*(?:#|$)/;
 
-export function functionsIn(file: string, lines: readonly string[]): CodeFunction[] {
-  if (!CODE_FILE.test(file)) return [];
-  const all: CodeFunction[] = [];
-  const open: Array<{ one: CodeFunction; depth: number }> = [];
-  lines.forEach((line, i) => {
-    const depth = depthOf(line);
-    if (depth < 0) return;
-    // A closing bracket as deep as the function itself still belongs to it.
-    const closes = /^\s*[)\]}]/.test(line);
-    while (open.length > 0) {
-      const last = open[open.length - 1];
-      if (depth > last.depth || (closes && depth === last.depth)) break;
-      open.pop();
-    }
-    const found =
-      line.length > MAX_LINE
-        ? undefined
-        : (STATED.exec(line) ?? ASSIGNED.exec(line) ?? METHOD.exec(line))?.[1];
-    if (found && !NOT_A_NAME.test(found)) {
-      const one = { name: found, from: i + 1, to: i + 1, own: [] };
-      all.push(one);
-      open.push({ one, depth });
-    }
-    for (const { one } of open) one.to = i + 1;
-    open[open.length - 1]?.one.own.push(line);
+export function functionsIn(
+  graph: Pick<CodebaseGraph, 'getSymbolsInFile'>,
+  file: string,
+  lines: readonly string[]
+): CodeFunction[] {
+  const symbols = graph.getSymbolsInFile(file);
+  return symbols.flatMap((symbol) => {
+    const { type, owner, name, line: from, lineCount = 0 } = symbol;
+    if (!FUNCTION_TYPES.has(type) || !lineCount) return [];
+    // Names made in one statement all carry the lines of the whole statement: wrong for each.
+    const shared = symbols.some(
+      (other) => other !== symbol && other.line === from && other.lineCount === lineCount
+    );
+    if (shared && lineCount > 1) return [];
+    let to = from + lineCount - 1;
+    while (to > from && NOTHING.test(lines[to - 1] ?? '')) to--;
+    return [{ name: owner ? `${owner}.${name}` : name, from, to }];
   });
-  return all;
 }

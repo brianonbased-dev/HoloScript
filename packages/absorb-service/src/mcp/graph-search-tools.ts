@@ -31,6 +31,7 @@ import {
   DEFAULT_HOLOGRAPH_HOLOEMBED_STUDENT_SHA256,
   resolveDefaultHoloGraphHoloEmbedManifestPath,
 } from '../engine/HoloGraphHoloEmbedManifest';
+import { functionsIn } from '../engine/functions';
 import {
   ABSORB_EMBEDDING_INDEX_ERROR,
   ABSORB_GRAPH_RAG_ENGINE_ERROR,
@@ -435,8 +436,12 @@ async function searchByPlaces(
   // Counted as the same question shows them with includeWeak.
   let held = 0;
   const count = (weak: Place[]): void => void (held = new Set(weak.map(({ file }) => file)).size);
+  const graph = cachedGraphRAGEngine?.graph;
   let functions: FittingFunction[] = [];
-  const fitting = (found: FittingFunction[]): void => void (functions = found);
+  const fitting = graph && {
+    of: (file: string, lines: readonly string[]) => functionsIn(graph, file, lines),
+    onFound: (found: FittingFunction[]) => void (functions = found),
+  };
   const more = [includeWeak, project, count, whole, fitting] as const;
   let places = await placesByHouse(rootDir, files, query, topK, ...more);
   // A model finds something close to every question, so whether it is here at all stays with

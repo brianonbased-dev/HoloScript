@@ -15,7 +15,7 @@ export const BLOCK_LINES = 16;
 /** Blocks overlap, so an answer is not cut in half. */
 const BLOCK_STEP = 12;
 const MAX_BLOCK_CHARS = 1200;
-export const CODE_FILE = /\.(?:[cm]?[jt]sx?|py|go|rs|java|rb|php|cs|kt|swift)$/;
+const CODE_FILE = /\.(?:[cm]?[jt]sx?|py|go|rs|java|rb|php|cs|kt|swift)$/;
 
 export const isTest = (file: string): boolean =>
   /(^|[/_.-])(tests?|spec|__tests__)([/_.-]|$)/i.test(file);

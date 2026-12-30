@@ -5,7 +5,9 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { handleCodebaseTool, resetCodebaseToolStateForTests } from './codebase-tools';
+import { functionsIn } from '../engine/functions';
 import { handleGraphRagTool } from './graph-rag-tools';
+import { graphRAGState } from './graph-search-tools';
 
 interface Reply {
   results: Array<{ file: string }>;
@@ -70,8 +72,8 @@ it('names the function that does it, with its lines, and five at most', async ()
   ]) {
     const { functions = {} } = await ask(query);
     expect(functions['src/files.py'], query).toEqual({
-      '4-8': 'find_in_folder',
-      '13-14': 'remove_from_folder',
+      '4-8': 'Files.find_in_folder',
+      '13-14': 'Files.remove_from_folder',
     });
     expect(Object.keys(functions)[0]).toBe('src/files.py');
     expect(Object.values(functions).flatMap((one) => Object.keys(one))).toHaveLength(5);
@@ -79,8 +81,87 @@ it('names the function that does it, with its lines, and five at most', async ()
   }
 });
 
+it('names the inner function that does it, not the one around it', async () => {
+  write(
+    'src/room.py',
+    'def prepare():\n    ready = 1\n    def paint_ceiling():\n        brush("ceiling")\n    return ready\n'
+  );
+  await handleCodebaseTool('holo_absorb_repo', {
+    rootDir: repo,
+    outputFormat: 'graph',
+    force: true,
+  });
+  const { functions } = await ask('Where does it paint the ceiling?');
+  expect(functions?.['src/room.py']).toEqual({ '3-4': 'paint_ceiling' });
+});
+
+/** A file in each language, with the spans that a reader of indentation or keywords gets wrong. */
+const LANGUAGES: Record<string, [text: string, functions: string[]]> = {
+  'page.js': [
+    'export function renderPage() {\n  const html = `\n<div>hello</div>\n`;\n  return html;\n}\n' +
+      'helper(html, function (err) {\n  done(err);\n});\n',
+    ['renderPage 1-6'],
+  ],
+  'page.py': [
+    'class Page:\n    def render(self):\n        html = """\n<div>\n"""\n# note\n        return html\n        # end\n\n        # next\n    def close(self):\n        pass\n',
+    ['Page.render 2-7', 'Page.close 11-12'],
+  ],
+  'Guard.java': [
+    'class Guard {\n  void guard() {\n    synchronized (lock) {\n      go();\n    }\n  }\n' +
+      '  List<String> names(int a,\n      int b) throws IOException {\n    return null;\n  }\n}\n',
+    ['Guard.guard 2-6', 'Guard.names 7-10'],
+  ],
+  'Store.cs': [
+    'class Store\n{\n    void Save()\n    {\n        using (var conn = Open()) {\n            conn.Go();\n        }\n    }\n}\n',
+    ['Store.Save 3-8'],
+  ],
+  'Pick.kt': [
+    'class Pick {\n  fun pick(answer: Int): String {\n    when (answer) {\n      1 -> return "a"\n    }\n    return "b"\n  }\n}\n',
+    ['Pick.pick 2-7'],
+  ],
+  // One statement, two functions: neither has the lines of the whole statement.
+  'mixed.js': ['const one = () => {\n    return 1;\n  },\n  two = 2;\n', []],
+  'short.js': ['const one = () => 1, two = () => 2;\n', ['one 1-1', 'two 1-1']],
+  'pair.js': [
+    'const one = () => {\n    return 1;\n  },\n  two = () => {\n    return 2;\n  };\n',
+    [],
+  ],
+};
+
+it('knows the first and last line in every language, and takes no call for a function', async () => {
+  for (const [file, [text]] of Object.entries(LANGUAGES)) write(`lang/${file}`, text);
+  await handleCodebaseTool('holo_absorb_repo', {
+    rootDir: repo,
+    outputFormat: 'graph',
+    force: true,
+  });
+  const { graph } = graphRAGState().engine!;
+  for (const [file, [text, functions]] of Object.entries(LANGUAGES)) {
+    const found = functionsIn(graph, `lang/${file}`, text.split('\n'));
+    expect(
+      found.map(({ name, from, to }) => `${name} ${from}-${to}`),
+      file
+    ).toEqual(functions);
+  }
+});
+
+it('lists them however the place is asked for', async () => {
+  for (const query of [
+    'Where does it find a file in the folder?',
+    'How does it find a file in the folder?',
+    'In which file does it find a file in the folder?',
+    'Which module finds a file in the folder?',
+    'What part of the code can find a file in the folder?',
+    'What finds it in the folder?',
+    'Show me the code to find a file in the folder',
+  ])
+    expect((await ask(query)).functions?.['src/files.py'], query).toMatchObject({
+      '4-8': 'Files.find_in_folder',
+    });
+});
+
 it('leaves it out when a value is asked for or nothing is shown', async () => {
-  const value = await ask('What file is in the folder by default?');
+  const value = await ask('What is the folder of a file by default?');
   expect(value.results.length).toBeGreaterThan(0);
   expect(value).not.toHaveProperty('functions');
   const many = await ask('How many files can it find in the folder?');
