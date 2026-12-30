@@ -135,6 +135,15 @@ If mode and objective disagree, fix them in the **same** change so the next boar
 | LLM Service     | `services/llm-service/**`     | `llm-service`        |
 | Absorb Service  | `packages/absorb-service/**`  | `absorb-service`     |
 
+> **Deploy truth for mcp-server (verified 2026-12-29):** the
+> `deploy-railway.yml` workflow named above is archived
+> (`.github/workflows/_archived/`) and no longer runs, and the Railway
+> `mcp-server` service has no GitHub connection (no repo, no deployment
+> triggers). Its only deploy path is a manual CLI upload (`railway up`)
+> — six deployments in its history: five on 2026-12-26 (build
+> `3af69dfb`) and one on 2026-12-29 (main `154f754d`, a stop-first
+> cutover). Merges to main do not deploy it.
+
 ### Manual deploy via GitHub Actions
 
 Actions → **Deploy to Railway** → Run workflow
@@ -195,7 +204,10 @@ git switch -c revert-<bad-commit-sha> origin/main
 git revert <bad-commit-sha> --no-edit
 git push origin revert-<bad-commit-sha>
 gh pr create
-# Railway auto-deploys on every merge to main
+# NOTE: auto-deploy on merge applies only to Railway services connected
+# to GitHub. The mcp-server service is NOT connected — it deploys only
+# by manual CLI upload (`railway up`); a merge alone changes nothing it
+# serves. See the deploy-truth note in section 10 above.
 ```
 
 ---

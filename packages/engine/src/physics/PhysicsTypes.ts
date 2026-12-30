@@ -222,6 +222,11 @@ export const COLLISION_GROUPS = {
 export interface IPhysicsMaterial {
   friction: number;
   restitution: number;
+  /**
+   * How stiff it is, in pascals. When both of two things say, the softer one decides how much of a
+   * bounce there is, because it is the one that gives. Otherwise the smaller restitution counts.
+   */
+  stiffness?: number;
   rollingFriction?: number;
   spinningFriction?: number;
   frictionCombine?: 'average' | 'min' | 'max' | 'multiply';

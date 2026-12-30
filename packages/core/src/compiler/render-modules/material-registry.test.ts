@@ -3,7 +3,6 @@ import {
   resolveMaterial,
   massFor,
   primitiveVolume,
-  combineRestitution,
   combineFriction,
   materialNames,
   DEFAULT_MATERIAL_NAME,
@@ -54,10 +53,9 @@ describe('material-registry — the reality of matter as data (D.125)', () => {
     expect(massFor(steel, vol)).toBeGreaterThan(4000);
   });
 
-  it('combines a material PAIR for object-on-object reactions (geometric mean)', () => {
+  it('combines the grip of a material PAIR (geometric mean)', () => {
     const rubber = resolveMaterial('rubber').material;
     const steel = resolveMaterial('steel').material;
-    expect(combineRestitution(rubber, steel)).toBeCloseTo(Math.sqrt(0.85 * 0.6));
     expect(combineFriction(rubber, steel)).toBeCloseTo(Math.sqrt(0.9 * 0.6));
   });
 

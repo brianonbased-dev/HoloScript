@@ -21,7 +21,7 @@ import type {
   HoloTemplate,
   HoloImport,
   HoloSpatialGroup,
-} from '@holoscript/core';
+} from '@holoscript/core/parser/HoloCompositionTypes';
 
 /**
  * Structural equivalent of `@holoscript/core`'s internal `SourceRange`.

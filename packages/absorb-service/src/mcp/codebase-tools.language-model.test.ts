@@ -36,8 +36,7 @@ interface Reply {
     file: string;
     line: number;
     text?: string;
-    type: string;
-    moreLines?: Array<{ line: number; text: string }>;
+    moreLines?: Record<string, string>;
   }>;
 }
 const secret = 'sk' + '-ant-' + 'qz7k'.repeat(10);
@@ -171,7 +170,9 @@ it('finds a setting that drowns among others, by its name in plain words', async
   process.env.ABSORB_LANGUAGE_MODEL = modelFolder();
   const shown = async (): Promise<string[]> =>
     (await ask(question)).results.flatMap(({ file, line, text, moreLines }) =>
-      [{ line, text }, ...(moreLines ?? [])].map((part) => `${file}:${part.line}:${part.text}`)
+      [[line, text], ...Object.entries(moreLines ?? {})].map(
+        ([at, part]) => `${file}:${at}:${part}`
+      )
     );
   const first = await shown();
   expect(first).toContain(`limits.ts:21:${answer.join('\n')}`);
