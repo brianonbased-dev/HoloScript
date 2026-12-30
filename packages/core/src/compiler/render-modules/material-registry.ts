@@ -26,6 +26,8 @@ export interface Burns {
   readonly at: number;
   /** Metres that go from every side in a second. */
   readonly eats: number;
+  /** Joules that a kilo gives. */
+  readonly gives: number;
 }
 
 /** How a solid turns to liquid. */
@@ -144,7 +146,7 @@ const MATERIALS: Record<string, Material> = {
     youngsModulus: 1.1e10,
     conductivity: 0.15,
     specificHeat: 1700,
-    burns: { at: 350, eats: 0.65e-3 / 60 },
+    burns: { at: 350, eats: 0.65e-3 / 60, gives: 12.5e6 },
     hardness: 0.6,
     albedo: [0.42, 0.28, 0.14],
     roughness: 0.78,

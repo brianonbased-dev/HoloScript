@@ -138,15 +138,16 @@ describe('what stands in the flames', () => {
     const heat = run(scene(STICK(400, 'stays_at: true'), over, beside, far), 300);
     // From below 70 cm² of it, by 50 watts a square metre for each of 780 degrees at first, into 6.28 kg of steel.
     expect(heat.of(over)! - 20).toBeGreaterThan(((0.007 * 50 * 720 * 300) / (6.28 * 490)) * 0.9);
-    expect(heat.of(over)! - 20).toBeLessThan(((0.007 * 50 * 780 * 300) / (6.28 * 490)) * 1.3);
-    expect([heat.of(beside), heat.of(far)]).toEqual([expect.closeTo(20, 6), expect.closeTo(20, 6)]);
+    expect(heat.of(over)! - 20).toBeLessThan(((0.007 * 50 * 780 * 300) / (6.28 * 490)) * 4);
+    for (const one of [beside, far]) expect(heat.of(one)! - 20).toBeLessThan((heat.of(over)! - 20) / 5);
   });
   it('is heated all round when the flames are wider than it', () => {
     const twig = STICK(20, '', [0, 0.1, 0], [0.1, 0.01, 0.01]);
-    const heat = run(scene(STICK(600, 'stays_at: true', [0, 0.015, 0], [0.3, 0.03, 0.3]), twig), 5);
-    // 42 cm² of side, by 50 watts a square metre and degree, into 7.5 g of wood.
-    expect((heat.of(twig)! - 20) / ((0.0042 * 50 * 760 * 5) / (0.0075 * 1700))).toBeCloseTo(1, 0.9);
-    expect(heat.of(twig)! - 20).toBeGreaterThan(50);
+    const heat = run(scene(STICK(600, 'stays_at: true', [0, 0.015, 0], [0.3, 0.03, 0.3]), twig), 1);
+    // In a second, 50 watts a square metre and degree, and up to half of what the fire sends out, into the outer half of the wood.
+    const by = (watts: number) => watts / ((0.00001 / 2 / 0.0042) * 750 * 1700);
+    expect(heat.side(twig)! - 20).toBeGreaterThan(by(50 * 780) * 0.75);
+    expect(heat.side(twig)! - 20).toBeLessThan(by(50 * 780 + 25_400 / 2));
   });
   it('catches fire when it is wood, and not without the fire', () => {
     const twig = STICK(20, '', [0, 0.06, 0], [0.2, 0.004, 0.02]);
@@ -154,5 +155,109 @@ describe('what stands in the flames', () => {
     expect(heat.left(twig)).toBeLessThan(1);
     const alone = STICK(20, '', [0, 0.06, 0], [0.2, 0.004, 0.02]);
     expect(run(scene(alone), 600).left(alone)).toBe(1);
+  });
+});
+
+describe('a log', () => {
+  /** Thick, cold inside, and its side just lit. */
+  const LOG = (x: number, y = 0.04) => STICK(20, '', [x, y, 0], [0.08, 0.08, 0.4]);
+  const lit = (logs: Mesh[], air = AIR) => {
+    const [root, heat] = [scene(...logs), new Heat()];
+    // A big flame under all of them for five minutes, and then none.
+    const torch = thing('material: "wood" temperature: 600 stays_at: true', [0, -0.1, 0], [0.6, 0.1, 0.6]);
+    run(root.add(torch), 300, heat, air);
+    expect(logs.every((log) => heat.side(log)! > 350)).toBe(true);
+    root.remove(torch);
+    return { root, heat };
+  };
+  it.each([1, 60, 300, 1000])('by itself goes out, with a clock of %i', (clock) => {
+    const log = LOG(0);
+    const { root, heat } = lit([log], { ...AIR, clock });
+    expect(colourOf(log).r).toBeLessThan(0.1);
+    expect(heat.of(log)).toBeLessThan(200);
+    run(root, 900, heat, { ...AIR, clock });
+    expect(heat.side(log)).toBeLessThan(330);
+    expect(heat.left(log)).toBeGreaterThan(0.75);
+    expect(flamesOf(heat)).toHaveLength(0);
+  });
+  it.each([1, 60, 300, 1000])('burns on beside two others, with a clock of %i', (clock) => {
+    const logs = [LOG(-0.1), LOG(0.1), LOG(0, 0.13)];
+    const { root, heat } = lit(logs, { ...AIR, clock });
+    run(root, 900, heat, { ...AIR, clock });
+    for (const log of logs) expect(heat.side(log)).toBeGreaterThan(350);
+  });
+  it('catches in a flame within a minute or two, while its middle is still cool', () => {
+    const log = LOG(0);
+    const heat = new Heat();
+    const root = scene(log, thing('material: "wood" temperature: 600 stays_at: true', [0, -0.1, 0], [0.6, 0.1, 0.6]));
+    let seconds = 0;
+    while (heat.left(log) !== undefined ? heat.left(log) === 1 && seconds < 600 : true) (run(root, 1, heat), seconds++);
+    expect(seconds).toBeGreaterThan(5);
+    expect(seconds).toBeLessThan(120);
+    expect(heat.of(log)).toBeLessThan(60);
+  });
+});
+
+describe('a fire that burns out', () => {
+  // What weighs next to nothing once got all the light there was, and was millions of degrees a moment later.
+  it('does not make a splinter hotter than itself', () => {
+    const splinter = STICK(20, '', [0.12, 0, 0], [0.00002, 0.1, 0.1]);
+    const root = scene(splinter, STICK(600, 'stays_at: true', [0, 0, 0], [0.1, 0.1, 0.1]));
+    const heat = new Heat();
+    for (let i = 0; i < 5; i++) {
+      heat.update(root, 0.1, { ...AIR, clock: 60 });
+      expect(heat.side(splinter)).toBeLessThan(700);
+    }
+    expect(heat.side(splinter)).toBeGreaterThan(150);
+  });
+  it('leaves everything as warm as it can be, down to the last splinter', () => {
+    const sticks = Array.from({ length: 8 }, (_, i) => STICK(420, '', [0, 0.01 + 0.03 * (i % 2), i * 0.04], [0.26, 0.012, 0.03]));
+    const [ground, log] = [thing('material: "steel" temperature: 20', [0, -0.05, 0], [2, 0.1, 2]), STICK(20, '', [0, 0.12, 0.14], [0.36, 0.09, 0.09])];
+    const [root, heat] = [scene(ground, log, ...sticks), new Heat()];
+    for (let i = 0; i < 200; i++) {
+      heat.update(root, 0.1, { ...AIR, clock: 60 });
+      for (const one of [ground, log, ...sticks]) {
+        if (heat.of(one) === undefined) continue;
+        expect(heat.side(one)).toBeGreaterThan(19.9);
+        expect(heat.side(one)).toBeLessThan(1000);
+      }
+    }
+    for (const one of sticks) expect(heat.left(one)).toBeLessThan(0.2);
+    expect(heat.of(ground)).toBeLessThan(100);
+  });
+});
+
+describe('across the air', () => {
+  const HOT = (at: number) => thing(`material: "steel" temperature: ${at} stays_at: true`, [0, 0, 0], [0.2, 0.2, 0.2]);
+  const plate = (x: number) => thing('material: "copper" temperature: 20', [x, 0, 0], [0.01, 0.2, 0.2]);
+  const warmed = (at: number, x: number) => {
+    const one = plate(x);
+    return run(scene(HOT(at), one), 60).of(one)! - 20;
+  };
+  it('what is hot warms what is near, less from further off, and much more when it is hotter', () => {
+    expect(warmed(600, 0.4)).toBeGreaterThan(1);
+    expect(warmed(600, 0.4) / warmed(600, 0.8)).toBeGreaterThan(2.5);
+    // By the fourth power of the kelvins.
+    expect(warmed(800, 0.8) / warmed(500, 0.8)).toBeCloseTo((1073 ** 4 - 293 ** 4) / (773 ** 4 - 293 ** 4), 0);
+  });
+  it('what touches it gets its heat by touching alone', () => {
+    const one = thing('material: "plastic" temperature: 20', [0, 0.115, 0], [0.03, 0.03, 0.03]);
+    const heat = run(scene(HOT(600), one), 10);
+    expect((heat.of(one)! - 20) / (((0.035 ** 2 * 580) / (0.0175 / 0.2 + 1 / 2000) * 10) / (0.03 ** 3 * 1050 * 1500))).toBeCloseTo(1, 1);
+  });
+  it('a fire warms what is beside it by a quarter of what the wood gives', () => {
+    const one = plate(0.8);
+    const heat = run(scene(STICK(600, 'stays_at: true', [0, 0, 0], [0.1, 0.1, 0.1]), one), 10);
+    const [fire, wide] = [6 * 0.1 ** 2, 2 * 0.2 ** 2 + 4 * 0.2 * 0.01];
+    const watts = 0.25 * (0.00065 / 60) * 750 * 12.5e6 * fire * (wide / 4 / (4 * Math.PI * 0.8 ** 2));
+    expect((heat.of(one)! - 20) / ((watts * 10) / (0.2 * 0.2 * 0.01 * 8960 * 385))).toBeCloseTo(1, 1);
+  });
+  it('all that is near gets no more than was sent', () => {
+    const plates = Array.from({ length: 200 }, (_, i) => thing('material: "copper" temperature: 20', [Math.cos(i) * 0.3, Math.sin(i * 2) * 0.1, Math.sin(i) * 0.3], [0.15, 0.15, 0.01]));
+    const heat = run(scene(HOT(600), ...plates), 1);
+    const got = plates.reduce((sum, one) => sum + (heat.of(one)! - 20) * 0.15 * 0.15 * 0.01 * 8960 * 385, 0);
+    const sent = 0.205 ** 2 * 6 * 0.9 * 5.67e-8 * (873.15 ** 4 - 293.15 ** 4);
+    expect(got).toBeLessThan(sent);
+    expect(got).toBeGreaterThan(sent * 0.5);
   });
 });
