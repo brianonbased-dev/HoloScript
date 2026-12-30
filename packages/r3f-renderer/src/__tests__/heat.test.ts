@@ -105,7 +105,10 @@ describe('touching', () => {
     const after = (apart: number) => {
       const [hot, cold] = pair('material: "copper" temperature: 100', 'material: "ice" temperature: 0', apart);
       const heat = run(scene(hot, cold), 5);
-      return [joules(8960 * 0.05 ** 3, 385, heat.of(hot)!), joules(917 * 0.05 ** 3, 2050, heat.of(cold)!)];
+      // Ice at 0 gets no warmer: what comes to it melts it, at 334 kJ a kilo.
+      const ice = 917 * 0.05 ** 3;
+      expect(heat.of(cold)).toBe(0);
+      return [joules(8960 * 0.05 ** 3, 385, heat.of(hot)!), joules(ice, 334_000, 1 - heat.left(cold)!)];
     };
     const [together, alone] = [after(0), after(1)];
     const [lost, got] = [alone[0] - together[0], together[1] - alone[1]];

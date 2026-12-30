@@ -1,6 +1,6 @@
 # Heat: things have a temperature, and it changes them
 
-Status: **part 1 is a private trial**, 2026-12-28 (temperature, touching, air, glow). Joseph said yes to building it on one machine, with a clock of 1 unless said. Parts 2 and 3, where things melt, boil and burn, are not built. Landing it needs a yes of its own. It stands on `material` deciding how a thing falls (private trial, same day).
+Status: **part 1 is in**, 2026-12-30 (temperature, touching, air, glow: #807, and a flame that keeps its colour: #837). **Melting is up for review**, same day: ice, gold and copper. Landing it needs a yes of its own. Boiling, burning and decay are not built.
 
 ```holo
 composition "Breakfast" {
@@ -13,7 +13,7 @@ composition "Breakfast" {
 }
 ```
 
-The pan gets hot and its wooden handle stays cool for a good while. The ice warms; it melts only once part 2 is built.
+The pan gets hot and its wooden handle stays cool for a good while. The ice warms to 0 °C, stays there while it melts, and leaves a wet patch no wider than the pan.
 
 ## The three words
 
@@ -23,16 +23,27 @@ The pan gets hot and its wooden handle stays cool for a good while. The ice warm
 | `stays_at: true` | It keeps that temperature, as a stove or a fire does. | It warms and cools |
 | `clock: 60` | Heat goes this many times faster than real life. Falling does not. | 1, as in real life |
 
-`temperature` is already in some examples, for a sensor, a lamp's colour and an AI's setting. Those are other blocks, and stay as they are. On an object of its own it does nothing today.
+`temperature` is already in some examples, for a sensor, a lamp's colour and an AI's setting. Those are other blocks, and stay as they are. On an object of its own it is how warm that object is.
 
 ## What happens
 
 1. **Touching.** Two things that touch even out. Copper passes heat on fast, wood hardly.
 2. **Air.** Everything goes slowly towards the temperature of the air.
 3. **Glow.** Steel shows a dull red from about 500 °C and brighter above, as real steel does. Only a thing with a `material` does. A flame has none, so it keeps the colour it was given, a blue one too, and still heats what it touches.
-4. **Change.** At its own temperature ice melts: it shrinks while it takes in heat, and leaves a wet patch. Wood that gets hot enough chars, burns, gives heat of its own and is used up. Water steams near 100 °C and boils down. Gold and copper melt near 1,064 °C and 1,085 °C; glass goes soft and does not melt all at once.
+4. **Melting.** Ice melts at 0 °C, gold at 1,064 °C and copper at 1,085 °C. A melting thing gets no warmer, however hot the stove, until all of it has melted. It shrinks on its foot and leaves a pool 3 mm deep; what does not fit on the thing under it has run off. What lies on it comes down with it.
+5. **Still to come.** Wood that gets hot enough chars, burns, gives heat of its own and is used up. Water steams near 100 °C and boils down. Glass and butter go soft over a range of temperatures and do not melt all at once.
+
+| | Melts at | A kilo takes | The liquid weighs |
+| --- | --- | --- | --- |
+| Ice | 0 °C | 334 kJ | 1,000 kg/m³ |
+| Gold | 1,064 °C | 64 kJ (sources say 63 to 67) | 17,300 kg/m³ |
+| Copper | 1,085 °C | 206 kJ (most sources; two say less) | 8,020 kg/m³ |
+
+The heats were compared across several reference tables. The weights of the liquids are textbook figures from memory, and nobody has looked them up yet; they decide only how wide the pool is.
 
 What each stuff does comes from its real numbers, in the one table that already has its weight and bounce. No scene has to say them.
+
+Checked against one real test, not tuned to it: cubes of 1 inch on plates at about 22 °C took about 72 minutes on average, some 13 minutes less on metal than on plastic ([a student's experiment](https://pages.cs.wisc.edu/~zhaot/stat424-final-project.pdf), read through a search summary; its plates are not described to us). Here, on a plate of 25 cm by 1 cm, it is 38 minutes on steel and 151 on plastic. So metal is ahead as it should be, and the time can be out by about two times.
 
 ## Why a clock is needed
 
@@ -40,7 +51,7 @@ Worked out from textbook numbers, not measured in a build:
 
 | | In real life |
 | --- | --- |
-| An ice cube of 3 cm, in a room of 20 °C, on air alone | about 2 hours |
+| An ice cube of 3 cm, in a room of 20 °C, on air alone | about 6 and a half hours; dew and moving air make a real one faster |
 | A 5 cm steel cube cooling two thirds of the way in still air | about 50 minutes |
 | A litre of water from 20 °C to boiling, on 2 kW with none lost | about 3 minutes |
 
@@ -54,16 +65,31 @@ As built, 200 things with one of them hot take 1 ms, ten times a second, on a co
 
 ## Size and order
 
-In three parts, each of use alone. The guess was 200 lines for all three; part 1 alone came to 234, about 30 of them numbers in the table. So the guess was too low.
+In three parts, each of use alone. The guess was 200 lines for all three; part 1 alone came to 234, about 30 of them numbers in the table, and melting to 170 more. So the guess was too low.
 
 1. Temperature, touching, air and glow, with `stays_at` and `clock`.
-2. Ice melts, water steams and boils down.
+2. Ice and metals melt (up for review); then glass and butter go soft; then water steams and boils down.
 3. Wood chars and burns.
+
+**Decay branches from melting** (Joseph, 2026-12-30). An apple rotting, iron rusting and ice melting are the same kind of thing: something is used up little by little, how much is left is kept, it looks different as it goes, and it leaves something behind. What they share is only that count of what is left. What drives each is kept apart, so that one is never taken for another (Joseph, same day):
+
+| | Melting | Drying | Rotting | Rusting |
+| --- | --- | --- | --- | --- |
+| Warmth | drives it, at one temperature | faster | faster, then stops when too hot or frozen | faster |
+| Humidity of the air | dew on cold ice adds heat | slower | needs damp | needs damp |
+| Wind | faster | faster | dries it, so slower | little |
+| Oxygen | none | none | decides which kind of rot | needs it |
+| Salt | melts ice below 0 °C | little | slower | faster |
+| Time alone | nothing | nothing | nothing | nothing |
+
+That table says which way each goes, from general knowledge; no rate in it is measured yet. Each cause is to be a number of its own, and a test for each has to change that one alone. `humidity` would be a new word on `environment`, beside `temperature`, so it waits for a yes, as do the others. Until then the air here is still and dry, and the trial says so. Decay also needs real rates for each stuff, and what rots (fruit, leaves) is not in the table. It gets a proposal of its own before anything is built.
 
 Tests take what is expected from the physics: heat is neither made nor lost between two things, ice needs 334 kJ a kilo to melt, and copper is ahead of wood. A build with any of these broken has to fail.
 
 ## What Remains After This Plan
 
+- Butter, wax and chocolate are not in the table: no measured numbers for butter were found that could be trusted, and none were made up. Steel and stone do not melt.
+- What has melted does not freeze again, and its pool warms as the solid would, past boiling. An ice cube in a warm room gets no water or dew from the air, so real ones go faster.
 - Water does not flow or fill a cup, and molten metal does not run. That is the next step, and a harder one.
 - Nothing swells, cracks or bends from heat, and hot air does not rise.
 - Heat does not cross the air to what is near and not touching: a hot stove does not warm a wall beside it.
