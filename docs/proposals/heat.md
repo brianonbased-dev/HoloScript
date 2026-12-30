@@ -1,6 +1,6 @@
 # Heat: things have a temperature, and it changes them
 
-Status: **part 1 is in**, 2026-12-30 (temperature, touching, air, glow: #807, and a flame that keeps its colour: #837). **Melting is in** too, same day (#841): ice, gold and copper. Boiling, burning and decay are not built.
+Status: **part 1 is in**, 2026-12-30 (temperature, touching, air, glow: #807, and a flame that keeps its colour: #837). **Melting is in** too, same day (#841): ice, gold and copper. **Boiling is built** and waits for a review and a yes. Burning and decay are not built.
 
 ```holo
 composition "Breakfast" {
@@ -31,7 +31,8 @@ The pan gets hot and its wooden handle stays cool for a good while. The ice warm
 2. **Air.** Everything goes slowly towards the temperature of the air.
 3. **Glow.** Steel shows a dull red from about 500 °C and brighter above, as real steel does. Only a thing with a `material` does. A flame has none, so it keeps the colour it was given, a blue one too, and still heats what it touches.
 4. **Melting.** Ice melts at 0 °C, gold at 1,064 °C and copper at 1,085 °C. A melting thing gets no warmer, however hot the stove, until all of it has melted. It shrinks on its foot and leaves a pool 3 mm deep; what does not fit on the thing under it has run off. What lies on it comes down with it. An animation that moves it or changes its size makes it no less melted.
-5. **Still to come.** Wood that gets hot enough chars, burns, gives heat of its own and is used up. Water steams near 100 °C and boils down. Glass and butter go soft over a range of temperatures and do not melt all at once.
+5. **Boiling.** `material: "water"` stays at 100 °C while it takes heat in, and its level falls until it is gone. Steam rises over it for as long as it boils. The pool that ice leaves does the same on something hot enough.
+6. **Still to come.** Wood that gets hot enough chars, burns, gives heat of its own and is used up. Glass and butter go soft over a range of temperatures and do not melt all at once.
 
 | | Melts at | A kilo takes | The liquid weighs |
 | --- | --- | --- | --- |
@@ -39,7 +40,9 @@ The pan gets hot and its wooden handle stays cool for a good while. The ice warm
 | Gold | 1,064 °C | 64 kJ (sources say 63 to 67) | 17,300 kg/m³ |
 | Copper | 1,085 °C | 206 kJ (most sources; two say less) | 8,020 kg/m³ |
 
-The heats were compared across several reference tables. The weights of the liquids are textbook figures from memory, and nobody has looked them up yet; they decide only how wide the pool is.
+Water boils at 100 °C and takes 2,256 kJ a kilo, as a search of reference tables gave it ([one of them](https://www.engineeringtoolbox.com/water-properties-d_1573.html); the pages themselves were not opened). A kilo takes about 4,186 J for each degree before that. Water stirs itself, so heat is not held up on its way in: 2,000 W a square metre and degree is taken for all of it. That is a guess between still warm water (hundreds) and a hard boil (thousands), and no source was found for it, so how soon a pot boils can be out by several times. How much goes for the heat it gets is not a guess.
+
+The heats of melting were compared across several reference tables. The weights of the liquids are textbook figures from memory, and nobody has looked them up yet; they decide only how wide the pool is.
 
 What each stuff does comes from its real numbers, in the one table that already has its weight and bounce. No scene has to say them.
 
@@ -68,7 +71,7 @@ As built, 200 things with one of them hot take 1 ms, ten times a second, on a co
 In three parts, each of use alone. The guess was 200 lines for all three; part 1 alone came to 234, about 30 of them numbers in the table, and melting to 170 more. So the guess was too low.
 
 1. Temperature, touching, air and glow, with `stays_at` and `clock`.
-2. Ice and metals melt (in); then glass and butter go soft; then water steams and boils down.
+2. Ice and metals melt (in); then water steams and boils down (built); then glass and butter go soft.
 3. Wood chars and burns.
 
 **Decay branches from melting** (Joseph, 2026-12-30). An apple rotting, iron rusting and ice melting are the same kind of thing: something is used up little by little, how much is left is kept, it looks different as it goes, and it leaves something behind. What they share is only that count of what is left. What drives each is kept apart, so that one is never taken for another (Joseph, same day):
@@ -89,7 +92,8 @@ Tests take what is expected from the physics: heat is neither made nor lost betw
 ## What Remains After This Plan
 
 - Butter, wax and chocolate are not in the table: no measured numbers for butter were found that could be trusted, and none were made up. Steel and stone do not melt.
-- What has melted does not freeze again, and its pool warms as the solid would, past boiling. An ice cube in a warm room gets no water or dew from the air, so real ones go faster.
+- What has melted does not freeze again, nor does water. An ice cube in a warm room gets no water or dew from the air, so real ones go faster.
+- Water boils at 100 °C however high up the scene is, and with salt in it or not. Below that it does not dry up: that goes by how damp the air is, and waits for `humidity`. An open pot in real life loses heat that way too, so it takes longer to boil than here. The steam is a look: it warms nothing, and there is as much of it over a simmer as over a hard boil.
 - Water does not flow or fill a cup, and molten metal does not run. That is the next step, and a harder one.
 - Nothing swells, cracks or bends from heat, and hot air does not rise.
 - Heat does not cross the air to what is near and not touching: a hot stove does not warm a wall beside it.

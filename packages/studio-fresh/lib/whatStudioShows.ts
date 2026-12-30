@@ -39,7 +39,7 @@ const SCENE_SHADOWS = new Set(['true', 'false', 'pcf', 'pcf_soft', 'soft']);
  */
 export const MATERIALS = [
   'metal', 'chrome', 'gold', 'copper', 'glass', 'plastic', 'fabric', 'leather', 'stone', 'marble', 'cotton',
-  'steel', 'wood', 'rubber', 'ice', 'clay', 'foam',
+  'steel', 'wood', 'rubber', 'ice', 'clay', 'foam', 'water',
 ];
 /** Words in a sky's name the renderer has a sky for (r3f-renderer skies.ts). A colour works too. */
 export const SKIES = [
@@ -597,7 +597,7 @@ export function studioGuide(): string {
     '- environment { skybox: "night" } (or sunset, dawn, overcast, day, studio), and in it fog: { color: "#cccccc", near: 5, far: 30 }',
     '- camera "perspective" { position: [0, 6, 8] look_at: [0, 1, 0] } only if asked where to look from',
     `- material: ${MATERIALS.join(', ')} (with @physics it decides the weight, how it bounces and how it slides, so leave mass, friction and restitution out unless asked; give color too)`,
-    '- only if the request is about heat: temperature: 400 on an object, in degrees Celsius, and stays_at: true with it on what keeps its heat, such as a stove or a fire. Heat goes to what it touches and into the air, and above 500 a thing with a material glows by itself. Give those things a material, but not a flame: that keeps the colour you give it. In environment, temperature: 5 is the air, and clock: 60 makes heat go 60 times faster than real life, only if asked. Ice at 0, gold and copper melt, get smaller and leave a pool; write clock: 60 if somebody wants to see it happen. Nothing else melts, and nothing burns or boils',
+    '- only if the request is about heat: temperature: 400 on an object, in degrees Celsius, and stays_at: true with it on what keeps its heat, such as a stove or a fire. Heat goes to what it touches and into the air, and above 500 a thing with a material glows by itself. Give those things a material, but not a flame: that keeps the colour you give it. In environment, temperature: 5 is the air, and clock: 60 makes heat go 60 times faster than real life, only if asked. Ice at 0, gold and copper melt, get smaller and leave a pool; material: "water" boils away at 100 and steams. Write clock: 60 if somebody wants to see it happen. Nothing else melts or boils, and nothing burns',
     `- animate: ${MOTIONS.join(', ')}, with animSpeed`,
     `- lights: ${LIGHTS.join(', ')}`,
     '- @physics on an object that should fall when the scene opens and be pushed along when someone walks into it, or @physics(mass: 2, restitution: 0.7) where restitution is how much it bounces, 0 to 1. Only spheres roll; other shapes never tip over. Put something solid under it.',

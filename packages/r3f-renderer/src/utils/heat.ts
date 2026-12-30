@@ -9,13 +9,17 @@
  *
  * Each thing drawn has one temperature all through, and so has each part. That is fair for metal,
  * stone, glass and ice. Something thick of wood or foam would really be hot outside long before the
- * middle. Nothing burns or boils here, and hot air does not rise.
+ * middle. Nothing burns here, and hot air does not rise.
  *
  * What melts stays at the warmth it melts at while it takes heat in. It gets smaller on its foot, and
  * what has melted lies round it, no wider than what it stands on: the rest has run off. A pool cools and
  * glows as the thing did. It does not flow, and what was melted never gets its old shape back.
+ *
+ * Water boils in the same way: it stays at 100 °C while it takes heat in, and its level falls. Steam is
+ * drawn over it. Below that it dries up in real life too, by how damp the air is, and here it does not.
  */
 import { Box3, Color, CylinderGeometry, Group, Mesh, Vector3, type MeshPhysicalMaterial, type Object3D } from 'three';
+import { Steam } from './steam';
 import { OBB } from 'three/examples/jsm/math/OBB.js';
 import { drawnBodies, placed, unseenGround, volumeOf } from './sceneBodies';
 
@@ -23,6 +27,10 @@ import { drawnBodies, placed, unseenGround, volumeOf } from './sceneBodies';
 export interface Air {
   temperature: number;
   clock: number;
+}
+interface Turns {
+  at: number;
+  takes: number;
 }
 export interface Warmth {
   /** In °C. Null when the scene does not say. */
@@ -35,8 +43,14 @@ export interface Warmth {
   /** Said to be of something, so it glows as that does. A flame has a colour of its own, and keeps it. */
   glows: boolean;
   /** At how many °C it melts, the joules that melt a kilo, and what a cubic metre weighs before and after. */
-  melts?: { at: number; takes: number; density: number; solid: number };
+  melts?: Turns & { density: number; solid: number; boils?: Turns & { holds: number } };
+  /** For a liquid: the same, of its boiling. */
+  boils?: Turns & { solid: number };
 }
+
+/** As the compiler sends it, from its table of materials. */
+type Said = Partial<typeof PLAIN> & { boils?: Partial<Turns>; melts?: Partial<Turns & typeof PLAIN> & { boils?: Partial<Turns> } };
+const isTurn = (one?: Partial<Turns>) => !!one && Number.isFinite(one.at) && Number.isFinite(one.takes) && one.takes! > 0;
 
 /** What says nothing of what it is made of takes heat as a plastic does. */
 const PLAIN = { conductivity: 0.2, specificHeat: 1500, density: 1050 };
@@ -69,17 +83,24 @@ export function airOf(props: Record<string, unknown> = {}): Air {
 }
 
 export function warmthOf(props: Record<string, unknown>): Warmth {
-  const made = (props.madeOf ?? {}) as Partial<typeof PLAIN>;
+  const made = (props.madeOf ?? {}) as Said;
   const said = between(props.temperature, COLDEST, 5000, NaN);
-  const { at, takes, density } = ((props.madeOf as Partial<Warmth> | undefined)?.melts ?? {}) as Partial<NonNullable<Warmth['melts']>>;
-  const melts = [at, takes, density].every(Number.isFinite) && takes! > 0 && density! > 0;
+  const solid = between(made.density, 1, 30_000, PLAIN.density);
+  const [melts, boils] = [made.melts, made.boils].map((turn) => (isTurn(turn) ? (turn as Turns & NonNullable<Said['melts']>) : undefined));
+  const liquid = between(melts?.density, 1, 30_000, PLAIN.density);
   return {
     temperature: Number.isNaN(said) ? null : said,
     stays: props.stays_at === true,
     conductivity: between(made.conductivity, 0.001, 5000, PLAIN.conductivity),
-    holds: between(made.density, 1, 30_000, PLAIN.density) * between(made.specificHeat, 1, 20_000, PLAIN.specificHeat),
+    holds: solid * between(made.specificHeat, 1, 20_000, PLAIN.specificHeat),
     glows: !!props.madeOf,
-    ...(melts && { melts: { at: at!, takes: takes!, density: density!, solid: between(made.density, 1, 30_000, PLAIN.density) } }),
+    ...(melts && {
+      melts: {
+        at: melts.at, takes: melts.takes, density: liquid, solid,
+        ...(isTurn(melts.boils) && { boils: { ...(melts.boils as Turns), holds: liquid * between(melts.specificHeat, 1, 20_000, PLAIN.specificHeat) } }),
+      },
+    }),
+    ...(boils && { boils: { at: boils.at, takes: boils.takes, solid } }),
   };
 }
 
@@ -121,6 +142,11 @@ interface Warm extends Warmth {
   left: number;
   drawn: number;
   melting: number;
+  /** Of its pool the same: what has not boiled off since that was last drawn, and the joules that boil it. */
+  wet: number;
+  boiling: number;
+  /** Something of it boiled just now. */
+  steams: boolean;
   /** How much room all of it takes, where an animation can change its size: that makes it no more and no less. */
   whole: number;
   /** Where and how big the scene has it, where it was put here, and what has melted off it. */
@@ -129,14 +155,29 @@ interface Warm extends Warmth {
   pool?: Mesh;
 }
 
-/** Smaller by that much, alike every way, on the same foot. */
-function shrink(mesh: Mesh, smaller: number, foot: Vector3): void {
-  mesh.position.copy(mesh.parent!.worldToLocal(mesh.getWorldPosition(new Vector3()).sub(foot).multiplyScalar(smaller).add(foot)));
-  mesh.scale.multiplyScalar(smaller);
+/** Only so much of it is left, on the same foot: of a solid smaller alike every way, of a liquid less high. */
+function shrink(mesh: Mesh, share: number, foot: Vector3, liquid: boolean): void {
+  const at = mesh.getWorldPosition(new Vector3()).sub(foot);
+  if (liquid) {
+    const up = [1, 5, 9].map((i) => Math.abs(mesh.matrixWorld.elements[i]));
+    const way = up.indexOf(Math.max(...up));
+    at.y *= share;
+    mesh.scale.setComponent(way, mesh.scale.getComponent(way) * share);
+  } else {
+    at.multiplyScalar(Math.cbrt(share));
+    mesh.scale.multiplyScalar(Math.cbrt(share));
+  }
+  mesh.position.copy(mesh.parent!.worldToLocal(at.add(foot)));
   mesh.updateWorldMatrix(false, true);
 }
 const poseOf = ({ position, scale }: Object3D) => ({ position: position.clone(), scale: scale.clone() });
-const isMelting = ({ melts, left, now, stays }: Warm) => !!melts && !stays && left > 0 && now >= melts.at;
+/** What a thing itself does when it is hot enough: it melts, or as a liquid it boils. */
+const turnOf = ({ melts, boils }: Warmth) => melts ?? boils;
+const isTurning = (one: Warm) => !one.stays && one.left > 0 && one.now >= (turnOf(one)?.at ?? Infinity);
+/** What it melted into does. */
+const isPoolBoiling = ({ melts, left, wet, now, stays }: Warm) => !stays && !left && wet > 0 && now >= (melts?.boils?.at ?? Infinity);
+/** The joules it can still take in without getting warmer. */
+const takesIn = (one: Warm) => (isTurning(one) ? one.left * one.melting : isPoolBoiling(one) ? one.wet * one.boiling : 0);
 
 function touching(a: Warm, b: Warm): boolean {
   if (!a.box.intersectsBox(b.box)) return false;
@@ -152,8 +193,8 @@ function passes(a: Warm, b: Warm): number {
   const way = over.indexOf(Math.min(...over));
   // A ball touches with next to nothing of itself.
   const wide = Math.min(over[(way + 1) % 3] * over[(way + 2) % 3], ...[a, b].map(({ ball }) => (ball ? 2 * Math.PI * ball * TOUCH : Infinity)));
-  // From its middle to its side. What stays at a warmth has it at its side too.
-  const deep = [a, b].map(({ box, conductivity, stays }) => (stays ? 0 : box.getSize(new Vector3()).getComponent(way) / 2 / conductivity));
+  // From its middle to its side. What stays at a warmth has it at its side too, and a liquid stirs itself.
+  const deep = [a, b].map(({ box, conductivity, stays, boils }) => (stays || boils ? 0 : box.getSize(new Vector3()).getComponent(way) / 2 / conductivity));
   return wide / (deep[0] + 1 / JOINT + deep[1]);
 }
 
@@ -162,10 +203,12 @@ export class Heat {
   readonly group = new Group();
   private things = new Map<Mesh, Warm>();
   private spare = 0;
+  private steam = new Steam();
 
   /** Move on by `seconds`, among whatever is drawn under `root` now. */
   update(root: Object3D, seconds: number, air: Air): void {
     for (const mesh of this.things.keys()) this.goAlong(mesh);
+    this.steam.rise(seconds);
     this.spare += seconds;
     if (this.spare < EVERY && this.things.size) return;
     const time = this.spare * air.clock;
@@ -174,14 +217,17 @@ export class Heat {
     root.traverse(({ userData }) => (any ||= typeof userData.warmth?.temperature === 'number'));
     if (!any) return this.stop();
     const all = this.meet(root, air);
+    for (const one of all) one.steams = false;
     all.forEach((a, i) => all.slice(i + 1).forEach((b) => touching(a, b) && this.even(a, b, passes(a, b) * time)));
     for (const one of all) {
       const kelvin = [one.now, air.temperature].map((degrees) => degrees - COLDEST);
       const light = SENDS * (kelvin[0] ** 2 + kelvin[1] ** 2) * (kelvin[0] + kelvin[1]);
       this.even(one, { now: air.temperature, stays: true } as Warm, (STILL_AIR + light) * one.side * time);
       this.melt(one, root, all);
+      this.dryUp(one);
       this.show(one);
     }
+    this.steam.over(all.filter(({ steams, left, boils, pool }) => steams && (boils ? left : pool)).map(({ pool, mesh }) => pool ?? mesh), this.group);
   }
 
   /** How warm it is now, in °C. */
@@ -198,42 +244,72 @@ export class Heat {
   stop(): void {
     for (const one of this.things.values()) this.letGo(one);
     this.things.clear();
+    this.steam.over([], this.group);
   }
 
   /** What leaves one comes to the other, however long the step is, and they never pass each other. */
   private even(a: Warm, b: Warm, each: number): void {
     const [cold, hot] = a.now < b.now ? [a, b] : [b, a];
-    const melting = isMelting(cold);
-    // What is melting gets no warmer, however much comes in.
-    const both = (cold.stays || melting ? 0 : 1 / cold.takes) + (hot.stays ? 0 : 1 / hot.takes);
+    const most = takesIn(cold);
+    // What is melting or boiling gets no warmer, however much comes in.
+    const both = (cold.stays || most ? 0 : 1 / cold.takes) + (hot.stays ? 0 : 1 / hot.takes);
     const goes = (hot.now - cold.now) * (both ? (1 - Math.exp(-each * both)) / both : each);
-    this.warm(cold, melting ? Math.min(goes, cold.left * cold.melting) : goes);
-    this.warm(hot, melting ? -Math.min(goes, cold.left * cold.melting) : -goes);
+    this.warm(cold, most ? Math.min(goes, most) : goes);
+    this.warm(hot, most ? -Math.min(goes, most) : -goes);
   }
 
   private warm(one: Warm, joules: number): void {
     if (one.stays) return;
     one.now += joules / one.takes;
+    if (isPoolBoiling(one)) {
+      const { at } = one.melts!.boils!;
+      const dry = one.wet - ((one.now - at) * one.takes) / one.boiling;
+      Object.assign(one, { steams: one.steams || one.now > at, wet: dry < 1e-6 ? 0 : dry, now: at });
+    }
     // It gets no warmer than it melts at: what is over melts it.
-    if (isMelting(one)) [one.left, one.now] = [one.left - ((one.now - one.melts!.at) * one.takes) / one.melting, one.melts!.at];
+    const turn = turnOf(one);
+    if (turn && isTurning(one)) {
+      one.steams ||= !!one.boils && one.now > turn.at;
+      [one.left, one.now] = [one.left - ((one.now - turn.at) * one.takes) / one.melting, turn.at];
+    }
     if (one.left >= 1e-6 || !one.left) return;
-    // And what is over once all of it has melted warms the pool.
-    one.now -= (one.left * one.melting) / one.takes;
+    // And what is over once all of it has melted warms the pool. Steam takes it along.
+    if (!one.boils) one.now -= (one.left * one.melting) / one.takes;
     one.left = 0;
+  }
+
+  /** Draw its pool as much smaller as has boiled off, alike every way. */
+  private dryUp(one: Warm): void {
+    const { pool, wet } = one;
+    if (!pool || 1 - wet < SEEN) return;
+    if (!wet) return this.wipe(one);
+    const foot = pool.position.y - pool.scale.y / 2;
+    pool.scale.multiplyScalar(Math.cbrt(wet));
+    pool.position.y = foot + pool.scale.y / 2;
+    pool.updateWorldMatrix(true, false);
+    Object.assign(one, { wet: 1, takes: one.takes * wet, boiling: one.boiling * wet });
+  }
+
+  private wipe(one: Warm): void {
+    if (!one.pool) return;
+    this.group.remove(one.pool);
+    one.pool.geometry.dispose();
+    (one.pool.material as MeshPhysicalMaterial).dispose();
+    delete one.pool;
   }
 
   /** Draw it as much smaller as it has become, on the same foot, and what has melted round that. */
   private melt(one: Warm, root: Object3D, all: Warm[]): void {
     const { mesh, melts, left, drawn, box } = one;
-    if (!melts || left === drawn || (left && drawn - left < SEEN * drawn)) return;
+    if (left === drawn || (left && drawn - left < SEEN * drawn)) return;
     const foot = box.getCenter(new Vector3()).setY(box.min.y + TOUCH / 2);
-    const smaller = Math.cbrt(left / drawn);
     one.was ??= poseOf(mesh);
-    if (left) shrink(mesh, smaller, foot);
+    if (left) shrink(mesh, left / drawn, foot, !melts);
     else mesh.visible = false;
     one.put = poseOf(mesh);
     this.goAlong(mesh);
     one.drawn = mesh.userData.left = left;
+    if (!melts) return;
     // The room round its foot on whatever holds it up, and all there is on the unseen ground.
     const under = all.filter(({ mesh: other, box: on }) => other !== mesh && on.containsPoint(foot)).map(({ box: { min, max } }) => Math.min(foot.x - min.x, max.x - foot.x, foot.z - min.z, max.z - foot.z));
     const ground = under.length ? null : unseenGround(drawnBodies(root).map((body) => ({ box: placed(body), falls: body.falls })));
@@ -260,7 +336,7 @@ export class Heat {
     for (const key of ['position', 'scale'] as const) mesh[key].copy(mesh[key].equals(put[key]) ? was[key] : was[key].copy(mesh[key]));
     mesh.updateWorldMatrix(true, false);
     const box = mesh.geometry.boundingBox!.clone().applyMatrix4(mesh.matrixWorld);
-    if (drawn) shrink(mesh, Math.cbrt(drawn), box.getCenter(new Vector3()).setY(box.min.y));
+    if (drawn) shrink(mesh, drawn, box.getCenter(new Vector3()).setY(box.min.y), !!mesh.userData.warmth?.boils);
     Object.assign(this.things.get(mesh)!, { put: poseOf(mesh) });
   }
 
@@ -273,10 +349,7 @@ export class Heat {
     one.mesh.visible = true;
     delete one.mesh.userData.left;
     one.mesh.updateWorldMatrix(true, true);
-    if (!one.pool) return;
-    this.group.remove(one.pool);
-    one.pool.geometry.dispose();
-    (one.pool.material as MeshPhysicalMaterial).dispose();
+    this.wipe(one);
   }
 
   private meet(root: Object3D, air: Air): Warm[] {
@@ -302,7 +375,7 @@ export class Heat {
   /** As it was, or anew when the scene changed what it is. */
   private take(mesh: Mesh, warmth: Warmth, air: Air): Warm {
     const { rest } = mesh.userData; // an animation can move it from there
-    const said = Object.values({ ...warmth, melts: warmth.melts?.at, rest: JSON.stringify(rest) }).join();
+    const said = Object.values({ ...warmth, melts: warmth.melts?.at, boils: warmth.boils?.at, rest: JSON.stringify(rest) }).join();
     let one = this.things.get(mesh);
     // The scene says something else of it, or has it elsewhere: it is whole again.
     if (one?.put && (one.said !== said || !one.put.position.equals(mesh.position) || !one.put.scale.equals(mesh.scale))) {
@@ -317,16 +390,19 @@ export class Heat {
     turned.halfSize.addScalar(TOUCH / 2);
     const size = [geometry.uuid, ...turned.halfSize.toArray().map((n) => n.toFixed(4))].join();
     if (one?.said !== said || one.size !== size) {
-      const now = one?.said === said ? one.now : (warmth.temperature ?? Math.min(air.temperature, warmth.melts?.at ?? Infinity));
+      const now = one?.said === said ? one.now : (warmth.temperature ?? Math.min(air.temperature, turnOf(warmth)?.at ?? Infinity));
       const side = sideOf(shape);
       const drawn = one?.said === said ? one.drawn : 1;
       let room = Math.max(volumeOf(shape) || (side / 2) * THIN, 1e-12);
       const whole = Math.max(room / (drawn || 1), one?.said === said ? one.whole : 0);
       if (rest && drawn) room = whole * drawn;
-      const takes = Math.max(room * warmth.holds, 1e-6);
-      const before = one?.said === said && one.left < 1 ? one : { left: 1, drawn: 1, melting: room * (warmth.melts?.solid ?? 0) * (warmth.melts?.takes ?? 0) };
+      const pool = shape !== mesh && warmth.melts?.boils;
+      const takes = Math.max(room * (pool ? pool.holds : warmth.holds), 1e-6);
+      const boiling = pool ? room * warmth.melts!.density * pool.takes : 0;
+      const turn = turnOf(warmth);
+      const before = one?.said === said && one.left < 1 ? one : { left: 1, drawn: 1, melting: room * (turn?.solid ?? 0) * (turn?.takes ?? 0) };
       const radius = geometry.type === 'SphereGeometry' ? turned.halfSize.toArray() : [0, 1];
-      one = { ...one, ...warmth, left: before.left, drawn: before.drawn, melting: before.melting, whole, mesh, said, size, now, takes, side, box, turned, ball: Math.max(...radius) - Math.min(...radius) < 1e-3 ? radius[0] : 0 };
+      one = { ...one, ...warmth, left: before.left, drawn: before.drawn, melting: before.melting, wet: 1, boiling, steams: false, whole, mesh, said, size, now, takes, side, box, turned, ball: Math.max(...radius) - Math.min(...radius) < 1e-3 ? radius[0] : 0 };
       this.things.set(mesh, one);
       this.warm(one, 0); // said to be warmer than it can be, it has begun to melt
     }

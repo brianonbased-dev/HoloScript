@@ -112,7 +112,7 @@ describe('how it looks', () => {
   });
   it('all its water lies round it, 3 mm deep', () => {
     const cube = thing(ICE, [0, 0.015, 0], CUBE);
-    const heat = run(scene(cube, STOVE()), 600);
+    const heat = run(scene(cube, STOVE(90)), 1500); // on a hotter one it would boil away
     expect(heat.left(cube)).toBe(0);
     // 27 cm³ of ice is 24.8 g, so 24.8 cm³ of water.
     expect(wide(poolOf(heat))).toBeCloseTo(2 * Math.sqrt((0.03 ** 3 * 0.917) / (Math.PI * 0.003)), 3);
@@ -120,7 +120,7 @@ describe('how it looks', () => {
   });
   it('on a small plate no more than the plate holds stays, and in the air none', () => {
     const cube = thing(ICE, [0, 0.015, 0], CUBE);
-    const heat = run(scene(cube, thing('material: "steel" temperature: 200 stays_at: true', [0, -0.05, 0], [0.05, 0.1, 0.05])), 600);
+    const heat = run(scene(cube, thing('material: "steel" temperature: 90 stays_at: true', [0, -0.05, 0], [0.05, 0.1, 0.05])), 1500);
     expect(wide(poolOf(heat))).toBeCloseTo(0.05, 2);
     const high = thing(ICE, [0, 1, 0], CUBE);
     const other = run(scene(high, FLOOR()), 40_000);
