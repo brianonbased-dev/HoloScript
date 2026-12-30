@@ -2080,7 +2080,7 @@ class BrowserRuntime implements HoloScriptRuntime {
         turn(model, obj.rotation);
 
         model.scale.set(obj.scale?.x || 1, obj.scale?.y || 1, obj.scale?.z || 1);
-    model.visible = obj.written?.visible !== false;
+        model.visible = obj.written?.visible !== false;
 
         model.name = obj.id;
         model.userData = { holoObject: obj };
