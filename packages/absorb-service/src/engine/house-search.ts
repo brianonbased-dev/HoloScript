@@ -18,7 +18,11 @@ import {
   type ProjectWords,
   pathEnd,
 } from './is-it-here';
-import { cutBlocks, definedName, tellingLines, type Place } from './telling-lines';
+import { functionsIn, type CodeFunction } from './functions';
+import { cutBlocks, definedName, isTest, tellingLines, type Place } from './telling-lines';
+
+/** A function that fits the question, whether or not a line of it is shown. */
+export type FittingFunction = Omit<CodeFunction, 'own'> & { file: string };
 
 interface Unit {
   file: string;
@@ -65,6 +69,13 @@ const MIN_KNOWN = 0.6;
 /** What a word linked by the project counts next to the question's own words. */
 const LINK_SHARE = 0.5;
 const LINKS = 6;
+/** A question may ask where something is done: then the function is the answer. */
+const FUNCTIONS_SHOWN = 5;
+const FUNCTION_LINES = 80;
+const FUNCTION_NAME_SHARE = 0.5;
+/** "How is it done", not "how many". */
+const ASKS_WHERE =
+  /\b(?:where|how (?:do|does|did|is|are|can|could|should|would)|(?:which|what) (?:function|method|class|part|code|place))\b/i;
 /** Usual size of a telling line, in words. */
 const TELLING_WORDS = 14;
 const FILE_SHARE = 0.3;
@@ -79,7 +90,9 @@ export async function placesByHouse(
   /** Told what is held back, when the project does not seem to speak of the question. */
   onHeld?: (places: Place[]) => void,
   /** Whole passages; otherwise only the lines that fit best. */
-  whole = false
+  whole = false,
+  /** Told which functions fit best, when places are shown. */
+  onFunctions?: (functions: FittingFunction[]) => void
 ): Promise<Place[]> {
   const asked = subjectWords(query);
   if (asked.length === 0) return [];
@@ -157,8 +170,10 @@ export async function placesByHouse(
   ].sort((a, b) => b.value - a.value);
   const lineWorth = (text: string): number => lineValue(text) / total;
   const named = best([...bestInFile.values()], Math.min(max, NAMED_FILES));
-  const show = (): Place[] =>
-    whole
+  const show = (): Place[] => {
+    if (onFunctions && ASKS_WHERE.test(query))
+      onFunctions(fittingFunctions(read, wanted, worth, total, bestInFile));
+    return whole
       ? shorten(places)
       : bestLines(
           [...new Set([...best(passages, PICK_PASSAGES), ...named])],
@@ -167,12 +182,44 @@ export async function placesByHouse(
           lineWorth,
           defining
         );
+  };
   if (includeWeak) return show();
   const all = project ?? wordsOf(files, blocks);
   if (definesAsked(names, asked, blocks, inBlocks)) return show();
   if (isKnown && isItHere(query, blocks, files, places[0]?.file, all)) return show();
   onHeld?.(show());
   return [];
+}
+
+/** The functions that fit best by what they hold, what they are called and the file they are in. */
+function fittingFunctions(
+  read: CutFile[],
+  wanted: Map<string, number>,
+  worth: ReadonlyMap<string, number>,
+  total: number,
+  bestInFile: ReadonlyMap<string, Ranked>
+): FittingFunction[] {
+  const files = read.filter(({ file }) => !isTest(file));
+  const all = files.flatMap(({ functions }) => functions);
+  const usual = all.reduce((sum, { body }) => sum + body.size, 0) / Math.max(1, all.length);
+  const fitIn = fitter(wanted, counter(files.map((file) => file.inFunctions)), all.length, usual);
+  const ranked = files.flatMap(({ file, functions, inFunctions }) => {
+    const fit = fitIn(inFunctions);
+    const ofFile = FILE_SHARE * (bestInFile.get(file)?.value ?? 0);
+    return functions.map(({ name, from, to, body }) => {
+      const named = [...new Set(wordRoots(name))].reduce(
+        (sum, word) => sum + (worth.get(word) ?? 0),
+        0
+      );
+      const held = fit(body) / total;
+      const value = held > 0 ? held + FUNCTION_NAME_SHARE * named + ofFile : 0;
+      return { file, name, from, to, value };
+    });
+  });
+  return best(
+    ranked.filter(({ value }) => value > 0),
+    FUNCTIONS_SHOWN
+  ).map(({ file, name, from, to }) => ({ file, name, from, to }));
 }
 
 /** A name written as code writes it is defined here, and nothing else in the question is unknown. */
@@ -438,6 +485,8 @@ interface CutFile {
   /** In how many of them each word stands. */
   inBlocks: Map<string, number>;
   inTelling: Map<string, number>;
+  functions: Array<CodeFunction & { body: Unit }>;
+  inFunctions: Map<string, number>;
   /** The names it defines, and the words they are made of. */
   defines: Set<string>;
   definesOf: Set<string>;
@@ -454,10 +503,16 @@ async function cutFile(rootDir: string, file: string): Promise<CutFile> {
   const telling = tellingLines(file, lines).map(({ line, text, says }) =>
     unit(file, line, text, says)
   );
+  const functions = functionsIn(file, lines).map((one) => ({
+    ...one,
+    body: unit(file, one.from, one.own.slice(0, FUNCTION_LINES).join('\n'), ''),
+  }));
   const inBlocks = countUnits(blocks);
   const defines = blocks.flatMap((one) => one.defines);
   const made = {
     ...{ file, blocks, telling, inBlocks, inTelling: countUnits(telling) },
+    functions,
+    inFunctions: countUnits(functions.map(({ body }) => body)),
     defines: new Set(defines.map(({ name }) => name)),
     definesOf: new Set(defines.flatMap(({ roots }) => roots)),
   };
