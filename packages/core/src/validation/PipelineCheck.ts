@@ -29,10 +29,39 @@ const SETTINGS: Record<string, string[]> = {
   sink: ['auth', 'batch', 'on_error'],
 };
 
+type Takes = [RegExp, string];
+const oneOf = (...words: string[]): Takes => [
+  new RegExp(String.raw`^(["']?)(?:${words.join('|')})\1$`),
+  `It takes ${words.join(', ')}.`,
+];
+const NUMBER: Takes = [/^\d+$/, 'Write a whole number, such as 3.'];
+const TIME: Takes = [/^(["']?)\d+[smhd]\1$/, 'Write it as 30s, 5m, 2h or 1d.'];
+const ANY: Takes = [/./, ''];
+/** What is read in each of them. In `params` every name is, with any value. */
+const READS: Record<string, Record<string, Takes>> = {
+  pipeline: { description: ANY, schedule: ANY, timeout: TIME, retry: ANY, params: ANY },
+  retry: { max: NUMBER, backoff: oneOf('none', 'linear', 'exponential') },
+  auth: {
+    type: oneOf('bearer', 'oauth2', 'api_key', 'basic'),
+    token: ANY,
+    key: ANY,
+    header: ANY,
+  },
+  pagination: { type: oneOf('cursor', 'offset'), param: ANY, limit: NUMBER },
+  dedup: { key: ANY, window: TIME },
+  batch: { size: NUMBER, parallel: NUMBER },
+  on_error: { action: oneOf('log', 'retry', 'dead_letter'), continue: oneOf('true', 'false') },
+};
+
+const takes = (kind: string, key: string): Takes | undefined =>
+  Object.entries(READS[kind] ?? {}).find(([name]) => name === key)?.[1];
+
 const SPACE = /\s*/y;
 const PIPELINE = /pipeline\s+(?:\w+|"[^"\n]+"|'[^'\n]+')\s*\{/y;
 const BLOCK = /(\w+)(?:[ \t]+(\w+|"[^"\n]*"|'[^'\n]*'))?\s*\{/y;
 const PROPERTY = /(\w+)[ \t]*:/y;
+/** In `{ … }` after a colon a name may be in quotes. */
+const QUOTED_PROPERTY = /["']?(\w+)["']?[ \t]*:/y;
 const NEXT_PROPERTY = /\s\w+\s*:/y;
 /** A mapping, and not a setting whose value has an arrow in it. */
 const MAPS = /^(?!\w+[ \t]*:)[^{]*->/;
@@ -152,8 +181,11 @@ export function checkPipeline(source: string): PipelineFinding[] {
     return text.length;
   };
 
-  /** A value from `at` to where `parsePipeline` ends it. -1 if it is broken. */
-  const value = (at: number, key: string): number => {
+  /**
+   * A value from `at` to where `parsePipeline` ends it. -1 if it is broken. In `{ … }` after a
+   * colon (`inline`) only a comma or a new line ends it.
+   */
+  const value = (at: number, key: string, kind: string, inline = false): number => {
     let i = at;
     while (i < text.length && text[i] !== '}') {
       const char = text[i];
@@ -166,23 +198,27 @@ export function checkPipeline(source: string): PipelineFinding[] {
         const after = afterText(i);
         if (after < 0) say(i, 'This text is not closed', `Write ${char} where it ends.`);
         i = after;
-      } else if (match(NEXT_PROPERTY, i)) break;
+      } else if (inline ? char === ',' : match(NEXT_PROPERTY, i)) break;
       else i++;
       if (i < 0) return -1;
     }
     const written = text.slice(at, i).trim().replace(/,$/, '');
     const start = skipSpace(at);
     if (!written) say(at, `"${key}" has no value`, `Write it after the colon, on the same line.`);
-    else if (!/\s/.test(text[at]))
+    else if (!inline && !/\s/.test(text[at]))
       say(at, `"${key}:" needs a space before its value`, `Write ${key}: ${written}`);
-    else if (key === 'timeout' && !/^(["']?)\d+[smhd]\1$/.test(written))
-      say(start, `${written} is not a time`, 'Write it as 30s, 5m, 2h or 1d.');
+    else if (SETTINGS[kind]?.includes(key))
+      say(start, `"${key}" is not read: it is a block`, `Write ${key}: { … }`);
+    else if (key === 'timeout' && kind !== 'params' && !TIME[0].test(written))
+      say(start, `${written} is not a time`, TIME[1]);
     else {
       // A unit that touches its number is kept with it, as text.
       const [all, number] =
         /^(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)(?!x)[A-Za-z%]*/.exec(written) ?? [];
       const lost = number && lostAfter(written, all!.length, number);
+      const [right, hint] = takes(kind, key) ?? ANY;
       if (lost) say(start, lost.message, lost.suggestion);
+      else if (!right.test(written)) say(start, `${written} is not read as "${key}"`, hint);
     }
     return i;
   };
@@ -201,8 +237,17 @@ export function checkPipeline(source: string): PipelineFinding[] {
     return i;
   };
 
+  /** A name that is not read. One of a setting is meant to be; another may be for people. */
+  const unread = (at: number, word: string, known: string[], kind: string) => {
+    const meant = known.find((name) => nearly(word, name));
+    if (meant) say(at, `"${word}" is not read`, `Did you mean "${meant}"?`);
+    else if (kind !== 'pipeline' && READS[kind])
+      say(at, `"${word}" is not read in "${kind}"`, `It takes ${known.join(', ')}.`);
+    else say(at, `"${word}" is not read when the pipeline runs`, undefined, 'warning');
+  };
+
   /** The statements of a block, up to its `}`. The place after that, or -1 if it is broken. */
-  const body = (open: number, kind: string): number => {
+  const body = (open: number, kind: string, inline = false): number => {
     let at = open + 1;
     for (;;) {
       at = skipSpace(at);
@@ -231,14 +276,24 @@ export function checkPipeline(source: string): PipelineFinding[] {
         at = end;
         continue;
       }
-      const property = match(PROPERTY, at);
+      const property = match(inline ? QUOTED_PROPERTY : PROPERTY, at);
       if (property) {
-        const after = at + property[0].length;
+        const [head, key] = property;
+        const after = at + head.length;
+        const known = !READS[kind] || takes(kind, key) !== undefined;
+        if (!known) unread(at, key, Object.keys(READS[kind]), kind);
         if (/^\s*\|/.test(lineFrom(after))) {
           at = Math.min(endOfText(text, at, after), readerEnd(open) - 1);
           continue;
         }
-        at = value(after, property[1]);
+        const inner = match(/[ \t]+(?=\{)/y, after);
+        if (inner && SETTINGS[kind]?.includes(key)) at = body(after + inner[0].length, key, true);
+        else {
+          const before = found.length;
+          at = value(after, key, kind, inline);
+          // What is wrong with the value of a name that is not read does not matter.
+          if (!known && at >= 0) found.length = before;
+        }
         if (at < 0) return -1;
         continue;
       }
@@ -266,14 +321,10 @@ export function checkPipeline(source: string): PipelineFinding[] {
         `Write ${word} ${plain} {`
       );
     } else if (!stage && !SETTINGS[kind]?.includes(word)) {
-      const meant = (
-        kind === 'pipeline' ? [...STAGES, ...SETTINGS.pipeline] : (SETTINGS[kind] ?? [])
-      ).find((known) => nearly(word, known));
-      if (meant) say(at, `"${word}" is not read`, `Did you mean "${meant}"?`);
-      else say(at, `"${word}" is not read when the pipeline runs`, undefined, 'warning');
+      unread(at, word, [...(kind === 'pipeline' ? STAGES : []), ...(SETTINGS[kind] ?? [])], kind);
       return afterBracket(open);
     }
-    const end = body(open, stage ? word : 'setting');
+    const end = body(open, word);
     if (end >= 0 && readerEnd(open) !== end)
       say(open, `A "{" or "}" in a text would be counted, and this ${word} would end elsewhere`);
     return end;
