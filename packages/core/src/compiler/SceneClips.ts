@@ -507,13 +507,13 @@ export function engineClips(thing: MovingThing<unknown>): EngineClip[] {
   );
   const clipOf = (some: SceneAnimation[], of: SceneMotion | null) =>
     sceneClips(name, [{ ...thing, moves: { ...moves, animations: some, motion: of } }]);
-  const writes = (clips: SceneClip<unknown>[]) =>
+  const written = (clips: SceneClip<unknown>[]) =>
     clips.flatMap(({ things }) =>
       (Object.keys(things[0].tracks) as ClipProperty[]).map((one) => WRITTEN_WITH[one] ?? one)
     );
   const goesOn = clipOf(forEver, motion);
   const ends = clipOf(once, null);
-  const apart = !writes(goesOn).some((one) => writes(ends).includes(one));
+  const apart = !written(goesOn).some((one) => written(ends).includes(one));
   const clip = (loops: boolean, starts: boolean) => (one: SceneClip<unknown>) => ({
     name: one.name,
     seconds: one.seconds,
@@ -573,11 +573,12 @@ export const seenThrough = (clips: EngineClip[]): boolean =>
     )
   );
 
+/** Does any of these clips change one of these? */
+export const writes = (clips: EngineClip[], ...what: EngineLine[]): boolean =>
+  clips.some(({ lines }) => lines.some((line) => what.includes(line.what)));
+
 /** Does an animation place, turn or size the thing? A fall would then pull it two ways. */
-export const placed = (clips: EngineClip[]): boolean =>
-  clips.some(({ lines }) =>
-    lines.some(({ what }) => what === 'position' || what === 'turn' || what === 'scale')
-  );
+export const placed = (clips: EngineClip[]): boolean => writes(clips, 'position', 'turn', 'scale');
 
 /** How the scene has a thing, for `engineClips`. `size` is what the export gives it. */
 export function restOf(properties: { key: string; value: unknown }[] | undefined, size: unknown) {

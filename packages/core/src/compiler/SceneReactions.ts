@@ -94,6 +94,11 @@ const LOOKS: ReadonlyMap<string, { read: (v: unknown) => SceneLookValue | null; 
   })
 );
 
+/** The value as a look takes it, or null when it does not. */
+export const readLook = (look: SceneLook, value: unknown): SceneLookValue | null => LOOKS.get(look)!.read(value);
+/** How a look is when nothing says it. */
+export const unsaidLook = (look: SceneLook): SceneLookValue | undefined => LOOKS.get(look)!.unsaid;
+
 const PLACE = ['position', 'rotation', 'scale', 'animate', 'animSpeed', 'visible'];
 /** Does this kind of thing have this look? One it lacks would change nothing without a word. */
 function has(node: SceneIRNode, look: string): boolean {
@@ -294,11 +299,10 @@ function lookNow({ key, node }: Placed, changes: SceneChanges, look: SceneLook):
   return changes[key]?.[look] ?? read(material?.[look]) ?? read(node.props[look]) ?? unsaid;
 }
 
-function same(a: SceneLookValue | undefined, b: SceneLookValue): boolean {
-  const plain = (v: SceneLookValue | undefined) =>
-    typeof v === 'string' ? v.toLowerCase().replace(/^#(.)(.)(.)$/, '#$1$1$2$2$3$3') : JSON.stringify(v);
-  return plain(a) === plain(b);
-}
+/** Two values that look the same are written the same: `#C33` and `#cc3333`. */
+export const sameLook = (v: SceneLookValue): string =>
+  typeof v === 'string' ? v.toLowerCase().replace(/^#(.)(.)(.)$/, '#$1$1$2$2$3$3') : JSON.stringify(v);
+const same = (a: SceneLookValue | undefined, b: SceneLookValue): boolean => a !== undefined && sameLook(a) === sameLook(b);
 
 /**
  * The changes after `moment` happens to the thing at `key`. Returns the very same object when
