@@ -61,6 +61,7 @@ import {
   absorbServiceTools,
   handleCodebaseTool,
   handleGraphRagTool,
+  runAsCaller,
   handleAbsorbServiceTool,
 } from '@holoscript/absorb-service/mcp';
 import { handleOracleConsult } from './oracle-handler';
@@ -105,6 +106,7 @@ import {
   isTrustedLocalCaller,
   registerKnownTools,
 } from './security/tool-scopes';
+import { absorbCaller } from './security/absorb-caller';
 import { assertNoHostPathArgs } from './security/host-path-args';
 import {
   gateToolCall,
@@ -665,7 +667,9 @@ export async function _handleSingleToolLogic(
       throw new Error(`Unknown tool: ${name}`);
     }
 
-    const result = await handler(name, args || {}, signingCtx);
+    const result = await runAsCaller(absorbCaller(signingCtx), () =>
+      handler(name, args || {}, signingCtx)
+    );
 
     // Tools that returned null failed to match inside their specialized handler (should be rare with Map)
     if (result === null) {

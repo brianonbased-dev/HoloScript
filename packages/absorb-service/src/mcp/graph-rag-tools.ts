@@ -73,8 +73,16 @@ export interface HoloLlamaSynthesisReceipt {
   warnings: string[];
 }
 
+/**
+ * How long a model server may take to say anything. Writing an answer can rightly take minutes, and
+ * a server that is stuck looks the same meanwhile, so ask it something quick first.
+ */
+const SERVER_ANSWERS_WITHIN_MS = 5_000;
+
 export interface HoloLlamaSynthesisProvider extends LLMProvider {
   receipt: HoloLlamaSynthesisReceipt;
+  /** Throws when the server says nothing at all within {@link SERVER_ANSWERS_WITHIN_MS}. */
+  checkAnswering(): Promise<void>;
   listModels(): Promise<unknown>;
 }
 
@@ -262,6 +270,17 @@ export async function createHoloLlamaSynthesisProvider(
 
   return {
     receipt,
+    async checkAnswering() {
+      try {
+        // Any reply will do, a refusal included.
+        await fetchImpl(modelsUrl, { signal: AbortSignal.timeout(SERVER_ANSWERS_WITHIN_MS) });
+      } catch (err) {
+        if (!(err instanceof Error && err.name === 'TimeoutError')) throw err;
+        throw new Error(
+          `the HoloLlama server did not answer within ${SERVER_ANSWERS_WITHIN_MS / 1000} seconds`
+        );
+      }
+    },
     async listModels() {
       const secret = await resolveInferenceProxyKey();
       const response = await fetchProxy(
@@ -626,6 +645,7 @@ async function handleAskCodebase(args: Record<string, unknown>): Promise<unknown
     readStringArray(args.visualNodeIds)
   );
   const effectiveProvider = llmProvider ?? (await detectDefaultLLMProvider());
+  let holoLlama: HoloLlamaSynthesisProvider | undefined;
   let holoLlamaReceipt: HoloLlamaSynthesisReceipt | undefined;
 
   try {
@@ -640,13 +660,13 @@ async function handleAskCodebase(args: Record<string, unknown>): Promise<unknown
         // unblock deploy.)
         let llmAdapter: LLMProvider;
         if (effectiveProvider === 'holollama') {
-          const provider = await createHoloLlamaSynthesisProvider({
+          holoLlama = await createHoloLlamaSynthesisProvider({
             profile: args.holoLlamaProfile,
             endpoint: args.holoLlamaEndpoint,
             model: llmModel,
           });
-          llmAdapter = provider;
-          holoLlamaReceipt = provider.receipt;
+          llmAdapter = holoLlama;
+          holoLlamaReceipt = holoLlama.receipt;
         } else {
           const llmPkg = await import('@holoscript/llm-provider');
           const apiKey =
@@ -704,6 +724,7 @@ async function handleAskCodebase(args: Record<string, unknown>): Promise<unknown
       }
     }
 
+    await holoLlama?.checkAnswering();
     const answer = await (engine as GraphRAGEngine).queryWithLLM(question, {
       topK,
       language,

@@ -50,6 +50,11 @@ describe('melting', () => {
     run(scene(cube), whole * 0.15, heat);
     expect(cube.visible).toBe(false);
   });
+  it('what stays_at a warmth never melts', () => {
+    const cubes = [thing('material: "ice" temperature: 0 stays_at: true', [0, 0.015, 0], CUBE), thing('material: "copper" temperature: 1500 stays_at: true', [0.5, 0.015, 0], CUBE)];
+    const heat = run(scene(...cubes, STOVE()), 600);
+    for (const cube of cubes) expect([heat.left(cube), cube.visible, cube.scale.y]).toEqual([1, true, 0.03]);
+  });
   it.each([['gold', 1064], ['copper', 1085]])('%s melts at %i, and not below', (stuff, at) => {
     const says = (warm: number) => thing(`material: "${stuff}" temperature: ${warm}`, [0, 1, 0], CUBE);
     const [under, over] = [says(at - 5), says(at)];

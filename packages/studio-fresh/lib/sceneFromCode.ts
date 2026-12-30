@@ -23,7 +23,7 @@
 import { joinScene, parseHolo, SceneIRCompiler, toPlainSceneIR, type JoinedScene } from '@holoscript/core/compiler/scene-ir';
 import { compile_to_uaal, parse, validate_detailed } from '@holoscript/wasm/node';
 import { outline, sameName } from './gatherParts';
-import { MOTIONS, fromFiles, noSuchPart, notAimed, notControlled, notCut, notFalling, notFollowed, notHollow, notInWays, notNumbers, notPlaced, notPlayed, notShown, nowhere } from './whatStudioShows';
+import { MOTIONS, fromFiles, noSuchPart, notAimed, notControlled, notCut, notFalling, notFollowed, notHollow, notInWays, notNumbers, notPlaced, notPlayed, notShown, notToothed, nowhere } from './whatStudioShows';
 
 /** Longer answers are refused before they are read. */
 export const MAX_SCENE_CHARS = 100_000;
@@ -156,6 +156,10 @@ export function hasSomethingToSee(node: unknown, depth = 0): boolean {
   return Array.isArray(children) && children.some((child) => hasSomethingToSee(child, depth + 1));
 }
 
+/** True when the window draws these teeth (r3f-renderer utils/outlineGeometry.ts holds the same rule). */
+const drawnTeeth = ({ hsType, teeth, toothList }: Record<string, unknown>): boolean =>
+  hsType === 'gear' && (toothList !== undefined || (Number.isInteger(teeth) && Number(teeth) > 4 && Number(teeth) <= 1000));
+
 /** True when the window draws this thing with walls (r3f-renderer utils/hollowBox.ts holds the same rule). */
 export function drawnHollow(props: Record<string, unknown>): boolean {
   const { hollow, hsType, size, scale = 1 } = props as {
@@ -193,7 +197,7 @@ const movesByItself = (animations: unknown): boolean =>
   animations.some(({ tracks }) => tracks.some(({ property }: { property: string }) => /^(?:position|rotation|scale)/.test(property)));
 
 /** The reactions, places, walls and views a scene asks for that could not be followed, in plain words. */
-export function leftOut(node: unknown, depth = 0): string[] {
+export function leftOut(node: unknown, depth = 0, goes = Boolean(node) && partsGo(node as SceneNode)): string[] {
   if (!node || typeof node !== 'object' || depth > MAX_DEPTH) return [];
   const { type, id, props, children, whenThenLeftOut, animations, animationsLeftOut, placeLeftOut, cutLeftOut, controlsLeftOut, ways, startWay, waysLeftOut } = node as {
     type?: unknown;
@@ -219,6 +223,8 @@ export function leftOut(node: unknown, depth = 0): string[] {
     ...(Array.isArray(animationsLeftOut) ? animationsLeftOut.map((word) => notPlayed(String(word), name)) : []),
     ...(Array.isArray(placeLeftOut) ? placeLeftOut.map((word) => notPlaced(String(word), name, props ?? {})) : []),
     ...(cutLeftOut ? [notCut(name)] : []),
+    ...(type === 'mesh' && said.teeth !== undefined && !drawnTeeth(said) ? [notToothed(name)] : []),
+    ...(goes && !said.works && [said.catches, said.strikes, said.beats_done, said.beats_remaining].some((one) => one !== undefined) ? ['a part that catches, strikes or counts with nothing to make it go'] : []),
     ...(typeof said.notAPartOf === 'string' ? [noSuchPart(name, said.notAPartOf)] : []),
     // A flat panel's place is two numbers, and Studio names the panel itself.
     ...(type === 'UIElement' ? [] : oddPlaces(said)).map((word) => notNumbers(word, name)),
@@ -229,7 +235,7 @@ export function leftOut(node: unknown, depth = 0): string[] {
     ...(type === 'mesh' && weight === 'dynamic' && (MOTIONS.includes(String(said.animate).toLowerCase()) || movesByItself(animations)) ? [notFalling(name)] : []),
     ...(type === 'Camera' && aimed && !(said.position && said.lookAt) ? [notAimed(said.target)] : []),
   ];
-  return [...own, ...(Array.isArray(children) ? children.flatMap((child) => leftOut(child, depth + 1)) : [])];
+  return [...own, ...(Array.isArray(children) ? children.flatMap((child) => leftOut(child, depth + 1, goes)) : [])];
 }
 
 /**
@@ -247,7 +253,8 @@ export type SceneReading =
 type SceneBehavior = Extract<JoinedScene, { behavior: unknown }>['behavior'];
 
 /** One composition's text as scene data, or the line of its first mistake (0 when that is not known). */
-function readOne(code: string, behavior?: SceneBehavior): { scene: SceneNode } | { line: number } {
+type Mistake = { line: number; file?: string; wrong?: string };
+function readOne(code: string, behavior?: SceneBehavior): { scene: SceneNode } | Mistake {
   try {
     const parsed = parseHolo(code);
     if (!parsed || !parsed.success || !parsed.ast || (parsed.errors && parsed.errors.length > 0)) {
@@ -255,9 +262,18 @@ function readOne(code: string, behavior?: SceneBehavior): { scene: SceneNode } |
       return { line: typeof line === 'number' ? line : 0 };
     }
     return { scene: toPlainSceneIR(new SceneIRCompiler({ behavior }).compileComposition(parsed.ast)) as SceneNode };
-  } catch {
-    return { line: 0 };
+  } catch (error) {
+    // Parts that cannot work together (core's SceneWorks.ts) are named.
+    const { thing, says, message } = error as { thing?: string; says?: string; message: string };
+    if (!thing) return { line: 0 };
+    const at = code.indexOf(`"${says}"`, code.indexOf(`object "${thing}"`));
+    return { line: code.slice(0, at).split('\n').length, file: 'the scene', wrong: message };
   }
+}
+
+/** Are there parts in it that make each other go? */
+function partsGo({ props, children }: SceneNode): boolean {
+  return Boolean((props as { works?: unknown } | undefined)?.works) || (Array.isArray(children) && children.some((child) => partsGo(child as SceneNode)));
 }
 
 /** What a world's own `way` and `controls` blocks say, to go along with it. */
@@ -285,7 +301,7 @@ function doorsIn(node: unknown, depth = 0): { name: string; to: string }[] {
  * about the scene is checked about all of its worlds. A mistake in one of them refuses the whole.
  * A composition no door leads to is not looked at, and is named.
  */
-function readWorlds(code: string, behavior?: SceneBehavior): { scene: unknown; missing: string[] } | { line: number } {
+function readWorlds(code: string, behavior?: SceneBehavior): { scene: unknown; missing: string[] } | Mistake {
   const compositions = outline(code)?.compositions ?? [];
   // Each world is read on the lines it stands on, so that a mistake in it is given its own line.
   const texts = compositions.slice(0, MAX_WORLDS).map(({ name, end }, i) => {
@@ -293,11 +309,11 @@ function readWorlds(code: string, behavior?: SceneBehavior): { scene: unknown; m
     return { name, text: code.slice(0, start).replace(/[^\n]/g, ' ') + code.slice(start, i + 1 < compositions.length ? end : undefined) };
   });
   const [first = { name: '', text: code }, ...others] = texts;
-  // What follows the state is shown, whatever it is just now.
-  const missing = notShown(behavior ? first.text.replace(/\bbind\([\w.]+\)/g, '[0, 0, 0]').replace(/\bstate\s*\{[^{}]*\}/g, '') : first.text);
   const read = readOne(first.text, behavior);
   if ('line' in read) return read;
   const { scene } = read;
+  // What follows the state is shown, whatever it is just now.
+  const missing = notShown(behavior ? first.text.replace(/\bbind\([\w.]+\)/g, '[0, 0, 0]').replace(/\bstate\s*\{[^{}]*\}/g, '') : first.text, partsGo(scene));
   const worlds: SceneNode[] = [];
   const reached = new Set([first]);
   const doors = doorsIn(scene);
@@ -330,7 +346,7 @@ export function readScene(code: unknown, { standIns = false }: { standIns?: bool
   const joined = joinScene(code, { compile_to_uaal, parse, validate_detailed });
   if (joined && 'wrong' in joined) return { ok: false, why: 'unreadable', ...joined };
   const read = joined ? readWorlds(joined.holo, joined.behavior) : readWorlds(code);
-  if ('line' in read) return { ok: false, why: 'unreadable', ...(read.line ? { line: read.line } : {}) };
+  if ('line' in read) return { ok: false, why: 'unreadable', ...(read.line ? read : {}) };
   let { scene } = read;
   const own = standIns ? withoutFiles(scene) : { scene, said: [] };
   if (namesAFile(own.scene)) return { ok: false, why: 'files' };

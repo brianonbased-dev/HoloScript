@@ -498,7 +498,7 @@ class HoloLexer {
     const lost = lostAfter(this.source, this.pos, number);
     if (!lost) return undefined;
     for (let i = 0; i < lost.after.length; i++) this.advance();
-    return { message: lost.message, suggestion: lost.suggestion };
+    return lost;
   }
 
   private readIdentifier(): void {

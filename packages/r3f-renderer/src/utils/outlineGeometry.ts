@@ -2,6 +2,7 @@
 import { createElement, type ReactElement } from 'react';
 import { extend } from '@react-three/fiber';
 import { ExtrudeGeometry, OctahedronGeometry, Shape } from 'three';
+import type { ToothList } from '@holoscript/core/compiler/scene-render-helpers';
 
 type Point = readonly [x: number, y: number];
 
@@ -12,6 +13,17 @@ function ring(count: number, radiusOf: (i: number) => number): Point[] {
     return [Math.cos(angle) * radiusOf(i), Math.sin(angle) * radiusOf(i)] as const;
   });
 }
+
+/** A wheel with unequal teeth: each as long as its list says, in the order a latch meets them, with a gap between. */
+function unequal({ way, arcs }: ToothList): Point[] {
+  const at = (part: number, far: number): Point => [Math.sin(part * way * Math.PI * 2) * far, Math.cos(part * way * Math.PI * 2) * far];
+  return arcs.flatMap(([from, to]) => {
+    const steps = Math.ceil((to - from) * 60);
+    return [at(from, 0.42), ...Array.from({ length: steps + 1 }, (_, i) => at(from + ((to - from) * i) / steps, 0.5)), at(to, 0.42)];
+  });
+}
+/** A wheel with equal teeth, as deep as real ones. */
+const equal = (teeth: number) => ring(teeth * 4, (i) => (i % 4 < 2 ? 0.5 : 0.5 - 2.25 / (teeth + 2)));
 
 const OUTLINES = {
   star: ring(10, (i) => (i % 2 ? 0.21 : 0.5)),
@@ -29,13 +41,14 @@ const OUTLINES = {
 export type OutlineWord = keyof typeof OUTLINES | 'crystal';
 
 export class HoloOutlineGeometry extends ExtrudeGeometry {
-  constructor(word: keyof typeof OUTLINES, size: number) {
+  /** A gear can say its teeth, and how thick it is (`height`). */
+  constructor(word: keyof typeof OUTLINES, size: number, teeth: number | ToothList = 0, height = 0) {
     const shape = new Shape();
-    OUTLINES[word].forEach(([x, y], i) => (i ? shape.lineTo(x, y) : shape.moveTo(x, y)));
+    (!teeth ? OUTLINES[word] : typeof teeth === 'number' ? equal(teeth) : unequal(teeth)).forEach(([x, y], i) => (i ? shape.lineTo(x, y) : shape.moveTo(x, y)));
     shape.closePath();
-    super(shape, { depth: 0.2, bevelEnabled: true, bevelThickness: 0.03, bevelSize: 0.02, bevelSegments: 2 });
+    super(shape, teeth ? { depth: 1, bevelEnabled: false } : { depth: 0.2, bevelEnabled: true, bevelThickness: 0.03, bevelSize: 0.02, bevelSegments: 2 });
     this.center();
-    this.scale(size, size, size);
+    this.scale(size, size, height ? height / (teeth ? 1 : 0.26) : size / (teeth ? 5 : 1));
   }
 }
 
@@ -47,6 +60,12 @@ export class HoloCrystalGeometry extends OctahedronGeometry {
 }
 
 extend({ HoloOutlineGeometry, HoloCrystalGeometry });
+
+/** How a gear's own words are drawn. Without any it is the plain gear it always was. */
+export function gearGeometry(size: number, { teeth, toothList, height }: Record<string, unknown>): ReactElement {
+  const said = toothList ?? (Number.isInteger(teeth) && (teeth as number) > 4 && (teeth as number) <= 1000 ? teeth : 0);
+  return createElement('holoOutlineGeometry', { args: said || height ? ['gear', size, said, height] : ['gear', size] });
+}
 
 export function outlineGeometry(word: OutlineWord, size: number): ReactElement {
   return word === 'crystal'

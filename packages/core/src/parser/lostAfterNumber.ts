@@ -72,6 +72,34 @@ export interface LostAfterNumber {
   suggestion: string;
 }
 
+/** Texts, comments, and words that hold digits (`a1`, `#00e5ff`), which are passed over, or a number. */
+const NUMBER_OR_NOT =
+  /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|\/\/[^\n]*|\/\*[^]*?\*\/|[#@]?[A-Za-z_]\w*|[#@]\w+|(\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)/g;
+
+/**
+ * The number that a reader stopped at `stop` for: it took the lost `kg` of `5kg` for the name of the
+ * next setting, and stopped at what comes after it. A range and a power are not lost to that reader.
+ */
+export function numberBehind(
+  source: string,
+  stop: number
+): (LostAfterNumber & { at: number }) | undefined {
+  for (const { 0: all, 1: number, index } of source.matchAll(NUMBER_OR_NOT)) {
+    if (index > stop) return undefined;
+    const end = index + all.length;
+    const lost = number && lostAfter(source, end, number);
+    if (!lost || /^\s*(?:\.\.|\^)/.test(lost.after)) continue;
+    const between = source.slice(end + lost.after.length, stop);
+    // After `50%` it takes the next name for the other side of a remainder.
+    if (
+      /^(?:\s|\/\/[^\n]*\n)*$/.test(between) ||
+      (/%$/.test(lost.after) && /^\s*\w+\s*$/.test(between))
+    )
+      return { ...lost, at: index };
+  }
+  return undefined;
+}
+
 /** What would be lost of `source` at `at`, right after `number`. */
 export function lostAfter(source: string, at: number, number: string): LostAfterNumber | undefined {
   if (!Number.isFinite(Number(number)))

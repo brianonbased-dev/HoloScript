@@ -1,9 +1,10 @@
 /**
  * Things that look the same are drawn in one go, wherever each of them stands: fifteen steps of a
  * stair cost a phone as much as one. Each thing stays in the scene as it was, only no longer drawn
- * by itself, so it is clicked, walked on and moved as before.
+ * by itself, so it is clicked, walked on and moved as before. So is a wheel with what is fixed to it.
  */
 import { Group, InstancedMesh, type BufferGeometry, type Material, type Mesh, type Object3D } from 'three';
+import { joined, piecesIn } from './onePiece';
 
 /** Things drawn together are all drawn when any is in sight, so no more corners than this in one go. */
 const MOST_CORNERS = 100_000;
@@ -26,8 +27,9 @@ function shapeText(shape: BufferGeometry, known: Map<BufferGeometry, string>): s
   return text;
 }
 
-function looksText(surface: Material): string {
-  return JSON.stringify(Object.entries(surface).filter(([word]) => !NOT_LOOKS.has(word)), (_word, value) => (value?.isTexture ? value.uuid : value));
+function looksText(surface: Material, but = ''): string {
+  const looks = Object.entries(surface).filter(([word]) => !NOT_LOOKS.has(word) && word !== but);
+  return JSON.stringify(looks.map(([word, value]) => [word, value?.isTexture ? value.uuid : value])); // a picture by its name: written out it is all of its dots
 }
 
 /** One solid surface, not see-through (those are drawn from far to near), not so hot it glows, and not turned inside out by its size. */
@@ -37,8 +39,17 @@ function canShare({ isMesh, userData, material, geometry, matrixWorld, visible: 
 }
 
 interface Alike {
-  drawn: InstancedMesh;
+  drawn: InstancedMesh | Mesh;
   things: { thing: Mesh; surface: Material }[];
+  /** For one piece: what moves it. */
+  holder?: Object3D;
+}
+
+/** How a part of one piece looks but for its colour. Null for one with a picture on it, which a joined shape has no place for. */
+function finish(part: Mesh): string | null {
+  const pictured = Object.entries(part.material).some(([word, value]) => value?.isTexture && word !== 'envMap');
+  if (pictured || part.userData.left !== undefined || !canShare(part) || !part.geometry.getAttribute('normal')) return null;
+  return [part.castShadow, part.receiveShadow, looksText(part.material as Material, 'color')].join();
 }
 
 export class DrawnTogether {
@@ -57,6 +68,12 @@ export class DrawnTogether {
     const root = this.root();
     if (!root) return;
     root.updateWorldMatrix(true, true);
+    for (const piece of piecesIn(root, finish)) {
+      const drawn = joined(piece);
+      this.group.add(drawn);
+      this.all.push({ drawn, holder: piece.holder, things: piece.parts.map((thing) => ({ thing, surface: thing.material as Material })) });
+      for (const { material } of piece.parts) (material as Material).visible = false;
+    }
     const [alike, known] = [new Map<string, Mesh[]>(), new Map<BufferGeometry, string>()];
     root.traverse((one) => {
       const mesh = one as Mesh;
@@ -82,12 +99,16 @@ export class DrawnTogether {
 
   /** Before every picture: each is where its thing is. One that began to look different is drawn by itself again. */
   private follow(): void {
-    if (this.all.some(({ things }) => things.some(({ thing, surface }) => thing.material !== surface || !thing.visible || surface.transparent || surface.userData.glows || thing.userData.changesLook))) this.gather();
+    if (this.all.some(({ things, holder }) => things.some(({ thing, surface }) => (holder && thing.userData.left !== undefined) || thing.material !== surface || !thing.visible || surface.transparent || surface.userData.glows || thing.userData.changesLook))) this.gather();
     else this.place();
   }
 
   private place(): void {
-    for (const { drawn, things } of this.all) {
+    for (const { drawn, things, holder } of this.all) {
+      if (!(drawn instanceof InstancedMesh)) {
+        drawn.matrixWorld.copy(holder!.matrixWorld);
+        continue;
+      }
       const { array } = drawn.instanceMatrix;
       things.forEach(({ thing }, i) => {
         const { elements } = thing.matrixWorld;
@@ -103,7 +124,8 @@ export class DrawnTogether {
     for (const { drawn, things } of this.all) {
       for (const { surface } of things) surface.visible = true;
       (drawn.material as Material).dispose();
-      drawn.dispose();
+      if (drawn instanceof InstancedMesh) drawn.dispose();
+      else drawn.geometry.dispose();
     }
     this.all = [];
     this.group.clear();
