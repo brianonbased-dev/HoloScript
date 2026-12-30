@@ -6,17 +6,50 @@
  * pointing at the same place. Rare words count most, by how many files of the whole project
  * hold them, not by the few files read for this question.
  */
-import { subjectWords } from './file-picker';
+import { isCodeName, subjectWords } from './file-picker';
+import { splitCase } from './HybridRetrieval';
 
 /** In how many files of the whole project a word stands. */
 export interface ProjectWords {
   files: number;
   holding(word: string): number;
+  /** The files that may use a name: they hold all its words, or the name run together as one. */
+  filesNaming?(name: string): string[];
 }
 
 export interface Passage {
   file: string;
   words: { has(word: string): boolean };
+}
+
+/** `--last-failed`, `asyncio_mode`, `src/app/main.py`: a name only code or its settings would use. */
+const CODE_NAME =
+  /(?<![\w-])--[a-z][\w-]*[a-z\d]|(?<![\w/.-])(?:[\w.-]+\/)+[\w-]+\.[a-z]{1,5}(?![\w/])|(?<![\w-])[a-z][a-z\d]*(?:_+[a-z\d]+)+(?![\w*])/gi;
+/** Written like code, but a project may well use or run on these without a word about it. */
+const EVERYDAY = /^(?:Git(?:Hub|Lab)|(?:Java|Type)Script|PowerShell|macOS)$/i;
+/** Stands for a name of the reader's own: `my_app`, `your_table`. */
+const STAND_IN = /^(?:--)?(?:my|your|our|foo|bar|some|example)[_-]/i;
+/** Of a path, this much has to match: the question may start it higher or lower. */
+const PATH_ENDS = 2;
+export const pathEnd = (name: string): string => name.split('/').slice(-PATH_ENDS).join('/');
+
+/** The exact names a question asks about; about a name the project never uses, it says nothing. */
+export function exactNames(query: string): string[] {
+  const words = query.match(/(?<![\w./-])[a-z][a-z\d]*(?![\w-])/gi) ?? [];
+  const mixed = words.filter((word) => isCodeName(word) && !EVERYDAY.test(word));
+  return [...new Set([...(query.match(CODE_NAME) ?? []), ...mixed])].filter(
+    (name) => !STAND_IN.test(name)
+  );
+}
+
+/** Finds a name however it is written: `last_failed`, `last-failed` and `lastFailed` are one. */
+export function nameFinder(name: string): (text: string) => boolean {
+  const parts = splitCase(name)
+    .split(/[^a-z\d]+/)
+    .filter(Boolean);
+  const written = new RegExp(`(?<![a-z\\d])${parts.join('[^a-z\\d]{0,3}')}(?![a-z\\d])`, 'i');
+  const joined = new RegExp(`(?<![a-z\\d])${parts.join('')}(?![a-z\\d])`, 'i');
+  return (text) => written.test(text) || joined.test(text);
 }
 
 /** What each sign adds; a perfect match reaches 2.7. Set on practice questions about 13 projects. */

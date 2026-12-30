@@ -17,6 +17,11 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
       "require": "./dist/index.cjs"
+    },
+    "./ensure-node-webgpu": {
+      "types": "./dist/ensure-node-webgpu.d.ts",
+      "import": "./dist/ensure-node-webgpu.js",
+      "require": "./dist/ensure-node-webgpu.cjs"
     }
   },
   "scripts": {
