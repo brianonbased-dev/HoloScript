@@ -343,6 +343,7 @@ describe('a glTF file', () => {
     ['is not there', undefined, 'it was not found'],
     ['is no glTF', new TextEncoder().encode('solid cube'), 'it is not a glTF file'],
     ['is cut short', everything().slice(0, -40), 'it is cut short'],
+    ['is cut short early on', everything().slice(0, 60), 'it is cut short'],
     [
       'keeps its data elsewhere',
       new TextEncoder().encode(
@@ -437,6 +438,8 @@ describe('a USDZ file', () => {
       pipeline.generateUSDZ(scene('object "A" { model: "m.glb" }'))
     ).toString('latin1');
     expect(file).toContain('textures/M0_m_glb_0.png');
+    // The picture itself, and not only its name.
+    expect(file).toContain('\x89PNG');
 
     // Every prim by its path.
     const prims = new Set<string>();

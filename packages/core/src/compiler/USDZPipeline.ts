@@ -1100,7 +1100,7 @@ export class USDZPipeline {
         lines.push(`${indent}    def Xform "Model_of_${name}" (`);
         lines.push(`${indent}        prepend references = <${model}>`);
         lines.push(`${indent}    )`, `${indent}    {`, `${indent}    }`);
-      }
+      } else lines.push(`${indent}    # External model reference: ${file}`);
     } else if (!drawsNothing(obj)) {
       // Generate geometry
       lines.push(...this.generateGeometry(mesh as string, obj, indent + '    '));
