@@ -59,6 +59,9 @@ export function fillTemplates<T>(composition: T): T {
       ...made.map((part) => own.filter(({ name }) => name === part.name).reduce((now, change) => onto({ ...now, ...saying(change) }, now, list(now.children)), part)),
       ...own.filter(({ name }) => !made.some((part) => part.name === name)),
     ];
+    // An animation of its own takes the place of the template's of the same name.
+    const mine = list(obj.directives);
+    const animations = list(template.directives).filter(({ type, name }) => type === 'animation' && !mine.some((one) => one.type === type && one.name === name));
     const keptHandlers = handlersWithTemplate(obj.keptHandlers, template.keptHandlers);
     return {
       ...obj,
@@ -71,6 +74,7 @@ export function fillTemplates<T>(composition: T): T {
         ...list(template.traits).filter(({ name }) => !traits.has(name)),
         ...list(obj.traits).map((trait) => (from.has(trait.name) ? { ...trait, config: over(from.get(trait.name).config, trait.config) } : trait)),
       ],
+      ...(animations.length && { directives: [...animations, ...mine] }),
       ...(parts.length && { children: parts }),
       ...(keptHandlers && { keptHandlers: [...keptHandlers] }),
     };

@@ -60,6 +60,16 @@ import {
 } from './gltf/extensions';
 import { ASTNodePool } from './ObjectPool';
 import { lightNumbers } from './colorNumbers';
+import {
+  changes,
+  joinTracks,
+  readMoves,
+  sceneClips,
+  type ClipTrack,
+  type Moves,
+  type MovingThing,
+  type Rest,
+} from './SceneClips';
 import { planeLiesFlat } from './ScenePlaces';
 import { planeShape, ROUND_SHAPES, scaledShape } from './unitShapes';
 
@@ -128,6 +138,21 @@ export interface GLTFNode {
   extras?: Record<string, unknown>; // glTF spec allows custom data in extras
   extensions?: Record<string, unknown>;
 }
+
+interface GLTFChannel {
+  sampler: number;
+  target: { node?: number; path: string; extensions?: Record<string, unknown> };
+}
+/** In degrees, from one moment to the next. */
+const LARGEST_TURN = 15;
+
+/** The turn `inner`, and then `outer`. */
+const turnedBy = ([a, b, c, d]: number[], [x, y, z, w]: number[]): number[] => [
+  d * x + a * w + b * z - c * y,
+  d * y - a * z + b * w + c * x,
+  d * z + a * y - b * x + c * w,
+  d * w - a * x - b * y - c * z,
+];
 
 export interface GLTFMesh {
   name: string;
@@ -574,9 +599,11 @@ export class GLTFPipeline extends CompilerBase {
   private materials: GLTFMaterial[] = [];
   private nodes: GLTFNode[] = [];
   private scenes: Array<{ name: string; nodes: number[] }> = [];
+  /** What moves, and how the scene has it. */
+  private moving: MovingThing<{ node: number; material?: number }>[] = [];
   private animations: Array<{
     name: string;
-    channels: Array<{ sampler: number; target: { node: number; path: string } }>;
+    channels: GLTFChannel[];
     samplers: Array<{ input: number; interpolation: string; output: number }>;
   }> = [];
   private materialMap: Map<string, number> = new Map();
@@ -724,10 +751,13 @@ export class GLTFPipeline extends CompilerBase {
     const originalCount = this.meshes.length;
     const originalNodes = [...this.nodes];
 
+    // The simpler shapes are things of their own, which would stay behind.
+    const moving = new Set(this.moving.map(({ of }) => of.node));
     for (let mi = 0; mi < originalCount; mi++) {
       const mesh = this.meshes[mi];
       const highestLodNodes = originalNodes.filter(
-        (node) => node.mesh === mi && (!node.children || node.children.length === 0)
+        (node, i) =>
+          node.mesh === mi && !moving.has(i) && (!node.children || node.children.length === 0)
       );
       if (highestLodNodes.length === 0) continue;
 
@@ -1048,6 +1078,8 @@ export class GLTFPipeline extends CompilerBase {
     // Generate LOD meshes
     this.generateLODs();
 
+    this.addClips(composition.name);
+
     if (this.options.creatureJoints) {
       this.buildSkeleton();
       // Skin meshes to skeleton (bind vertices to nearest bones)
@@ -1098,6 +1130,7 @@ export class GLTFPipeline extends CompilerBase {
     this.nodes = [];
     this.scenes = [];
     this.animations = [];
+    this.moving = [];
     this.materialMap.clear();
     this.images = [];
     this.textures = [];
@@ -1195,7 +1228,9 @@ export class GLTFPipeline extends CompilerBase {
     const scale = this.sizeOf(this.findProp(object, 'scale') || this.findProp(object, 'size'));
     // What is inside a thing is scaled with it, so a thing with others inside has its scale on its node.
     const holds = !!object.children?.length;
-    const own: [number, number, number] = holds ? [1, 1, 1] : scale;
+    const moves = readMoves(object);
+    const sizeOnNode = holds || changes(moves, 'scale');
+    const own: [number, number, number] = sizeOnNode ? [1, 1, 1] : scale;
 
     // Determine geometry type from properties
     const geometryProp =
@@ -1216,7 +1251,7 @@ export class GLTFPipeline extends CompilerBase {
       const [wide, high] = [width, height].map((n) => (typeof n === 'number' ? n : 1));
       const shape = scaledShape(planeShape(wide, high, liesFlat), own);
       meshIndex = this.createPrimitiveMesh(object.name, shapeType, shape, object);
-    } else if (shapeType === 'capsule' && holds) {
+    } else if (shapeType === 'capsule' && sizeOnNode) {
       const shape = ROUND_SHAPES.capsule(scale);
       meshIndex = this.createPrimitiveMesh(object.name, shapeType, shape, object);
     } else if (PRIMITIVE_GENERATORS[shapeType]) {
@@ -1231,7 +1266,7 @@ export class GLTFPipeline extends CompilerBase {
     node.name = object.name || `node_${this.nodes.length}`;
     node.translation = position;
     node.rotation = this.eulerToQuaternion(rotation);
-    node.scale = holds ? scale : [1, 1, 1]; // Otherwise it is baked into geometry
+    node.scale = sizeOnNode ? scale : [1, 1, 1]; // Otherwise it is baked into geometry
 
     if (meshIndex !== undefined) {
       node.mesh = meshIndex;
@@ -1250,8 +1285,124 @@ export class GLTFPipeline extends CompilerBase {
     const nodeIndex = this.nodes.length;
     this.nodes.push(node);
     this.stats.nodeCount++;
+    if (moves) {
+      const material = this.meshes[meshIndex ?? -1]?.primitives[0].material;
+      this.addMoving(nodeIndex, moves, { position, rotation, scale }, material);
+    }
 
     return nodeIndex;
+  }
+
+  private addMoving(node: number, moves: Moves, place: Rest, material?: number): void {
+    const look = material === undefined ? undefined : this.materials[material];
+    const color = look?.pbrMetallicRoughness?.baseColorFactor;
+    const { emissiveStrength } = (look?.extensions?.KHR_materials_emissive_strength ?? {}) as {
+      emissiveStrength?: number;
+    };
+    this.moving.push({
+      of: { node, material },
+      name: this.nodes[node].name as string,
+      moves,
+      rest: {
+        ...place,
+        ...(color && { color: color.slice(0, 3), opacity: [color[3]] }),
+        ...(look?.emissiveFactor && { emissive: look.emissiveFactor }),
+        ...(emissiveStrength !== undefined && { emissiveIntensity: [emissiveStrength] }),
+      },
+    });
+  }
+
+  /** What `animation` and `animate` say (SceneClips.ts), as clips of the file. */
+  private addClips(name: string): void {
+    for (const clip of sceneClips(name, this.moving)) {
+      const channels: GLTFChannel[] = [];
+      const samplers: Array<{ input: number; interpolation: string; output: number }> = [];
+      const add = ({ times, values }: ClipTrack, target: GLTFChannel['target']) => {
+        const type = ({ 1: 'SCALAR', 3: 'VEC3', 4: 'VEC4' } as const)[
+          values[0].length as 1 | 3 | 4
+        ];
+        const input = this.createAccessorRaw(new Float32Array(times), 'SCALAR', 5126);
+        Object.assign(this.accessors[input], {
+          min: [Math.fround(times[0])],
+          max: [Math.fround(times[times.length - 1])],
+        });
+        const output = this.createAccessorRaw(new Float32Array(values.flat()), type, 5126);
+        channels.push({ sampler: samplers.length, target });
+        samplers.push({ input, interpolation: 'LINEAR', output });
+      };
+      for (const { of, tracks } of clip.things) {
+        const { rest } = this.moving.find((thing) => thing.of === of)!;
+        const move = (track: ClipTrack | undefined, path: string) => {
+          if (track) add(track, { node: of.node, path });
+        };
+        move(tracks.position, 'translation');
+        const { rotation, turn, lean } = tracks;
+        if (rotation || turn || lean)
+          move(this.turnTrack(rotation ?? rest.rotation, turn ?? [0], lean ?? [0]), 'rotation');
+        move(tracks.scale, 'scale');
+
+        if (of.material === undefined) continue;
+        const paint = (track: ClipTrack | undefined, what: string) => {
+          const pointer = `/materials/${of.material}/${what}`;
+          const extensions = { KHR_animation_pointer: { pointer } };
+          if (track) add(track, { path: 'pointer', extensions });
+        };
+        const { color, opacity, dim } = tracks;
+        if (color || opacity || dim) {
+          const base = [
+            color ?? rest.color ?? [1, 1, 1],
+            opacity ?? rest.opacity ?? [1],
+            dim ?? [1],
+          ] as [number[], number[], number[]];
+          const track = joinTracks(base, (rgb, [seen], [left]) => [...rgb, seen * left]);
+          paint(track, 'pbrMetallicRoughness/baseColorFactor');
+          if (track.values.some(([, , , seen]) => seen < 1))
+            this.materials[of.material].alphaMode = 'BLEND';
+        }
+        paint(tracks.emissive, 'emissiveFactor');
+        paint(
+          tracks.emissiveIntensity,
+          'extensions/KHR_materials_emissive_strength/emissiveStrength'
+        );
+      }
+      if (!channels.length) continue;
+      this.animations.push({ name: clip.name, channels, samplers });
+      this.stats.animationCount++;
+    }
+  }
+
+  /** Turns as a file holds them. Players take the short way round, so no step is a large one. */
+  private turnTrack(...parts: [ClipTrack | number[], ClipTrack | number[], ClipTrack | number[]]) {
+    const { times, values } = joinTracks(parts, (turn, about, lean) => [
+      ...turn,
+      ...about,
+      ...lean,
+    ]);
+    const track: ClipTrack = { times: [], values: [] };
+    const say = (time: number, [x, y, z, about, lean]: number[]) => {
+      const own = this.eulerToQuaternion([x, y, z]);
+      let now = turnedBy(this.eulerToQuaternion([0, about, 0]), own);
+      now = turnedBy(this.eulerToQuaternion([0, 0, lean]), now);
+      const before = track.values[track.values.length - 1];
+      // The same turn has two quaternions, and it has to be the one next to the last.
+      if (before && now.reduce((sum, n, i) => sum + n * before[i], 0) < 0) now = now.map((n) => -n);
+      track.times.push(time);
+      track.values.push(now);
+    };
+    times.forEach((time, i) => {
+      const next = values[i + 1];
+      const far = next ? Math.max(...next.map((n, j) => Math.abs(n - values[i][j]))) : 0;
+      // A jump is a jump.
+      const steps = next && times[i + 1] - time > 0.0015 ? Math.ceil(far / LARGEST_TURN) || 1 : 1;
+      for (let j = 0; j < steps; j++) {
+        const t = j / steps;
+        say(
+          time + (t && (times[i + 1] - time) * t),
+          values[i].map((n, k) => n + (t && (next[k] - n) * t))
+        );
+      }
+    });
+    return track;
   }
 
   /**
@@ -1294,6 +1445,12 @@ export class GLTFPipeline extends CompilerBase {
     const nodeIndex = this.nodes.length;
     this.nodes.push(node);
     this.stats.nodeCount++;
+    const moves = readMoves({ properties: group.properties });
+    if (moves) {
+      const position = three(prop('position'));
+      const rotation = three(prop('rotation'));
+      this.addMoving(nodeIndex, moves, { position, rotation, scale: this.sizeOf(prop('scale')) });
+    }
 
     return nodeIndex;
   }
@@ -1732,7 +1889,11 @@ export class GLTFPipeline extends CompilerBase {
     }
 
     // Create material key for caching (includes advanced PBR props + texture paths)
+    const moves = readMoves(object);
+    const changing = changes(moves, 'color', 'opacity', 'emissive', 'emissiveIntensity');
     const key = JSON.stringify({
+      // One that changes is not shared with things that stay as they are.
+      ...(changing && { of: this.materials.length }),
       color,
       metallic,
       roughness,
@@ -1772,14 +1933,12 @@ export class GLTFPipeline extends CompilerBase {
       material.alphaMode = 'BLEND';
     }
 
+    const strengthApart = emissiveIntensity > 1 || changes(moves, 'emissive', 'emissiveIntensity');
     const emissiveSum = emissive[0] + emissive[1] + emissive[2];
     if (emissiveSum > 0) {
-      // Apply emissiveIntensity scaling — allow >1.0 for HDR bloom in Three.js
-      material.emissiveFactor = emissive.map((c) => c * emissiveIntensity) as [
-        number,
-        number,
-        number,
-      ];
+      // Brighter than 1 is said by KHR_materials_emissive_strength, below.
+      const strength = strengthApart ? 1 : emissiveIntensity;
+      material.emissiveFactor = emissive.map((c) => c * strength) as [number, number, number];
     }
 
     // Build KHR material extensions from advanced PBR properties
@@ -1825,7 +1984,7 @@ export class GLTFPipeline extends CompilerBase {
         })
       );
     }
-    if (emissiveIntensity > 1) {
+    if (strengthApart) {
       Object.assign(extensions, createEmissiveStrengthExtension(emissiveIntensity));
     }
 

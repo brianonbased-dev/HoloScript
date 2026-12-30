@@ -60,6 +60,16 @@ import {
 } from './DomainBlockCompilerMixin';
 import { MATERIAL_PRESETS } from './scene-presets';
 import { lightNumbers } from './colorNumbers';
+import {
+  changes,
+  joinTracks,
+  readMoves,
+  sceneClips,
+  type ClipTrack,
+  type ClipTracks,
+  type Moves,
+  type MovingThing,
+} from './SceneClips';
 import { planeLiesFlat } from './ScenePlaces';
 import { usdShape, usdTurn } from './usdShapes';
 
@@ -122,6 +132,8 @@ export interface USDMaterial {
   anisotropyRotation?: number;
   // Texture references
   textureMaps?: Record<string, string>;
+  /** What changes as time goes on, by the name of the shader's input. */
+  moves?: Record<string, ClipTrack>;
 }
 
 export interface USDGeometry {
@@ -145,6 +157,9 @@ export interface USDXform {
   children?: USDXform[];
 }
 
+/** Moments in a second. A moment can also be between two. */
+const TIME_CODES = 24;
+
 export interface USDADocument {
   header: string;
   stage: string;
@@ -160,12 +175,16 @@ export class USDZPipeline {
   private options: Required<USDZPipelineOptions>;
   private materials: Map<string, USDMaterial> = new Map();
   private indentLevel: number = 0;
+  /** What moves by itself, and how long until it all is where it began. */
+  private moving: MovingThing<object>[] = [];
+  private tracks = new Map<object, ClipTracks>();
+  private seconds = 0;
 
   constructor(options: USDZPipelineOptions = {}) {
     this.options = {
       upAxis: options.upAxis ?? 'Y',
       metersPerUnit: options.metersPerUnit ?? 1.0,
-      includeAnimations: options.includeAnimations ?? false,
+      includeAnimations: options.includeAnimations ?? true,
       exportMaterials: options.exportMaterials ?? true,
       defaultMaterial: options.defaultMaterial ?? 'DefaultMaterial',
       textureData: options.textureData ?? {},
@@ -385,6 +404,7 @@ export class USDZPipeline {
   private buildDocument(composition: HoloComposition): USDADocument {
     // Collect materials from objects
     this.collectMaterials(composition);
+    this.collectMoves(composition);
 
     const header = this.generateHeader(composition.name);
     const stage = this.generateStageMetadata();
@@ -400,6 +420,89 @@ export class USDZPipeline {
     };
   }
 
+  /** A USD stage has one stretch of time, so what waits for a click has no place in it. */
+  private collectMoves(composition: HoloComposition): void {
+    this.moving = [];
+    this.tracks.clear();
+    this.seconds = 0;
+    if (!this.options.includeAnimations) return;
+    const add = (of: object, name: string, moves: Moves | null, word: (key: string) => unknown) => {
+      if (!moves) return;
+      const three = (value: unknown, unsaid: number) =>
+        (typeof value === 'number'
+          ? [value, value, value]
+          : [0, 1, 2].map((i) => (Array.isArray(value) ? Number(value[i]) : NaN))
+        ).map((n) => (Number.isFinite(n) ? n : unsaid)) as [number, number, number];
+      const look = this.materials.get(`Material_${this.sanitizeName(name)}`);
+      this.moving.push({
+        of,
+        name,
+        moves: { ...moves, animations: moves.animations.filter(({ starts }) => starts) },
+        rest: {
+          position: three(word('position'), 0),
+          rotation: three(word('rotation'), 0),
+          scale: three(word('scale') || word('size'), 1),
+          ...(look?.baseColor && { color: look.baseColor }),
+          ...(look?.opacity !== undefined && { opacity: [look.opacity] }),
+          ...(look?.emissiveColor && { emissive: look.emissiveColor }),
+          ...(look?.emissiveIntensity !== undefined && {
+            emissiveIntensity: [look.emissiveIntensity],
+          }),
+        },
+      });
+    };
+    const things = (all: HoloObjectDecl[] | undefined) => {
+      for (const one of all ?? []) {
+        add(one, one.name, readMoves(one), (key) => this.findProp(one, key));
+        things(one.children);
+      }
+    };
+    const groups = (all: HoloSpatialGroup[] | undefined) => {
+      for (const one of all ?? []) {
+        const properties = one.properties;
+        const word = (key: string) => properties?.find((said) => said.key === key)?.value;
+        add(one, one.name, readMoves({ properties }), word);
+        things(one.objects);
+        groups(one.groups);
+      }
+    };
+    things(composition.objects);
+    groups(composition.spatialGroups);
+    const [clip] = sceneClips(composition.name, this.moving);
+    if (!clip) return;
+    this.seconds = clip.seconds;
+    for (const { of, tracks } of clip.things) this.tracks.set(of, tracks);
+    for (const { of, name, rest } of this.moving) {
+      const { color, opacity, dim, emissive, emissiveIntensity } = this.tracks.get(of) ?? {};
+      const look = this.materials.get(`Material_${this.sanitizeName(name)}`);
+      if (!look) continue;
+      const seen = [opacity ?? rest.opacity ?? [1], dim ?? [1]] as [number[], number[]];
+      const glow = [
+        emissive ?? rest.emissive ?? [0, 0, 0],
+        emissiveIntensity ?? rest.emissiveIntensity ?? [1],
+      ] as [number[], number[]];
+      look.moves = {
+        ...(color && { diffuseColor: color }),
+        ...((opacity || dim) && { opacity: joinTracks(seen, ([a], [b]) => [a * b]) }),
+        ...((emissive || emissiveIntensity) && {
+          emissiveColor: joinTracks(glow, (rgb, [n]) => rgb.map((part) => Math.min(1, part * n))),
+        }),
+      };
+    }
+  }
+
+  /** `name` at each moment, after the line that says how it is when nothing moves. */
+  private momentLines(name: string, track: ClipTrack | undefined): string[] {
+    if (!track) return [];
+    const plain = (n: number) => String(Math.round(n * 1e6) / 1e6 || 0);
+    const says = track.times.map((time, i) => {
+      const value = track.values[i].map(plain);
+      const code = plain(time * TIME_CODES);
+      return `${code}: ${value.length > 1 ? `(${value.join(', ')})` : value[0]}`;
+    });
+    return [`${name}.timeSamples = { ${says.join(', ')} }`];
+  }
+
   /**
    * Generate USDA header
    */
@@ -409,8 +512,16 @@ export class USDZPipeline {
     defaultPrim = "${this.sanitizeName(name)}"
     doc = "Generated by HoloScript USDZPipeline"
     metersPerUnit = ${this.options.metersPerUnit}
-    upAxis = "${this.options.upAxis}"
+    upAxis = "${this.options.upAxis}"${this.seconds ? this.timeLines() : ''}
 )`;
+  }
+
+  private timeLines(): string {
+    return `
+    startTimeCode = 0
+    endTimeCode = ${Math.round(this.seconds * TIME_CODES * 1e6) / 1e6}
+    timeCodesPerSecond = ${TIME_CODES}
+    framesPerSecond = ${TIME_CODES}`;
   }
 
   /**
@@ -460,7 +571,13 @@ export class USDZPipeline {
     const materialPreset = this.findProp(obj, 'materialPreset');
     const surface = this.findProp(obj, 'surface');
 
-    if (color || material || materialPreset || surface) {
+    const changing =
+      this.options.includeAnimations &&
+      changes(readMoves(obj), 'color', 'opacity', 'emissive', 'emissiveIntensity');
+    const looks = ['emissive', 'opacity', 'metalness', 'metallic', 'roughness'];
+    const says = looks.some((look) => this.findProp(obj, look) !== undefined);
+
+    if (color || material || materialPreset || surface || says || changing) {
       const matName = `Material_${this.sanitizeName(obj.name)}`;
       const mat: USDMaterial = { name: matName };
 
@@ -540,6 +657,21 @@ export class USDZPipeline {
         if (typeof m.ior === 'number') mat.ior = m.ior;
         if (typeof m.thickness === 'number') mat.thickness = m.thickness;
       }
+
+      // What the thing says of itself wins over its material.
+      const word = (key: string) => this.findProp(obj, key);
+      const number = (key: string) => {
+        const value = word(key);
+        return typeof value === 'number' ? value : undefined;
+      };
+      mat.metallic = number('metalness') ?? number('metallic') ?? mat.metallic;
+      mat.roughness = number('roughness') ?? mat.roughness;
+      mat.opacity = number('opacity') ?? mat.opacity;
+      mat.emissiveIntensity = number('emissiveIntensity') ?? mat.emissiveIntensity;
+      if (typeof word('emissive') === 'string')
+        mat.emissiveColor = this.parseColor(word('emissive'));
+
+      if (says || changing) mat.baseColor ??= [0.8, 0.8, 0.8];
 
       // 4. Legacy surface presets (backward compatibility)
       if (surface === 'metal') {
@@ -656,6 +788,14 @@ export class USDZPipeline {
         );
       }
 
+      // What changes has its moments after how it is at rest.
+      const moves = (input: string, type: string) => {
+        if (textureConnections.has(input)) return;
+        const lined = this.momentLines(`${type} inputs:${input}`, mat.moves?.[input]);
+        lines.push(...lined.map((line) => `        ${line}`));
+      };
+      moves('diffuseColor', 'color3f');
+
       // metallic — may be connected to texture
       if (textureConnections.has('metallic')) {
         lines.push(
@@ -691,10 +831,13 @@ export class USDZPipeline {
         );
       }
 
+      moves('emissiveColor', 'color3f');
+
       // opacity
       if (mat.opacity !== undefined && mat.opacity < 1) {
         lines.push(`        float inputs:opacity = ${mat.opacity}`);
       }
+      moves('opacity', 'float');
       if (mat.transmission && mat.transmission > 0) {
         lines.push(`        float inputs:opacityThreshold = 0`);
       }
@@ -895,7 +1038,9 @@ export class USDZPipeline {
     lines.push('');
     lines.push(`${indent}def Xform "${name}"`);
     lines.push(`${indent}{`);
-    lines.push(...this.placeLines(word('position'), word('rotation'), scale, indent));
+    lines.push(
+      ...this.placeLines(word('position'), word('rotation'), scale, indent, this.tracks.get(obj))
+    );
 
     // Reference external model
     if (model) {
@@ -935,24 +1080,35 @@ export class USDZPipeline {
     position: HoloValue | undefined,
     rotation: HoloValue | undefined,
     scale: HoloValue | undefined,
-    indent: string
+    indent: string,
+    tracks: ClipTracks = {}
   ): string[] {
     const lines: string[] = [];
     const ops: string[] = [];
+    const moves = (type: string, op: string, track?: ClipTrack) => {
+      if (track && !ops.includes(op)) ops.push(op);
+      lines.push(...this.momentLines(`${type} ${op}`, track));
+    };
     if (Array.isArray(position)) {
       ops.push('xformOp:translate');
       lines.push(`double3 xformOp:translate = (${position[0]}, ${position[1]}, ${position[2]})`);
     }
-    if (Array.isArray(rotation)) {
+    moves('double3', 'xformOp:translate', tracks.position);
+    // From the outside in: these come on top of its own turn.
+    moves('float', 'xformOp:rotateZ:lean', tracks.lean);
+    moves('float', 'xformOp:rotateY:turn', tracks.turn);
+    if (Array.isArray(rotation) && !tracks.rotation) {
       const [op, line] = usdTurn(rotation as number[]);
       ops.push(op);
       lines.push(line);
     }
+    moves('float3', 'xformOp:rotateZYX', tracks.rotation);
     if (Array.isArray(scale) || typeof scale === 'number') {
       const [x, y, z = 1] = Array.isArray(scale) ? scale : [scale, scale, scale];
       ops.push('xformOp:scale');
       lines.push(`float3 xformOp:scale = (${x}, ${y}, ${z})`);
     }
+    moves('float3', 'xformOp:scale', tracks.scale);
     if (ops.length > 0) {
       lines.push(`uniform token[] xformOpOrder = [${ops.map((op) => `"${op}"`).join(', ')}]`);
     }
@@ -1004,7 +1160,15 @@ export class USDZPipeline {
     lines.push(`${indent}{`);
 
     const word = (key: string) => group.properties.find((p) => p.key === key)?.value;
-    lines.push(...this.placeLines(word('position'), word('rotation'), word('scale'), indent));
+    lines.push(
+      ...this.placeLines(
+        word('position'),
+        word('rotation'),
+        word('scale'),
+        indent,
+        this.tracks.get(group)
+      )
+    );
 
     this.indentLevel++;
     for (const obj of group.objects) {

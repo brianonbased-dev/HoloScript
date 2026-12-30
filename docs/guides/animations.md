@@ -104,6 +104,14 @@ An object marked `@motion_reduced` does not move by itself, and a step's animati
 
 Studio names what it cannot play, and an animation that nothing starts. A sign can change its place, turn, size, colour and opacity, and a group its place, turn and size. In Studio a step starts an animation from `on_click`, `on_hover_enter` or `on_hover_exit`. A thing whose animation moves it does not also fall with `@physics`.
 
+## In a file
+
+A glTF or USDZ file holds the movement too, so it plays in Blender, on a phone or on any page that opens the file.
+
+- Everything that moves by itself is one clip with the name of the scene, and the end of it joins its start. When things take different times the clip is as long as they need to fit, up to a minute or four times the longest. Where nothing fits exactly, some go a little faster or slower.
+- An animation that waits is a clip of its own in a glTF file, called `Door.open` for the animation `open` of `Door`. A program that opens the file can start it. The file does not hear clicks. A USDZ file has one clip, so there it is left out.
+- Not every program that opens these files shows changes of colour, glow and opacity. In glTF they are written the standard way, as `KHR_animation_pointer`, and a program that does not know it shows how the thing looks at rest.
+
 ## Not yet
 
-The exports to other engines do not play these the same way yet. `bone.` and `morph.` properties of characters, `events` inside an animation, and animations that follow a `driver` or a `trigger` do not play.
+The exports to game engines (Unity, Unreal, Godot, Vision Pro, WebGPU), and the USD file for robots, do not play these yet. `bone.` and `morph.` properties of characters, `events` inside an animation, and animations that follow a `driver` or a `trigger` do not play.
