@@ -314,6 +314,7 @@ export class HoloCompositionParser {
       // Support files that don't start with 'composition' keyword
       // These use root-level @world, orb, object, or primitives
       let ast: HoloComposition;
+      this.refuseNumbers(this.tokens);
       if (this.check('COMPOSITION')) {
         ast = this.parseComposition();
         this.readAfterComposition(ast);
@@ -3707,14 +3708,33 @@ export class HoloCompositionParser {
     return this as unknown as ExpressionParserApi;
   }
 
-  /** Reads the one expression in a `${...}`, at its own place in the source. */
-  private parseEmbedded({ source, line, column }: EmbeddedSource): HoloExpression {
-    const { tokens, pos } = this;
-    this.tokens = new HoloLexer(source).tokenize().map((token) => ({
+  /**
+   * Names each number that has something after it which would be lost, as in `5kg`. It is done
+   * before anything is read: steps that do not read are set aside, and what they say with them.
+   */
+  private refuseNumbers(tokens: Token[]): void {
+    for (const { refused, line, column, parts = [] } of tokens) {
+      for (const part of parts) if (typeof part !== 'string') this.refuseNumbers(this.tokensIn(part));
+      if (!refused) continue;
+      this.errors.push({ ...refused, loc: { line, column }, severity: 'error' });
+      if (!this.options.tolerant)
+        throw new Error(`Parse error at line ${line}: ${refused.message}\n  Suggestion: ${refused.suggestion}`);
+    }
+  }
+
+  /** The tokens of a `${...}`, each at its own place in the source. */
+  private tokensIn({ source, line, column }: EmbeddedSource): Token[] {
+    return new HoloLexer(source).tokenize().map((token) => ({
       ...token,
       line: token.line + line - 1,
       column: token.line === 1 ? token.column + column - 1 : token.column,
     }));
+  }
+
+  /** Reads the one expression in a `${...}`, at its own place in the source. */
+  private parseEmbedded(embedded: EmbeddedSource): HoloExpression {
+    const { tokens, pos } = this;
+    this.tokens = this.tokensIn(embedded);
     this.pos = 0;
     try {
       this.skipNewlines();
