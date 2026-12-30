@@ -385,6 +385,33 @@ function clickHandlers(owner: {
 }
 
 /**
+ * The steps of a thing that has a `state { on: false }` of its own: there `state.on` is that thing's,
+ * and not the scene's. Any other `state.` is the scene's, as everywhere.
+ */
+function withItsState<T>(steps: T, own: Record<string, unknown>): T {
+  const isOwn = (key: unknown) => typeof key === 'string' && Object.hasOwn(own, key);
+  const walk = (value: unknown): unknown => {
+    if (Array.isArray(value)) return value.map(walk);
+    if (!isHolder(value)) return value;
+    const step = Object.fromEntries(Object.entries(value).map(([key, one]) => [key, walk(one)]));
+    const { type, object, property, index, target } = step as Record<string, unknown>;
+    const from = object as { type?: string; name?: string } | undefined;
+    if (type === 'MemberExpression' && from?.type === 'Identifier' && from.name === 'state') {
+      if (!index && isOwn(property)) {
+        const self = { type: 'Identifier', name: 'this' };
+        step.object = { type, object: self, property: 'state', computed: false };
+      }
+    }
+    if (type === 'Assignment' && typeof target === 'string') {
+      const [root, key] = target.split('.');
+      if (root === 'state' && isOwn(key)) step.target = `this.${target}`;
+    }
+    return step;
+  };
+  return walk(steps) as T;
+}
+
+/**
  * One world with what its `scene "X" { ... }` blocks hold, as the compilers make it: a name that is
  * taken stays with the one that came first, and so does the environment.
  */
@@ -569,6 +596,12 @@ function extractFromHoloAST(source: HoloComposition): LoadedComposition {
       saysNothing(name, id)
     );
 
+    const stateOf = (one: unknown) =>
+      (one as Pick<HoloObjectDecl, 'state'> | undefined)?.state?.properties ?? [];
+    const ownState = Object.fromEntries(
+      [...stateOf(parentTemplate), ...stateOf(obj)].map(({ key, value }) => [key, value])
+    );
+
     // `on_click() { ... }` inside the thing, or else inside what it is made with
     for (const handler of clickHandlers(obj as Parameters<typeof clickHandlers>[0]) ??
       parentTemplate?.clickHandlers ??
@@ -581,12 +614,13 @@ function extractFromHoloAST(source: HoloComposition): LoadedComposition {
         params: handler.parameters.length
           ? handler.parameters.map((parameter: { name: string }) => parameter.name)
           : ['event'],
-        body: handler.body,
+        body: withItsState(handler.body, ownState),
         self: id,
       });
     }
 
     const written = structuredClone({
+      ...(Object.keys(ownState).length > 0 && { state: ownState }),
       ...Object.fromEntries(parentTemplate?.properties ?? []),
       ...Object.fromEntries((obj.properties ?? []).map(({ key, value }) => [key, value])),
     }) as Record<string, unknown>;

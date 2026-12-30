@@ -29,13 +29,9 @@ composition "Visual FX Traits Gallery" {
       pulse_speed: 1.2
     }
     geometry: "sphere"
-    state {
-      collected: false
-    }
+    // Collected: it is gone from the scene
     onClick: {
-      set collected true
-      disable_trait "glowing"
-      play_audio "collect.ogg"
+      this.visible = false
     }
   }
 

@@ -110,8 +110,17 @@ The reader is shared code, so a reviewer who is not Claude must clear it.
   WebGPU exports were the same before and after, apart from the new place. 489,060 random garbled
   reactions also gave the same answer from the old and the new reader.
 
+## Added on 2026-12-30: remembering
+
+Still no new words. `state { on: false }`, `state.on = !state.on` and `if (…) { … } else { … }` were
+in the language and in our own scenes, and are now followed
+([guide](../guides/animations.md#what-a-click-remembers)). The rules above hold: it runs no code, and
+one line it cannot follow leaves the whole reaction out, whichever way the `if` would go. A reaction
+that only remembers, where nothing seen ever asks about it, is named too.
+
 ## What remains after this plan
 
+- Counting and sums (`state.n = state.n + 1`), which only the browser runtime does.
 - Picking up, falling, following a path, timers, coming near, sound and score.
 - `.hsplus` files, the browser runtime, old Studio and exports to other engines.
 - Pressing things with a keyboard or a screen reader. A 3D window gives neither anything to land on,

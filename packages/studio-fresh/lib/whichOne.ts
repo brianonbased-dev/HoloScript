@@ -72,7 +72,7 @@ export function thingsIn(scene: unknown, code = ''): Thing[] {
     const name = typeof id === 'string' ? id : '';
     let [path, twins] = [owner + name, 1];
     while (name && things.some((thing) => thing.path === path)) path = `${owner}${name}#${++twins}`;
-    const thing: Thing = { path, name, heads: [], words: [], number: 0, at, reach: 0, look: '', colour, own: JSON.stringify([type, props, (node as { whenThen?: unknown }).whenThen]) };
+    const thing: Thing = { path, name, heads: [], words: [], number: 0, at, reach: 0, look: '', colour, own: JSON.stringify([type, props, (node as { whenThen?: unknown }).whenThen, (node as { remembers?: unknown }).remembers]) };
     if (name && owner !== null && type !== 'Camera') things.push(thing);
     const parts = (Array.isArray(node.children) ? (node.children as Node[]) : []).filter((child) => child && child.type !== 'World');
     const seen = parts.map((child) => visit(child, name ? `${path}/` : owner, at));

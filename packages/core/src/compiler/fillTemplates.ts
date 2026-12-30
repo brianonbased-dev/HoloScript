@@ -80,6 +80,7 @@ export function fillTemplates<T>(composition: T): T {
     const mine = list(obj.directives);
     const animations = list(template.directives).filter(({ type, name }) => type === 'animation' && !mine.some((one) => one.type === type && one.name === name));
     const keptHandlers = handlersWithTemplate(obj.keptHandlers, template.keptHandlers);
+    const remembered = list(template.state?.properties).filter(({ key }) => !list(obj.state?.properties).some((one) => one.key === key));
     return {
       ...obj,
       // Its own come last: of two that say the same in other words, the later is followed.
@@ -93,6 +94,7 @@ export function fillTemplates<T>(composition: T): T {
       ],
       ...(animations.length && { directives: [...animations, ...mine] }),
       ...(parts.length && { children: parts }),
+      ...(remembered.length && { state: { type: 'State' as const, properties: [...remembered, ...list(obj.state?.properties)] } }),
       ...(keptHandlers && { keptHandlers: [...keptHandlers] }),
     };
   };

@@ -1470,7 +1470,7 @@ export class UnityCompiler extends CompilerBase {
     if ('play' in step) {
       this.somethingMoves = true;
       this.emit(`PlayAnimation(${quoted(step.play)});`);
-    } else this.emitChange(step);
+    } else if ('set' in step) this.emitChange(step);
     if (step.now && asked.has(step.now.look))
       this.emit(`holoLooks[${quoted(step.now.look)}] = ${quoted(step.now.is)};`);
   }

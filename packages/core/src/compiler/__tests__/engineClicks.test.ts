@@ -5,6 +5,8 @@
  * engines themselves are not here.
  */
 import { describe, expect, it, vi } from 'vitest';
+import { SceneIRCompiler } from '../SceneIRCompiler';
+import { applySceneReaction, sceneWithChanges, type SceneChanges } from '../SceneReactions';
 import { engines, near, scene, turned } from './helpers/engineScenes';
 
 vi.mock('../identity/AgentRBAC', async (real) => ({
@@ -322,6 +324,178 @@ describe.each(Object.entries(engines))('a click in %s', (_, { compiler, play }) 
       film.click([0, 0]);
       near(film.color(), wanted);
     }
+  });
+
+  it('a switch: each thing remembers for itself', () => {
+    const lamp = (
+      name: string,
+      x: number,
+      on: boolean
+    ) => `object "${name}" { geometry: "cube" position: [${x}, 0, 0]
+      state { on: ${on} } on_click() { state.on = !state.on
+        if (state.on) { this.scale = 2 } else { this.scale = 1 } } }`;
+    const film = run(`${lamp('Box', 0, false)} ${lamp('Other', 5, true)}`);
+    film.click([0, 0]);
+    film.click([5, 0]);
+    near(film.size(), [2, 2, 2]);
+    near(film.size('Other'), [1, 1, 1]);
+    film.click([0, 0]);
+    near(film.size(), [1, 1, 1]);
+  });
+
+  it('writes no empty way, and nothing that nobody asks about', () => {
+    const code = write(
+      `object "Box" { geometry: "cube" state { on: false, idle: "" } on_click() {
+      if (state.on) { state.idle = "x" } else { state.idle = "y"
+        this.scale = 2 } } }`
+    );
+    expect(code).not.toContain('idle');
+    const only =
+      write(`object "Box" { geometry: "cube" state { b: true, on: false, idle: "" } on_click() {
+      this.scale = 2
+      if (state.b) { state.on = true }
+      if (state.on) { state.idle = "x" } } }`);
+    expect(only).toBe(write(`object "Box" { geometry: "cube" on_click() { this.scale = 2 } }`));
+    play(code).click([0, 0]);
+    expect(code).not.toMatch(/:\n\s*(else:|\))/);
+  });
+
+  it('an animation that began by itself begins again, in an if', () => {
+    const film = run(`object "Box" { geometry: "cube" state { on: true }
+      animation "up" { property: "position.y" from: 0 to: 3 duration: 1 autoplay: true }
+      on_click() { if (state.on) { animate "Box" { animation: "up" } } } }`);
+    film.wait(2);
+    near(film.place(), [0, 3, 0]);
+    film.click([0, 3]);
+    film.wait(0.5);
+    near(film.place(), [0, 1.5, 0], 1);
+  });
+
+  it('a word for a movement, in an if', () => {
+    const film = run(`object "Box" { geometry: "cube" state { on: false } on_click() {
+      state.on = !state.on
+      if (state.on) { this.animate = "spin" } else { this.animate = "none" } } }`);
+    film.wait(0.4);
+    turned(film.turn(), [0, 0, 0]);
+    film.click([0, 0]);
+    film.wait(0.4);
+    expect(() => turned(film.turn(), [0, 0, 0])).toThrow();
+  });
+
+  it('its own memory comes before the one of the scene', () => {
+    const film = run(`state { on: true }
+      object "Box" { geometry: "cube" state { on: false } on_click() { state.on = !state.on
+        this.scale = state.on ? 2 : 1 } }
+      object "Other" { geometry: "cube" position: [5, 0, 0] on_click() {
+        this.scale = state.on ? 1.2 : 1.4 } }`);
+    film.click([0, 0]);
+    near(film.size(), [2, 2, 2]);
+    film.click([5, 0]);
+    near(film.size('Other'), [1.2, 1.2, 1.2]);
+  });
+
+  it('an animation that waits for the second click', () => {
+    const film = run(`object "Box" { geometry: "cube" state { on: false }
+      animation "up" { property: "position.y" from: 0 to: 3 duration: 1 }
+      on_click() { if (state.on) { animate "Box" { animation: "up" } }
+        state.on = true } }`);
+    film.click([0, 0]);
+    film.wait(2);
+    near(film.place(), [0, 0, 0]);
+    film.click([0, 0]);
+    film.wait(2);
+    near(film.place(), [0, 3, 0]);
+  });
+
+  it.each([
+    ['only remembers', 'state.on = !state.on'],
+    ['asks a size for a yes or no', 'if (this.scale) { this.color = "#f00" }'],
+    ['turns a yes or no into a word', 'state.on = "yes"\n this.scale = state.on ? 2 : 1'],
+  ])('names a click that %s', (_what, steps) => {
+    const code = write(
+      `object "Box" { geometry: "cube" state { on: false } on_click() { ${steps} } }`
+    );
+    expect(warnings(code)).toEqual([expect.stringContaining('"Box"')]);
+  });
+
+  it('does what Studio does, whatever the steps', () => {
+    let seed = 7;
+    const pick = <T>(...some: T[]): T => {
+      seed = (seed * 48271) % 2147483647;
+      return some[seed % some.length];
+    };
+    const names = ['Box', 'Other', 'Third'];
+    const ask = (deep: number): string =>
+      pick(
+        () =>
+          pick(
+            'state.on',
+            '!this.state.on',
+            'state.day',
+            'Other.state.on == true',
+            'state.word != "a"'
+          ),
+        () =>
+          pick('this.scale == 1', 'Box.color == "#f00"', 'Third.visible', 'Box.state.word == "b"'),
+        () => (deep > 1 ? 'state.on' : `!(${ask(deep + 1)} ${pick('&&', '||')} ${ask(deep + 1)})`)
+      )();
+    const step = (deep: number): string =>
+      pick(
+        () => `${pick('this', ...names)}.scale = ${pick('1', '1.2', `${ask(1)} ? 1 : 0.8`)}`,
+        () =>
+          `${pick('this', ...names)}.color = ${pick('"#ff0000"', '"#00f"', `${ask(1)} ? "#0f0" : "#f00"`)}`,
+        () => `Third.visible = ${pick('true', ask(1))}`,
+        () =>
+          `${pick('state.on', 'state.day', 'Other.state.on')} = ${pick('true', '!state.on', ask(1))}`,
+        () =>
+          `${pick('state.word', 'Box.state.word')} = ${pick('"a"', '"b"', `${ask(1)} ? "a" : "b"`)}`,
+        () =>
+          deep > 1
+            ? 'state.on = !state.on'
+            : `if (${ask(0)}) { ${steps(deep + 1)} }${pick('', ` else { ${steps(deep + 1)} }`)}`
+      )();
+    const steps = (deep: number): string =>
+      Array.from({ length: pick(1, 2, 3) }, () => step(deep)).join('\n');
+    let followed = 0;
+    for (let round = 0; round < 60; round++) {
+      const body = `state { day: ${pick(true, false)} } ${names
+        .map(
+          (name, i) => `object "${name}" { geometry: "cube" color: "#f00" position: [${i * 4}, 0, 0]
+          state { on: ${pick(true, false)}, word: "${pick('a', 'b')}" } on_click() { ${steps(0)} } }`
+        )
+        .join('\n')}`;
+      const film = run(body);
+      const root = new SceneIRCompiler({}).compileComposition(scene(body));
+      const at = names.map((name) => root.children!.findIndex(({ id }) => id === name));
+      followed += at.filter((i) => root.children![i].whenThen).length;
+      let changes: SceneChanges = {};
+      for (let i = 0; i < 6; i++) {
+        const which = pick(0, 1, 2);
+        // What is hidden cannot be clicked. In Studio the window sees to that.
+        if (sceneWithChanges(root, changes).children![at[which]].props.visible !== false)
+          changes = applySceneReaction(root, changes, `${at[which]}`, 'click');
+        film.click([which * 4, 0]);
+        const now = sceneWithChanges(root, changes);
+        names.forEach((name, n) => {
+          const { scale, color, visible } = now.children![at[n]].props as {
+            scale?: number[];
+            color: string;
+            visible?: boolean;
+          };
+          const said = `${body}\n${name}, click ${i}`;
+          expect(film.seen(name), said).toBe(visible !== false);
+          expect(film.size(name)[0], said).toBeCloseTo(scale?.[0] ?? 1, 4);
+          const wanted = {
+            '#f00': [1, 0, 0],
+            '#ff0000': [1, 0, 0],
+            '#0f0': [0, 1, 0],
+            '#00f': [0, 0, 1],
+          }[color]!;
+          near(film.color(name).slice(0, 3), wanted);
+        });
+      }
+    }
+    expect(followed).toBeGreaterThan(150);
   });
 
   it('names what it leaves out, whole, and keeps the rest', () => {

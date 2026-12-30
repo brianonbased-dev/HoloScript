@@ -122,9 +122,36 @@ The scripts we write for Unity and Godot move things too.
 - In Unity our script moves things itself, and in Godot each clip is an `AnimationPlayer` in the thing.
 - A thing whose animation places, turns or sizes it does not also fall with `@physics`.
 
+### What a click remembers
+
+A thing can remember something from one click to the next. Say what it is at first in its `state`, change it, and ask about it with `if`:
+
+```holo
+object "Switch" {
+  geometry: "cube"
+  state { on: false }
+  on_click() {
+    state.on = !state.on
+    if (state.on) {
+      this.color = "#ffd166"
+      Lamp.visible = true
+    } else {
+      this.color = "#555555"
+      Lamp.visible = false
+    }
+  }
+}
+```
+
+- It holds words, numbers, and `true` or `false`, and stays of that kind.
+- `state.on` is the thing's own, or the scene's when the thing has none by that name. `Lamp.state.on` is another thing's.
+- `if` can ask with `==`, `!=`, `!`, `&&` and `||`, about a memory or a look, against a plain value.
+- Each thing made with a template remembers for itself.
+- Counting (`state.n + 1`) and sums work in the browser runtime. Studio, Unity and Godot leave such a handler out whole, and name it.
+
 ### Clicks and pointing there
 
-What `on_click`, `on_hover_enter` and `on_hover_exit` do in Studio, they do in the scripts for Unity and Godot too: put a thing somewhere, turn, size, hide or show it, change its colour, glow or opacity, begin an `animate` word or start an animation, and choose by how a thing is now (`this.color = this.color == "#cc3333" ? "#2255cc" : "#cc3333"`).
+What `on_click`, `on_hover_enter` and `on_hover_exit` do in Studio, they do in the scripts for Unity and Godot too: put a thing somewhere, turn, size, hide or show it, change its colour, glow or opacity, begin an `animate` word or start an animation, choose by how a thing is now (`this.color = this.color == "#cc3333" ? "#2255cc" : "#cc3333"`), and remember.
 
 - The game needs a camera that is in use, in Unity the one tagged `MainCamera`. The mouse and a finger both work.
 - A thing is clicked where it is seen. What stands before it hides it. A click on a part counts for the thing it is in, unless the part has its own.

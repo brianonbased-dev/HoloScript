@@ -93,6 +93,22 @@ describe('found on 2026-12-22 while measuring "on top of": words that were passe
   });
 });
 
+describe('what a click remembers', () => {
+  const flip = 'state.on = !state.on\n if (state.on) { this.color = "#2255cc" } else { this.color = "#cc3333" }';
+  const said = (body: string) => notShownNote(readScene(scene(body)).missing);
+  it.each([
+    ['its own', ball(`state { on: false }\n on_click() {\n ${flip}\n }`)],
+    ['the scene\'s', `state { on: false }\n${ball(`on_click() {\n ${flip}\n }`)}`],
+    ['a template\'s', `template "T" {\n geometry: "sphere"\n state { on: false }\n on_click() {\n ${flip}\n }\n}\nobject "Ball" using "T" { position: [0, 1, 0] }`],
+  ])('%s: nothing is missing', (_whose, body) => {
+    expect(said(body)).toBe('');
+  });
+  it('a count is named, and a state machine still is', () => {
+    expect(said(ball('state { n: 0 }\n on_click() {\n state.n = state.n + 1\n this.scale = 2\n }'))).toContain('the way "Ball" asks');
+    expect(said(`${ball()}\nstate "red" { color: "#f00" }`)).toContain('changing from one state to another');
+  });
+});
+
 describe('rule 1: the 33 asks', () => {
   it('are 33: 26 the window gets right and 7 it does not', () => {
     expect(ASKS).toHaveLength(33);
@@ -250,8 +266,9 @@ describe('clicking and pointing (step 3): it reacts, or the page says it does no
     }
   });
   it('every click line in the guide is one that works', () => {
-    const lines = studioGuide().split('\n').filter((l) => /^  on_(?:click|hover)/.test(l));
+    const lines = studioGuide().split('\n').filter((l) => /^  (?:state .*)?on_(?:click|hover)/.test(l));
     expect(lines.length).toBeGreaterThanOrEqual(5);
+    expect(lines.filter((l) => l.includes('state {'))).toHaveLength(1);
     for (const line of lines) {
       // The door's own `animation "open"` is in the guide a few lines above.
       const reading = readScene(scene(`${ball(line)}\nobject "Lamp" { geometry: "cone" }\nobject "Door" { geometry: "cube" animation "open" { property: "rotation.y" from: 0 to: 90 duration: 1 autoplay: true } }`));
