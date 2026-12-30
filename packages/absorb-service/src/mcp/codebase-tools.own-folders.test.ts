@@ -171,3 +171,31 @@ it('does not take uploaded files, or a folder that is gone, for a project', asyn
   fs.rmSync(repo, { recursive: true });
   expect(await refuses('how long do refunds take')).toBe(true);
 }, 60_000);
+
+it.each(['untracked', 'staged'])(
+  'sees each edit, new file and deletion before the first commit (%s)',
+  async (kind) => {
+    git('init', '-q');
+    if (kind === 'staged') git('add', '-A');
+    await absorb();
+    expect(await found('how long do refunds take')).toContain('nine working days');
+
+    // One change at a time: a new or deleted file forces a full scan and would hide a missed edit.
+    write('refunds.md', 'Refunds are paid within four working days.');
+    expect(await refuses('how long do refunds take')).toBe(true);
+    await absorb();
+    expect(await found('how long do refunds take')).toContain('four working days');
+    write('pooling.md', 'The pool keeps seven idle connections open.');
+    await absorb();
+    expect(await found('how many idle connections stay open')).toContain('seven idle');
+    fs.rmSync(path.join(repo, 'pooling.md'));
+    expect(await absorb()).toMatchObject({ graphAuthoritative: true, stats: { totalFiles: 2 } });
+
+    // The first commit, and an edit after it, are picked up as usual.
+    commit();
+    write('refunds.md', 'Refunds are paid within two working days.');
+    await absorb();
+    expect(await found('how long do refunds take')).toContain('two working days');
+  },
+  60_000
+);
