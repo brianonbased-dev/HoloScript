@@ -1,6 +1,6 @@
 # Moving air: a blow dryer, a breath, and a lid on the pot
 
-Status: **wind that carries heat and bends steam and flames is built, and waits for a review; pushing, spinning, the breath and the lid are a plan**, 2026-12-30. Asked for by Joseph: a blow dryer that melts an ice cube and spins it, a person who blows the steam off a pot, and a lid on the pot. It is also the ground that burning, drying and decay will stand on.
+Status: **wind is built up to its spinning, and waits for a review; the breath and the lid are a plan**, 2026-12-30. Asked for by Joseph: a blow dryer that melts an ice cube and spins it, a person who blows the steam off a pot, and a lid on the pot. It is also the ground that burning, drying and decay will stand on.
 
 In a scene today the air is still and dry, and it has one temperature ([heat](./heat.md)). All three ideas need the same thing: air that goes somewhere and carries something. So this is one piece of work in two parts, and not three effects.
 
@@ -29,6 +29,9 @@ object "Dryer" {
 - **How much heat it carries** goes by the rule of Ranz and Marshall for a ball, 0.6 √Re ∛Pr: 3.4 √(speed ÷ size) W/m²K besides still air. It says that a small thing feels wind more, which the rule of thumb above does not. A 4 cm cube gets 76 at 20 m/s.
 - **Air that has slowed down has mixed with the air of the scene** as much, and is that much less warm.
 - **A real dryer** blows about 20 m/s at about 100 °C, not 8 at 60 ([a patent](https://patents.google.com/patent/US11457713), [a measurement](https://arxiv.org/pdf/2603.12640)).
+- **How well a shape catches wind** is put at 1, and 0.5 for a ball. Tables give 0.8 to 1.05 for a cube.
+- **What it turns** gets its corners to a third of the wind's speed at most, as the cups of a wind meter do. That is from memory.
+- **Melting ice holds on with 0.02**, a choice between the 0.002 and 0.1 that were measured ([Journal of Glaciology](https://www.cambridge.org/core/journals/journal-of-glaciology/article/ice-friction-wear-features-and-their-dependence-on-sliding-velocity-and-temperature/BA93FF3B7A4C51829AB743F81C6B505B), [friction of melting ice](https://resolve.cambridge.org/core/services/aop-cambridge-core/content/view/B8BBCAB73AB9199FF126ABD74C888D13/S0260305500010910a.pdf/friction-of-melting-ice.pdf)). Cold ice has 0.05.
 - **It does not touch how a fire burns.** Wind both feeds a fire and cools it, and which wins is not worked out. It leans the flames over and no more.
 - **Gusts** are not in, and Studio says so.
 
@@ -72,6 +75,8 @@ A guess, and the last guess for heat was too low: 250 lines for wind with the pu
 - Air does not flow round things: there is no shelter behind a wall unless it is worked out by a straight line from the wind, which is what is planned.
 - Hot air does not rise by itself, and a room does not get warmer or damper from what is in it.
 - Nothing is lifted, broken or bent by wind. Cloth in the wind is another road that exists already.
+- What is made of parts, and has no shape of its own, is not pushed or turned. A long thing that stands askew in an even wind does not turn into it.
+- What it turns is held back by what it hits, and that is not turned or knocked away by the turning. The pool of a melting thing that slides goes along with it in steps, and leaves no trail.
 - Wind does not go round corners or spread out, and nothing that is blown on blows back on the dryer.
 - A phone has not been measured.
 - The numbers with a link came from a search and its summary; the pages themselves were not opened. They are to be read before the piece that uses them is built.

@@ -295,8 +295,13 @@ function shapeSupport(
       return dotApex >= dotBase ? vec3Add(position, apex) : vec3Add(position, basePoint);
     }
     case 'convex': {
-      // Brute-force search through vertices
       const verts = shape.vertices;
+      if (isTurned(rotation)) {
+        // Looked for as the shape sees it, and turned back.
+        const local = shapeSupport(shape, [0, 0, 0], inverseRotateVector(direction, rotation));
+        return vec3Add(position, rotateVector(local, rotation));
+      }
+      // Brute-force search through vertices
       let bestDot = -Infinity;
       let bestPoint: IVector3 = position;
       for (let i = 0; i < verts.length; i += 3) {
@@ -317,6 +322,10 @@ function shapeSupport(
       return vec3Add(position, norm);
     }
   }
+}
+
+function isTurned(rotation?: IQuaternion): rotation is IQuaternion {
+  return !!rotation && (rotation[0] !== 0 || rotation[1] !== 0 || rotation[2] !== 0);
 }
 
 /** What bumping reads of a body, or of one solid piece of it. `whole` is the middle of the body a piece is in. */
@@ -2296,9 +2305,16 @@ export class PhysicsWorldImpl implements IPhysicsWorld {
         halfExtents = [body.shape.radius, body.shape.height / 2, body.shape.radius];
         break;
       case 'convex': {
-        // The points shapeSupport reads, as it reads them (not turned by the body). They need not
-        // sit evenly about the body's centre, so these bounds are returned as they are.
-        const { min, max } = convexBounds(body.shape.vertices);
+        // The points shapeSupport reads. They need not sit evenly about the body's centre, so these
+        // bounds are returned as they are. Turned, the box round them is turned, and that has a box.
+        let { min, max } = convexBounds(body.shape.vertices);
+        if (isTurned(body.rotation)) {
+          const middle = rotateVector(vec3Scale(vec3Add(min, max), 0.5), body.rotation);
+          const half = vec3Scale(vec3Sub(max, min), 0.5);
+          const sides = ([[half[0], 0, 0], [0, half[1], 0], [0, 0, half[2]]] as IVector3[]).map((side) => rotateVector(side, body.rotation));
+          const wide = [0, 1, 2].map((i) => sides.reduce((sum, side) => sum + Math.abs(side[i]), 0)) as IVector3;
+          [min, max] = [vec3Sub(middle, wide), vec3Add(middle, wide)];
+        }
         return {
           min: [pos[0] + min[0], pos[1] + min[1], pos[2] + min[2]],
           max: [pos[0] + max[0], pos[1] + max[1], pos[2] + max[2]],
