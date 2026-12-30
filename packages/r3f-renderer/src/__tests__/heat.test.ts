@@ -41,7 +41,7 @@ const joules = (mass: number, each: number, by: number) => mass * each * by;
 
 describe('the words', () => {
   it('how warm a thing is, and that it stays so, come through', () => {
-    expect(warmthOf(propsOf('temperature: 400 stays_at: true material: "steel"'))).toEqual({ temperature: 400, stays: true, conductivity: 50, holds: 7850 * 490 });
+    expect(warmthOf(propsOf('temperature: 400 stays_at: true material: "steel"'))).toEqual({ temperature: 400, stays: true, glows: true, conductivity: 50, holds: 7850 * 490 });
     expect(warmthOf(propsOf('temperature: -5'))).toMatchObject({ temperature: -5, stays: false });
     expect(warmthOf(propsOf(''))).toMatchObject({ temperature: null, stays: false });
   });
@@ -268,6 +268,40 @@ describe('the glow', () => {
     const heat = run(scene(cube), 0.1);
     heat.stop();
     expect(lightOf(cube).getHex()).toBe(0);
+  });
+  // A flame has its colour from what burns in it. The glow here is that of something solid.
+  describe('a flame keeps its own colour', () => {
+    const flame = (words = '', p: Three = [0, 1, 0]) => thing(`color: "#2266ff" temperature: 1400 stays_at: true ${words}`, p, CUBE);
+    const BLUE = [0, 0.2, 1];
+    it.each(['', '@glowing', 'emissive: "#2266ff"', 'material: "glowing"'])('said as: %s', (words) => {
+      const one = flame(words);
+      lightOf(one).fromArray(BLUE);
+      const heat = run(scene(one), 0.5);
+      expect(lightOf(one).toArray()).toEqual(BLUE);
+      expect((one.material as MeshPhysicalMaterial).userData.glows).toBeUndefined();
+      expect(heat.of(one)).toBe(1400);
+    });
+    it('and heats what it touches, which does glow', () => {
+      const [fire, steel] = [flame(), thing('material: "steel"', [CUBE[0], 1, 0], CUBE)];
+      lightOf(fire).fromArray(BLUE);
+      const heat = run(scene(fire, steel), 20, { temperature: 20, clock: 600 });
+      expect(heat.of(steel)).toBeGreaterThan(600);
+      expect(lightOf(steel).r).toBeGreaterThan(0);
+      expect(lightOf(fire).toArray()).toEqual(BLUE);
+    });
+    it('also as a part of something made of steel', () => {
+      const node = compile('object "Torch" { material: "steel" object "Pole" { geometry: "box" } object "Flame" { geometry: "sphere" color: "#2266ff" temperature: 1400 } }');
+      const says = (name: string) => warmthOf(all(node).find(({ props, id }) => id === name || props.name === name)!.props).glows;
+      expect(says('Flame')).toBe(false);
+    });
+    it('steel that is no longer said to be steel stops glowing', () => {
+      const cube = hot(900, 'stays_at: true');
+      const heat = run(scene(cube), 0.1);
+      expect(lightOf(cube).r).toBeGreaterThan(0);
+      cube.userData.warmth = warmthOf(propsOf('temperature: 900 stays_at: true'));
+      run(scene(cube), 0.5, AIR, heat);
+      expect(lightOf(cube).getHex()).toBe(0);
+    });
   });
   it('a thing taken away while it glows, whose surface went first, is let go of', () => {
     const cube = hot(900);

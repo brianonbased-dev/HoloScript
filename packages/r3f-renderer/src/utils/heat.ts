@@ -1,6 +1,7 @@
 /**
  * Things have a temperature. What touches evens out, everything goes towards the warmth of the
- * air, and what is very hot glows. Read from the words the compiler keeps:
+ * air, and what is said to be of something glows when it is very hot. Read from the words the
+ * compiler keeps:
  *
  *   `temperature: 400`   how warm it is when the scene opens, in °C
  *   `stays_at: true`     it keeps that temperature, as a stove does
@@ -27,6 +28,8 @@ export interface Warmth {
   conductivity: number;
   /** Joules that warm a cubic metre of it by a degree. */
   holds: number;
+  /** Said to be of something, so it glows as that does. A flame has a colour of its own, and keeps it. */
+  glows: boolean;
 }
 
 /** What says nothing of what it is made of takes heat as a plastic does. */
@@ -63,6 +66,7 @@ export function warmthOf(props: Record<string, unknown>): Warmth {
     stays: props.stays_at === true,
     conductivity: between(made.conductivity, 0.001, 5000, PLAIN.conductivity),
     holds: between(made.density, 1, 30_000, PLAIN.density) * between(made.specificHeat, 1, 20_000, PLAIN.specificHeat),
+    glows: !!props.madeOf,
   };
 }
 
@@ -208,7 +212,7 @@ export class Heat {
   private show(one: Warm): void {
     const surface = one.mesh.material as MeshPhysicalMaterial;
     if (!surface.emissive) return;
-    if (one.now <= DARK) return this.dim(one);
+    if (one.now <= DARK || !one.glows) return this.dim(one);
     // A light it was given by somebody else since is its own from now on.
     if (!one.given?.equals(surface.emissive)) one.own = surface.emissive.clone().multiplyScalar(surface.emissiveIntensity);
     one.given = glowOf(one.now).add(one.own!);
