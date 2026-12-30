@@ -1,14 +1,12 @@
 /**
- * Steam over what boils: soft white puffs that rise, spread and thin out. They are only a look. How
- * much there is of them says nothing, and they warm nothing.
+ * Steam over what boils and flames over what burns: soft round puffs that rise. They are only a look.
+ * How much there is of them says nothing.
  */
-import { Box3, DataTexture, LinearFilter, Sprite, SpriteMaterial, Vector3, type Group, type Mesh } from 'three';
+import { Box3, Color, DataTexture, LinearFilter, Sprite, SpriteMaterial, Vector3, type Group, type Mesh } from 'three';
 
 const PUFFS = 12;
-/** How long one can be seen, in seconds, and how high it gets in that time, in metres. */
-const LASTS = 2.2;
-const RISES = 0.35;
-const THICK = 0.5;
+/** No more things than this have puffs at once: each puff is a drawing step of its own. */
+const MOST = 16;
 const SIDE = 32;
 
 /** White, thick in the middle and nothing at the edge. */
@@ -24,25 +22,45 @@ function softRound(): DataTexture {
   return texture;
 }
 
-export class Steam {
+interface Look {
+  /** How long one can be seen, in seconds, and how high it gets in that time, in metres. */
+  lasts: number;
+  rises: number;
+  thick: number;
+  /** How wide it is, new and old, next to what it rises from. */
+  wide: [number, number];
+  /** How much higher than wide each is. */
+  tall: number;
+  colour: [string, string];
+}
+export const STEAM: Look = { lasts: 2.2, rises: 0.35, thick: 0.5, wide: [0.7, 1.7], tall: 1, colour: ['#ffffff', '#ffffff'] };
+export const FLAME: Look = { lasts: 0.6, rises: 0.08, thick: 1.4, wide: [0.85, 0.2], tall: 2.4, colour: ['#ffd76a', '#f04a08'] };
+const wideOf = ({ min, max }: Box3) => Math.min(Math.sqrt((max.x - min.x) * (max.z - min.z)), 1);
+/** How high they stand over a thing. */
+export const highOf = (look: Look, box: Box3) => look.rises + wideOf(box);
+
+export class Puffs {
   private time = 0;
   private puffs = new Map<Mesh, Sprite[]>();
   private box = new Box3();
-  /** One for each age, shared by all that boils. */
+  /** One for each age, shared by all of them. */
   private looks: SpriteMaterial[] = [];
 
-  /** These boil now, and nothing else does. */
-  over(boiling: Mesh[], group: Group): void {
+  constructor(private readonly look: Look) {}
+
+  /** Over these now, and over nothing else. */
+  over(all: Mesh[], group: Group): void {
+    const these = all.slice(0, MOST);
     for (const [mesh, puffs] of this.puffs) {
-      if (boiling.includes(mesh)) continue;
+      if (these.includes(mesh)) continue;
       group.remove(...puffs);
       this.puffs.delete(mesh);
     }
-    if (boiling.length && !this.looks.length) {
+    if (these.length && !this.looks.length) {
       const map = softRound();
       this.looks = Array.from({ length: PUFFS }, () => new SpriteMaterial({ map, transparent: true, depthWrite: false }));
     }
-    for (const mesh of boiling) {
+    for (const mesh of these) {
       if (this.puffs.has(mesh)) continue;
       const puffs = this.looks.map((look) => Object.assign(new Sprite(look), { raycast: () => undefined }));
       this.puffs.set(mesh, puffs);
@@ -57,21 +75,24 @@ export class Steam {
 
   rise(seconds: number): void {
     this.time += seconds;
+    const { lasts, thick, wide, tall, colour } = this.look;
+    const [young, old] = colour.map((said) => new Color(said));
     const ages = this.looks.map((look, i) => {
-      const age = (this.time / LASTS + i / PUFFS) % 1;
-      look.opacity = THICK * Math.min(1, age * 6) * (1 - age);
+      const age = (this.time / lasts + i / PUFFS) % 1;
+      look.opacity = Math.min(1, thick * Math.min(1, age * 6) * (1 - age));
+      look.color.copy(young).lerp(old, age);
       return age;
     });
     for (const [mesh, puffs] of this.puffs) {
-      const { min, max } = this.box.setFromObject(mesh);
-      const middle = this.box.getCenter(new Vector3());
-      const wide = Math.min(max.x - min.x, max.z - min.z, 1);
+      const box = this.box.setFromObject(mesh);
+      const [middle, size] = [box.getCenter(new Vector3()), box.getSize(new Vector3())];
       puffs.forEach((puff, i) => {
         // Each time round it leaves from another place on the surface.
-        const turn = i * 2.4 + Math.floor(this.time / LASTS + i / PUFFS) * 1.7;
-        const out = wide * 0.25 * (1 + ages[i]);
-        puff.position.set(middle.x + Math.cos(turn) * out, max.y + ages[i] * (RISES + wide), middle.z + Math.sin(turn) * out);
-        puff.scale.setScalar(wide * (0.7 + ages[i]));
+        const turn = i * 2.4 + Math.floor(this.time / lasts + i / PUFFS) * 1.7;
+        const out = 0.25 * (1 + ages[i]);
+        puff.position.set(middle.x + Math.cos(turn) * out * Math.min(size.x, 1), box.max.y + ages[i] * highOf(this.look, box), middle.z + Math.sin(turn) * out * Math.min(size.z, 1));
+        const across = wideOf(box) * (wide[0] + (wide[1] - wide[0]) * ages[i]);
+        puff.scale.set(across, across * tall, 1);
       });
     }
   }

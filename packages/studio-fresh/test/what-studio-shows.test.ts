@@ -484,7 +484,7 @@ describe('being warm', () => {
   });
   it('the house AI is told, and told what does not happen', () => {
     expect(studioGuide()).toMatch(/only if the request is about heat: temperature: 400/);
-    expect(studioGuide()).toMatch(/Ice at 0, gold and copper melt.*"water" boils away at 100 and steams.*Nothing else melts or boils, and nothing burns/);
+    expect(studioGuide()).toMatch(/Ice at 0, gold and copper melt.*"water" boils away at 100 and steams.*Wood above 350 burns.*Nothing else melts, boils or burns/);
   });
 });
 

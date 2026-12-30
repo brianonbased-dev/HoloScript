@@ -58,8 +58,8 @@ describe('melting', () => {
     const heat = run(scene(over), 7200, new Heat(), { temperature: at + 200, clock: 60 });
     expect(heat.left(over)).toBeLessThan(1);
   });
-  it('steel, wood and glass do not', () => {
-    for (const stuff of ['steel', 'wood', 'glass']) {
+  it('steel, plastic and glass do not', () => {
+    for (const stuff of ['steel', 'plastic', 'glass']) {
       const one = thing(`material: "${stuff}" temperature: 2000`, [0, 1, 0], CUBE);
       const heat = run(scene(one), 600);
       expect([heat.left(one), wide(one).toFixed(4), heat.group.children.length]).toEqual([1, '0.0300', 0]);

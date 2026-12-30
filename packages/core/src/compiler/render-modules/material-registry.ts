@@ -20,6 +20,14 @@ export interface Boils {
   readonly takes: number;
 }
 
+/** How it burns away, in air. */
+export interface Burns {
+  /** From this many °C on its surface, with a flame near. */
+  readonly at: number;
+  /** Metres that go from every side in a second. */
+  readonly eats: number;
+}
+
 /** How a solid turns to liquid. */
 export interface Melts {
   /** In °C. */
@@ -54,6 +62,8 @@ export interface Material {
   readonly melts?: Melts;
   /** For a liquid. */
   readonly boils?: Boils;
+  /** Absent for what does not burn, or is not known to. */
+  readonly burns?: Burns;
   /** Relative hardness 0..1 (Mohs-ish, normalized). */
   readonly hardness: number;
   // ── render ("paint the window") ──────────────────────────────────────────────
@@ -134,6 +144,7 @@ const MATERIALS: Record<string, Material> = {
     youngsModulus: 1.1e10,
     conductivity: 0.15,
     specificHeat: 1700,
+    burns: { at: 350, eats: 0.65e-3 / 60 },
     hardness: 0.6,
     albedo: [0.42, 0.28, 0.14],
     roughness: 0.78,

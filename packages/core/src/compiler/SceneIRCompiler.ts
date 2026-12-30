@@ -3621,8 +3621,8 @@ export class SceneIRCompiler {
           const currentMaterialProps = (props.materialProps || {}) as Record<string, unknown>;
           // What it is made of, for whoever draws it to work out its weight, bounce, grip and warmth.
           const { material, defaulted } = resolveMaterial((value as { preset?: unknown } | null)?.preset ?? value);
-          const { name, density, restitution, friction, youngsModulus, conductivity, specificHeat, melts, boils } = material;
-          if (!defaulted) props.madeOf = { name, density, restitution, friction, youngsModulus, conductivity, specificHeat, ...(melts && { melts }), ...(boils && { boils }) };
+          const { name, density, restitution, friction, youngsModulus, conductivity, specificHeat, melts, boils, burns } = material;
+          if (!defaulted) props.madeOf = { name, density, restitution, friction, youngsModulus, conductivity, specificHeat, ...(melts && { melts }), ...(boils && { boils }), ...(burns && { burns }) };
           const own = typeof value === 'string' ? this._sceneMaterials.get(value) : undefined;
           if (own) {
             props.materialProps = { ...own, ...currentMaterialProps };
