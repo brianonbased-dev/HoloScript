@@ -79,7 +79,7 @@ function generateCubeVertices(size) {
 }
 function generatePlaneVertices(width, depth) {
   const x = width / 2, z = depth / 2;
-  return new Float32Array([-x,0,-z,0,1,0, x,0,-z,0,1,0, x,0,z,0,1,0, -x,0,-z,0,1,0, x,0,z,0,1,0, -x,0,z,0,1,0]);
+  return new Float32Array([-x,0,-z,0,1,0, x,0,z,0,1,0, x,0,-z,0,1,0, -x,0,-z,0,1,0, -x,0,z,0,1,0, x,0,z,0,1,0]);
 }
 function generateSphereVertices(radius, lat, lon) {
   const rings = Math.max(3, lat | 0), segs = Math.max(3, lon | 0); const out = [];
@@ -90,7 +90,7 @@ function generateSphereVertices(radius, lat, lon) {
   };
   for (let ri = 0; ri < rings; ri++) { for (let si = 0; si < segs; si++) {
     const a = P(ri, si), b = P(ri + 1, si), c = P(ri + 1, si + 1), d = P(ri, si + 1);
-    out.push(...a, ...b, ...c, ...a, ...c, ...d);
+    out.push(...a, ...c, ...b, ...a, ...d, ...c);
   } } return new Float32Array(out);
 }
 function generateCylinderVertices(radius, height, segments) {
@@ -100,9 +100,9 @@ function generateCylinderVertices(radius, height, segments) {
     const c0 = Math.cos(t0), s0 = Math.sin(t0), c1 = Math.cos(t1), s1 = Math.sin(t1);
     const b0 = [radius*c0, -hy, radius*s0, c0, 0, s0], t0v = [radius*c0, hy, radius*s0, c0, 0, s0];
     const b1 = [radius*c1, -hy, radius*s1, c1, 0, s1], t1v = [radius*c1, hy, radius*s1, c1, 0, s1];
-    out.push(...b0, ...b1, ...t1v, ...b0, ...t1v, ...t0v);
-    out.push(0, hy, 0, 0, 1, 0, radius*c0, hy, radius*s0, 0, 1, 0, radius*c1, hy, radius*s1, 0, 1, 0);
-    out.push(0, -hy, 0, 0, -1, 0, radius*c1, -hy, radius*s1, 0, -1, 0, radius*c0, -hy, radius*s0, 0, -1, 0);
+    out.push(...b0, ...t1v, ...b1, ...b0, ...t0v, ...t1v);
+    out.push(0, hy, 0, 0, 1, 0, radius*c1, hy, radius*s1, 0, 1, 0, radius*c0, hy, radius*s0, 0, 1, 0);
+    out.push(0, -hy, 0, 0, -1, 0, radius*c0, -hy, radius*s0, 0, -1, 0, radius*c1, -hy, radius*s1, 0, -1, 0);
   } return new Float32Array(out);
 }
 function generateConeVertices(radius, height, segments) {
@@ -112,9 +112,9 @@ function generateConeVertices(radius, height, segments) {
     const t0 = 2*Math.PI*i/segs, t1 = 2*Math.PI*(i+1)/segs;
     const c0 = Math.cos(t0), s0 = Math.sin(t0), c1 = Math.cos(t1), s1 = Math.sin(t1);
     out.push(0, hy, 0, (c0+c1)*0.5*nyx, ny, (s0+s1)*0.5*nyx);
-    out.push(radius*c0, -hy, radius*s0, c0*nyx, ny, s0*nyx);
     out.push(radius*c1, -hy, radius*s1, c1*nyx, ny, s1*nyx);
-    out.push(0, -hy, 0, 0, -1, 0, radius*c1, -hy, radius*s1, 0, -1, 0, radius*c0, -hy, radius*s0, 0, -1, 0);
+    out.push(radius*c0, -hy, radius*s0, c0*nyx, ny, s0*nyx);
+    out.push(0, -hy, 0, 0, -1, 0, radius*c0, -hy, radius*s0, 0, -1, 0, radius*c1, -hy, radius*s1, 0, -1, 0);
   } return new Float32Array(out);
 }
 function generateTorusVertices(radius, tube, radial, tubular) {
@@ -127,7 +127,7 @@ function generateTorusVertices(radius, tube, radial, tubular) {
   };
   for (let ri = 0; ri < R; ri++) { for (let ti = 0; ti < T; ti++) {
     const a = P(ri, ti), b = P(ri + 1, ti), c = P(ri + 1, ti + 1), d = P(ri, ti + 1);
-    out.push(...a, ...b, ...c, ...a, ...c, ...d);
+    out.push(...a, ...c, ...b, ...a, ...d, ...c);
   } } return new Float32Array(out);
 }
 
