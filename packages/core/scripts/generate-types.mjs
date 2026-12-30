@@ -1080,6 +1080,9 @@ export interface GLTFPipelineOptions {
   embedTextures?: boolean;
   generator?: string;
   copyright?: string;
+  textureData?: Record<string, Uint8Array>;
+  /** The 3D models the scene names, by the name it gives them. */
+  modelData?: Record<string, Uint8Array>;
 }
 
 export interface GLTFExportResult {
@@ -1087,6 +1090,7 @@ export interface GLTFExportResult {
   json?: object;
   buffer?: Uint8Array;
   stats: GLTFExportStats;
+  warnings?: string[];
 }
 
 export interface GLTFExportStats {
@@ -1149,6 +1153,8 @@ export interface USDZPipelineOptions {
   exportMaterials?: boolean;
   defaultMaterial?: string;
   textureData?: Record<string, Uint8Array>;
+  /** The 3D models the scene names, by the name it gives them. */
+  modelData?: Record<string, Uint8Array>;
 }
 
 export interface USDMaterial {
@@ -1207,6 +1213,7 @@ export class USDZPipeline {
   constructor(options?: USDZPipelineOptions);
   generateUSDA(composition: HoloComposition): string;
   generateUSDZ(composition: HoloComposition): Uint8Array;
+  warnings: string[];
 }
 
 export function generateUSDA(composition: HoloComposition, options?: USDZPipelineOptions): string;
@@ -6661,8 +6668,10 @@ export function filterCompositionForPlatform(composition: any, platform: string)
 export function matchesPlatformConstraint(constraint: any, target: CompilePlatformTarget): boolean;
 export function normalizePlatformName(name: string): string;
 
-export class USDZPipeline { [key: string]: any; }
+export class USDZPipeline { constructor(options?: USDZPipelineOptions); [key: string]: any; }
 export interface USDZPipelineOptions { [key: string]: any; }
+export function modelFile(thing: { properties?: unknown }): string | undefined;
+export function modelFiles(scene: object): string[];
 
 export interface QuantumAtom {
   symbol: string;

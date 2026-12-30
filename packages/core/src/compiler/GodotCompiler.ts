@@ -77,7 +77,7 @@ import {
   inputToGodot,
 } from './DomainBlockCompilerMixin';
 import { sizeToTakeBack, sizesItsParts } from './SceneParts';
-import { drawsNothing, isHidden, shapeName } from './SceneShapes';
+import { drawsNothing, isHidden, modelFile, modelPath, shapeName } from './SceneShapes';
 import { eachCorner, otherShape } from './unitShapes';
 
 export interface GodotCompilerOptions {
@@ -443,7 +443,8 @@ export class GodotCompiler extends CompilerBase {
     const roundCapsule =
       (geometry || meshType) === 'capsule' ? this.sizeOfRoundCapsule(obj) : undefined;
     const isText = meshType === 'text' || geometry === 'text';
-    const isModel = !!this.findObjProp(obj, 'model') || !!this.findObjProp(obj, 'src');
+    const file = modelFile(obj);
+    const isModel = !!file || !!this.findObjProp(obj, 'model') || !!this.findObjProp(obj, 'src');
     const isSparkles = meshType === 'sparkles';
     const nothing = drawsNothing(obj);
     const hasPhysics = obj.traits?.some((t) => t.name === 'physics' || t.name === 'grabbable');
@@ -470,8 +471,14 @@ export class GodotCompiler extends CompilerBase {
       const color = this.findObjProp(obj, 'color');
       if (color) this.emit(`${varName}.modulate = ${this.toColor(color)}`);
     } else if (isModel) {
-      const src = this.findObjProp(obj, 'model') || this.findObjProp(obj, 'src');
-      this.emit(`var ${varName} = load("res://models/${src}.glb").instantiate()`);
+      const src = file ?? `${this.findObjProp(obj, 'model') || this.findObjProp(obj, 'src')}.glb`;
+      const path = `res://models/${this.escapeStringValue(modelPath(src), 'GDScript')}`;
+      this.emit(
+        `var ${varName} = load("${path}").instantiate() if ResourceLoader.exists("${path}") else Node3D.new()`
+      );
+      this.emit(
+        `if not ResourceLoader.exists("${path}"): push_warning("The 3D model ${path} is not in this project")`
+      );
     } else if (isSparkles) {
       this.emit(`var ${varName} = GPUParticles3D.new()`);
     } else if (nothing) {

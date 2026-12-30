@@ -71,7 +71,8 @@ import {
   type Rest,
 } from './SceneClips';
 import { planeLiesFlat } from './ScenePlaces';
-import { drawsNothing, isHidden, shapeName } from './SceneShapes';
+import { PlacedModel, readModelFile, type ModelTables } from './gltf/model-files';
+import { drawsNothing, isHidden, modelFile, shapeName } from './SceneShapes';
 import { otherShape, planeShape, ROUND_SHAPES, scaledShape } from './unitShapes';
 
 // OOM fix: Pre-allocation reduced from 10K to 0 (demand-allocated).
@@ -115,6 +116,11 @@ export interface GLTFPipelineOptions {
   embedTextures?: boolean;
   /** Pre-loaded texture image data keyed by path/name (PNG or JPEG bytes) */
   textureData?: Record<string, Uint8Array>;
+  /**
+   * The 3D models the scene names, by the name it gives them (`modelFiles`): the bytes of a .glb, or
+   * of a .gltf that holds its own data. One that is not here is left out, and `warnings` says so.
+   */
+  modelData?: Record<string, Uint8Array>;
   /** Generator string for metadata */
   generator?: string;
   /** Copyright string */
@@ -639,6 +645,7 @@ export class GLTFPipeline extends CompilerBase {
       dedupe: options.dedupe ?? true,
       embedTextures: options.embedTextures ?? true,
       textureData: options.textureData ?? {},
+      modelData: options.modelData ?? {},
       generator: options.generator ?? 'HoloScript GLTFPipeline v1.0.0',
       copyright: options.copyright ?? '',
       creatureJoints: options.creatureJoints ?? false,
@@ -1088,6 +1095,9 @@ export class GLTFPipeline extends CompilerBase {
       this.skinMeshes(sourceNodeCount);
     }
 
+    // Last, so that a model stays as its maker made it.
+    this.placeModels();
+
     // Create buffer
     const buffer = this.bufferData.slice(0, this.bufferByteLength);
 
@@ -1108,6 +1118,7 @@ export class GLTFPipeline extends CompilerBase {
       return {
         binary,
         stats: { ...this.stats },
+        ...(this.warnings.length > 0 && { warnings: this.warnings }),
       };
     } else {
       this.stats.fileSizeBytes = JSON.stringify(gltf).length + buffer.byteLength;
@@ -1116,6 +1127,7 @@ export class GLTFPipeline extends CompilerBase {
         json: gltf,
         buffer,
         stats: { ...this.stats },
+        ...(this.warnings.length > 0 && { warnings: this.warnings }),
       };
     }
   }
@@ -1133,6 +1145,10 @@ export class GLTFPipeline extends CompilerBase {
     this.scenes = [];
     this.animations = [];
     this.moving = [];
+    this._skins = [];
+    this.toPlace = [];
+    this.placed.clear();
+    this.warnings = [];
     this.materialMap.clear();
     this.images = [];
     this.textures = [];
@@ -1223,6 +1239,81 @@ export class GLTFPipeline extends CompilerBase {
   /**
    * Process a single object
    */
+  /** The things whose shape is in a file of its own. */
+  private toPlace: { node: number; name: string; file: string }[] = [];
+  private placed = new Map<string, PlacedModel | undefined>();
+  private warnings: string[] = [];
+
+  private placeModels(): void {
+    const [nodes, animations] = [this.nodes.length, this.animations.length];
+    for (const { node, name, file } of this.toPlace) {
+      const model = this.modelOf(file);
+      if (!model) continue;
+      const parts = model.place(
+        name,
+        this.nodes as unknown as Record<string, unknown>[],
+        this._skins as unknown as Record<string, unknown>[],
+        this.animations as unknown as Record<string, unknown>[]
+      );
+      const holder = this.nodes[node];
+      if (parts.length > 0) holder.children = [...(holder.children ?? []), ...parts];
+    }
+    this.stats.nodeCount += this.nodes.length - nodes;
+    this.stats.animationCount += this.animations.length - animations;
+  }
+
+  private modelOf(file: string): PlacedModel | undefined {
+    if (this.placed.has(file)) return this.placed.get(file);
+    let model: PlacedModel | undefined;
+    try {
+      const data = this.options.modelData[file];
+      if (!data) throw new Error('it was not found');
+      const lights = [...this.placed.values()].reduce((n, one) => n + (one?.lights.length ?? 0), 0);
+      const [meshes, materials, textures] = [this.meshes, this.materials, this.textures].map(
+        (all) => all.length
+      );
+      const tables = {
+        accessors: this.accessors,
+        bufferViews: this.bufferViews,
+        images: this.images,
+        samplers: this.samplers,
+        textures: this.textures,
+        materials: this.materials,
+        meshes: this.meshes,
+      };
+      model = new PlacedModel(
+        readModelFile(data),
+        tables as unknown as ModelTables,
+        lights,
+        (bytes) => {
+          this.padBuffer(4);
+          const start = this.bufferByteLength;
+          this.appendToBuffer(bytes);
+          this.padBuffer(4);
+          return start;
+        }
+      );
+      for (const { primitives } of this.meshes.slice(meshes)) {
+        for (const { attributes, indices } of primitives) {
+          const corners = this.accessors[attributes.POSITION]?.count ?? 0;
+          this.stats.totalVertices += corners;
+          this.stats.totalTriangles += Math.floor(
+            (indices === undefined ? corners : this.accessors[indices].count) / 3
+          );
+        }
+      }
+      this.stats.meshCount += this.meshes.length - meshes;
+      this.stats.materialCount += this.materials.length - materials;
+      this.stats.textureCount += this.textures.length - textures;
+    } catch (error) {
+      this.warnings.push(
+        `The 3D model "${file}" is not in the exported file: ${(error as Error).message}.`
+      );
+    }
+    this.placed.set(file, model);
+    return model;
+  }
+
   /** Whether what is being written is in a thing that is hidden. */
   private hidden = false;
 
@@ -1234,8 +1325,9 @@ export class GLTFPipeline extends CompilerBase {
     // The size is in the shape, but on the node when it changes or its parts are to have it too.
     const scaleParts = this.findProp(object, 'scale_parts');
     const moves = readMoves(object);
+    const file = modelFile(object);
     const sizeOnNode =
-      (!!object.children?.length && sizesItsParts(scaleParts)) || changes(moves, 'scale');
+      !!file || (!!object.children?.length && sizesItsParts(scaleParts)) || changes(moves, 'scale');
     const own: [number, number, number] = sizeOnNode ? [1, 1, 1] : scale;
 
     // Determine geometry type from properties
@@ -1253,6 +1345,8 @@ export class GLTFPipeline extends CompilerBase {
     this.hidden ||= isHidden(object);
     if (this.hidden || drawsNothing(object)) {
       // Only what is in it is seen, if that.
+    } else if (file) {
+      // Its shape is put in when all else is made (placeModels).
     } else if (other) {
       const shape = scaledShape(other, own);
       meshIndex = this.createPrimitiveMesh(object.name, shapeType, shape, object);
@@ -1307,9 +1401,11 @@ export class GLTFPipeline extends CompilerBase {
       }
       if (childIndices.length > 0) node.children = childIndices;
     }
+    const shown = !this.hidden;
     this.hidden = inHidden;
 
     const nodeIndex = this.nodes.length;
+    if (file && shown) this.toPlace.push({ node: nodeIndex, name: object.name, file });
     this.nodes.push(node);
     this.stats.nodeCount++;
     if (moves) {
@@ -2576,7 +2672,21 @@ export class GLTFPipeline extends CompilerBase {
     };
 
     // Auto-collect all extensions (KHR material extensions + MSFT_lod + etc.)
+    const models = [...this.placed.values()].filter((model) => model !== undefined);
+    const lights = models.flatMap((model) => model.lights);
+    if (lights.length > 0) gltf.extensions = { KHR_lights_punctual: { lights } };
     declareExtensions(gltf as Record<string, unknown>);
+    for (const [key, theirs] of [
+      ['extensionsUsed', models.flatMap(({ used }) => used)],
+      ['extensionsRequired', models.flatMap(({ required }) => required)],
+    ] as const) {
+      const all = new Set([...((gltf[key] as string[]) ?? []), ...theirs]);
+      if (all.size > 0) gltf[key] = [...all];
+    }
+    const makers = new Set([this.options.copyright, ...models.map((model) => model.copyright)]);
+    makers.delete('');
+    makers.delete(undefined);
+    if (makers.size > 0) (gltf.asset as Record<string, unknown>).copyright = [...makers].join('; ');
 
     // For gltf format, add URI to buffer
     if (this.options.format === 'gltf') {

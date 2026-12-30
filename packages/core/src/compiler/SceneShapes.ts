@@ -116,3 +116,35 @@ export function shapeName(word: unknown): string {
     .toLowerCase();
   return SAME_SHAPE.get(name) ?? name;
 }
+
+const MODEL_ENDING = /\.(glb|gltf|vrm|usdz|usdc|usda|usd|reality|fbx|obj|stl)$/i;
+
+/**
+ * The file its shape comes from, as the scene writes it: `model: "temple.glb"`, or `src`, `source`,
+ * `geometry` or `mesh`. A `model` with no such ending can be another thing: a language model, say.
+ */
+export function modelFile(thing: Thing): string | undefined {
+  const words = new Map(said(thing).map(({ key, value }) => [key, value]));
+  return ['model', 'src', 'source', 'geometry', 'mesh']
+    .map((key) => words.get(key))
+    .find((file): file is string => typeof file === 'string' && MODEL_ENDING.test(file.trim()))
+    ?.trim();
+}
+
+/** Every file that the shapes of a scene come from, each once. */
+export function modelFiles(scene: object): string[] {
+  const files = new Set<string>();
+  const look = (thing: Thing) => {
+    const file = modelFile(thing);
+    if (file) files.add(file);
+    const { objects, spatialGroups, groups, children } = thing as Record<string, unknown>;
+    for (const parts of [objects, spatialGroups, groups, children])
+      if (Array.isArray(parts)) (parts as Thing[]).forEach(look);
+  };
+  look(scene as Thing);
+  return [...files];
+}
+
+/** Where a game engine looks for it: in its own `models` folder, whatever the scene calls that. */
+export const modelPath = (file: string): string =>
+  file.replace(/^\.?\/+/, '').replace(/^models?\//i, '');

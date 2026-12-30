@@ -85,7 +85,7 @@ import {
   type CompilePlatformTarget,
 } from './PlatformConditionalCompilerMixin';
 import { sizeToTakeBack } from './SceneParts';
-import { drawsNothing, isHidden, shapeName } from './SceneShapes';
+import { drawsNothing, isHidden, modelFile, modelPath, shapeName } from './SceneShapes';
 import type { GeometryData } from './ProceduralGeometry';
 import { otherShape, ROUND_SHAPES } from './unitShapes';
 
@@ -508,7 +508,9 @@ export class UnityCompiler extends CompilerBase {
       'cube';
     const isText = meshType === 'text';
     const isSparkles = meshType === 'sparkles';
+    const file = modelFile(obj);
     const isModel =
+      !!file ||
       meshType === 'model' ||
       !!this.findObjProp(obj, 'model') ||
       !!this.findObjProp(obj, 'src') ||
@@ -532,11 +534,20 @@ export class UnityCompiler extends CompilerBase {
       if (color) this.emit(`${varName}TM.color = ${this.toColor(color)};`);
     } else if (isModel) {
       const src =
+        file ||
         this.findObjProp(obj, 'model') ||
         this.findObjProp(obj, 'src') ||
         this.findObjProp(obj, 'source');
       if (src) {
-        this.emit(`var ${varName}GO = Instantiate(Resources.Load<GameObject>("Models/${src}"));`);
+        // Unity's own names for what is in Resources have no ending.
+        const path = `Models/${this.escapeStringValue(modelPath(String(src)).replace(file ? /\.\w+$/ : '', ''), 'CSharp')}`;
+        const found = `Resources.Load<GameObject>("${path}")`;
+        this.emit(
+          `var ${varName}GO = ${found} != null ? Instantiate(${found}) : new GameObject();`
+        );
+        this.emit(
+          `if (${found} == null) Debug.LogWarning("The 3D model Resources/${path} is not in this project");`
+        );
       } else {
         this.emit(`// WARNING: geometry "model" without source — placeholder cube`);
         this.emit(`var ${varName}GO = GameObject.CreatePrimitive(PrimitiveType.Cube);`);

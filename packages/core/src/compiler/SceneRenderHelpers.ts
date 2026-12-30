@@ -50,4 +50,4 @@ export {
 export { cutThing } from './CutShape';
 export { planeLiesFlat } from './ScenePlaces';
 export { sizesItsParts, takenBack } from './SceneParts';
-export { drawsNothing, shapeName } from './SceneShapes';
+export { drawsNothing, modelFile, shapeName } from './SceneShapes';

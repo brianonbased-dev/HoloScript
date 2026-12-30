@@ -95,6 +95,28 @@ These draw nothing, in every target. What is in them is drawn all the same, but 
 A shape word a target does not know comes out as a box, or not at all in a glTF file. Studio tells you
 when it does that.
 
+### 3D models
+
+A thing can have its shape from a file of its own. All of these name one:
+
+```holo
+model: "temple.glb"
+src: "temple.glb"
+geometry: "temple.glb"
+```
+
+`holoscript compile scene.holo --target glb -o scene.glb` puts each model into the exported file, with
+its colours, pictures, bones and animations. `--target gltf` does the same, with the data in a second
+file. `--target usdz` puts in the shapes, colours and pictures, standing still.
+
+A model is looked for beside the scene, in `models`, `assets` and `assets/models` there, and in the
+`public` folder of the project around it. `--assets <folder>` names another place, which comes first.
+One that is not found is left out, and the command says so. Only `.glb`, `.gltf` and `.vrm` files can
+be put in.
+
+Unity, Godot and Vision Pro load a model themselves, from their own project: Unity from
+`Resources/Models`, Godot from `res://models`. Where it is missing, the rest of the scene still opens.
+
 ### Planes
 
 A `plane` has no thickness. Its own numbers say whether it lies like a floor or stands like a wall:

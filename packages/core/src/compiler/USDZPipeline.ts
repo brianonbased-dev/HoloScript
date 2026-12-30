@@ -73,7 +73,9 @@ import {
 import { planeLiesFlat } from './ScenePlaces';
 import { usdShape, usdTurn } from './usdShapes';
 import { holderName, sizeToTakeBack, takenBack } from './SceneParts';
-import { drawsNothing, isHidden } from './SceneShapes';
+import { readModelFile } from './gltf/model-files';
+import { usdModel } from './usdModels';
+import { drawsNothing, isHidden, modelFile } from './SceneShapes';
 
 function presetString(p: Record<string, unknown>, k: string): string | undefined {
   const v = p[k];
@@ -107,6 +109,11 @@ export interface USDZPipelineOptions {
   defaultMaterial?: string;
   /** Pre-loaded texture image data keyed by path/name (PNG or JPEG bytes) */
   textureData?: Record<string, Uint8Array>;
+  /**
+   * The 3D models the scene names, by the name it gives them (`modelFiles`): the bytes of a .glb, or
+   * of a .gltf that holds its own data. One that is not here is left out, and `warnings` says so.
+   */
+  modelData?: Record<string, Uint8Array>;
 }
 
 export interface USDMaterial {
@@ -181,6 +188,11 @@ export class USDZPipeline {
   private moving: MovingThing<object>[] = [];
   private tracks = new Map<object, ClipTracks>();
   private seconds = 0;
+  /** Each model is written once, and referred to wherever it stands. */
+  private models = new Map<string, { path: string; lines: string[] } | undefined>();
+  private pictures = new Map<string, Uint8Array>();
+  /** What of the scene last written is not in the file. */
+  warnings: string[] = [];
 
   constructor(options: USDZPipelineOptions = {}) {
     this.options = {
@@ -190,6 +202,7 @@ export class USDZPipeline {
       exportMaterials: options.exportMaterials ?? true,
       defaultMaterial: options.defaultMaterial ?? 'DefaultMaterial',
       textureData: options.textureData ?? {},
+      modelData: options.modelData ?? {},
     };
   }
 
@@ -198,6 +211,9 @@ export class USDZPipeline {
    */
   generateUSDA(composition: HoloComposition): string {
     this.materials.clear();
+    this.models.clear();
+    this.pictures.clear();
+    this.warnings = [];
     this.indentLevel = 0;
 
     const doc = this.buildDocument(composition);
@@ -225,6 +241,8 @@ export class USDZPipeline {
         }
       }
     }
+
+    for (const [name, data] of this.pictures) files.push({ name, data });
 
     return USDZPipeline.createUncompressedZip(files);
   }
@@ -1020,7 +1038,38 @@ export class USDZPipeline {
 
     lines.push('}');
 
+    // A class is not drawn itself, only where something refers to it.
+    const models = [...this.models.values()].filter((model) => model !== undefined);
+    if (models.length > 0) {
+      lines.push('', 'class "Models"', '{');
+      for (const { path, lines: own } of models) {
+        lines.push(`    def Xform "${path.slice('/Models/'.length)}"`, '    {');
+        for (const line of own) lines.push(`        ${line}`);
+        lines.push('    }');
+      }
+      lines.push('}');
+    }
+
     return lines.join('\n');
+  }
+
+  private modelOf(file: string): string | undefined {
+    if (!this.models.has(file)) {
+      const path = `/Models/M${this.models.size}_${this.sanitizeName(file)}`;
+      try {
+        const data = this.options.modelData[file];
+        if (!data) throw new Error('it was not found');
+        const { lines, pictures } = usdModel(path, readModelFile(data));
+        this.models.set(file, { path, lines });
+        for (const [name, picture] of pictures) this.pictures.set(name, picture);
+      } catch (error) {
+        this.models.set(file, undefined);
+        this.warnings.push(
+          `The 3D model "${file}" is not in the exported file: ${(error as Error).message}.`
+        );
+      }
+    }
+    return this.models.get(file)?.path;
   }
 
   /**
@@ -1035,7 +1084,7 @@ export class USDZPipeline {
     const word = (key: string) => this.findProp(obj, key);
     const mesh = word('geometry') || word('mesh') || word('type') || 'cube';
     const scale = word('scale') || word('size');
-    const model = word('model') || word('src');
+    const file = modelFile(obj);
 
     lines.push('');
     lines.push(`${indent}def Xform "${name}"`);
@@ -1045,12 +1094,13 @@ export class USDZPipeline {
       ...this.placeLines(word('position'), word('rotation'), scale, indent, this.tracks.get(obj))
     );
 
-    // Reference external model
-    if (model) {
-      lines.push(`${indent}    # External model reference: ${model}`);
-      lines.push(
-        `${indent}    # prepend references = @${model}@</DefaultPrim> (requires asset bundling)`
-      );
+    if (file) {
+      const model = isHidden(obj) ? undefined : this.modelOf(file);
+      if (model) {
+        lines.push(`${indent}    def Xform "Model_of_${name}" (`);
+        lines.push(`${indent}        prepend references = <${model}>`);
+        lines.push(`${indent}    )`, `${indent}    {`, `${indent}    }`);
+      }
     } else if (!drawsNothing(obj)) {
       // Generate geometry
       lines.push(...this.generateGeometry(mesh as string, obj, indent + '    '));

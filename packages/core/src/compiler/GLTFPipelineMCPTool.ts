@@ -318,6 +318,7 @@ async function handleExport(args: Record<string, unknown>): Promise<MCPToolCallR
         success: true,
         format,
         stats: result.stats,
+        ...(result.warnings && { warnings: result.warnings }),
       },
       null,
       2

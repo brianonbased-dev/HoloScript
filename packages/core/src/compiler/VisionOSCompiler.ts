@@ -50,7 +50,7 @@ import {
 } from './DomainBlockCompilerMixin';
 import type { CompiledPostProcessing, CompiledWeather } from './DomainBlockCompilerMixin';
 import { sizeToTakeBack } from './SceneParts';
-import { drawsNothing, isHidden, shapeName } from './SceneShapes';
+import { drawsNothing, isHidden, modelFile, shapeName } from './SceneShapes';
 import { eachCorner, otherShape, ROUND_SHAPES } from './unitShapes';
 
 export interface VisionOSCompilerOptions {
@@ -485,7 +485,7 @@ export class VisionOSCompiler extends CompilerBase {
 
     const varName = this.sanitizeName(obj.name);
     const geometry = this.findObjProp(obj, 'geometry');
-    const modelSource = this.getModelSource(obj, geometry);
+    const modelSource = this.getModelSource(obj);
     const meshType =
       this.findObjProp(obj, 'mesh') || this.findObjProp(obj, 'type') || geometry || 'cube';
     const isText = meshType === 'text';
@@ -525,7 +525,7 @@ export class VisionOSCompiler extends CompilerBase {
       const src = modelSource ?? 'MissingModel';
       this.emit(`let ${varName}Mesh = MeshResource.generateBox(size: 0.1) // collision proxy`);
       this.emit(
-        `let ${varName} = try! await ModelEntity(named: "${this.escapeStringValue(String(src), 'Swift')}", in: realityKitContentBundle)`
+        `let ${varName} = (try? await ModelEntity(named: "${this.escapeStringValue(String(src), 'Swift')}", in: realityKitContentBundle)) ?? ModelEntity() // empty when it is not in the bundle`
       );
       this.emit(`${varName}.name = "${this.escapeStringValue(obj.name as string, 'Swift')}"`);
     } else if (isSparkles) {
@@ -1377,16 +1377,9 @@ export class VisionOSCompiler extends CompilerBase {
     return this.asRecord(composition.metadata?.shareplay);
   }
 
-  private getModelSource(
-    obj: HoloObjectDecl,
-    geometry: HoloValue | undefined
-  ): HoloValue | undefined {
+  private getModelSource(obj: HoloObjectDecl): HoloValue | undefined {
     const explicit = this.findObjProp(obj, 'model') || this.findObjProp(obj, 'src');
-    if (explicit) return explicit;
-    if (typeof geometry === 'string' && /\.(usd|usdz|reality)$/i.test(geometry)) {
-      return geometry;
-    }
-    return undefined;
+    return explicit || modelFile(obj);
   }
 
   private getObjectDirectives(

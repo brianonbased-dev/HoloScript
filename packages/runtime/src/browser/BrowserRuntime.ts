@@ -27,6 +27,7 @@ import {
 import {
   drawsNothing,
   planeLiesFlat,
+  modelFile,
   shapeName,
   sizesItsParts,
   takenBack,
@@ -518,7 +519,9 @@ function extractFromHoloAST(source: HoloComposition): LoadedComposition {
     const color = (getProperty('color') as string | undefined) || parentTemplate?.color;
     const geometry = (getProperty('geometry') as string | undefined) || parentTemplate?.geometry;
     const objType = getProperty('type') as string | undefined;
-    const model = getProperty('model') as string | undefined;
+    const model =
+      (getProperty('model') as string | undefined) ||
+      modelFile({ properties: [{ key: 'geometry', value: geometry }] });
 
     // Extract animation properties
     const clip = getProperty('animation');

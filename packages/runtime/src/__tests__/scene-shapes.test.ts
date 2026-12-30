@@ -1,5 +1,6 @@
 /** Which shape a thing has in the browser runner, and which things have none. */
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createRuntime, type BrowserRuntime } from '../browser/BrowserRuntime';
 import { eventBus } from '../events';
@@ -106,4 +107,11 @@ it.each([
     geometry.computeBoundingSphere();
     expect(geometry.boundingSphere!.radius).toBeCloseTo(radius, 2);
   }
+});
+
+it('a shape that names a file is that model, and no box', async () => {
+  const load = vi.spyOn(GLTFLoader.prototype, 'load').mockImplementation(() => {});
+  await world('object "A" { geometry: "chair.glb" } object "B" { model: "table.glb" }');
+  expect(load.mock.calls.map(([file]) => file)).toEqual(['chair.glb', 'table.glb']);
+  expect([thing('A'), thing('B')]).toEqual([undefined, undefined]);
 });
