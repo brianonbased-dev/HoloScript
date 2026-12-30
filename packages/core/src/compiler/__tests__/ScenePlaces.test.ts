@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseHolo } from '../../parser/HoloCompositionParser';
 import { SceneIRCompiler, type R3FNode } from '../SceneIRCompiler';
+import { planeLiesFlat } from '../ScenePlaces';
 import { toPlainSceneIR } from '../SceneIRTsxEmitter';
 
 function read(body: string) {
@@ -193,4 +194,31 @@ it('a scene without the words is left exactly as it was', () => {
   const s = read(`${TABLE}\n${thing('A')}`);
   expect(s.at('A')).toBeUndefined();
   expect(s.left('A')).toBeUndefined();
+});
+
+describe('a plane lies like a floor or stands like a wall (docs/guides/objects.md, "Planes")', () => {
+  const TURN = [0, 90, 0];
+  it.each([
+    ['nothing said', {}, true, false],
+    ['one number', { scale: 6 }, true, false],
+    ['a floor', { scale: [20, 1, 20] }, true, true],
+    ['a thin floor', { scale: [8, 0.1, 6] }, true, true],
+    ['a sign with no thickness', { scale: [4, 2, 1] }, false, false],
+    ['a thin sign', { scale: [4, 2, 0.1] }, false, false],
+    ['a low sign', { scale: [2, 0.5, 1] }, false, false],
+    ['a low sign, one wide', { scale: [1, 0.5, 1] }, false, false],
+    ['a high sign', { scale: [0.8, 2, 1] }, false, false],
+    ['a sign one high', { scale: [3, 1, 1] }, false, false],
+    ['a square one', { scale: [1, 1, 1] }, true, false],
+    ['a height', { width: 2, height: 1 }, false, false],
+    ['a height beside a floor', { height: 1, scale: [20, 1, 20] }, false, false],
+  ])('%s', (_, props, lies, liesThenTurns) => {
+    expect(planeLiesFlat(props)).toBe(lies);
+    expect(planeLiesFlat({ ...props, rotation: TURN })).toBe(liesThenTurns);
+  });
+  it('takes no notice of a turn or a size it can not read', () => {
+    expect(planeLiesFlat({ rotation: 'left' })).toBe(true);
+    expect(planeLiesFlat({ scale: ['a', 1, 1] })).toBe(true);
+    expect(planeLiesFlat({ scale: [2, 0.5] })).toBe(true);
+  });
 });

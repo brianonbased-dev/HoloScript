@@ -314,6 +314,7 @@ export class HoloCompositionParser {
       // Support files that don't start with 'composition' keyword
       // These use root-level @world, orb, object, or primitives
       let ast: HoloComposition;
+      this.refuseNumbers(this.tokens);
       if (this.check('COMPOSITION')) {
         ast = this.parseComposition();
         this.readAfterComposition(ast);
@@ -2583,13 +2584,10 @@ export class HoloCompositionParser {
           this.skipParens();
         }
         if (this.check('LBRACE')) {
-          this.skipBlock(); // skip HoloScript property block (not code statements)
-          template.directives!.push({
-            type: blockType,
-            name: blockName,
-            parameters: [],
-            body: [],
-          });
+          // What an animation says is kept, for everything made with the template.
+          const body = blockType === 'animation' ? this.parseBlockTraitConfig() : [];
+          if (blockType !== 'animation') this.skipBlock(); // other property blocks (not code statements)
+          template.directives!.push({ type: blockType, name: blockName, parameters: [], body });
         }
       } else if (this.isPropertyName() && this.peek(1).type === 'LBRACE') {
         // audio { } or unknown_block { } — bare block with no name
@@ -2909,7 +2907,7 @@ export class HoloCompositionParser {
           );
           this.advance(); // skip the =
           properties.push({ type: 'ObjectProperty', key, value: this.parseValue() });
-        } else if (this.check('STRING')) {
+        } else if (this.check('STRING') || this.isAnimationName(key)) {
           // Named sub-block: gesture "pinch" { }, text "ModuleTitle" { }, animation "walk" { }
           const blockName = this.advance().value; // consume quoted name
           if (this.check('LPAREN')) this.skipParens();
@@ -3707,14 +3705,33 @@ export class HoloCompositionParser {
     return this as unknown as ExpressionParserApi;
   }
 
-  /** Reads the one expression in a `${...}`, at its own place in the source. */
-  private parseEmbedded({ source, line, column }: EmbeddedSource): HoloExpression {
-    const { tokens, pos } = this;
-    this.tokens = new HoloLexer(source).tokenize().map((token) => ({
+  /**
+   * Names each number that has something after it which would be lost, as in `5kg`. It is done
+   * before anything is read: steps that do not read are set aside, and what they say with them.
+   */
+  private refuseNumbers(tokens: Token[]): void {
+    for (const { refused, line, column, parts = [] } of tokens) {
+      for (const part of parts) if (typeof part !== 'string') this.refuseNumbers(this.tokensIn(part));
+      if (!refused) continue;
+      this.errors.push({ ...refused, loc: { line, column }, severity: 'error' });
+      if (!this.options.tolerant)
+        throw new Error(`Parse error at line ${line}: ${refused.message}\n  Suggestion: ${refused.suggestion}`);
+    }
+  }
+
+  /** The tokens of a `${...}`, each at its own place in the source. */
+  private tokensIn({ source, line, column }: EmbeddedSource): Token[] {
+    return new HoloLexer(source).tokenize().map((token) => ({
       ...token,
       line: token.line + line - 1,
       column: token.line === 1 ? token.column + column - 1 : token.column,
     }));
+  }
+
+  /** Reads the one expression in a `${...}`, at its own place in the source. */
+  private parseEmbedded(embedded: EmbeddedSource): HoloExpression {
+    const { tokens, pos } = this;
+    this.tokens = this.tokensIn(embedded);
     this.pos = 0;
     try {
       this.skipNewlines();
@@ -4276,7 +4293,18 @@ export class HoloCompositionParser {
     return this.check('FROM') && this.peek(1).type === 'COLON';
   }
 
+  /** The name in `animation spin { … }`, which may be written without quotes. */
+  private isAnimationName(key: string): boolean {
+    return key === 'animation' && this.isPropertyName() && this.peek(1).type === 'LBRACE';
+  }
+
+  /** `50%:`, a step of an animation's keyframes. */
+  private isStepKey(): boolean {
+    return this.check('NUMBER') && this.peek(1).type === 'PERCENT' && this.peek(2).type === 'COLON';
+  }
+
   private isPropertyAssignmentStart(): boolean {
+    if (this.isStepKey()) return true;
     if (!this.isPropertyName() && !this.isFromKey()) return false;
     let index = this.pos + 1;
     if (this.tokens[index]?.type === 'QUESTION') index++;
@@ -4290,6 +4318,7 @@ export class HoloCompositionParser {
   }
 
   private parsePropertyKey(): string {
+    if (this.isStepKey()) return this.advance().value + this.advance().value;
     const parts: string[] = [];
     // `of: "Joe"`: a word the grammar keeps, and a name wherever a colon follows it.
     const named =

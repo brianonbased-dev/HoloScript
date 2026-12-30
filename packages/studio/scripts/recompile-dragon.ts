@@ -17,7 +17,7 @@ if (!r.ast) {
   process.exit(1);
 }
 
-const pipeline = new GLTFPipeline({ format: 'glb' });
+const pipeline = new GLTFPipeline({ format: 'glb', creatureJoints: true });
 const result = pipeline.compile(r.ast, 'script-token');
 console.log('Stats:', JSON.stringify(result.stats, null, 2));
 

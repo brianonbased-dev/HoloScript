@@ -59,8 +59,45 @@ describe('a scene both targets show alike', () => {
     'mesh: "plane" size: 4',
     'mesh: "cube" material: { color: "#010203" }',
     'mesh: "cube" material: { roughness: 0 metalness: 1 }',
+    'geometry: "sphere"',
+    'mesh: "cylinder" scale: [1, 2, 3]',
+    'mesh: "cone"',
+    'mesh: "plane"',
+    'mesh: "plane" scale: [4, 1, 6] rotation: [0, 0, 90]',
+    'mesh: "torus" scale: 2',
+    'mesh: "capsule"',
+    'mesh: "capsule" scale: [0.36, 0.88, 0.36] rotation: [30, 0, 0]',
+    'mesh: "capsule" scale: [2, 1, 2]',
+    'mesh: "capsule" scale: [1, 2, 1] object "B" { mesh: "cube" position: [0, 1, 0] }',
+    'mesh: "cube" material: { metallic: 0.5 }',
+    'mesh: "cube" material: { baseColor: "#336699" }',
+    'geometry: "plane" size: 4',
+    'mesh: "cube" color: "#ff0000"',
+    'mesh: "cube" rotation: [0, 90, 0]',
+    'mesh: "cube" rotation: [20, -30, 140] scale: [1, 2, 3] position: [4, 5, 6]',
+    'mesh: "cube" position: [1, 0, 0] object "B" { mesh: "sphere" position: [0, 1, 0] }',
+    'mesh: "cube" size: [2, 3, 4] object "B" { mesh: "sphere" position: [0, 1, 0] }',
+    `mesh: "cube" position: [1, 2, 3] rotation: [10, 20, 30] scale: [1, 2, 0.5]
+      object "B" { mesh: "sphere" position: [0, 1, 0] rotation: [-40, 5, 60] scale: 3
+        object "C" { mesh: "cube" position: [7, 0, 0] rotation: [0, 0, 90] } }`,
+    `mesh: "cube" position: [1, 2, 3] rotation: [10, 20, 30] scale: [1, 2, 0.5] scale_parts: true
+      object "B" { mesh: "sphere" position: [0, 1, 0] rotation: [-40, 5, 60] scale: 3 scale_parts: true
+        object "C" { mesh: "cube" position: [7, 0, 0] rotation: [0, 0, 90] } }`,
   ])('%s', (words) => {
     expect(checkSameMeaning(one(words))).toMatchObject({ verdict: 'same', notRead: [] });
+  });
+});
+
+it.each([
+  ['geometry: "sphere" mesh: "cube"', 'mesh'],
+  ['mesh: "cube" color: "#ff0000" material: { color: "#00ff00" }', 'material.color'],
+])('of two words for one thing both follow the same one: %s', (words, word) => {
+  expect(checkSameMeaning(one(words))).toMatchObject({
+    differences: [],
+    notRead: [
+      { thing: 'A', word, target: 'webgpu' },
+      { thing: 'A', word, target: 'godot' },
+    ],
   });
 });
 
@@ -173,6 +210,8 @@ describe('what a target wrote and the check does not know', () => {
     ['godot', 'self.add_child(Ball)', 'self.add_child(Ball)\nself.add_child(Ball)', /put in twice/],
     ['godot', 'var Ball =', 'var Red_Box =', /made twice/],
     ['godot', 'var Ball = MeshInstance3D.new()', '', /before it is made/],
+    ['godot', 'Ball.scale', 'Ball.mesh.height = 1\nBall.scale', /given a height of 1/],
+    ['godot', 'Ball.scale', 'Ball.mesh.top_radius = 0\nBall.scale', /given a top_radius/],
     ['godot', 'Ball.name = "Ball"', '', /no name/],
     ['godot', 'Ball.name = "Ball"', 'Ball.name = "Red Box"', /shown twice/],
     ['godot', 'Ball.scale', 'Ball.mesh.size = Vector3(1, 1, 1)\nBall.scale', /box's size/],
@@ -194,11 +233,80 @@ describe('what a target wrote and the check does not know', () => {
   });
 });
 
+it.each([
+  ['roughness', /A_mat\.roughness = .*/, 'WebGPU: 0.2. Godot: 1.'],
+  ['metalness', /A_mat\.metallic = .*/, 'WebGPU: 0.7. Godot: 0.'],
+  ['colour', /A_mat\.albedo_color = .*/, 'WebGPU: 0.2, 0.4, 0.8. Godot: 1, 1, 1.'],
+])('a %s that Godot is not told is the one Godot starts with', (look, line, shows) => {
+  const { says } = checkSameMeaning(
+    one('mesh: "cube" material: { color: "#3366cc" roughness: 0.2 metalness: 0.7 }'),
+    spoiled('godot', line, '')
+  );
+  expect(says).toContain(`The ${look} of "A" differs. ${shows}`);
+});
+
+describe('a size that is written', () => {
+  it('is that of its own thing: the next one starts at what Godot makes', () => {
+    const cylinder = one('mesh: "cylinder"');
+    expect(checkSameMeaning(cylinder).verdict).toBe('same');
+    const left = spoiled('godot', 'A.mesh.height = 1', '');
+    expect(checkSameMeaning(cylinder, left).says).toContain(
+      'The size of "A" differs. WebGPU: 1, 1, 1. Godot: 1, 2, 1.'
+    );
+  });
+
+  it('is read from what the capsule is made with', () => {
+    const wrong = spoiled(
+      'webgpu',
+      /= generateCapsuleVertices\(0\.5, 1\.0/,
+      '= generateCapsuleVertices(1, 3'
+    );
+    expect(checkSameMeaning(one('mesh: "capsule"'), wrong).says).toContain(
+      'The size of "A" differs. WebGPU: 2, 3, 2. Godot: 1, 1, 1.'
+    );
+  });
+});
+
+describe('the height of a plane', () => {
+  /** Godot, with every scale of "A" that has the form written as the first one was. */
+  const deaf = (form: RegExp): MeaningCompilers => ({
+    ...REAL,
+    godot: (scene) => REAL.godot(scene).replace(form, 'A.scale = Vector3(4, 1, 6)'),
+  });
+  const missed = [{ thing: 'A', word: 'scale', target: 'godot' }];
+
+  it('is nothing, but its other two sides have to be followed', () => {
+    const plane = one('mesh: "plane" scale: [4, 1, 6]');
+    expect(checkSameMeaning(plane)).toMatchObject({ verdict: 'same', notRead: [] });
+    for (const form of [/A\.scale = .*, 6\)/, /A\.scale = Vector3\(4, .*/]) {
+      expect(checkSameMeaning(plane, deaf(form)).notRead).toEqual(missed);
+    }
+  });
+
+  it('does not excuse a height the plane is put at', () => {
+    const stuck: MeaningCompilers = {
+      ...REAL,
+      godot: (scene) => REAL.godot(scene).replace(/(A\.position = Vector3\([^,]+), [^,]+/, '$1, 1'),
+    };
+    const { notRead } = checkSameMeaning(one('mesh: "plane" position: [0, 1, 0]'), stuck);
+    expect(notRead).toEqual([{ thing: 'A', word: 'position', target: 'godot' }]);
+  });
+
+  it('counts for what is inside it, when that has its size', () => {
+    const holding = one(
+      'mesh: "plane" scale: [4, 1, 6] scale_parts: true object "B" { mesh: "cube" position: [0, 1, 0] }'
+    );
+    expect(checkSameMeaning(holding)).toMatchObject({ verdict: 'same', notRead: [] });
+    const { notRead } = checkSameMeaning(holding, deaf(/A\.scale = Vector3\(4, .*, 6\)/));
+    expect(notRead).toEqual(missed);
+  });
+});
+
 describe('agreement by luck', () => {
-  it('a word one target does not know is found, though both show a box', () => {
-    const { verdict, differences, notRead } = checkSameMeaning(one('geometry: "cube"'));
+  it('a word one target does not know is found, though both show one size', () => {
+    const { verdict, differences, notRead } = checkSameMeaning(one('mesh: "sphere" size: 1'));
     expect([verdict, differences]).toEqual(['different', []]);
-    expect(notRead).toEqual([{ thing: 'A', word: 'geometry', target: 'godot' }]);
+    expect(notRead).toEqual([{ thing: 'A', word: 'size', target: 'godot' }]);
   });
 
   it.each<[MeaningTarget, string, RegExp, string]>([
@@ -317,76 +425,15 @@ describe('a scene that is not still is refused', () => {
   });
 });
 
-/** What the check found on the day it was made. A cure of a compiler turns its line red. */
+/** What is left of what the check found on the day it was made. A cure turns a line red. */
 describe('where the two part today', () => {
-  it.each<[string, string, string[]]>([
-    [
-      'a turn',
-      'mesh: "cube" rotation: [0, 90, 0]',
-      [
-        'The turn of "A" differs. WebGPU: (1, 0, 0) (0, 1, 0) (0, 0, 1). Godot: (0, 0, -1) (0, 1, 0) (1, 0, 0).',
-        'WebGPU does not follow "rotation" of "A".',
-      ],
-    ],
-    [
-      'a thing in a thing',
-      'mesh: "cube" position: [1, 0, 0] object "B" { mesh: "sphere" position: [0, 1, 0] }',
-      ['The place of "B" differs. WebGPU: 0, 1, 0. Godot: 1, 1, 0.'],
-    ],
-    [
-      'a shape by its other word',
-      'geometry: "sphere"',
-      [
-        'The shape of "A" differs. WebGPU: sphere. Godot: box.',
-        'Godot does not follow "geometry" of "A".',
-      ],
-    ],
-    [
-      'a colour outside the material',
-      'mesh: "cube" color: "#ff0000"',
-      [
-        'The colour of "A" differs. WebGPU: 1, 0, 0. Godot: 1, 1, 1.',
-        'Godot does not follow "color" of "A".',
-      ],
-    ],
-    [
-      'metallic for metalness',
-      'mesh: "cube" material: { metallic: 0.5 }',
-      [
-        'The metalness of "A" differs. WebGPU: 0.5. Godot: 0.',
-        'Godot does not follow "material.metallic" of "A".',
-      ],
-    ],
-    [
-      'a cylinder',
-      'mesh: "cylinder"',
-      ['The size of "A" differs. WebGPU: 1, 1, 1. Godot: 1, 2, 1.'],
-    ],
-    [
-      'a cone',
-      'mesh: "cone"',
-      [
-        'The shape of "A" differs. WebGPU: cone. Godot: cylinder.',
-        'The size of "A" differs. WebGPU: 1, 1, 1. Godot: 1, 2, 1.',
-      ],
-    ],
-    ['a plane', 'mesh: "plane"', ['The size of "A" differs. WebGPU: 1, 0, 1. Godot: 2, 0, 2.']],
-    [
-      'a torus',
-      'mesh: "torus"',
-      ['The size of "A" differs. WebGPU: 1.3, 0.3, 1.3. Godot: 2, 0.5, 2.'],
-    ],
-    [
-      'a capsule',
-      'mesh: "capsule"',
-      [
-        'The shape of "A" differs. WebGPU: cylinder. Godot: capsule.',
-        'The size of "A" differs. WebGPU: 1, 1, 1. Godot: 1, 2, 1.',
-      ],
-    ],
-  ])('%s', (_, words, says) => {
-    const report = checkSameMeaning(one(words));
-    expect([report.verdict, ...report.says]).toEqual(['different', ...says]);
+  it('a size of a thing that is no box and no plane', () => {
+    const { verdict, says } = checkSameMeaning(one('mesh: "sphere" size: 2'));
+    expect([verdict, ...says]).toEqual([
+      'different',
+      'The size of "A" differs. WebGPU: 2, 2, 2. Godot: 1, 1, 1.',
+      'Godot does not follow "size" of "A".',
+    ]);
   });
 });
 
@@ -434,7 +481,7 @@ describe('the readers', () => {
     ]);
   });
 
-  it.each(['cube', 'sphere', 'cylinder', 'cone', 'plane', 'torus'])(
+  it.each(['cube', 'sphere', 'cylinder', 'cone', 'plane', 'torus', 'capsule'])(
     'the size of a WebGPU %s is that of the points its own helper makes',
     (mesh) => {
       let output = '';
@@ -475,4 +522,50 @@ it('the two compilers share nothing that reads a shape, a place, a size or a loo
   for (const reader of ['facts', 'read-godot', 'read-webgpu']) {
     expect(imports(`same-meaning/${reader}.ts`).filter((from) => from !== './facts')).toEqual([]);
   }
+});
+
+describe('a plane and a turn', () => {
+  const NUMBERS = [0.5, 1, 3];
+  const SCALES = NUMBERS.flatMap((x) =>
+    NUMBERS.flatMap((y) => NUMBERS.map((z) => `[${x}, ${y}, ${z}]`))
+  );
+  it.each(['', 'rotation: [0, 0, 0]', 'rotation: [-90, 0, 0]', 'rotation: [20, 30, 40]'])(
+    'are the same however the plane is sized, %s',
+    (turn) => {
+      const planes = SCALES.map(
+        (scale, i) => `object "P${i}" { mesh: "plane" scale: ${scale} ${turn} }`
+      );
+      const report = checkSameMeaning(
+        `composition "S" { ${planes.join(' ')} object "Q" { mesh: "plane" ${turn} } }`
+      );
+      expect(report.says).toEqual(['WebGPU and Godot show all 28 things alike.']);
+    }
+  );
+
+  it.each<[string, string, MeaningTarget, string | RegExp, string]>([
+    ['stands in Godot', 'scale: [2, 0.5, 1]', 'godot', /\n.*orientation = .*/, ''],
+    [
+      'stands in WebGPU',
+      'scale: [2, 0.5, 1]',
+      'webgpu',
+      'Vertices = generateStandingPlaneVertices(1.0, 1.0)',
+      'Vertices = generatePlaneVertices(1.0, 1.0)',
+    ],
+    [
+      'lies in WebGPU',
+      'scale: [3, 1, 3]',
+      'webgpu',
+      'Vertices = generatePlaneVertices(1.0, 1.0)',
+      'Vertices = generateStandingPlaneVertices(1.0, 1.0)',
+    ],
+    [
+      'turns in this order in Godot',
+      'scale: [3, 1, 3] rotation: [20, 30, 40]',
+      'godot',
+      /\n.*rotation_order.*/,
+      '',
+    ],
+  ])('is found out when it no longer %s', (_, words, target, from, to) => {
+    expect(facts(one(`mesh: "plane" ${words}`), spoiled(target, from, to))[0]).toBe('different');
+  });
 });

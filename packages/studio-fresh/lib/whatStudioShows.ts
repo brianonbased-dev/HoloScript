@@ -21,6 +21,7 @@
 /** Shapes the renderer has its own drawing for (r3f-renderer materialUtils getGeometry). Anything else draws a box. */
 export const SHAPES = [
   'cube', 'box', 'sphere', 'orb', 'cylinder', 'pyramid', 'cone', 'torus', 'ring', 'capsule',
+  'tetrahedron', 'octahedron', 'dodecahedron', 'icosahedron', 'tube',
   'circle', 'disc', 'lilypad', 'plane', 'star', 'heart', 'gear', 'lightning', 'crystal', 'gem', 'diamond',
   'hull', 'metaball', 'blob', 'spline', 'membrane',
 ];
@@ -78,6 +79,8 @@ const PLACE = ['position', 'rotation', 'scale'];
 /** Where a thing stands, by the name of another (core's ScenePlaces.ts). sceneFromCode.ts names what could not be done. */
 const BY_NAME = ['on_top_of', 'next_to'];
 const MOTION = ['animate', 'animSpeed', 'animAmplitude'];
+/** Movements the scene spells out itself (core's SceneAnimation.ts). sceneFromCode.ts names the ones that cannot play. */
+const ANIMATION = 'animation';
 const SIZE = ['size', 'radius', 'height', 'width', 'radiusTop', 'radiusBottom', 'radialSegments'];
 const PROCEDURAL = ['blobs', 'resolution', 'threshold', 'points', 'radii', 'anchors', 'subdivisions', 'bulge'];
 /**
@@ -120,9 +123,9 @@ type Place = 'own_material' | 'repeat' | 'cut' | 'root' | 'portal' | 'object' | 
 /** The settings each kind of block may hold. */
 const SETTINGS: ReadonlyMap<Place, ReadonlySet<string>> = new Map<Place, ReadonlySet<string>>([
   ['root', new Set<string>()],
-  ['object', new Set(['geometry', 'mesh', 'material', ...PLACE, ...BY_NAME, ...SURFACE, ...MOTION, ...SIZE, ...PROCEDURAL, ...SHADOW, ...FALLING, ...HEAT, 'visible'])],
-  ['text', new Set(['geometry', 'text', 'font_size', 'fontSize', 'size', 'color', ...PLACE, ...MOTION, 'visible'])],
-  ['group', new Set([...PLACE, ...MOTION])],
+  ['object', new Set(['geometry', 'mesh', 'material', ...PLACE, 'scale_parts', ...BY_NAME, ...SURFACE, ...MOTION, ...SIZE, ...PROCEDURAL, ...SHADOW, ...FALLING, ...HEAT, ANIMATION, 'auto_play', 'visible'])],
+  ['text', new Set(['geometry', 'text', 'font_size', 'fontSize', 'size', 'color', ...PLACE, ...MOTION, ANIMATION, 'auto_play', 'visible'])],
+  ['group', new Set([...PLACE, ...MOTION, ANIMATION])],
   ['repeat', new Set(['turn', 'move'])],
   // A shape taken out of a thing (core's CutShape.ts). sceneFromCode.ts names one that could not be.
   ['cut', new Set(['geometry', 'size', 'radius', 'height', 'radiusTop', 'radiusBottom', 'radialSegments', ...PLACE])],
@@ -155,7 +158,7 @@ export const NOT_YET = new Map<string, string>(
       ['reacting to what happens', 'logic trigger behavior on_event on_enter on_exit reactive'],
       ['changing from one state to another', 'state states state_machine statemachine'],
       ['changes over time', 'timeline transition transitions keyframes'],
-      ['moving along a path', 'animation path follow orbit patrol movement_path waypoints'],
+      ['moving along a path', 'path follow orbit patrol movement_path waypoints'],
       ['hiding a whole group', 'visible'],
       ['this kind of movement', 'animated'],
       ['rain, smoke, sparks and other particles', 'particle particles particle_system particle_emitter sparkles emitter gpu_particle'],
@@ -370,7 +373,8 @@ export function notShown(code: string): string[] {
       at -= config.length - 1;
       if (config.length) inside('material');
       at = end;
-    } else if (FALLING.has(name) && place === 'object') falling(name, config);
+    } else if (name === 'animated' && config.length > 2 && (place === 'object' || place === 'text')) return; // sceneFromCode.ts names one that cannot play
+    else if (FALLING.has(name) && place === 'object') falling(name, config);
     else if (ASKS_TO_REACT.has(name)) asksToReact.set(name, ASKS_TO_REACT.get(name)!);
     else if (!TRAITS.has(name) && !TRUE_ALREADY.has(name)) missing(name, 'the ability');
   };
@@ -470,7 +474,14 @@ export function notShown(code: string): string[] {
       } else if (kind === 'portal' && place === 'root') inside('portal');
       else if (kind === 'camera' && place === 'root' && (!header[0] || header[0].text === 'perspective')) inside('camera');
       else if (kind === 'cut' && place === 'object') inside('cut');
-      else if (kind === 'material' && place === 'object') inside('material');
+      else if (kind === ANIMATION && header.length === 1 && (place === 'object' || place === 'text')) {
+        at--;
+        bracket();
+      } else if (kind === 'state' && !header.length && (place === 'object' || place === 'text' || place === 'root')) {
+        // What a click remembers. A click that cannot be followed is named by itself.
+        at--;
+        bracket();
+      } else if (kind === 'material' && place === 'object') inside('material');
       else if (kind === 'material' && place === 'root' && header[0]?.kind === 'text') inside('own_material');
       else if (place === 'root' && (kind === 'light' || LIGHTS.some((name) => kind === `${name}_light`))) inside('light');
       else if (SHAPES.includes(kind)) {
@@ -493,6 +504,12 @@ export function notShown(code: string): string[] {
 export function notFollowed(moment: string, name: string): string {
   const said = NOT_YET.get(moment === 'click' ? 'on_click' : 'on_hover');
   return `${said} the way ${tidy(name) ? `"${tidy(name)}"` : 'it'} asks`;
+}
+
+/** What is said of an animation that cannot play, or that nothing starts. `word` is its name. */
+export function notPlayed(word: string, name: string): string {
+  const it = tidy(name) ? `"${tidy(name)}"` : 'a thing';
+  return tidy(word) && word !== '@animated' ? `the animation "${tidy(word)}" of ${it}` : `an animation of ${it}`;
 }
 
 /** What is said of a hollow thing the window draws solid. */
@@ -570,6 +587,7 @@ export function studioGuide(): string {
     "This scene is for Studio's 3D window, which draws only part of HoloScript. Use only:",
     `- shapes: ${shapes.join(', ')} (a plane with no rotation lies flat, so use one for ground)`,
     '- position, scale, rotation in degrees, color, roughness, metallic, opacity, emissive with emissiveIntensity, cast_shadows: true, @glowing, @transparent',
+    '- a part, an object inside another, is placed from the middle of that one and keeps its own size. scale_parts: true on that one gives its parts its scale too',
     '- to put an object on or beside another, name it and leave position out; the place is worked out from their sizes:',
     '  on_top_of: "Table"',
     '  next_to: "Table"',
@@ -589,6 +607,10 @@ export function studioGuide(): string {
     '  Give the way a name of its own that says what people do there. Leave out the moves the scene has no use for. interact is using what can be clicked. Buttons, keys, hints and help are made from it, so never write instructions on a sign.',
     '- only if asked, how the controls look: controls { show: "shapes" until: "used" }',
     '  show is "icons" or "shapes". until is when their words go: "always", "used" (each once it has been done) or a number of seconds. For another shape: jump: { geometry: "star" color: "#ffd166" }',
+    '- to move a thing another way, or change how it looks over time, inside that object:',
+    '  animation "drift" { property: "position.x" from: -2 to: 2 duration: 4 loop: infinite }',
+    '  property is position, rotation or scale (or one side of it, such as rotation.y), color, opacity, emissive or emissiveIntensity. from and to are places in the scene, not distances. duration is in seconds. With loop: infinite it goes there and back for ever. Without loop it waits until a click starts it:',
+    '  animation "open" { property: "rotation.y" from: 0 to: 90 duration: 1 }',
     '- visible: false to hide a thing until something shows it',
     '- a door people walk through to another world: portal "ToForest" { position: [2, 1.2, -3] rotation: [0, 0, 0] destination: "Forest" label: "To the forest" }',
     '  The world behind it is a second composition "Forest" { ... } after the end of this one, with its own ground, sky and things, and a portal back whose destination is the name of the first composition. A door is 2.4 high, so on the ground its position is 1.2 up. People come out on its +z side. Only make another world when asked for one.',
@@ -597,11 +619,13 @@ export function studioGuide(): string {
     '  on_click() { this.color = this.color == "#cc3333" ? "#2255cc" : "#cc3333" }',
     '  on_click() { Lamp.emissive = "#ffee88" }',
     '  on_click() { this.animate = this.animate == "spin" ? "none" : "spin" }',
+    '  on_click() { animate "Door" { animation: "open" } }',
+    '  state { on: false }  on_click() { state.on = !state.on  if (state.on) { this.scale = 1.3  Lamp.visible = true } else { this.scale = 1  Lamp.visible = false } }',
     '  on_hover_enter() { this.scale = 1.3 }',
     '  on_hover_exit() { this.scale = 1 }',
-    '  In these, each line sets one of color, scale, position, rotation, opacity, emissive, emissiveIntensity, animate, animSpeed or visible, on this or on another object by its name (one word, such as Lamp), to a plain value or to one of two with ? and :. No functions, sums, if or state: one such line and none of it happens.',
+    '  In these, each line starts an animation, or sets one of color, scale, position, rotation, opacity, emissive, emissiveIntensity, animate, animSpeed or visible, on this or on another object by its name (one word, such as Lamp), to a plain value or to one of two with ? and :. state { } holds what the object remembers: words, numbers, true and false. A line can set one of these too, and if and else can ask about them. No functions, sums, counting or loops: one such line and none of it happens.',
     '- template, spatial_group and comments',
-    'Do not use files, timelines, states or any other trait or block: nothing would show.',
+    'Do not use files, timelines, state machines or any other trait or block: nothing would show.',
     "If the request asks for something this list cannot do, leave it out and write one line inside the composition for it: // can't show: <what it was, in the visitor's words>",
   ].join('\n');
 }
