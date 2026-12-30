@@ -298,3 +298,44 @@ describe('impossible stays refused, one case for each kind of bound', () => {
     expect(ranged.filter((r) => !bounds.includes(r)).sort()).toEqual(USUAL_ONLY);
   });
 });
+
+describe('what is only so or not so', () => {
+  const hot = (words: string, wrap = (thing: string) => thing) => `composition "T" {\n${wrap(`object "Stove" {\n  geometry: "box"\n  ${words}\n}`)}\n}`;
+  const said = (text: string) => {
+    const read = parseHolo(text);
+    expect(hs1014(read.errors)).toEqual([]);
+    return hs1014(read.warnings) as { message: string; suggestion?: string; loc?: { line: number; column: number } }[];
+  };
+
+  it('stays_at: 400 is named where it stands, with what to write, and the scene still opens', () => {
+    const [one, ...more] = said(hot('stays_at: 400'));
+    expect(more).toEqual([]);
+    expect(one.message).toBe('Property "stays_at" has value 400 but takes only true or false, so it does nothing (HS1014).');
+    expect(one.suggestion).toBe('Write temperature: 400 and stays_at: true.');
+    expect(one.loc).toEqual({ line: 4, column: 3 });
+    expect(parseHolo(hot('stays_at: 400')).success).toBe(true);
+  });
+  it.each(['stays_at: "yes"', 'stays_at: 0', 'stays_at: "true"', 'stays_at: [1]'])('so is %s', (words) => {
+    expect(said(hot(words))).toHaveLength(1);
+  });
+  it.each(['stays_at: true', 'stays_at: false', 'temperature: 400', 'temperature: 400 stays_at: true'])('and %s is not', (words) => {
+    expect(said(hot(words))).toEqual([]);
+  });
+  it.each([
+    ['a template', (thing: string) => `template "Hob" {\n${thing}\n}`],
+    ['another object', (thing: string) => `object "Kitchen" {\n${thing}\n}`],
+    ['a scene block', (thing: string) => `scene "s" {\n${thing}\n}`],
+  ])('it is found inside %s', (_where, wrap) => {
+    expect(said(hot('stays_at: 400', wrap))).toHaveLength(1);
+  });
+  it.each(['holo', 'hsplus'] as const)('the canonical validator says the same once, as a warning, in .%s', (surface) => {
+    const { valid, warnings } = validateCanonicalSource({ source: hot('stays_at: 400'), surface });
+    expect(valid).toBe(true);
+    expect((hs1014(warnings) as { line?: number; column?: number }[]).map(({ line, column }) => [line, column])).toEqual([[4, 3]]);
+    expect(hs1014(validateCanonicalSource({ source: hot('stays_at: true'), surface }).warnings)).toEqual([]);
+  });
+  it('what is worked out later is left alone', () => {
+    expect(hs1014(validateCanonicalSource({ source: hot('stays_at: props.hot'), surface: 'hsplus' }).warnings)).toEqual([]);
+    expect(said(hot('stays_at: ${isHot}'))).toEqual([]);
+  });
+});
