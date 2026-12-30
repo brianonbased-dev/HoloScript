@@ -1,8 +1,8 @@
 /**
  * Embedding Worker
  *
- * Parallel worker for generating embeddings via native HoloEmbed/Structural
- * providers or external OpenAI/Ollama/Xenova providers.
+ * Parallel worker for generating embeddings via the native HoloEmbed/Structural
+ * providers. `embedding-worker-online.ts` adds OpenAI, Ollama and Xenova.
  * Processes batches of symbol texts and returns embedding vectors.
  *
  * Phase 9 Extension: Speeds up embedding generation 4-8x by parallelizing
@@ -10,12 +10,14 @@
  */
 
 import { parentPort } from 'worker_threads';
+import type { EmbeddingProvider, EmbeddingProviderName } from '../providers/EmbeddingProvider';
+import { createEmbeddingProvider } from '../providers/EmbeddingProviderFactory';
 
 interface EmbeddingJob {
   jobId: string;
   texts: string[];
   provider: {
-    name: string;
+    name: EmbeddingProviderName;
     config: {
       apiKey?: string;
       model?: string;
@@ -32,43 +34,19 @@ interface EmbeddingResult {
   error?: { message: string };
 }
 
-/**
- * Create embedding provider instance in worker context.
- */
-async function createProvider(providerConfig: EmbeddingJob['provider']): Promise<any> {
-  const { name, config } = providerConfig;
-
-  try {
-    switch (name) {
-      case 'openai': {
-        const { OpenAIEmbeddingProvider } = await import('../providers/OpenAIEmbeddingProvider');
-        return new OpenAIEmbeddingProvider(config.apiKey, config.model);
-      }
-      case 'ollama': {
-        const { OllamaEmbeddingProvider } = await import('../providers/OllamaEmbeddingProvider');
-        return new OllamaEmbeddingProvider(config.ollamaUrl, config.ollamaModel);
-      }
-      case 'xenova': {
-        const { XenovaEmbeddingProvider } = await import('../providers/XenovaEmbeddingProvider');
-        return new XenovaEmbeddingProvider(config.xenovaModel);
-      }
-      case 'structural': {
-        const { StructuralEmbeddingProvider } =
-          await import('../providers/StructuralEmbeddingProvider');
-        return new StructuralEmbeddingProvider();
-      }
-      case 'holoembed': {
-        const { HoloEmbedProvider } = await import('../providers/HoloEmbedProvider');
-        return new HoloEmbedProvider();
-      }
-      default:
-        throw new Error(`Unknown provider: ${name}`);
-    }
-  } catch (err) {
+function createProvider({ name, config }: EmbeddingJob['provider']): Promise<EmbeddingProvider> {
+  return createEmbeddingProvider({
+    provider: name,
+    openaiApiKey: config.apiKey,
+    openaiModel: config.model,
+    ollamaUrl: config.ollamaUrl,
+    ollamaModel: config.ollamaModel,
+    xenovaModel: config.xenovaModel,
+  }).catch((err: unknown) => {
     throw new Error(
       `Failed to create ${name} provider: ${err instanceof Error ? err.message : String(err)}`
     );
-  }
+  });
 }
 
 /**

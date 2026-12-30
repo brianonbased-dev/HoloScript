@@ -128,6 +128,12 @@ describe('what cannot be followed is named', () => {
     expect(box('cut { geometry: "star" }')).toEqual(['a cut in "Chest"']);
     expect(box('cut { geometry: "cube" scale: 0.5 sparkle: 2 }')).toEqual(['the setting "sparkle"']);
   });
+  it('teeth that cannot be drawn: the gear is still there', () => {
+    const wheel = (teeth: string, shape = 'gear') => missing(`object "Deco" { geometry: "${shape}" teeth: ${teeth} }`);
+    for (const fine of ['5', '1000', '[1, 2, 3]']) expect(wheel(fine), fine).toEqual([]);
+    for (const odd of ['3', '2000', '[1]', '[1, 0]', '5.5']) expect(wheel(odd), odd).toEqual(['the teeth of "Deco"']);
+    expect(wheel('12', 'cube')).toEqual(['the teeth of "Deco"']);
+  });
   it('a view from a distance that cannot be worked out', () => {
     const view = (target: string) => missing(`camera perspective { target: "${target}" distance_m: 2 pitch_deg: 20 } ${BOX('{ wall_thickness: 0.1 }')}`);
     expect(view('Chest')).toEqual([]);

@@ -49,13 +49,31 @@ export function getRegisteredToolCount(): number {
   return _lastRegisteredToolCount;
 }
 
-async function createMcpServer(): Promise<McpServer> {
+interface Caller {
+  principal?: string;
+  mayNameFolders: boolean;
+}
+
+/** Who a request's tool calls belong to; only an administrator may name this server's folders. */
+function callerOf(req: Request): Caller {
+  return {
+    principal: sessionPrincipal(req) ?? undefined,
+    mayNameFolders: (req as AuthenticatedRequest).isAdmin === true,
+  };
+}
+
+const NOT_DECIDED = 'This server could not tell its tools who is asking, so the call was refused.';
+
+async function createMcpServer(caller: Caller): Promise<McpServer> {
   const server = new McpServer({
     name: 'absorb-service',
     version: SERVICE_VERSION,
   });
 
   type ToolHandler = (name: string, args: Record<string, unknown>) => Promise<unknown>;
+  // Refuses every call until the module's own caller gate is found below.
+  let runAsCaller = (_fn: () => Promise<unknown>): Promise<unknown> =>
+    Promise.reject(new Error(NOT_DECIDED));
   const registeredTools = new Map<string, { definition: any; handler: ToolHandler }>();
 
   const addToolFamily = (definitions: unknown, handler: unknown) => {
@@ -71,6 +89,9 @@ async function createMcpServer(): Promise<McpServer> {
 
   try {
     const mcpModule = (await import('@holoscript/absorb-service/mcp')) as Record<string, any>;
+    if ('runAsCaller' in mcpModule && typeof mcpModule.runAsCaller === 'function') {
+      runAsCaller = (fn) => mcpModule.runAsCaller(caller, fn);
+    }
 
     addToolFamily(
       mcpModule.absorbServiceTools,
@@ -120,9 +141,8 @@ async function createMcpServer(): Promise<McpServer> {
     }
 
     try {
-      const result = await entry.handler(
-        name,
-        (request.params.arguments ?? {}) as Record<string, unknown>,
+      const result = await runAsCaller(() =>
+        entry.handler(name, (request.params.arguments ?? {}) as Record<string, unknown>),
       );
       return {
         content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }],
@@ -149,7 +169,7 @@ async function createMcpServer(): Promise<McpServer> {
  * healthy-looking process whose MCP inventory is empty.
  */
 export async function assertMcpToolInventoryReady(): Promise<number> {
-  const server = await createMcpServer();
+  const server = await createMcpServer({ mayNameFolders: false });
   const count = getRegisteredToolCount();
   await server.close().catch(() => {});
   if (count < 1) {
@@ -191,7 +211,7 @@ export async function handleMcpSse(req: Request, res: Response): Promise<void> {
     sessionUserMap.delete(sessionId);
   });
 
-  const server = await createMcpServer();
+  const server = await createMcpServer(callerOf(req));
   // connect() starts the transport (SSE headers + endpoint event). The extra
   // transport.start() that followed threw "already started" on every session.
   await server.connect(transport);
@@ -207,7 +227,7 @@ export async function handleMcpSse(req: Request, res: Response): Promise<void> {
  * remaining protocol-compatible with Streamable HTTP clients.
  */
 export async function handleMcpStreamableHttp(req: Request, res: Response): Promise<void> {
-  const server = await createMcpServer();
+  const server = await createMcpServer(callerOf(req));
   const transport = new StreamableHTTPServerTransport({
     sessionIdGenerator: undefined,
     enableJsonResponse: true,

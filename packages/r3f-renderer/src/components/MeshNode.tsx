@@ -184,13 +184,13 @@ export function MeshNode({
   );
 
   return (
-    <group ref={meshRef} userData={props.holds ? { holds: body, warmth: warmthOf(props), nodeId: node.id, sceneKey: props.sceneKey, viewable: props.viewable, wind } : wind && { wind }}>
+    <group ref={meshRef} userData={props.holds || props.works || wind ? { ...(props.holds ? { holds: body, warmth: warmthOf(props), nodeId: node.id, sceneKey: props.sceneKey, viewable: props.viewable } : {}), ...(props.works ? { works: props.works, key: props.sceneKey, moves: true } : {}), ...(wind ? { wind } : {}) } : undefined}>
       {!props.holds && <mesh
         ref={drawnRef}
         position={position}
         rotation={rotation}
         scale={size3}
-        userData={{ nodeId: node.id, sceneKey: props.sceneKey, body, warmth: warmthOf(props), bounces: props.animate === 'bounce', viewable: props.viewable, ...(moving && { rest: { position, rotation, scale: size3 } }) }}
+        userData={{ nodeId: node.id, sceneKey: props.sceneKey, body, warmth: warmthOf(props), bounces: props.animate === 'bounce', viewable: props.viewable, onePiece: props.onePiece, ...(moving && { rest: { position, rotation, scale: size3 } }) }}
         castShadow={props.sceneShadow?.cast ?? false}
         receiveShadow={props.sceneShadow?.receive ?? false}
         onClick={(e: any) => {

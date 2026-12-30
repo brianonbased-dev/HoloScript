@@ -41,6 +41,7 @@ export {
   isGraphRAGReady,
   handleGraphRagTool,
 } from './graph-rag-tools';
+export { runAsCaller, type Caller } from './upload-owner';
 export { oracleTools, handleOracleTool } from './oracle-tools';
 export {
   knowledgeExtractionTools,

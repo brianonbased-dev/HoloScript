@@ -19,10 +19,7 @@
  * many real files pass names, expressions and units where a schema expects a number, and the
  * contract keeps strict mode about garbage, not vocabulary.
  */
-import {
-  ConfabulationErrorCode,
-  ConfabulationValidator,
-} from '../compiler/identity/ConfabulationValidator';
+import { BUILT_IN_TRAIT_SCHEMAS, outOfRange } from '../compiler/identity/trait-schemas';
 import { collectTraitUses } from './KnownTraits';
 
 export const IMPOSSIBLE_VALUE_CODE = 'HS1014' as const;
@@ -126,18 +123,17 @@ export interface ImpossibleValueFinding {
   hint?: string;
 }
 
-let rangeValidator: ConfabulationValidator | undefined;
-function validator(): ConfabulationValidator {
-  // Built-in schemas only: they are the ones that declare min/max. The derived `.holo` schemas
-  // add names and enums but no ranges, so loading them changes nothing here.
-  rangeValidator ??= new ConfabulationValidator();
-  return rangeValidator;
-}
+// Built-in schemas only: they are the ones that declare min/max. The derived `.holo` schemas
+// add names and enums but no ranges, so loading them changes nothing here.
+const SCHEMAS = new Map(BUILT_IN_TRAIT_SCHEMAS.map((schema) => [schema.name, schema]));
 
-function outOfRange(traitName: string, props: Record<string, unknown>) {
-  return validator()
-    .validateTraitProperties(traitName, props)
-    .errors.filter((e) => e.code === ConfabulationErrorCode.VALUE_OUT_OF_RANGE);
+function rangeProblems(traitName: string, props: Record<string, unknown>) {
+  const known = SCHEMAS.get(traitName)?.properties ?? [];
+  return Object.entries(props).flatMap(([name, value]) => {
+    const property = known.find((p) => p.name === name);
+    const problem = property && outOfRange(property, value, traitName);
+    return problem ? [{ ...problem, property }] : [];
+  });
 }
 
 /** Every out-of-range number in `ast`, and what should be true or false and is not, in source order of its trait or object. */
@@ -156,9 +152,9 @@ export function checkImpossibleValues(ast: unknown): ImpossibleValueFinding[] {
       if (typeof value === 'number') numeric[key] = value;
     }
     if (Object.keys(numeric).length === 0) continue;
-    for (const e of outOfRange(use.name, numeric)) {
-      const traitName = e.traitName ?? use.name;
-      const property = e.propertyName ?? '';
+    for (const e of rangeProblems(use.name, numeric)) {
+      const traitName = use.name;
+      const property = e.property.name;
       const value = numeric[property] as number;
       findings.push({
         severity: severityOf(traitName, property, value),
@@ -195,7 +191,12 @@ export function checkImpossibleValues(ast: unknown): ImpossibleValueFinding[] {
     for (const [key, value] of said) {
       const hint = TRUE_OR_FALSE.get(key);
       // Something worked out later (an object here) may still be true or false.
-      if (!hint || typeof value === 'boolean' || (typeof value === 'object' && !Array.isArray(value))) continue;
+      if (
+        !hint ||
+        typeof value === 'boolean' ||
+        (typeof value === 'object' && !Array.isArray(value))
+      )
+        continue;
       findings.push({
         severity: 'warning',
         traitName: '',
@@ -211,7 +212,7 @@ export function checkImpossibleValues(ast: unknown): ImpossibleValueFinding[] {
     if (n.type === 'ObjectProperty' && typeof n.key === 'string' && typeof n.value === 'number') {
       const traitName = PLAIN_PROPERTY_RANGES[n.key];
       if (traitName) {
-        for (const e of outOfRange(traitName, { [n.key]: n.value })) {
+        for (const e of rangeProblems(traitName, { [n.key]: n.value })) {
           findings.push({
             severity: severityOf(traitName, n.key, n.value),
             traitName,
@@ -220,11 +221,7 @@ export function checkImpossibleValues(ast: unknown): ImpossibleValueFinding[] {
             kind: 'property',
             useIndex: 0,
             owner,
-            message: `Property "${n.key}" has value ${n.value} but minimum is ${
-              validator()
-                .getTraitSchema(traitName)
-                ?.properties.find((p) => p.name === n.key)?.min
-            } (HS1014).`,
+            message: `Property "${n.key}" has value ${n.value} but minimum is ${e.property.min} (HS1014).`,
             hint: e.suggestion,
           });
         }

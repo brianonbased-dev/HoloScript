@@ -24,7 +24,7 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(__dirname, '..');
 
 const validatorSrc = readFileSync(
-  resolve(repoRoot, 'packages/core/src/compiler/identity/ConfabulationValidator.ts'),
+  resolve(repoRoot, 'packages/core/src/compiler/identity/trait-schemas.ts'),
   'utf8'
 );
 const schemaNames = new Set();
@@ -57,7 +57,7 @@ const summary = {
   source: 'scripts/audit-paper-11-coverage.mjs',
   censusArtifact: '.bench-logs/paper-trait-conflict-census.json',
   censusGeneratedAt: censusArtifact.generatedAt,
-  validatorPath: 'packages/core/src/compiler/identity/ConfabulationValidator.ts',
+  validatorPath: 'packages/core/src/compiler/identity/trait-schemas.ts',
   schemaNamesInValidator: totalSchemas,
   vrTraitUniverse: universe,
   schemaNamesInVrTraits: intersection,

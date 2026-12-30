@@ -4,6 +4,8 @@ import {
   preprocessAgentBrainSource,
   type AgentBrainSourceHeader,
 } from '../parser/HoloScriptPlusParser';
+import { numberBehind } from '../parser/lostAfterNumber';
+import { checkPipeline, isDataPipeline } from './PipelineCheck';
 import { checkLikeness, LIKENESS_CODE, type ConsentRules } from './LikenessCheck';
 import { WAY_CODE, checkWays } from './WayCheck';
 import { VAULT_CODE, checkVaults } from './VaultCheck';
@@ -26,7 +28,7 @@ export type CanonicalSourceSurface = 'holo' | 'hsplus' | 'hs';
  * parser (and no Rust/WASM build) can be credited with the answer.
  */
 export type CanonicalValidator =
-  'holo-parser' | 'typescript-hsplus' | 'rust-wasm' | 'empty-source-check';
+  'holo-parser' | 'typescript-hsplus' | 'rust-wasm' | 'pipeline-check' | 'empty-source-check';
 
 /** Error code for a source that is empty or contains only whitespace. */
 const EMPTY_SOURCE_CODE = 'HS1001';
@@ -505,6 +507,57 @@ function validateHsplus(
   }
 }
 
+/** The Rust reader met a pipeline, a word it does not have (docs/FORMATS.md). */
+const isPipeline = ({ message }: CanonicalDiagnostic) =>
+  /^Unexpected identifier: pipeline\b/.test(message);
+
+/** Where the Rust reader only says what it met, say what is wrong and what to write. */
+function explain(source: string, diagnostic: CanonicalDiagnostic): CanonicalDiagnostic {
+  const { line, column, message } = diagnostic;
+  if (!line || !column || !/^(?:Expected|Unexpected)/.test(message)) return diagnostic;
+  if (isPipeline(diagnostic))
+    return {
+      ...diagnostic,
+      message: 'A pipeline does not go in a .hs file',
+      suggestion: 'Give the file a name that ends in .hsplus: a pipeline is read there.',
+    };
+  const lines = source.split('\n');
+  const offsetOf = (l: number, c: number) =>
+    lines.slice(0, l - 1).reduce((sum, text) => sum + text.length + 1, 0) + c - 1;
+  const lost = numberBehind(source, offsetOf(line, column));
+  if (!lost) return diagnostic;
+  const before = source.slice(0, lost.at).split('\n');
+  return {
+    ...diagnostic,
+    message: lost.message,
+    line: before.length,
+    column: before[before.length - 1].length + 1,
+    suggestion: lost.suggestion,
+  };
+}
+
+/**
+ * What `checkPipeline` finds in a file that opens with a pipeline of data. Both readers pass over a
+ * step they do not know, and what `parsePipeline` cannot read.
+ */
+function withPipelineCheck(
+  source: string,
+  result: CanonicalSourceValidationResult
+): CanonicalSourceValidationResult {
+  if (!isDataPipeline(source)) return result;
+  const found = checkPipeline(source);
+  const wrong = found.filter(({ severity }) => severity === 'error');
+  // On a line that both refuse, the check says what to write.
+  const lines = new Set(wrong.map(({ line }) => line));
+  const errors = [...result.errors.filter(({ line }) => !line || !lines.has(line)), ...wrong];
+  return {
+    ...result,
+    valid: result.valid && errors.length === 0,
+    errors,
+    warnings: [...result.warnings, ...found.filter(({ severity }) => severity === 'warning')],
+  };
+}
+
 function validateHs(
   source: string,
   validateHsDetailed: CanonicalSourceValidationDependencies['validateHsDetailed']
@@ -533,7 +586,10 @@ function validateHs(
       throw new Error('Rust/WASM validate_detailed returned an invalid result contract');
     }
 
-    const errors = normalizeDiagnosticList(parsed.errors, 'error');
+    const said = normalizeDiagnosticList(parsed.errors, 'error');
+    // Past a word it does not have, the reader says things that lead nowhere.
+    const pipeline = said.find(isPipeline);
+    const errors = (pipeline ? [pipeline] : said).map((diagnostic) => explain(source, diagnostic));
     const warnings = normalizeDiagnosticList(parsed.warnings, 'warning');
     if (parsed.valid === false && errors.length === 0) {
       errors.push({
@@ -591,6 +647,7 @@ function refuseEmptySource(surface: CanonicalSourceSurface): CanonicalSourceVali
  * - `.holo` -> `HoloCompositionParser`
  * - `.hsplus` -> `HoloScriptPlusParser` (with explicit `#brain` preprocessing)
  * - `.hs` -> Rust/WASM `validate_detailed`
+ * - `.holo` and `.hsplus` that open with a pipeline of data -> `checkPipeline` as well
  *
  * Empty or whitespace-only source is refused with `HS1001` on every surface
  * before routing, unless the caller passes `allowEmpty: true` (editors do).
@@ -628,12 +685,16 @@ function validateSurface(
     return refuseEmptySource(surface);
   }
   if (surface === 'holo')
-    return validateHolo(
+    return withPipelineCheck(
       request.source,
-      request.allowEmpty === true,
-      request.consentRules,
-      request.knownTraits
+      validateHolo(
+        request.source,
+        request.allowEmpty === true,
+        request.consentRules,
+        request.knownTraits
+      )
     );
-  if (surface === 'hsplus') return validateHsplus(request.source, request.knownTraits);
+  if (surface === 'hsplus')
+    return withPipelineCheck(request.source, validateHsplus(request.source, request.knownTraits));
   return validateHs(request.source, dependencies.validateHsDetailed);
 }

@@ -9,6 +9,7 @@ import * as path from 'path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { handleCodebaseTool, resetCodebaseToolStateForTests } from './codebase-tools';
 import { describeGraphUnavailable } from './graph-rag-prerequisite';
+import { runAsCaller } from './upload-owner';
 import { handleGraphRagTool } from './graph-rag-tools';
 
 type Reply = {
@@ -161,15 +162,17 @@ it.each([{}, { rootDir: true }])('never names files that a caller sent in (%o)',
     outputFormat: 'graph',
     ...('rootDir' in where && { rootDir: repo }),
   });
-  // The first reply judges the graph in memory, and drops it; the rest judge the saved one.
+  // The first round has the files in memory, the second has not. Their sender may see them.
+  const somebodyElse = { principal: 'somebody else', mayNameFolders: false };
   for (let round = 0; round < 2; round++) {
-    for (const reply of [
+    const replies = await runAsCaller(somebodyElse, async () => [
       (await handleCodebaseTool('holo_query_codebase', {
         queryType: 'find',
         symbolName: 'secretPlan',
       })) as Reply,
       await search('what is the secret plan'),
-    ]) {
+    ]);
+    for (const reply of replies) {
       expect(reply.error).toContain('holo_absorb_repo');
       expect(reply.error).not.toMatch(/plan\.ts|gone|no longer matches/);
     }
