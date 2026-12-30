@@ -60,9 +60,16 @@ import {
   type AbsorbRefreshProgressReceipt,
 } from './absorb-refresh-checkpoint';
 import type { EmbeddingProviderName } from '../engine/providers/EmbeddingProvider';
-import type { EmbeddingRefreshReceipt } from '../engine/EmbeddingIndex';
-import type { CodebaseGraph, CommunityAwareImpactReceipt } from '../engine/CodebaseGraph';
-import type { ScanPlan } from '../engine/CodebaseScanner';
+import { createEmbeddingProvider } from '../engine/providers/EmbeddingProviderFactory';
+import { EmbeddingIndex, type EmbeddingRefreshReceipt } from '../engine/EmbeddingIndex';
+import { CodebaseGraph, type CommunityAwareImpactReceipt } from '../engine/CodebaseGraph';
+import { CodebaseScanner, type ScanPlan } from '../engine/CodebaseScanner';
+import { HoloEmitter } from '../engine/HoloEmitter';
+import { CodebaseSceneCompiler } from '../engine/visualization/CodebaseSceneCompiler';
+import { GitChangeDetector } from '../engine/GitChangeDetector';
+import { GraphRAGEngine } from '../engine/GraphRAGEngine';
+import { BrainCoordNodeMapper } from '../engine/BrainCoordNodeMapper';
+import { readPackageDomains } from '../engine/package-domains';
 import type { ScanResult, SecretRedaction } from '../engine/types';
 import { detectLanguage, getSupportedLanguages } from '../engine/adapters';
 import { auditHoloAbsorbManifest, buildHoloAbsorbManifest } from '../holoabsorb/index';
@@ -7209,15 +7216,20 @@ export async function getAuthoritativeGraphForVisualContext(): Promise<{
   };
 }
 
-import * as EngineMod from '../engine/local';
-
-/**
- * Return the engine module shape consumed by the MCP codebase tools.
- * Keeping this wrapper centralizes the dependency while TypeScript verifies
- * that the engine barrel still exports the expected scanner/graph APIs.
- */
+/** The parts of the engine these tools use. Its barrel would drag in the rest (local-weight.test.ts). */
 async function loadCodebaseModule(): Promise<CodebaseModule> {
-  return EngineMod;
+  return {
+    CodebaseScanner,
+    CodebaseGraph,
+    HoloEmitter,
+    CodebaseSceneCompiler,
+    GitChangeDetector,
+    GraphRAGEngine,
+    EmbeddingIndex,
+    createEmbeddingProvider,
+    BrainCoordNodeMapper,
+    readPackageDomains,
+  };
 }
 
 function shouldAutoLoadGraph(name: string, _args: Record<string, unknown>): boolean {

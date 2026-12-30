@@ -13,8 +13,10 @@
 import { Tool } from '@modelcontextprotocol/sdk/types.js';
 import { KnowledgeExtractor } from '../engine/KnowledgeExtractor';
 import type { ExtractionOptions, ExtractionResult } from '../engine/KnowledgeExtractor';
-import type { CodebaseGraph } from '../engine/CodebaseGraph';
 import { hasObservedPageExtractInput, ingestObservedPage } from '../ingest/ingestObservedPage';
+import { getActiveGraph, setKnowledgeExtractionGraph } from './absorb-page-extract';
+
+export { getActiveGraph, setKnowledgeExtractionGraph };
 
 // =============================================================================
 // TOOL DEFINITIONS
@@ -78,27 +80,6 @@ export const knowledgeExtractionTools: Tool[] = [
 ];
 
 // =============================================================================
-// STATE — shares graph state with graph-rag-tools
-// =============================================================================
-
-let activeGraph: CodebaseGraph | null = null;
-
-/**
- * Set the active graph for knowledge extraction.
- * Called by the absorb pipeline after building the graph.
- */
-export function setKnowledgeExtractionGraph(graph: CodebaseGraph | null): void {
-  activeGraph = graph;
-}
-
-/**
- * Get the active graph (for testing).
- */
-export function getActiveGraph(): CodebaseGraph | null {
-  return activeGraph;
-}
-
-// =============================================================================
 // HANDLER
 // =============================================================================
 
@@ -135,6 +116,7 @@ export async function handleKnowledgeExtractionTool(
     }
   }
 
+  const activeGraph = getActiveGraph();
   if (!activeGraph) {
     return respond({
       error: 'No codebase graph loaded. Run absorb_run_absorb first to build the graph.',

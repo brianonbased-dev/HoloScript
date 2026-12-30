@@ -14,6 +14,7 @@ import type { CodebaseGraph } from './CodebaseGraph';
 import type { EmbeddingProvider } from './providers/EmbeddingProvider';
 import { FilePicker } from './file-picker';
 import type { ProjectWords } from './is-it-here';
+import { onlineParts } from './online-port';
 import { fuseHybridScore, HybridLexicalIndex, type HybridMatchKind } from './HybridRetrieval';
 import * as path from 'path';
 import * as os from 'os';
@@ -25,6 +26,7 @@ const __filename_esm = fileURLToPath(import.meta.url);
 const __dirname_esm = path.dirname(__filename_esm);
 
 function resolveEmbeddingWorkerFile(): string | null {
+  const name = onlineParts().embeddingWorker ?? 'embedding-worker';
   const currentExt = path.extname(__filename_esm).toLowerCase();
   const extensions =
     currentExt === '.cjs'
@@ -40,7 +42,7 @@ function resolveEmbeddingWorkerFile(): string | null {
 
   for (const extension of extensions) {
     for (const directory of directories) {
-      const candidate = path.join(directory, `embedding-worker${extension}`);
+      const candidate = path.join(directory, `${name}${extension}`);
       if (fs.existsSync(candidate)) return candidate;
     }
   }

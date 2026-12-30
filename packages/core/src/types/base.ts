@@ -4,7 +4,18 @@
  *
  */
 import type { HSPlusDirective } from './AdvancedTypeSystem';
-import type { ProvenanceContext } from '../compiler/traits/ProvenanceSemiring';
+
+/** Who a value came from, and how much that counts. */
+export interface ProvenanceContext {
+  /** Authority weight (e.g., Founder=100, Agent=50, Guest=0) */
+  authorityLevel: number;
+  agentId?: string;
+  /** Stable operation identifier for deterministic CRDT tie-breaking. */
+  opId?: string;
+  sourceType?: 'user' | 'agent' | 'system';
+  /** Optional reputation score from HoloMesh (0-100) — threads reputation into algebra */
+  reputationScore?: number;
+}
 
 // ============================================================================
 // Spatial Types (canonical definitions — re-exported by types.ts)

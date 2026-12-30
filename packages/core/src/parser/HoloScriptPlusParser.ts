@@ -22,7 +22,6 @@ import type {
   HSPlusTraitSumDirective,
 } from '../types/AdvancedTypeSystem';
 import type { HSPlusFieldMark, HSPlusNode, HSPlusStructField } from '../types/HoloScriptPlus';
-import type { VRTraitName } from '../types';
 import {
   isCognitiveVerb,
   isBrainKeyword,
@@ -35,7 +34,7 @@ import {
   type FrameDeclaration,
 } from '../traits/FrameDeclarationTrait';
 import { isLocomotionReactionTrigger } from '../traits/locomotion/LocomotionActions';
-import type { ReactionCategory } from '../types/base';
+import type { ReactionCategory, VRTraitName } from '../types/base';
 
 export type {
   ASTProgram,
