@@ -8,6 +8,8 @@
  *
  * Core is resolved to its source, as the rest of this package's tests do (vitest.config.ts).
  * So is the house physics (2026-12-24), for things that fall: its rigid bodies and nothing else.
+ * So is what works out a scene's rules in the page (2026-12-30, Estate ruling on #834): the engine's
+ * action runtime, uaal and std's uaal-abi, with meaning, which uaal looks at. Each has its own list.
  * Any other @holoscript import on the path fails the bundle, so a new one is a deliberate act.
  */
 import { describe, it, expect } from 'vitest';
@@ -19,6 +21,9 @@ const here = path.dirname(new URL(import.meta.url).pathname);
 const pkgRoot = path.resolve(here, '../..');
 const coreSrc = path.resolve(pkgRoot, '../core/src');
 const engineSrc = path.resolve(pkgRoot, '../engine/src');
+const uaalSrc = path.resolve(pkgRoot, '../uaal/src');
+const stdSrc = path.resolve(pkgRoot, '../std/src');
+const meaningSrc = path.resolve(pkgRoot, '../meaning/src');
 const req = createRequire(import.meta.url);
 // esbuild is tsup's own dependency (tsup is this package's build tool); no new dependency.
 const esbuild = createRequire(req.resolve('tsup'))('esbuild') as typeof import('esbuild');
@@ -33,6 +38,8 @@ const CORE_ALLOWED = new Set([
   'compiler/SceneReactions.ts',
   'compiler/ScenePlaces.ts',
   'compiler/CutShape.ts', // arithmetic only: it imports nothing
+  // What a scene keeps track of (2026-12-30, Estate ruling on the living jar): it only computes.
+  'compiler/SceneState.ts',
   'compiler/SceneParts.ts', // arithmetic only: it imports nothing
   'compiler/SceneShapes.ts', // words only: it imports nothing
   'compiler/SceneWays.ts',
@@ -42,7 +49,7 @@ const CORE_ALLOWED = new Set([
   'traits/ShaderTrait.ts',
   'traits/ways/ViewsAndMoves.ts',
 ]);
-/** Engine modules it may contain: the house physics for rigid bodies. */
+/** Engine modules it may contain: the house physics for rigid bodies, and what runs a scene's actions. */
 const ENGINE_ALLOWED = new Set([
   'physics/PhysicsWorldImpl.ts',
   'physics/PhysicsBody.ts',
@@ -50,12 +57,22 @@ const ENGINE_ALLOWED = new Set([
   'physics/ConstraintSolver.ts',
   'physics/constraint-impulse.ts',
   'physics/IslandDetector.ts',
+  // Runs the actions of a scene that keeps track of something, the same way every time.
+  'runtime/profiles/DeterministicHsplusActionRuntime.ts',
+  // The record of what ran, which that runtime writes as it goes.
+  'runtime/profiles/HeadlessExecutionLedger.ts',
 ]);
+/** From uaal, the machine that works out a rule: itself, its instructions, and its checksum. */
+const UAAL_ALLOWED = new Set(['vm.ts', 'opcodes.ts', 'sha256.ts']);
+/** From std, the arithmetic that machine is given. */
+const STD_ALLOWED = new Set(['uaal-abi.ts']);
+/** From meaning, nothing: uaal's front door names it, and none of it is sent. */
+const MEANING_ALLOWED = new Set<string>();
 const NODE_ONLY = /node_modules\/(?:\.pnpm\/[^/]+\/node_modules\/)?(?:playwright|playwright-core|puppeteer|puppeteer-core|@puppeteer|onnxruntime-node|ioredis)\//;
 
 /**
- * The files whose code ends up in the bundle. The engine is held to these: its physics entry names
- * many more, which are looked at and left out. Core and Node-only code may not even be looked at.
+ * The files whose code ends up in the bundle. The engine, uaal, std and meaning are held to these:
+ * their entries name many more, which are looked at and left out. Core and Node-only code may not even be looked at.
  */
 function used(metafile: import('esbuild').Metafile): string[] {
   return Object.values(metafile.outputs).flatMap((out) =>
@@ -74,6 +91,11 @@ async function bundle(entry: string) {
         // As its package.json says, so that only what is used comes along.
         if (args.path === '@holoscript/engine/physics')
           return { path: path.join(engineSrc, 'physics/index.ts'), sideEffects: false };
+        if (args.path === '@holoscript/engine/runtime/profiles/actions')
+          return { path: path.join(engineSrc, 'runtime/profiles/DeterministicHsplusActionRuntime.ts'), sideEffects: false };
+        if (args.path === '@holoscript/uaal') return { path: path.join(uaalSrc, 'index.ts'), sideEffects: false };
+        if (args.path === '@holoscript/std/uaal-abi') return { path: path.join(stdSrc, 'uaal-abi.ts') };
+        if (args.path === '@holoscript/meaning') return { path: path.join(meaningSrc, 'index.ts'), sideEffects: false };
         return { errors: [{ text: `browser path imports ${args.path} (not allowed here)` }] };
       });
     },
@@ -122,6 +144,9 @@ describe('Scene IR renderer in a browser', () => {
       expect(inputs.filter((f) => NODE_ONLY.test(f))).toEqual([]);
       expect(coreInputs(inputs).filter((f) => !CORE_ALLOWED.has(f))).toEqual([]);
       expect(inputsFrom(engineSrc, sent).filter((f) => !ENGINE_ALLOWED.has(f))).toEqual([]);
+      expect(inputsFrom(uaalSrc, sent).filter((f) => !UAAL_ALLOWED.has(f))).toEqual([]);
+      expect(inputsFrom(stdSrc, sent).filter((f) => !STD_ALLOWED.has(f))).toEqual([]);
+      expect(inputsFrom(meaningSrc, sent).filter((f) => !MEANING_ALLOWED.has(f))).toEqual([]);
       expect(coreInputs(inputs).length).toBeGreaterThan(0);
     }, 60_000);
   }

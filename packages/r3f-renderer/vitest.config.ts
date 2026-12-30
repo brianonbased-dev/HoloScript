@@ -17,6 +17,12 @@ export default defineConfig({
         find: /^@holoscript\/engine\/physics$/,
         replacement: resolve(__dirname, '../engine/src/physics/index.ts'),
       },
+      {
+        find: /^@holoscript\/engine\/runtime\/profiles\/actions$/,
+        replacement: resolve(__dirname, '../engine/src/runtime/profiles/DeterministicHsplusActionRuntime.ts'),
+      },
+      { find: /^@holoscript\/uaal$/, replacement: resolve(__dirname, '../uaal/src/index.ts') },
+      { find: /^@holoscript\/std\/uaal-abi$/, replacement: resolve(__dirname, '../std/src/uaal-abi.ts') },
     ],
   },
   test: {

@@ -62,6 +62,8 @@ export interface SceneFork {
 export type SceneStep = SceneChange | SceneStart | SceneFork;
 export interface SceneReaction {
   on: SceneMoment;
+  /** The action of the scene's `.hsplus` file that this does (SceneFiles.ts). It then changes no look itself. */
+  does?: string;
   then: SceneStep[];
 }
 /** An animation that was started, and how many had been for this thing by then. */
@@ -283,7 +285,8 @@ export function thatMatter<T extends { reaction: SceneReaction }>(all: readonly 
     for (const one of all) {
       if (kept.has(one)) continue;
       const steps = [...everyStep(one.reaction.then)];
-      const matters = steps.some((step) => 'play' in step || ('to' in step && (!isMemory(step.look) || asked.has(where(one, step)))));
+      // What an action of the scene's file does is not for this list to know.
+      const matters = !!one.reaction.does || steps.some((step) => 'play' in step || ('to' in step && (!isMemory(step.look) || asked.has(where(one, step)))));
       if (!matters) continue;
       kept.add(one);
       for (const step of steps) for (const ask of asksOf(step)) if (isMemory(ask.look)) asked.add(where(one, ask));
@@ -296,7 +299,7 @@ export function thatMatter<T extends { reaction: SceneReaction }>(all: readonly 
  * What an object's kept handlers ask for: the reactions a window can follow, and the moments it
  * cannot. Handlers for other moments (on_grab, on_update and so on) are not looked at.
  */
-export function readSceneReactions(handlers: readonly HoloEventHandler[] | undefined): {
+export function readSceneReactions(handlers: readonly HoloEventHandler[] | undefined, actions?: readonly { name: string }[]): {
   whenThen: SceneReaction[];
   leftOut: SceneMoment[];
 } {
@@ -305,6 +308,12 @@ export function readSceneReactions(handlers: readonly HoloEventHandler[] | undef
   for (const { event, body } of handlers ?? []) {
     const on = MOMENTS.get(event);
     if (!on) continue;
+    const [only] = body.length === 1 && body[0].type === 'ExpressionStatement' && actions ? [body[0].expression] : [];
+    const does = only?.type === 'CallExpression' && only.callee.type === 'Identifier' && !only.arguments.length ? only.callee.name : '';
+    if (actions?.some(({ name }) => name === does)) {
+      whenThen.push({ on, does, then: [] });
+      continue;
+    }
     const then = readSteps(body);
     if (then && isShort(then)) whenThen.push({ on, then });
     else leftOut.push(on);

@@ -2942,6 +2942,12 @@ importers:
       '@holoscript/snn-webgpu':
         specifier: workspace:*
         version: link:../snn-webgpu
+      '@holoscript/std':
+        specifier: workspace:*
+        version: link:../std
+      '@holoscript/uaal':
+        specifier: workspace:*
+        version: link:../uaal
       '@holoscript/ui':
         specifier: workspace:*
         version: link:../ui
@@ -3582,6 +3588,9 @@ importers:
       '@holoscript/r3f-renderer':
         specifier: workspace:*
         version: link:../r3f-renderer
+      '@holoscript/wasm':
+        specifier: workspace:*
+        version: link:../compiler-wasm
       '@react-three/drei':
         specifier: ^10.7.7
         version: 10.7.8(@react-three/fiber@9.7.0(@types/react@19.2.14)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(three@0.182.0))(@types/react@19.2.14)(@types/three@0.170.0)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(three@0.182.0)

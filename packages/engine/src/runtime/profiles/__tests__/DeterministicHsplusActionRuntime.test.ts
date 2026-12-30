@@ -7,7 +7,7 @@ import {
   ENGINE_HSPLUS_DETERMINISTIC_ACTION_SUBSET_V8,
   createDeterministicHsplusActionRuntime,
   createDeterministicHsplusTraitRuntime,
-} from '../DeterministicHsplusActionRuntime';
+} from '../DeterministicHsplusTextRuntime';
 
 const BEHAVIOR_SOURCE = `composition "Two Resident Behavior" {
   state {

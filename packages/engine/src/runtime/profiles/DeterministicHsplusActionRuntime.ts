@@ -8,8 +8,11 @@
  *
  * State changes and emitted events are transactional: an invocation commits
  * only after its result and expected action decision validate.
+ *
+ * It imports no parser, so that a web page can run actions a server has read (`HsplusActionData`)
+ * without loading one. DeterministicHsplusTextRuntime.ts is the same with core's parsers.
  */
-import { HoloScriptPlusParser, parseHolo } from '@holoscript/core';
+import type { HoloScriptPlusParser, parseHolo } from '@holoscript/core';
 import type {
   HoloAction,
   HoloAssignment,
@@ -44,6 +47,17 @@ export const ENGINE_HSPLUS_DETERMINISTIC_ACTION_SUBSET_V7 =
 
 export const ENGINE_HSPLUS_DETERMINISTIC_ACTION_SUBSET_V8 =
   'holoscript-engine-hsplus-deterministic-action-subset-v8-lifecycle-effect-intents' as const;
+
+/** Core's parsers, for a source that is still text. */
+export interface HsplusReaders {
+  HoloScriptPlusParser: typeof HoloScriptPlusParser;
+  parseHolo: typeof parseHolo;
+}
+/** What a source says, read already. It is checked again as if it had not been. */
+export interface HsplusActionData {
+  state: Readonly<Record<string, unknown>>;
+  actions: readonly HoloAction[];
+}
 
 export type DeterministicHostBindings = Readonly<
   Record<string, Readonly<Record<string, (...args: HeadlessJsonValue[]) => unknown>>>
@@ -543,13 +557,14 @@ ${indentedBody}
 
 function parseSpawnFactoryAliases(
   trait: RawHsplusTrait,
-  handlerParams: readonly string[]
+  handlerParams: readonly string[],
+  readers: HsplusReaders
 ): Map<string, readonly string[]> {
   const aliases = new Map<string, readonly string[]>();
   const spawn = trait.handlers.get('on_spawn');
   if (!spawn) return aliases;
 
-  const structured = parseHolo(syntheticActionSource(trait.name, spawn, 'spawn'));
+  const structured = readers.parseHolo(syntheticActionSource(trait.name, spawn, 'spawn'));
   if (!structured.success || !structured.ast) {
     fail(
       `@trait "${trait.name}" on_spawn structured parse failed: ${structured.errors
@@ -581,14 +596,14 @@ function parseSpawnFactoryAliases(
   return aliases;
 }
 
-function parseStructuredSpawnAction(trait: RawHsplusTrait): HoloAction {
+function parseStructuredSpawnAction(trait: RawHsplusTrait, readers: HsplusReaders): HoloAction {
   const spawn = trait.handlers.get('on_spawn');
   if (!spawn) fail(`@trait "${trait.name}" has no on_spawn handler`);
   if (spawn.params.length !== 0) {
     fail(`@trait "${trait.name}" on_spawn must declare zero parameters`);
   }
 
-  const structured = parseHolo(syntheticActionSource(trait.name, spawn, 'spawn'));
+  const structured = readers.parseHolo(syntheticActionSource(trait.name, spawn, 'spawn'));
   if (!structured.success || !structured.ast) {
     fail(
       `@trait "${trait.name}" on_spawn structured parse failed: ${structured.errors
@@ -606,9 +621,10 @@ function parseStructuredSpawnAction(trait: RawHsplusTrait): HoloAction {
 function bindPackagedFactoryAliases(
   trait: RawHsplusTrait,
   handler: RawHsplusAction,
-  hostBindings: DeterministicHostBindings
+  hostBindings: DeterministicHostBindings,
+  readers: HsplusReaders
 ): DeterministicHostBindings {
-  const aliases = parseSpawnFactoryAliases(trait, handler.params);
+  const aliases = parseSpawnFactoryAliases(trait, handler.params, readers);
   const bound: Record<
     string,
     Readonly<Record<string, (...args: HeadlessJsonValue[]) => unknown>>
@@ -1055,7 +1071,7 @@ function validateStatements(
 }
 
 function validateActions(
-  rawActions: ReadonlyMap<string, RawHsplusAction>,
+  rawActions: ReadonlyMap<string, RawHsplusAction> | null,
   structuredActions: readonly HoloAction[],
   admitBuiltins: boolean,
   admitLocals: boolean,
@@ -1103,6 +1119,7 @@ function validateActions(
     actions.set(action.name, action);
   }
 
+  if (!rawActions) return actions;
   const signature = (entries: Array<{ name: string; params: string[] }>) =>
     entries.sort((left, right) => left.name.localeCompare(right.name));
   const rawSignature = signature(
@@ -1491,7 +1508,7 @@ export class DeterministicHsplusActionRuntime {
   private readonly nullCoalescing: boolean;
   private state: HeadlessJsonObject;
 
-  constructor(source: string, options?: DeterministicHsplusActionRuntimeOptions) {
+  constructor(source: string | HsplusActionData, options?: DeterministicHsplusActionRuntimeOptions, readers?: HsplusReaders) {
     this.numericBuiltins = options?.numericBuiltins === true;
     this.localBindings = options?.localBindings === true;
     this.hostBindings = options?.hostBindings ?? null;
@@ -1511,14 +1528,29 @@ export class DeterministicHsplusActionRuntime {
         for (const name of Object.keys(fns)) assertSafeKey(name, `host binding ${namespace}`);
       }
     }
+    const hostNamespaces = this.hostBindings
+      ? new Map(
+          Object.entries(this.hostBindings).map(([namespace, fns]) => [
+            namespace,
+            new Set(Object.keys(fns)),
+          ])
+        )
+      : null;
+    if (source && typeof source === 'object') {
+      this.actions = validateActions(null, source.actions, this.numericBuiltins, this.localBindings, hostNamespaces, this.nullCoalescing);
+      this.initial = toStrictObject(source.state, 'initial state');
+      this.state = cloneObject(this.initial, 'runtime state');
+      return;
+    }
     if (typeof source !== 'string' || source.trim().length === 0) {
       fail('source must be a non-empty string');
     }
     if (new TextEncoder().encode(source).byteLength > MAX_SOURCE_BYTES) {
       fail(`source exceeds ${MAX_SOURCE_BYTES} bytes`);
     }
+    if (!readers) fail('a source that is text needs readers');
 
-    const hsplus = new HoloScriptPlusParser().parse(source);
+    const hsplus = new readers.HoloScriptPlusParser().parse(source);
     if (hsplus.errors.length > 0 || !hsplus.ast?.root) {
       fail(`HoloScript+ parse failed: ${hsplus.errors.map((error) => error.message).join('; ')}`);
     }
@@ -1526,7 +1558,7 @@ export class DeterministicHsplusActionRuntime {
     const hsplusState = extractHsplusState(nodes);
     const rawActions = extractRawActions(nodes);
 
-    const structured = parseHolo(source);
+    const structured = readers.parseHolo(source);
     if (!structured.success || !structured.ast) {
       fail(
         `structured parse failed: ${structured.errors
@@ -1539,14 +1571,6 @@ export class DeterministicHsplusActionRuntime {
       fail('HoloScript+ and structured parser state disagree');
     }
 
-    const hostNamespaces = this.hostBindings
-      ? new Map(
-          Object.entries(this.hostBindings).map(([namespace, fns]) => [
-            namespace,
-            new Set(Object.keys(fns)),
-          ])
-        )
-      : null;
     this.actions = validateActions(
       rawActions,
       structured.ast.logic?.actions ?? [],
@@ -1639,7 +1663,7 @@ export class DeterministicHsplusTraitRuntime {
   private readonly hostBindings: DeterministicHostBindings;
   private readonly handlerRuntimes = new Map<string, DeterministicHsplusActionRuntime>();
 
-  constructor(source: string, traitName: string, options: DeterministicHsplusTraitRuntimeOptions) {
+  constructor(source: string, traitName: string, options: DeterministicHsplusTraitRuntimeOptions, private readonly readers: HsplusReaders) {
     if (typeof source !== 'string' || source.trim().length === 0) {
       fail('trait source must be a non-empty string');
     }
@@ -1651,7 +1675,7 @@ export class DeterministicHsplusTraitRuntime {
       fail('packaged trait runtime requires hostBindings');
     }
 
-    const hsplus = new HoloScriptPlusParser().parse(source);
+    const hsplus = new readers.HoloScriptPlusParser().parse(source);
     if (hsplus.errors.length > 0 || !hsplus.ast?.root) {
       fail(`HoloScript+ parse failed: ${hsplus.errors.map((error) => error.message).join('; ')}`);
     }
@@ -1679,7 +1703,7 @@ export class DeterministicHsplusTraitRuntime {
   }
 
   invokeLifecycle(): DeterministicLifecycleEffectIntent {
-    const action = parseStructuredSpawnAction(this.trait);
+    const action = parseStructuredSpawnAction(this.trait, this.readers);
     const spawn = this.trait.handlers.get('on_spawn');
     if (!spawn) fail(`@trait "${this.trait.name}" has no on_spawn handler`);
     if (action.body.length > MAX_LIFECYCLE_OPERATIONS) {
@@ -1688,7 +1712,7 @@ export class DeterministicHsplusTraitRuntime {
 
     // Constructing the alias surface validates backing namespaces and union
     // collisions, but does not call any host function.
-    const boundHostBindings = bindPackagedFactoryAliases(this.trait, spawn, this.hostBindings);
+    const boundHostBindings = bindPackagedFactoryAliases(this.trait, spawn, this.hostBindings, this.readers);
     const environment: EvaluationEnvironment = {
       state: {},
       args: {},
@@ -1783,7 +1807,8 @@ export class DeterministicHsplusTraitRuntime {
       const aliasedHostBindings = bindPackagedFactoryAliases(
         this.trait,
         handler,
-        this.hostBindings
+        this.hostBindings,
+        this.readers
       );
       runtime = new DeterministicHsplusActionRuntime(
         syntheticActionSource(this.trait.name, handler, 'handler'),
@@ -1792,26 +1817,12 @@ export class DeterministicHsplusTraitRuntime {
           localBindings: true,
           hostBindings: aliasedHostBindings,
           nullCoalescing: true,
-        }
+        },
+        this.readers
       );
       this.handlerRuntimes.set(handler.name, runtime);
     }
     const result = runtime.invoke(entry);
     return { ...result, state: {} };
   }
-}
-
-export function createDeterministicHsplusActionRuntime(
-  source: string,
-  options?: DeterministicHsplusActionRuntimeOptions
-): DeterministicHsplusActionRuntime {
-  return new DeterministicHsplusActionRuntime(source, options);
-}
-
-export function createDeterministicHsplusTraitRuntime(
-  source: string,
-  traitName: string,
-  options: DeterministicHsplusTraitRuntimeOptions
-): DeterministicHsplusTraitRuntime {
-  return new DeterministicHsplusTraitRuntime(source, traitName, options);
 }

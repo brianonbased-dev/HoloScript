@@ -251,6 +251,11 @@
       "import": "./dist/runtime/index.js",
       "require": "./dist/runtime/index.cjs"
     },
+    "./runtime/profiles/actions": {
+      "types": "./dist/runtime/profiles/DeterministicHsplusActionRuntime.d.ts",
+      "import": "./dist/runtime/profiles/DeterministicHsplusActionRuntime.js",
+      "require": "./dist/runtime/profiles/DeterministicHsplusActionRuntime.cjs"
+    },
     "./runtime/profiles/HeadlessRuntime": {
       "types": "./dist/runtime/index.d.ts",
       "import": "./dist/runtime/index.js",

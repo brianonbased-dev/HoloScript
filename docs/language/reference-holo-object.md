@@ -108,6 +108,8 @@ object "Dog"   { geometry: "capsule"  next_to: ["Table", "left"] }
 - When it cannot be done (no such name, the name used twice, a circle, off the edge, a thing with no
   known size), it stays where its numbers put it.
 - It is worked out once. If the table moves later, the lamp does not follow.
+- When a thing's height follows a scene's state (`height: bind(state.fill)`), its foot stays where it is and
+  it grows upward. Where its position follows the state as well, that says where its middle is.
 
 The Scene IR compiler does this, for `.holo` files. Exports to other engines do not have it yet.
 
