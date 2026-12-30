@@ -78,7 +78,7 @@ composition "Interactive Tutorial" {
     emissiveIntensity: 0.25
     
     on_point() {
-      flash_color("#ffffff", 200ms)
+      flash_color("#ffffff", 200)
       TutorialState.advance()
     }
   }
@@ -95,7 +95,7 @@ composition "Interactive Tutorial" {
     emissiveIntensity: 0.3
     
     on_grab() {
-      pulse_scale(1.2, 100ms)
+      pulse_scale(1.2, 100)
       TutorialState.advance()
     }
   }
