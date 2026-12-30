@@ -204,7 +204,7 @@ describe('grading', () => {
   it('checks each part of the bar on its own', () => {
     if (!fs.existsSync(at('no-fault.json'))) ask('no-fault');
     const record = JSON.parse(fs.readFileSync(at('no-fault.json'), 'utf8'));
-    const regrade = (change: (r: typeof record) => void) => {
+    const regrade = (change: (r: typeof record) => void, heavy = {}) => {
       const copy = structuredClone(record);
       change(copy);
       return grade({
@@ -213,6 +213,7 @@ describe('grading', () => {
         keySha256: 'k',
         questionsRaw: QUESTIONS,
         corpusDir: corpus,
+        heavy,
       });
     };
     const holo = (r: typeof record) => r.arms.holoabsorb.answers;
@@ -224,8 +225,28 @@ describe('grading', () => {
     const slow = (r: typeof record) => holo(r).forEach((a: { ms: number }) => (a.ms = 1e6));
     const long = (r: typeof record) =>
       holo(r).forEach((a: { reply: string }) => (a.reply += 'x'.repeat(5000)));
-    expect(regrade(slow).checks.lighter).toBe(true);
-    expect(regrade((r) => (slow(r), long(r))).checks.lighter).toBe(false);
+    // Shorter and faster, both: one does not make up for the other.
+    expect(regrade(slow)).toMatchObject({ pass: false, checks: { lighter: false } });
+    expect(regrade(long)).toMatchObject({ pass: false, checks: { lighter: false } });
+
+    // A named right answer may be long; only its question leaves the comparison.
+    const right = KEY.answers.find((one) => !('absent' in one))!.id;
+    const oneLong = (r: typeof record) =>
+      (holo(r).find((a: { id: string }) => a.id === right).reply += 'x'.repeat(5000));
+    expect(regrade(oneLong).checks.lighter).toBe(false);
+    const excused = regrade(oneLong, { [right]: 'the whole table was asked for' });
+    expect(excused).toMatchObject({ pass: true, lighter: { heavy: [{ id: right }] } });
+    expect(regrade(long, { [right]: 'x' }).checks.lighter).toBe(false);
+    expect(regrade((r) => (slow(r), oneLong(r)), { [right]: 'x' }).checks.lighter).toBe(false);
+    const absent = KEY.answers.find((one) => 'absent' in one)!.id;
+    expect(() => regrade(oneLong, { [absent]: 'x' })).toThrow(/not a right answer/);
+    expect(() => regrade(oneLong, { nobody: 'x' })).toThrow(/not asked/);
+    expect(() => regrade(oneLong, { [right]: ' ' })).toThrow(/needs a reason/);
+
+    // The first asks stand beside the middle ones, and do not decide.
+    const cold = regrade((r) => holo(r).forEach((a: { firstMs: number }) => (a.firstMs = 1e6)));
+    expect(cold.pass).toBe(true);
+    expect(cold.lighter.firstTimeRatio).toBeGreaterThan(1);
 
     expect(regrade((r) => (r.plants[0].caught = false))).toMatchObject({
       pass: false,
@@ -235,6 +256,26 @@ describe('grading', () => {
     expect(() => regrade((r) => holo(r).pop())).toThrow(/exactly the questions/);
     expect(() => regrade((r) => (r.corpusSha256 = 'x'))).toThrow(/another corpus/);
     expect(() => regrade((r) => (r.questionsSha256 = 'x'))).toThrow(/other questions/);
+  });
+
+  it('reads a reply as its reader does, quote marks and all', () => {
+    const record = JSON.parse(fs.readFileSync(at('no-fault.json'), 'utf8'));
+    const port = KEY.answers.find((one) => one.files?.includes('service.json'))!;
+    const key = {
+      ...KEY,
+      answers: KEY.answers.map((one) =>
+        one === port ? { ...one, proof: ['"servicePort": 4710'] } : one
+      ),
+    };
+    const answered = (text: string) => {
+      const answer = record.arms.holoabsorb.answers.find((a: { id: string }) => a.id === port.id);
+      answer.reply = JSON.stringify({ results: [{ file: 'service.json', text }] });
+      const given = { key, keySha256: 'k', questionsRaw: QUESTIONS, corpusDir: corpus };
+      return grade({ record, ...given }).arms.holoabsorb.rows.find((row) => row.id === port.id)!
+        .answered;
+    };
+    expect(answered('{ "servicePort": 4710 }')).toBe(true);
+    expect(answered('{ "servicePort": 4711 }')).toBe(false);
   });
 
   it('counts a file hit once it carries the text at the cited line', () => {

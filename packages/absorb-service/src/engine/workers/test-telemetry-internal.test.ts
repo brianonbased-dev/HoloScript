@@ -1,7 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { getDefaultWorkerPoolSize, getFileWorkerExecArgv, WorkerPool } from './WorkerPool';
+import {
+  getDefaultWorkerPoolSize,
+  getFileWorkerExecArgv,
+  needsTsxLoader,
+  WorkerPool,
+} from './WorkerPool';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -62,4 +67,29 @@ describe('WorkerPool telemetry (internal)', () => {
       await pool.terminate();
     }
   }, 15000);
+});
+
+describe('needsTsxLoader', () => {
+  const worker = '/work/src/engine/workers/parse-worker.ts';
+
+  it('loads tsx when only a folder name holds the letters', () => {
+    // Where pnpm puts vitest when tsx is installed beside it.
+    const vitest =
+      '/work/node_modules/.pnpm/vitest@4.1.12_vite@8.4.6_tsx@4.23.13_/node_modules/vitest/suppress-warnings.cjs';
+    expect(needsTsxLoader(worker, ['--require', vitest])).toBe(true);
+  });
+
+  it('does not load tsx twice', () => {
+    for (const given of [
+      ['--import', 'tsx'],
+      ['--import=tsx'],
+      ['--import', 'file:///work/node_modules/tsx/dist/loader.mjs'],
+      ['--require', 'C:\\work\\node_modules\\tsx\\dist\\preflight.cjs'],
+    ])
+      expect(needsTsxLoader(worker, given), given.join(' ')).toBe(false);
+  });
+
+  it('leaves a built worker alone', () => {
+    expect(needsTsxLoader('/work/dist/workers/parse-worker.js', [])).toBe(false);
+  });
 });

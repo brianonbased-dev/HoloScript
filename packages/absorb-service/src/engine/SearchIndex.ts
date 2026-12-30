@@ -31,12 +31,22 @@ export interface SymbolSearchIndex {
     options?: HybridSearchOptions
   ): Promise<SearchResult[]>;
   /** The files most worth reading for a question, best first, one result each. */
-  pickFiles?(query: string, max: number, filters?: SymbolSearchFilters): SearchResult[];
+  pickFiles?(
+    query: string,
+    max: number,
+    filters?: SymbolSearchFilters,
+    fingerprint?: FileFingerprint
+  ): SearchResult[];
   /** In how many files of the whole project each word stands, to tell chance matches from answers. */
   projectWords?(): ProjectWords;
 }
 
+/** Stands for all the bytes of a file; two files with the same one are copies. */
+export type FileFingerprint = (file: string) => string | undefined;
+
 export interface HybridSearchOptions {
+  /** Lets copies of a code file show as one result that names the others */
+  fingerprint?: FileFingerprint;
   /** Also return results that share too few of the question's words */
   includeWeak?: boolean;
   /** Told how many results were held back for that reason */

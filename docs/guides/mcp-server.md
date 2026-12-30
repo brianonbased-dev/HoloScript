@@ -511,6 +511,8 @@ Semantic similarity search over the absorbed graph. The default embedding provid
 }
 ```
 
+For the project you absorbed, each result is a file, a line number and the lines that fit the question best. If they do not settle it, pass `"whole": true` for the whole passages; the reply is about three times as long.
+
 ---
 
 ### holo_ask_codebase

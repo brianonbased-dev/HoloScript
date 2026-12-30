@@ -62,6 +62,7 @@ import {
   type StaggerableNode,
 } from '../animation/stagger';
 import type { HolomapPointCloudPayload } from './HolomapExportPayload';
+import { resolveMaterial } from './render-modules/material-registry';
 import type { AssetMaturity } from '../traits/DraftTrait';
 import {
   createBotanicalLotusRenderProfile,
@@ -191,6 +192,8 @@ export interface R3FNode {
 export const MATERIAL_PRESETS: Record<string, Record<string, unknown>> = {
   plastic: { roughness: 0.5, metalness: 0.0, clearcoat: 0.1 },
   metal: { roughness: 0.2, metalness: 1.0 },
+  steel: { roughness: 0.28, metalness: 1.0 },
+  clay: { roughness: 0.92, metalness: 0.0 },
   chrome: { roughness: 0.05, metalness: 1.0, envMapIntensity: 1.5 },
   gold: { roughness: 0.3, metalness: 1.0, color: '#ffd700' },
   copper: { roughness: 0.4, metalness: 1.0, color: '#b87333' },
@@ -3392,12 +3395,16 @@ export class SceneIRCompiler {
     }
 
     // Shadows for the whole scene. Kept on the Environment node, for the renderer to follow.
-    const shadows: { shadows?: boolean } =
+    const kept: { shadows?: boolean; temperature?: number; clock?: number } =
       typeof envProps.shadows === 'boolean'
         ? { shadows: envProps.shadows }
         : SHADOW_STYLES.has(envProps.shadows)
           ? { shadows: true }
           : {};
+
+    // How warm the air is, and how fast heat goes in this scene (r3f-renderer's heat.ts).
+    if (typeof envProps.temperature === 'number') kept.temperature = envProps.temperature;
+    if (typeof envProps.clock === 'number') kept.clock = envProps.clock;
 
     // Environment preset (skybox or preset name)
     const presetName = (envProps.skybox || envProps.preset) as string | undefined;
@@ -3408,7 +3415,7 @@ export class SceneIRCompiler {
           this.createNode('Environment', {
             background: true,
             preset: preset.envPreset || presetName,
-            ...shadows,
+            ...kept,
           })
         );
 
@@ -3476,7 +3483,7 @@ export class SceneIRCompiler {
           );
         }
       } else {
-        nodes.push(this.createNode('Environment', { background: true, preset: presetName, ...shadows }));
+        nodes.push(this.createNode('Environment', { background: true, preset: presetName, ...kept }));
       }
     } else {
       // No skybox or preset: the block still sets the scene's lighting. The
@@ -3485,7 +3492,7 @@ export class SceneIRCompiler {
       // a node with its default HDRI preset ("studio"), where a tree without one
       // gets the viewport's own fallback ("apartment") instead. Emit the same
       // node, so both readings light the scene the same way.
-      nodes.push(this.createNode('Environment', { ...shadows }));
+      nodes.push(this.createNode('Environment', { ...kept }));
     }
 
     // Explicit ambient_light
@@ -3590,6 +3597,10 @@ export class SceneIRCompiler {
           props.fontSize = value;
         } else if (key === 'material') {
           const currentMaterialProps = (props.materialProps || {}) as Record<string, unknown>;
+          // What it is made of, for whoever draws it to work out its weight, bounce, grip and warmth.
+          const { material, defaulted } = resolveMaterial((value as { preset?: unknown } | null)?.preset ?? value);
+          const { name, density, restitution, friction, youngsModulus, conductivity, specificHeat } = material;
+          if (!defaulted) props.madeOf = { name, density, restitution, friction, youngsModulus, conductivity, specificHeat };
           const own = typeof value === 'string' ? this._sceneMaterials.get(value) : undefined;
           if (own) {
             props.materialProps = { ...own, ...currentMaterialProps };
