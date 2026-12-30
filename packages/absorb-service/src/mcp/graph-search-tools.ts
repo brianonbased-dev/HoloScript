@@ -12,7 +12,13 @@
 import { Tool } from '@modelcontextprotocol/sdk/types.js';
 import type { SearchResult } from '../engine/EmbeddingIndex';
 import { matchingLines } from '../engine/code-lines';
-import { missingWords, placesByHouse, tooLittleToJudge, unknownName } from '../engine/house-search';
+import {
+  type FittingFunction,
+  missingWords,
+  placesByHouse,
+  tooLittleToJudge,
+  unknownName,
+} from '../engine/house-search';
 import type { ProjectWords } from '../engine/is-it-here';
 import type { Place } from '../engine/telling-lines';
 import { languageModelFolder, placesByMeaning } from '../engine/meaning';
@@ -25,6 +31,7 @@ import {
   DEFAULT_HOLOGRAPH_HOLOEMBED_STUDENT_SHA256,
   resolveDefaultHoloGraphHoloEmbedManifestPath,
 } from '../engine/HoloGraphHoloEmbedManifest';
+import { functionsIn } from '../engine/functions';
 import {
   ABSORB_EMBEDDING_INDEX_ERROR,
   ABSORB_GRAPH_RAG_ENGINE_ERROR,
@@ -349,6 +356,7 @@ async function handleSemanticSearch(args: Record<string, unknown>): Promise<unkn
       ...(resolvedIndex.warning ? { warning: resolvedIndex.warning } : {}),
       ...(byPlaces.problem && { languageModel: byPlaces.problem }),
       results: results.map((r) => (byPlaces.results ? describePlace : describeHit)(r, scores)),
+      ...(byPlaces.functions?.length && { functions: functionList(byPlaces.functions) }),
       count: results.length,
       ...(weak > 0 && { weakResultsHeldBack: weak }),
       ...(await sayWhatIsMissing(
@@ -406,7 +414,13 @@ async function searchByPlaces(
   includeWeak: boolean,
   project?: ProjectWords,
   whole = false
-): Promise<{ results?: SearchResult[]; problem?: string; held?: number; unknown?: string }> {
+): Promise<{
+  results?: SearchResult[];
+  problem?: string;
+  held?: number;
+  unknown?: string;
+  functions?: FittingFunction[];
+}> {
   const folder = languageModelFolder();
   const rootDir = cachedGraphRAGRootDir;
   // One or two words are a name to look up, not a question.
@@ -422,7 +436,13 @@ async function searchByPlaces(
   // Counted as the same question shows them with includeWeak.
   let held = 0;
   const count = (weak: Place[]): void => void (held = new Set(weak.map(({ file }) => file)).size);
-  const more = [includeWeak, project, count, whole] as const;
+  const graph = cachedGraphRAGEngine?.graph;
+  let functions: FittingFunction[] = [];
+  const fitting = graph && {
+    of: (file: string, lines: readonly string[]) => functionsIn(graph, file, lines),
+    onFound: (found: FittingFunction[]) => void (functions = found),
+  };
+  const more = [includeWeak, project, count, whole, fitting] as const;
   let places = await placesByHouse(rootDir, files, query, topK, ...more);
   // A model finds something close to every question, so whether it is here at all stays with
   // the house, unless there is too little text to tell "not here" from "in other words".
@@ -449,7 +469,7 @@ async function searchByPlaces(
       score: Math.round(value * 10_000) / 10_000,
     });
   }
-  return { results: [...shown.values()], problem };
+  return { results: [...shown.values()], problem, functions };
 }
 
 /** How many files, found by words, are read for places. */
@@ -526,6 +546,13 @@ function describePlace(r: SearchResult, includeScores: boolean): Record<string, 
     ...copies(r),
     ...(includeScores && { score: r.score, ...scoresOf(r) }),
   };
+}
+
+/** Per file, the lines a function takes up and its name. */
+function functionList(functions: FittingFunction[]): Record<string, Record<string, string>> {
+  const list: Record<string, Record<string, string>> = {};
+  for (const { file, name, from, to } of functions) (list[file] ??= {})[`${from}-${to}`] = name;
+  return list;
 }
 
 /** Other places in the same file: line number to text. */

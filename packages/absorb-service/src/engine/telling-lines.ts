@@ -17,7 +17,8 @@ const BLOCK_STEP = 12;
 const MAX_BLOCK_CHARS = 1200;
 const CODE_FILE = /\.(?:[cm]?[jt]sx?|py|go|rs|java|rb|php|cs|kt|swift)$/;
 
-const isTest = (file: string): boolean => /(^|[/_.-])(tests?|spec|__tests__)([/_.-]|$)/i.test(file);
+export const isTest = (file: string): boolean =>
+  /(^|[/_.-])(tests?|spec|__tests__)([/_.-]|$)/i.test(file);
 
 /** A name next to a plain value: `POOL_SIZE = 10`, `"MAX_PARTS": 1_000`, `set('etag', 'weak')`. */
 const SETTING =
