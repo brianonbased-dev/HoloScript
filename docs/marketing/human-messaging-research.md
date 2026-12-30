@@ -46,7 +46,8 @@ Plain explanation:
 
 HoloScript has enough example files to make the product concrete. Use them early:
 
-- `.hs` tells process: `examples/pipelines/inventory-sync.hs` shows source -> transform -> validate -> sink.
+- `.hs` tells decisions: `examples/three-surface-agent/policy.hs` shows one that comes out the same every time.
+- `.hsplus` tells process: `examples/pipelines/inventory-sync.hsplus` shows source -> transform -> validate -> sink.
 - `.hsplus` tells behavior: `examples/three-format-showcase/smart-gallery.hsplus` shows templates, state, interactions, and audio.
 - `.holo` tells full-world intent: `examples/iot/holotwin-smart-farm.holo` shows sensors driving a 3D digital twin.
 - `.holo` can also carry ambitious use-case narratives: `examples/novel-use-cases/05-robot-training-metaverse.holo` ties simulation, agents, feedback, and robotics targets together.

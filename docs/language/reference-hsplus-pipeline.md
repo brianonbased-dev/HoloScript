@@ -1,14 +1,14 @@
 > Superseded by HoloScript Spec v0.1 (docs/spec/holoscript-spec-v0.1.md) where they disagree.
 
-# Pipeline DSL Reference (`.hs` / `.hsplus`)
+# Pipeline DSL Reference (`.hsplus` / `.holo`)
 
-The Pipeline DSL is a declarative data-flow sub-language embedded inside `.hs`
-and `.hsplus` files. It expresses ETL-style processing — sources feed records
+The Pipeline DSL is a declarative data-flow sub-language embedded inside
+`.hsplus` and `.holo` files. It expresses ETL-style processing — sources feed records
 through transforms, filters, branches, and validates, and out to sinks — without
 writing imperative control flow.
 
 The parser (`packages/core/src/parser/PipelineParser.ts`) understands a named
-`pipeline` block at the top level of any `.hs` file. The four block types
+`pipeline` block at the top level of a file. The four block types
 `transform`, `filter`, `branch`, and `validate` are also dispatched by the
 `.hsplus` parser (`HoloScriptPlusParser.ts` line 1618) when they appear inside a
 `.hsplus` module; they use a dedicated parser path for their non-standard body
@@ -229,7 +229,10 @@ transform BuildBindingSite {
 }
 ```
 
-Expressions may also appear on the left-hand side for concatenation:
+A number in brackets reaches into a list, from 0: `results[0].id -> id`.
+
+Names and quoted texts may be joined with `+` on the left-hand side. If one of the names is
+missing in a record, so is the joined text:
 
 ```hs
 transform BuildBindingSite {
@@ -537,14 +540,14 @@ variable it likes. When you run a compiled pipeline, you name the variables it i
 allowed to read:
 
 ```
-holoscript run inventory-sync.hs --allow-env POS_API_URL --allow-env STORE_API
+holoscript run inventory-sync.hsplus --allow-env POS_API_URL --allow-env STORE_API
 ```
 
 `--allow-env` is repeatable. For non-interactive runs, set a comma-separated list
 instead:
 
 ```
-HOLOSCRIPT_PIPELINE_ALLOW_ENV=POS_API_URL,STORE_API holoscript run inventory-sync.hs
+HOLOSCRIPT_PIPELINE_ALLOW_ENV=POS_API_URL,STORE_API holoscript run inventory-sync.hsplus
 ```
 
 - At run start the pipeline prints one line naming the variables it reads and the
@@ -718,13 +721,28 @@ pipeline <Name | "Name"> {
 
 All four canonical pipeline examples ship in the repository:
 
-| File                                            | What it shows                                                                                               |
-| ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `examples/pipelines/inventory-sync.hs`          | REST source, field-mapping transform, filter, validate, two sinks                                           |
-| `examples/pipelines/social-engagement.hs`       | Two sources, merge with dedup, LLM transform, filter, branch, MCP + REST sinks                              |
-| `examples/pipelines/knowledge-compressor.hs`    | Filesystem sources, merge, LLM + MCP transforms, filter, MCP + filesystem sinks; heredoc prompt             |
-| `examples/pipelines/deploy-monitor.hs`          | List source, HTTP transform, field-mapping transform, filter, branch, three sinks                           |
-| `examples/pipelines/drug-discovery-flagship.hs` | Multi-stage scientific pipeline: MCP sources, params block, holo sink with heredoc template, audit log sink |
+| File                                                | What it shows                                                                                               |
+| --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `examples/pipelines/inventory-sync.hsplus`          | REST source, field-mapping transform, filter, validate, two sinks                                           |
+| `examples/pipelines/social-engagement.hsplus`       | Two sources, merge with dedup, LLM transform, filter, branch, MCP + REST sinks                              |
+| `examples/pipelines/knowledge-compressor.hsplus`    | Filesystem sources, merge, LLM + MCP transforms, filter, MCP + filesystem sinks; heredoc prompt             |
+| `examples/pipelines/deploy-monitor.hsplus`          | List source, HTTP transform, field-mapping transform, filter, branch, three sinks                           |
+| `examples/pipelines/drug-discovery-flagship.hsplus` | Multi-stage scientific pipeline: MCP sources, params block, holo sink with heredoc template, audit log sink |
+
+---
+
+## Checking a Pipeline
+
+`holoscript validate my.hsplus` refuses a pipeline of which a part would be lost when it runs, and
+says at which line: a misspelled step, a line it cannot read, a bracket or a text that is not
+closed, a route to a sink that is not there, a `timeout` that is not a time (`30s`, `5m`, `2h`,
+`1d`), or anything after the pipeline. A block it does not read, such as `receipt { … }`, is kept
+for people to read and gives a warning.
+
+This is for a `.hsplus` or `.holo` file that opens with `pipeline`. One inside a `composition` is
+not checked this way yet. A `.hs` file cannot hold a pipeline (see `docs/FORMATS.md`).
+
+A multi-line text (`prompt: |`) ends at the first line that is not indented more than its key.
 
 ---
 

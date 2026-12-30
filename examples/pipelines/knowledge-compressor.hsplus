@@ -3,7 +3,7 @@
 // Compiles to: Python batch job or Node.js worker
 //
 // Reads the WORKSPACE environment variable, so name it when you run it:
-//   holoscript run knowledge-compressor.hs --allow-env WORKSPACE
+//   holoscript run knowledge-compressor.hsplus --allow-env WORKSPACE
 // (or HOLOSCRIPT_PIPELINE_ALLOW_ENV=WORKSPACE). A pipeline that is not allowed to read
 // a variable refuses before making any request.
 

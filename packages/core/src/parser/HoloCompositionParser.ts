@@ -3720,10 +3720,21 @@ export class HoloCompositionParser {
    * before anything is read: steps that do not read are set aside, and what they say with them.
    */
   private refuseNumbers(tokens: Token[]): void {
-    for (const { refused, line, column, parts = [] } of tokens) {
+    let pipeline = 0;
+    for (const [i, token] of tokens.entries()) {
+      // `timeout: 15s` in a pipeline is a time, and is read as one.
+      if (token.type === 'LBRACE' && (pipeline || tokens[i - 2]?.value === 'pipeline')) pipeline++;
+      else if (token.type === 'RBRACE' && pipeline) pipeline--;
+      const timed = pipeline && tokens[i - 2]?.value === 'timeout' && tokens[i - 1].type === 'COLON';
+      if (timed && /^[smhd]$/.test(token.refused?.after ?? '') && /^\d+$/.test(token.value)) {
+        token.value += token.refused?.after;
+        token.refused = undefined;
+      }
+      const { refused, line, column, parts = [] } = token;
       for (const part of parts) if (typeof part !== 'string') this.refuseNumbers(this.tokensIn(part));
       if (!refused) continue;
-      this.errors.push({ ...refused, loc: { line, column }, severity: 'error' });
+      const { message, suggestion } = refused;
+      this.errors.push({ message, suggestion, loc: { line, column }, severity: 'error' });
       if (!this.options.tolerant)
         throw new Error(`Parse error at line ${line}: ${refused.message}\n  Suggestion: ${refused.suggestion}`);
     }

@@ -4,8 +4,8 @@
 //
 // Legend:
 //   ✅ EXISTING       : Uses grammar already in the repo (verified 2026-04-17 against
-//                      examples/pipelines/inventory-sync.hs, knowledge-compressor.hs,
-//                      social-engagement.hs)
+//                      examples/pipelines/inventory-sync.hsplus, knowledge-compressor.hsplus,
+//                      social-engagement.hsplus)
 //   🟡 EXTENSION      : Compiles today but the target runtime (r3f-renderer, mcp-server)
 //                      does not yet consume all the fields — will degrade gracefully
 //   🔴 NEEDS BUILDING : New primitive required; marked for a follow-up PR
@@ -40,7 +40,7 @@ pipeline "DrugDiscoveryFlagship" {                                    // ✅ EXI
 
   source DiseaseEntity {                                               // ✅ EXISTING
     type: "mcp"                                                        //    (type: "mcp" confirmed
-    server: "bio-research"                                             //     in knowledge-compressor.hs
+    server: "bio-research"                                             //     in knowledge-compressor.hsplus
     tool: "ot__search_entities"                                        //     line 47 and line 56)
     args: { query_strings: ["${params.disease_query}"] }
     output: disease_entities
@@ -49,10 +49,10 @@ pipeline "DrugDiscoveryFlagship" {                                    // ✅ EXI
   transform ResolveDiseaseID {                                         // ✅ EXISTING
     disease_entities.results[0].result[0][0].id -> disease.efo_id      //    (field arrow syntax
     disease_entities.results[0].result[0][0].entity -> disease.type    //     confirmed in
-  }                                                                    //     inventory-sync.hs lines 18-23)
+  }                                                                    //     inventory-sync.hsplus lines 18-23)
 
   validate DiseaseResolved {                                           // ✅ EXISTING
-    disease.efo_id : required, string, startsWith("EFO_")              //    (matches inventory-sync.hs
+    disease.efo_id : required, string, startsWith("EFO_")              //    (matches inventory-sync.hsplus
     disease.type   : required, equals("disease")                       //     lines 31-35)
   }
 
@@ -104,7 +104,7 @@ pipeline "DrugDiscoveryFlagship" {                                    // ✅ EXI
 
   transform FlattenCompounds {                                         // ✅ EXISTING
     bioactivity_result.activities[] -> hit                             //    ([] unwrap confirmed
-  }                                                                    //     in knowledge-compressor.hs
+  }                                                                    //     in knowledge-compressor.hsplus
                                                                        //     line 39 `entries[] -> entry`)
 
   transform ShapeCompound {                                            // ✅ EXISTING
@@ -281,7 +281,7 @@ pipeline "DrugDiscoveryFlagship" {                                    // ✅ EXI
   // ───────────────────────────────────────────────────────────────────────────
 
   sink KnowledgeStore {                                                // ✅ EXISTING
-    type: "mcp"                                                        //    (knowledge-compressor.hs
+    type: "mcp"                                                        //    (knowledge-compressor.hsplus
     server: "mcp-orchestrator"                                         //     lines 55-64 exact match)
     tool: "knowledge_sync"
     args: {

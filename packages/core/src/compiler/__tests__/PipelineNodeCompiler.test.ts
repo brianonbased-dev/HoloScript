@@ -1,4 +1,5 @@
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -543,5 +544,97 @@ describe('PipelineNodeCompiler — environment-read gate', () => {
       expect((error as Error).message).not.toContain('"API_URL"');
       expect(fetched).toEqual([]);
     });
+  });
+});
+
+describe('what a mapping takes, when it runs', () => {
+  const RECORDS = [
+    { r: { list: [{ id: 'T1' }, { id: 'T2' }] }, d: { id: 'D1' }, a: { b: 1 }, name: ' x ' },
+    { r: {}, d: { id: 'D2' }, a: { b: 2 }, name: 'y' },
+    { r: {}, d: {}, a: {}, name: 'z' },
+  ];
+  const source = (from: string, to: string) => `pipeline "X" {
+    source A {
+      type: "filesystem"
+      path: "${from}"
+    }
+    validate V {
+      a.b : required
+      x.y : required
+    }
+    transform T {
+      r.list[1].id -> t.id
+      d.id -> d.key
+      name -> name : trim()
+      [790, 797] -> spots
+      a -> a
+    }
+    transform U {
+      t.id + "-" + d.key -> id
+      name -> x.y
+      spots[] -> spot
+      a -> a
+    }
+    sink B {
+      type: "filesystem"
+      format: "json"
+      path: "${to}"
+    }
+  }`;
+  const run = async (use: (from: string, to: string, dir: string) => unknown) => {
+    const dir = mkdtempSync(join(tmpdir(), 'pipeline-mapping-'));
+    try {
+      const [from, to] = ['in.json', 'out.json'].map((n) => join(dir, n).replace(/\\/g, '/'));
+      writeFileSync(from, JSON.stringify(RECORDS));
+      await use(from, to, dir);
+      return JSON.parse(readFileSync(to, 'utf8')) as Record<string, unknown>[];
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+  const names = (records: Record<string, unknown>[]) =>
+    records.map((record) => [record.id ?? null, record['x.y'], 'name' in record]);
+  // Each record twice, for its two spots. The third lacks a.b, inside a. `name` is `x.y` now. Without a T there is no joined text.
+  const EXPECTED = [
+    ['T2-D1', 'x', false],
+    ['T2-D1', 'x', false],
+    [null, 'y', false],
+    [null, 'y', false],
+  ];
+
+  it('is right in the module that `holoscript run` runs', async () => {
+    const out = await run(async (from, to, dir) => {
+      const file = join(dir, 'index.mjs');
+      writeFileSync(file, compilePipelineSourceToNode(source(from, to)).code!);
+      await (await import(pathToFileURL(file).href)).runPipeline();
+    });
+    expect(names(out)).toEqual(EXPECTED);
+  });
+
+  it('is right in the module that the parser makes', async () => {
+    const out = await run(async (from, to, dir) => {
+      const { code } = compileWithParserTarget(source(from, to));
+      const [head, rest] = code!.split('// Source: A');
+      const steps = rest.slice(rest.indexOf('// Transform: T'));
+      const file = join(dir, 'index.mjs');
+      writeFileSync(file, `${head}records = ${JSON.stringify(RECORDS)};\n${steps}`);
+      await (await import(pathToFileURL(file).href)).run();
+    });
+    expect(names(out)).toEqual(EXPECTED);
+  });
+
+  it.skipIf(spawnSync('python3', ['--version']).status !== 0)('is right in Python', async () => {
+    const out = await run((from, to, dir) => {
+      const code = compilePipelineSourceToPython(source(from, to)).code!;
+      writeFileSync(join(dir, 'made.py'), code.replace(/^from apscheduler.*$/gm, ''));
+      const { status, stderr } = spawnSync(
+        'python3',
+        ['-c', 'import asyncio, made; asyncio.run(made.run_pipeline())'],
+        { cwd: dir, encoding: 'utf8' }
+      );
+      expect(stderr).toBe('');
+      expect(status).toBe(0);
+    });
+    expect(names(out)).toEqual(EXPECTED);
   });
 });
