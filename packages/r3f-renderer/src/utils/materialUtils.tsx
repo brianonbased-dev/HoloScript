@@ -293,9 +293,9 @@ export function getMaterialProps(
 // Helpers
 // =============================================================================
 
-/** Check if geometry type should get procedural scale texture */
-export function isScaledBody(hsType: string): boolean {
-  return hsType === 'hull' || hsType === 'metaball' || hsType === 'blob';
+/** A smooth shape gets scales when it is made of `dragon_scale`. Any other keeps the color it was given. */
+export function isScaledBody(hsType: string, matProps: Record<string, any> = {}): boolean {
+  return matProps.userData?.scales === true && ['hull', 'metaball', 'blob'].includes(hsType);
 }
 
 /** Check if a mesh represents fire effects */

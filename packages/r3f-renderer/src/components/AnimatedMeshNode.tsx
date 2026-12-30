@@ -204,8 +204,8 @@ export function AnimatedMeshNode({
 
   const matProps = getMaterialProps(node);
 
-  // Generate procedural textures for hull/metaball meshes
-  const proceduralMaps = useProceduralTexture(isScaledBody(hsType) ? 'scaleFull' : null, {
+  // Generate procedural textures where the scene asks for scales
+  const proceduralMaps = useProceduralTexture(isScaledBody(hsType, matProps) ? 'scaleFull' : null, {
     size: 512,
     tiling: [3, 3],
   });
@@ -400,7 +400,7 @@ function StaticChildMesh({
   const rotation = props.rotation || [0, 0, 0];
   const scale = props.scale || [1, 1, 1];
   const matProps = getMaterialProps(node);
-  const proceduralMaps = useProceduralTexture(isScaledBody(hsType) ? 'scaleFull' : null, {
+  const proceduralMaps = useProceduralTexture(isScaledBody(hsType, matProps) ? 'scaleFull' : null, {
     size: 512,
     tiling: [3, 3],
   });
