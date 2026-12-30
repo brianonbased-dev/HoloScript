@@ -6,6 +6,7 @@
  */
 
 import { bodyOf } from '../utils/sceneBodies';
+import { warmthOf } from '../utils/heat';
 import { drawParts } from '../utils/drawParts';
 import { useRef, Suspense, useContext, useEffect } from 'react';
 import type { R3FNode } from '@holoscript/core';
@@ -170,12 +171,12 @@ export function MeshNode({
   );
 
   return (
-    <group ref={meshRef} userData={props.holds ? { holds: bodyOf(props), nodeId: node.id, sceneKey: props.sceneKey, viewable: props.viewable } : undefined}>
+    <group ref={meshRef} userData={props.holds ? { holds: bodyOf(props), warmth: warmthOf(props), nodeId: node.id, sceneKey: props.sceneKey, viewable: props.viewable } : undefined}>
       {!props.holds && <mesh
         position={position}
         rotation={rotation}
         scale={typeof scale === 'number' ? [scale, scale, scale] : scale}
-        userData={{ nodeId: node.id, sceneKey: props.sceneKey, body: bodyOf(props), bounces: props.animate === 'bounce', viewable: props.viewable }}
+        userData={{ nodeId: node.id, sceneKey: props.sceneKey, body: bodyOf(props), warmth: warmthOf(props), bounces: props.animate === 'bounce', viewable: props.viewable }}
         castShadow={props.sceneShadow?.cast ?? false}
         receiveShadow={props.sceneShadow?.receive ?? false}
         onClick={(e: any) => {

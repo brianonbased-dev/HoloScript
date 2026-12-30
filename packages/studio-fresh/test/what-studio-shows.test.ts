@@ -21,9 +21,11 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 
 import { SCENE_MOTIONS } from '../../core/src/compiler/SceneMotion';
 import { MATERIAL_PRESETS } from '../../core/src/compiler/SceneIRCompiler';
+import { resolveMaterial } from '../../core/src/compiler/render-modules/material-registry';
 import { sceneIRRenderableKind } from '../../r3f-renderer/src/components/HoloSceneIRRenderer';
 import { getGeometry } from '../../r3f-renderer/src/utils/materialUtils';
 import { bodyOf } from '../../r3f-renderer/src/utils/sceneBodies';
+import { airOf, warmthOf } from '../../r3f-renderer/src/utils/heat';
 import { sceneForWindow } from '../../r3f-renderer/src/utils/sceneForWindow';
 import { SKY_WORDS, skyNamed } from '../../r3f-renderer/src/utils/skies';
 import { readScene } from '../lib/sceneFromCode';
@@ -122,7 +124,7 @@ describe('rule 2: a word is named unless the list says the window draws it', () 
     ['a block nobody listed', `volcano "v" { heat: 3 }\n${ball()}`, 'the word "volcano"'],
     ['a block inside an object', ball('lava { heat: 3 }'), 'the word "lava"'],
     ['a material nobody listed', ball('material: "cheese"'), 'the material "cheese"'],
-    ['a material that changes nothing', ball('material: "wood"'), 'the material "wood"'],
+    ['a material that changes nothing', ball('material: "velvet"'), 'the material "velvet"'],
     ['a setting inside a material', ball('material: { color: "#fff", bumpy: 1 }'), 'the setting "bumpy"'],
     ['something inside a group', `spatial_group "g" {\n  position: [1, 0, 0]\n  ${shape('dragon')}\n}`, 'a dragon'],
     ['something inside a scene block', `scene "s" {\n  ${shape('dragon')}\n}`, 'a dragon'],
@@ -357,6 +359,7 @@ describe('rule 3: the list is what the renderer draws', () => {
   it('every material on it is one the compiler knows', () => {
     for (const word of MATERIALS) {
       expect(MATERIAL_PRESETS[word], word).toBeTruthy();
+      expect(resolveMaterial(word).defaulted, word).toBe(false);
     }
   });
 });
@@ -408,6 +411,36 @@ describe('falling and being solid', () => {
     expect(studioGuide()).toMatch(/@physics on an object that should fall/);
     expect(studioGuide()).toMatch(/physics: false/);
     expect(studioGuide()).not.toMatch(/Do not use files, physics/);
+  });
+});
+
+describe('being warm', () => {
+  it.each([
+    ['temperature: 400', []],
+    ['temperature: -5', []],
+    ['temperature: 400 stays_at: true', []],
+    ['stays_at: false', []],
+    ['temperature: "hot"', ['the temperature "hot"']],
+    ['stays_at: 400', ['the stays at "400"']],
+  ])('%s', (words, said) => {
+    expect(notShown(scene(ball(words)))).toEqual(said);
+  });
+  it.each([
+    ['temperature: 5 clock: 60', []],
+    ['clock: "fast"', ['the clock "fast"']],
+    ['stays_at: true', ['the setting "stays at"']],
+  ])('environment { %s }', (words, said) => {
+    expect(notShown(scene(`environment { ${words} }\n${ball()}`))).toEqual(said);
+  });
+  it('the renderer takes them, from a scene as Studio reads it', () => {
+    const read = readScene(scene(`environment { skybox: "day" temperature: 5 clock: 60 }\n${ball('material: "copper" temperature: 400 stays_at: true')}`));
+    const nodes = (read.ok ? (read.scene as unknown as { children: { id?: string; type: string; props: Record<string, unknown> }[] }) : { children: [] }).children;
+    expect(airOf(nodes.find(({ type }) => type === 'Environment')!.props)).toEqual({ temperature: 5, clock: 60 });
+    expect(warmthOf(nodes.find(({ id }) => id === 'Ball')!.props)).toMatchObject({ temperature: 400, stays: true, conductivity: 385 });
+  });
+  it('the house AI is told, and told what does not happen', () => {
+    expect(studioGuide()).toMatch(/only if the request is about heat: temperature: 400/);
+    expect(studioGuide()).toMatch(/Nothing melts, burns or boils/);
   });
 });
 

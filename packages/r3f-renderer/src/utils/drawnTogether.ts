@@ -30,10 +30,10 @@ function looksText(surface: Material): string {
   return JSON.stringify(Object.entries(surface).filter(([word]) => !NOT_LOOKS.has(word)), (_word, value) => (value?.isTexture ? value.uuid : value));
 }
 
-/** One solid surface, not see-through (those are drawn from far to near) and not turned inside out by its size. */
+/** One solid surface, not see-through (those are drawn from far to near), not so hot it glows, and not turned inside out by its size. */
 function canShare({ isMesh, userData, material, geometry, matrixWorld }: Mesh): boolean {
   const { type, transparent, visible } = (material ?? {}) as Material;
-  return isMesh && !!userData.body && type === 'MeshPhysicalMaterial' && visible && !transparent && !!geometry.getAttribute('position') && matrixWorld.determinant() > 0;
+  return isMesh && !!userData.body && type === 'MeshPhysicalMaterial' && visible && !transparent && !(material as Material).userData.glows && !!geometry.getAttribute('position') && matrixWorld.determinant() > 0;
 }
 
 interface Alike {
@@ -82,7 +82,7 @@ export class DrawnTogether {
 
   /** Before every picture: each is where its thing is. One that began to look different is drawn by itself again. */
   private follow(): void {
-    if (this.all.some(({ things }) => things.some(({ thing, surface }) => thing.material !== surface || surface.transparent))) this.gather();
+    if (this.all.some(({ things }) => things.some(({ thing, surface }) => thing.material !== surface || surface.transparent || surface.userData.glows))) this.gather();
     else this.place();
   }
 
