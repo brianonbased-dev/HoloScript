@@ -119,7 +119,8 @@ describe('what draws nothing', () => {
   it.each([...NOTHING, ...SOMETHING])('Studio: %s', (_, text, count) => {
     let seen = 0;
     const visit = (node: ReturnType<SceneIRCompiler['compileComposition']>) => {
-      if (node.type === 'mesh' && node.props.visible !== false && !node.props.holds) seen++;
+      if (node.props.visible === false) return; // Studio leaves out what is in it too
+      if (node.type === 'mesh' && !node.props.holds) seen++;
       node.children?.forEach(visit);
     };
     visit(new SceneIRCompiler({}).compileComposition(sceneOf(text)));

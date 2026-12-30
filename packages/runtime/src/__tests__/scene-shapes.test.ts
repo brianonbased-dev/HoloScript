@@ -60,6 +60,12 @@ it('a thing that shows nothing is not clicked, and draws and falls without a wor
   expect(warn).not.toHaveBeenCalled();
 });
 
+it('one whose template is missing shows nothing, unless it says how it looks', async () => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  await world('object "A" using "Gone" { } object "B" using "Gone" { color: "#ff0000" }');
+  expect([corners('A'), corners('B')]).toEqual([0, 24]);
+});
+
 it('a hidden thing is there, and is shown again when it is told', async () => {
   await world(
     `object "A" { geometry: "cube" visible: false ${BALL} } object "B" { visible: true }`
