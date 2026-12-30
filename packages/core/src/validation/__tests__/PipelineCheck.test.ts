@@ -111,6 +111,74 @@ describe('a pipeline of which a part would be lost', () => {
   });
 });
 
+describe('what stands in a setting of a pipeline', () => {
+  const withIn = (stage: string, setting: string) =>
+    pipeline().replace(`${stage} {\n`, `${stage} {\n${setting}\n`);
+
+  it.each(['hsplus', 'holo'] as const)('is named in .%s if it is not read', (surface) => {
+    const takes = '8: "timeout" is not read in "retry" | It takes max, backoff.';
+    for (const time of ['15kg', '30 parsecs', '15s'])
+      expect(said(pipeline(`retry: { timeout: ${time} }\n`), surface)).toEqual([takes]);
+    expect(said(pipeline('retry {\n  max: 1\n  mx: 2\n}\n'), surface)).toEqual([
+      '10: "mx" is not read | Did you mean "max"?',
+    ]);
+  });
+
+  it.each([
+    ['retry: { max: three }', '"three" is no number', 'three is not read as "max"'],
+    ['retry: { max: 3 backoff: "none" }', 'no comma', '3 backoff: "none" is not read as "max"'],
+    ['retry: { backoff: "fixed" }', 'no such way', '"fixed" is not read as "backoff"'],
+    ['retry: 3', 'no block', '"retry" is not read: it is a block'],
+    ['shedule: "x"', 'a letter is missing', '"shedule" is not read | Did you mean "schedule"?'],
+    ['retry: { constructor: 1 }', 'a word of JavaScript', '"constructor" is not read in "retry"'],
+  ])('names `%s`: %s', (setting, _, expected) => {
+    expect(said(pipeline(`${setting}\n`)).join()).toMatch(/^8: [^\n]*$/);
+    expect(said(pipeline(`${setting}\n`)).join()).toContain(expected);
+  });
+
+  it.each([
+    ['source A', 'auth: { type: "berer" }', '"berer" is not read as "type"'],
+    ['source A', 'auth: { tokn: "x" }', 'Did you mean "token"?'],
+    ['source A', 'pagination: { type: "page" }', '"page" is not read as "type"'],
+    ['source A', 'pagination: { limit: many }', 'many is not read as "limit"'],
+    ['sink B', 'batch: { size: ten }', 'ten is not read as "size"'],
+    ['sink B', 'batch: { paralel: 2 }', 'Did you mean "parallel"?'],
+    ['sink B', 'on_error: { action: "panic" }', '"panic" is not read as "action"'],
+    ['sink B', 'on_error: { continue: maybe }', 'maybe is not read as "continue"'],
+  ])('names it in a stage too: %s, `%s`', (stage, setting, expected) => {
+    expect(said(withIn(stage, setting)).join()).toContain(expected);
+  });
+
+  it('names a time that is none in a merge', () => {
+    const merge = (window: string) =>
+      pipeline(`merge M {\n  from: [A]\n  dedup: { key: "id", window: ${window} }\n}\n`);
+    expect(said(merge('"24h"'))).toEqual([]);
+    expect(said(merge('"a while"')).join()).toContain('"a while" is not read as "window"');
+  });
+
+  it.each([
+    'retry: { max: 0, backoff: "none" }',
+    'description: "for people"',
+    'retry: {max:3,backoff:"none"}',
+    'retry: { "max": 3 }',
+    'retry: {\n    max: 3,\n    backoff: "none"\n  }',
+    'retry {\n  max: 3\n  backoff: "linear"\n}',
+    'params: { timeout: 30, "any": "b" }',
+    'params {\n  timeout: "${env.T:-30}"\n  any: "b"\n}',
+  ])('is let by if it is read: `%s`', (setting) => {
+    const { errors, warnings } = check(pipeline(`${setting}\n`), 'hsplus');
+    expect([...errors, ...warnings]).toEqual([]);
+  });
+
+  it('warns of a setting of the pipeline that is only for people', () => {
+    const { errors, warnings } = check(pipeline('owner: "me"\n'), 'hsplus');
+    expect(errors).toEqual([]);
+    expect(warnings.map(({ message }) => message)).toEqual([
+      '"owner" is not read when the pipeline runs',
+    ]);
+  });
+});
+
 describe('a time in a pipeline in a .holo file', () => {
   it('is read as one, there and only there', () => {
     expect(said(pipeline('timeout: 15s\n'), 'holo')).toEqual([]);
