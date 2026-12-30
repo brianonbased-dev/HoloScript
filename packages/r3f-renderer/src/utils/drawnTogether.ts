@@ -27,7 +27,8 @@ function shapeText(shape: BufferGeometry, known: Map<BufferGeometry, string>): s
 }
 
 function looksText(surface: Material): string {
-  return JSON.stringify(Object.entries(surface).filter(([word]) => !NOT_LOOKS.has(word)), (_word, value) => (value?.isTexture ? value.uuid : value));
+  const looks = Object.entries(surface).filter(([word]) => !NOT_LOOKS.has(word));
+  return JSON.stringify(looks.map(([word, value]) => [word, value?.isTexture ? value.uuid : value])); // a picture by its name: written out it is all of its dots
 }
 
 /** One solid surface, not see-through (those are drawn from far to near) and not turned inside out by its size. */
