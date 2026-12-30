@@ -65,6 +65,11 @@ export function chunkText(
     : { textChunks: chunks };
 }
 
+/** Whether a text file with this many passages may go on past them. */
+export function mayBeCutShort(filePath: string, chunks: number): boolean {
+  return chunks >= (DATA_FILE.test(filePath) ? MAX_DATA_CHUNKS : MAX_CHUNKS);
+}
+
 /** The few lines of a passage that best match the question, with their line number. */
 export function excerpt(chunk: TextChunk, score: (text: string) => number): TextChunk {
   const lines = chunk.text.split('\n');

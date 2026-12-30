@@ -24,6 +24,8 @@ module.exports = {
     // image failed its MCP runtime-import check (5 failed deploys, 2026-09-06).
     // check-docker-core-entries.mjs now compares entry SOURCES, not just keys.
     parser: 'src/parser/index.ts',
+    // Required by absorb-service at runtime (scan and ingest of HoloScript files).
+    'parser/read': 'src/parser/read.ts',
     // MUST match packages/core/tsup.config.ts. src/runtime.ts is the cold-safe runtime
     // barrel: `export * from './HoloScriptRuntime'` plus the plugin-trait registrar,
     // HoloScriptAgentRuntime, HoloScriptDebugger and lazy peer symbols. The single-file

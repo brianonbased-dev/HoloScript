@@ -24,5 +24,7 @@ status: active
   inline files included. Observed pages come in by a second door and have their own call.
 - The mask keeps the text's length and line breaks, so symbol positions do not move.
 - It knows common key shapes and secret-looking assignments. It cannot spot a bare password in prose.
+- Amazon secret keys passed until 2026-12-28: the value has no shape of its own and the name was not
+  on the list. Harbor's review of #782 found it. Any name ending in "secret" now counts.
 
 **Impact:** new readers must use the guard. New exits need nothing.
