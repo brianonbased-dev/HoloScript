@@ -23,9 +23,13 @@
  * catches in a minute, and one thick log that is cold inside goes out unless others beside it burn too.
  *
  * What is hot, and still more what burns, also warms what is near and does not touch it. Nothing gives shade.
+ *
+ * Blown air (wind.ts) takes more heat to a side and from it than still air does. It neither feeds a fire nor
+ * puts it out, for how much air a fire gets is not worked out.
  */
 import { Box3, Color, CylinderGeometry, Group, Mesh, Vector3, type MeshPhysicalMaterial, type Object3D } from 'three';
 import { FLAME, highOf, Puffs, STEAM } from './steam';
+import { airAt, blownOn, windsIn, type Wind } from './wind';
 import { OBB } from 'three/examples/jsm/math/OBB.js';
 import { drawnBodies, placed, unseenGround, volumeOf } from './sceneBodies';
 
@@ -77,6 +81,11 @@ const TOUCH = 0.005;
 const JOINT = 2000;
 /** Still air takes this much from a warm side: watts a square metre, for each degree. */
 const STILL_AIR = 5;
+/**
+ * What blown air takes besides, for each root of its speed over the size of the thing. The rule of Ranz and
+ * Marshall for a ball, 0.6 √Re ∛Pr, with air at 20 °C.
+ */
+const BLOWN = 3.4;
 /** What any warm side sends out as light, seen or not: 0.9 of the most there can be. */
 const SENDS = 0.9 * 5.67e-8;
 /** A flat shape is taken to be this thick, in metres. */
@@ -290,8 +299,10 @@ export class Heat {
   readonly group = new Group();
   private things = new Map<Mesh, Warm>();
   private spare = 0;
-  private steam = new Puffs(STEAM);
-  private flames = new Puffs(FLAME);
+  private winds: Wind[] = [];
+  private blows = (place: Vector3, over: Mesh) => airAt(this.winds, place, [...this.things.values()].filter(({ left }) => left), over);
+  private steam = new Puffs(STEAM, this.blows);
+  private flames = new Puffs(FLAME, this.blows);
 
   /** Move on by `seconds`, among whatever is drawn under `root` now. */
   update(root: Object3D, seconds: number, air: Air): void {
@@ -311,7 +322,17 @@ export class Heat {
     // One step does for what only warms and cools. A side heats and cools too fast for that.
     const steps = all.some(({ skin }) => skin) ? Math.min(Math.ceil(time / STEP), 100) : 1;
     const shines = all.flatMap((from) => shinesOn(from, all, touch, air));
-    for (let i = 0; i < steps; i++) this.pass(all, touch, shines, time / steps, air);
+    this.winds = windsIn(root);
+    const gusts = this.winds.length ? all.flatMap((to) => blownOn(this.winds, to, all).map((gust) => ({ ...gust, to }))) : [];
+    for (let i = 0; i < steps; i++) {
+      this.pass(all, touch, shines, time / steps, air);
+      for (const { to, wind, share, speed, kept } of gusts) {
+        if (isBurning(to)) continue;
+        // It has taken in air of the scene on its way, as much as it has slowed down.
+        const now = air.temperature + (this.warmthFrom(wind.from, air.temperature) - air.temperature) * kept;
+        this.even(outside(to), { now, stays: true } as Warm, BLOWN * Math.sqrt(speed / Math.sqrt(to.side / 6)) * share * to.side * (time / steps));
+      }
+    }
     for (const one of all) {
       this.melt(one, root, all);
       this.dryUp(one);
@@ -319,6 +340,16 @@ export class Heat {
     }
     this.flames.over(all.filter(isBurning).map(({ mesh }) => mesh), this.group);
     this.steam.over(all.filter(({ steams, left, boils, pool }) => steams && (boils ? left : pool)).map(({ pool, mesh }) => pool ?? mesh), this.group);
+  }
+
+  /** How warm the air is that blows out of it: as it is, or as its first part that says a warmth. */
+  private warmthFrom(from: Object3D, air: number): number {
+    let said: number | undefined;
+    from.traverse((one) => {
+      const its = this.things.get(one as Mesh);
+      if (its && its.temperature !== null) said ??= outside(its).now;
+    });
+    return said ?? air;
   }
 
   /** `time` of the scene's seconds, in which nothing moves. */
@@ -362,6 +393,7 @@ export class Heat {
   stop(): void {
     for (const one of this.things.values()) this.letGo(one);
     this.things.clear();
+    this.winds = [];
     this.steam.over([], this.group);
     this.flames.over([], this.group);
   }

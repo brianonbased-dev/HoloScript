@@ -1,6 +1,6 @@
 # Moving air: a blow dryer, a breath, and a lid on the pot
 
-Status: **a plan, nothing of it is built**, 2026-12-30. Asked for by Joseph: a blow dryer that melts an ice cube and spins it, a person who blows the steam off a pot, and a lid on the pot. It is also the ground that burning, drying and decay will stand on.
+Status: **wind that carries heat and bends steam and flames is built, and waits for a review; pushing, spinning, the breath and the lid are a plan**, 2026-12-30. Asked for by Joseph: a blow dryer that melts an ice cube and spins it, a person who blows the steam off a pot, and a lid on the pot. It is also the ground that burning, drying and decay will stand on.
 
 In a scene today the air is still and dry, and it has one temperature ([heat](./heat.md)). All three ideas need the same thing: air that goes somewhere and carries something. So this is one piece of work in two parts, and not three effects.
 
@@ -22,6 +22,15 @@ object "Dryer" {
 | Spins | The same push, off the middle: it turns what it does not hit evenly. A cube square to the wind only slides | the turning is new here: today only balls roll and nothing else turns |
 | Makes ice slippery | A melting thing stands on its own water, so it holds on less | which way, yes; how much is to be looked up |
 | Bends steam and flame | Each puff goes along with the air it is in | a look |
+
+**What was built, where it differs from the table above** (`wind.ts`):
+
+- **A wind comes out of a thing**, as wide as the thing is, and goes straight on. Everything has a shape in Studio, so there is no wind without one yet.
+- **How much heat it carries** goes by the rule of Ranz and Marshall for a ball, 0.6 √Re ∛Pr: 3.4 √(speed ÷ size) W/m²K besides still air. It says that a small thing feels wind more, which the rule of thumb above does not. A 4 cm cube gets 76 at 20 m/s.
+- **Air that has slowed down has mixed with the air of the scene** as much, and is that much less warm.
+- **A real dryer** blows about 20 m/s at about 100 °C, not 8 at 60 ([a patent](https://patents.google.com/patent/US11457713), [a measurement](https://arxiv.org/pdf/2603.12640)).
+- **It does not touch how a fire burns.** Wind both feeds a fire and cools it, and which wins is not worked out. It leans the flames over and no more.
+- **Gusts** are not in, and Studio says so.
 
 **A person who blows** is a wind that lasts a second, from where they look, on a tap: a move beside walk and jump, or `on_click` on the pot. Breath is about as warm as skin, so it cools hot soup and hardly melts ice. The steam comes back, because the pot still boils.
 
@@ -63,6 +72,6 @@ A guess, and the last guess for heat was too low: 250 lines for wind with the pu
 - Air does not flow round things: there is no shelter behind a wall unless it is worked out by a straight line from the wind, which is what is planned.
 - Hot air does not rise by itself, and a room does not get warmer or damper from what is in it.
 - Nothing is lifted, broken or bent by wind. Cloth in the wind is another road that exists already.
-- How warm and fast a real dryer blows was looked for and not found: the numbers in the example are made up.
+- Wind does not go round corners or spread out, and nothing that is blown on blows back on the dryer.
 - A phone has not been measured.
 - The numbers with a link came from a search and its summary; the pages themselves were not opened. They are to be read before the piece that uses them is built.

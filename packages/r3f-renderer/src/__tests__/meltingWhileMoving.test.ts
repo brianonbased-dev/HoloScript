@@ -107,3 +107,11 @@ describe('melting while an animation moves it', () => {
     expect(box.min.y).toBeCloseTo(2.95, 4);
   });
 });
+
+describe('wind from the words of a scene', () => {
+  it('blows in the window', async () => {
+    const dryer = (wind: string) => `environment { temperature: 20 clock: 20 } object "Dryer" { geometry: "cube" scale: 0.1 position: [-0.15, 1, 0] temperature: 100 stays_at: true ${wind} } object "Ice" { geometry: "cube" scale: 0.1 position: [0, 1, 0] material: "ice" temperature: 0 }`;
+    const [still, windy] = [await after(dryer(''), 400), await after(dryer('@wind(direction: [1, 0, 0], strength: 20)'), 400)];
+    expect(0.1 - windy).toBeGreaterThan(3 * (0.1 - still));
+  });
+});

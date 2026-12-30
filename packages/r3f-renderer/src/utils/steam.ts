@@ -32,9 +32,11 @@ interface Look {
   /** How much higher than wide each is. */
   tall: number;
   colour: [string, string];
+  /** Wind bends it over and it stays as long as it is, where else wind takes it along and it is soon gone. */
+  bends?: boolean;
 }
 export const STEAM: Look = { lasts: 2.2, rises: 0.35, thick: 0.5, wide: [0.7, 1.7], tall: 1, colour: ['#ffffff', '#ffffff'] };
-export const FLAME: Look = { lasts: 0.6, rises: 0.08, thick: 1.4, wide: [0.85, 0.2], tall: 2.4, colour: ['#ffd76a', '#f04a08'] };
+export const FLAME: Look = { lasts: 0.6, rises: 0.08, thick: 1.4, wide: [0.85, 0.2], tall: 2.4, colour: ['#ffd76a', '#f04a08'], bends: true };
 const wideOf = ({ min, max }: Box3) => Math.min(Math.sqrt((max.x - min.x) * (max.z - min.z)), 1);
 /** How high they stand over a thing. */
 export const highOf = (look: Look, box: Box3) => look.rises + wideOf(box);
@@ -46,7 +48,8 @@ export class Puffs {
   /** One for each age, shared by all of them. */
   private looks: SpriteMaterial[] = [];
 
-  constructor(private readonly look: Look) {}
+  /** `air` says how the air goes at a place over a thing, in metres a second. */
+  constructor(private readonly look: Look, private readonly air: (place: Vector3, over: Mesh) => Vector3) {}
 
   /** Over these now, and over nothing else. */
   over(all: Mesh[], group: Group): void {
@@ -75,7 +78,7 @@ export class Puffs {
 
   rise(seconds: number): void {
     this.time += seconds;
-    const { lasts, thick, wide, tall, colour } = this.look;
+    const { lasts, thick, wide, tall, colour, bends } = this.look;
     const [young, old] = colour.map((said) => new Color(said));
     const ages = this.looks.map((look, i) => {
       const age = (this.time / lasts + i / PUFFS) % 1;
@@ -86,12 +89,17 @@ export class Puffs {
     for (const [mesh, puffs] of this.puffs) {
       const box = this.box.setFromObject(mesh);
       const [middle, size] = [box.getCenter(new Vector3()), box.getSize(new Vector3())];
+      const high = highOf(this.look, box);
+      const wind = this.air(middle.clone().setY(box.max.y + high / 3), mesh);
+      const goes = wind.clone().add(new Vector3(0, high / lasts, 0));
+      if (bends) goes.setLength(high / lasts);
       puffs.forEach((puff, i) => {
         // Each time round it leaves from another place on the surface.
         const turn = i * 2.4 + Math.floor(this.time / lasts + i / PUFFS) * 1.7;
         const out = 0.25 * (1 + ages[i]);
-        puff.position.set(middle.x + Math.cos(turn) * out * Math.min(size.x, 1), box.max.y + ages[i] * highOf(this.look, box), middle.z + Math.sin(turn) * out * Math.min(size.z, 1));
-        const across = wideOf(box) * (wide[0] + (wide[1] - wide[0]) * ages[i]);
+        puff.position.set(middle.x + Math.cos(turn) * out * Math.min(size.x, 1), box.max.y, middle.z + Math.sin(turn) * out * Math.min(size.z, 1)).addScaledVector(goes, ages[i] * lasts);
+        const left = bends ? 1 : Math.exp((-wind.length() * ages[i] * lasts) / high);
+        const across = wideOf(box) * (wide[0] + (wide[1] - wide[0]) * ages[i]) * left;
         puff.scale.set(across, across * tall, 1);
       });
     }
