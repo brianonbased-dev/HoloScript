@@ -99,6 +99,7 @@ import type {
   HoloShape,
   HoloShapeProperty,
   HoloBorrowStatement,
+  HoloRevokeStatement,
   HoloOnErrorStatement,
   HoloSubOrb,
   HoloWhileStatement,
@@ -164,6 +165,7 @@ import {
 } from '../validation/ImpossibleValueCheck';
 import { VAULT_CODE, checkVaults } from '../validation/VaultCheck';
 import { BORROW_CODE, checkBorrows } from '../validation/BorrowCheck';
+import { REVOKE_CODE, checkRevokes } from '../validation/RevokeCheck';
 import { PASTED_KEY_CODE, findPastedKeys } from '../validation/PastedKeyCheck';
 import { CUSTODY_CODE, checkCustody, custodyPosition } from '../validation/CustodyCheck';
 // W1-T2: Expression rules extracted to composition/ subdirectory.
@@ -3334,19 +3336,20 @@ export class HoloCompositionParser {
     if (this.check('EMIT')) return this.parseEmitStatement();
     if (this.check('ANIMATE')) return this.parseAnimateStatement();
     if (this.check('ON_ERROR')) return this.parseOnErrorStatement();
-    if (this.startsBorrow()) return this.parseBorrowStatement();
+    if (this.startsKeyStep('borrow')) return this.parseBorrowStatement();
+    if (this.startsKeyStep('revoke')) return this.parseRevokeStatement();
     if (this.check(['LET', 'VAR', 'CONST'])) return this.parseVariableDeclaration();
 
     // Assignment or expression
     return this.parseAssignmentOrExpression();
   }
 
-  /** `borrow` begins a loan only when a word or a text follows it; else it is a plain name. */
-  private startsBorrow(): boolean {
+  /** `borrow` and `revoke` are steps only when a word or a text follows; else they are plain names. */
+  private startsKeyStep(word: 'borrow' | 'revoke'): boolean {
     const next = this.peek(1);
     return (
       this.check('IDENTIFIER') &&
-      this.current().value === 'borrow' &&
+      this.current().value === word &&
       (next.type === 'STRING' || /^[A-Za-z_]/.test(next.value))
     );
   }
@@ -3375,6 +3378,13 @@ export class HoloCompositionParser {
     const loc = { start: startLoc, end: this.currentLocation() };
     this.expect('RBRACE');
     return { loc, type: 'BorrowStatement', name, from, operations, until, body };
+  }
+
+  private parseRevokeStatement(): HoloRevokeStatement {
+    const start = this.currentLocation();
+    this.advance();
+    const target = this.parseExpression();
+    return { loc: { start, end: this.currentLocation() }, type: 'RevokeStatement', target };
   }
 
   private parseIfStatement(): HoloStatement {
@@ -9305,6 +9315,16 @@ export function parseHolo(source: string, options?: HoloParserOptions): HoloPars
       result.errors.push({
         message,
         code: BORROW_CODE,
+        loc: { line, column },
+        severity: 'error',
+        suggestion: hint,
+      });
+    }
+    // HS1019: a `revoke` of nothing that was lent, or a key used after it.
+    for (const { line, column, message, hint } of checkRevokes(result.ast, source)) {
+      result.errors.push({
+        message,
+        code: REVOKE_CODE,
         loc: { line, column },
         severity: 'error',
         suggestion: hint,
