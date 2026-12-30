@@ -350,12 +350,25 @@ describe.each(Object.entries(engines))('a click in %s', (_, { compiler, play }) 
         this.scale = 2 } } }`
     );
     expect(code).not.toContain('idle');
-    const only = write(`object "Box" { geometry: "cube" state { on: false, idle: "" } on_click() {
+    const only =
+      write(`object "Box" { geometry: "cube" state { b: true, on: false, idle: "" } on_click() {
       this.scale = 2
+      if (state.b) { state.on = true }
       if (state.on) { state.idle = "x" } } }`);
     expect(only).toBe(write(`object "Box" { geometry: "cube" on_click() { this.scale = 2 } }`));
     play(code).click([0, 0]);
     expect(code).not.toMatch(/:\n\s*(else:|\))/);
+  });
+
+  it('an animation that began by itself begins again, in an if', () => {
+    const film = run(`object "Box" { geometry: "cube" state { on: true }
+      animation "up" { property: "position.y" from: 0 to: 3 duration: 1 autoplay: true }
+      on_click() { if (state.on) { animate "Box" { animation: "up" } } } }`);
+    film.wait(2);
+    near(film.place(), [0, 3, 0]);
+    film.click([0, 3]);
+    film.wait(0.5);
+    near(film.place(), [0, 1.5, 0], 1);
   });
 
   it('a word for a movement, in an if', () => {
