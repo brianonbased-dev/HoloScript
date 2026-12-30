@@ -121,12 +121,20 @@ interface Warm extends Warmth {
   left: number;
   drawn: number;
   melting: number;
+  /** How much room all of it takes, where an animation can change its size: that makes it no more and no less. */
+  whole: number;
   /** Where and how big the scene has it, where it was put here, and what has melted off it. */
   was?: { position: Vector3; scale: Vector3 };
   put?: { position: Vector3; scale: Vector3 };
   pool?: Mesh;
 }
 
+/** Smaller by that much, alike every way, on the same foot. */
+function shrink(mesh: Mesh, smaller: number, foot: Vector3): void {
+  mesh.position.copy(mesh.parent!.worldToLocal(mesh.getWorldPosition(new Vector3()).sub(foot).multiplyScalar(smaller).add(foot)));
+  mesh.scale.multiplyScalar(smaller);
+  mesh.updateWorldMatrix(false, true);
+}
 const poseOf = ({ position, scale }: Object3D) => ({ position: position.clone(), scale: scale.clone() });
 const isMelting = ({ melts, left, now, stays }: Warm) => !!melts && !stays && left > 0 && now >= melts.at;
 
@@ -157,6 +165,7 @@ export class Heat {
 
   /** Move on by `seconds`, among whatever is drawn under `root` now. */
   update(root: Object3D, seconds: number, air: Air): void {
+    for (const mesh of this.things.keys()) this.goAlong(mesh);
     this.spare += seconds;
     if (this.spare < EVERY && this.things.size) return;
     const time = this.spare * air.clock;
@@ -220,12 +229,10 @@ export class Heat {
     const foot = box.getCenter(new Vector3()).setY(box.min.y + TOUCH / 2);
     const smaller = Math.cbrt(left / drawn);
     one.was ??= poseOf(mesh);
-    if (left) {
-      mesh.position.copy(mesh.parent!.worldToLocal(mesh.getWorldPosition(new Vector3()).sub(foot).multiplyScalar(smaller).add(foot)));
-      mesh.scale.multiplyScalar(smaller);
-      mesh.updateWorldMatrix(false, true);
-    } else mesh.visible = false;
+    if (left) shrink(mesh, smaller, foot);
+    else mesh.visible = false;
     one.put = poseOf(mesh);
+    this.goAlong(mesh);
     one.drawn = mesh.userData.left = left;
     // The room round its foot on whatever holds it up, and all there is on the unseen ground.
     const under = all.filter(({ mesh: other, box: on }) => other !== mesh && on.containsPoint(foot)).map(({ box: { min, max } }) => Math.min(foot.x - min.x, max.x - foot.x, foot.z - min.z, max.z - foot.z));
@@ -241,6 +248,20 @@ export class Heat {
     one.pool.position.copy(foot).y += DEEP / 2;
     one.pool.scale.set(wide, DEEP, wide);
     one.pool.updateWorldMatrix(true, false);
+  }
+
+  /** An animation says where it is and how big all of it would be. What has melted stays melted. */
+  private goAlong(mesh: Mesh): void {
+    if (!mesh.userData.rest) return;
+    // The animation itself tells of it from now on (playing.ts), so that no picture is drawn in between.
+    mesh.userData.wasMoved = () => this.goAlong(mesh);
+    const { put, was, drawn } = this.things.get(mesh) ?? {};
+    if (!put || !was || (put.position.equals(mesh.position) && put.scale.equals(mesh.scale))) return;
+    for (const key of ['position', 'scale'] as const) mesh[key].copy(mesh[key].equals(put[key]) ? was[key] : was[key].copy(mesh[key]));
+    mesh.updateWorldMatrix(true, false);
+    const box = mesh.geometry.boundingBox!.clone().applyMatrix4(mesh.matrixWorld);
+    if (drawn) shrink(mesh, Math.cbrt(drawn), box.getCenter(new Vector3()).setY(box.min.y));
+    Object.assign(this.things.get(mesh)!, { put: poseOf(mesh) });
   }
 
   /** It is whole again, where the scene has it. */
@@ -274,13 +295,14 @@ export class Heat {
     look(root);
     const here = new Set(all.map(({ mesh }) => mesh));
     for (const [mesh, one] of this.things) if (!here.has(mesh)) (this.letGo(one), this.things.delete(mesh));
-    // What has melted and run off is no longer there to warm.
-    return all.filter(({ left, pool }) => left || pool);
+    // What has melted and run off is no longer there to warm, and what is drawn at no size not yet.
+    return all.filter(({ left, pool, side }) => (left ? side : pool));
   }
 
   /** As it was, or anew when the scene changed what it is. */
   private take(mesh: Mesh, warmth: Warmth, air: Air): Warm {
-    const said = Object.values({ ...warmth, melts: warmth.melts?.at }).join();
+    const { rest } = mesh.userData; // an animation can move it from there
+    const said = Object.values({ ...warmth, melts: warmth.melts?.at, rest: JSON.stringify(rest) }).join();
     let one = this.things.get(mesh);
     // The scene says something else of it, or has it elsewhere: it is whole again.
     if (one?.put && (one.said !== said || !one.put.position.equals(mesh.position) || !one.put.scale.equals(mesh.scale))) {
@@ -297,11 +319,14 @@ export class Heat {
     if (one?.said !== said || one.size !== size) {
       const now = one?.said === said ? one.now : (warmth.temperature ?? Math.min(air.temperature, warmth.melts?.at ?? Infinity));
       const side = sideOf(shape);
-      const room = Math.max(volumeOf(shape) || (side / 2) * THIN, 1e-12);
+      const drawn = one?.said === said ? one.drawn : 1;
+      let room = Math.max(volumeOf(shape) || (side / 2) * THIN, 1e-12);
+      const whole = Math.max(room / (drawn || 1), one?.said === said ? one.whole : 0);
+      if (rest && drawn) room = whole * drawn;
       const takes = Math.max(room * warmth.holds, 1e-6);
       const before = one?.said === said && one.left < 1 ? one : { left: 1, drawn: 1, melting: room * (warmth.melts?.solid ?? 0) * (warmth.melts?.takes ?? 0) };
       const radius = geometry.type === 'SphereGeometry' ? turned.halfSize.toArray() : [0, 1];
-      one = { ...one, ...warmth, left: before.left, drawn: before.drawn, melting: before.melting, mesh, said, size, now, takes, side, box, turned, ball: Math.max(...radius) - Math.min(...radius) < 1e-3 ? radius[0] : 0 };
+      one = { ...one, ...warmth, left: before.left, drawn: before.drawn, melting: before.melting, whole, mesh, said, size, now, takes, side, box, turned, ball: Math.max(...radius) - Math.min(...radius) < 1e-3 ? radius[0] : 0 };
       this.things.set(mesh, one);
       this.warm(one, 0); // said to be warmer than it can be, it has begun to melt
     }
