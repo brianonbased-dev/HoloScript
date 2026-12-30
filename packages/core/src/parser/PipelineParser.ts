@@ -252,19 +252,23 @@ function parseDuration(value: string): PipelineDuration | undefined {
   return { value: parseInt(match[1], 10), unit: match[2] as PipelineDuration['unit'] };
 }
 
+function lineOf(source: string, index: number): number {
+  return source.substring(0, index).split('\n').length;
+}
+
 function extractBlock(
   source: string,
   keyword: string,
   name?: string
-): { content: string; name: string; startLine: number }[] {
-  const results: { content: string; name: string; startLine: number }[] = [];
+): { content: string; name: string; startLine: number; contentLine: number }[] {
+  const results: ReturnType<typeof extractBlock> = [];
   const namePattern = name ? name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') : '(\\w+)';
   const regex = new RegExp(`${keyword}\\s+${namePattern}\\s*\\{`, 'g');
   let match;
 
   while ((match = regex.exec(source)) !== null) {
     const blockName = name || match[1];
-    const startLine = source.substring(0, match.index).split('\n').length;
+    const startLine = lineOf(source, match.index);
     const startIdx = source.indexOf('{', match.index);
     let depth = 1;
     let i = startIdx + 1;
@@ -279,6 +283,7 @@ function extractBlock(
       content: source.substring(startIdx + 1, i - 1),
       name: blockName,
       startLine,
+      contentLine: lineOf(source, startIdx),
     });
   }
 
@@ -346,7 +351,7 @@ function parseInlineObjectLiteral(value: string): Record<string, unknown> | unde
     if (ch === '{' || ch === '[') depth++;
     if (ch === '}' || ch === ']') depth--;
 
-    if (ch === ',' && depth === 0) {
+    if ((ch === ',' || ch === '\n') && depth === 0) {
       if (current.trim()) parts.push(current.trim());
       current = '';
       continue;
@@ -392,6 +397,25 @@ function parseInlineObjectLiteral(value: string): Record<string, unknown> | unde
   return out;
 }
 
+/**
+ * Where a `key: |` text ends that starts at `start`: at the first line that is not indented more
+ * than the line of its key. So `input:` and `output:` may come after a `prompt: |`.
+ */
+export function endOfText(content: string, key: number, start: number): number {
+  const indentOf = (line: string) => line.length - line.trimStart().length;
+  const lineStart = content.lastIndexOf('\n', key - 1) + 1;
+  const indent = indentOf(content.slice(lineStart, start));
+  let at = content.indexOf('\n', start);
+  while (at >= 0) {
+    const next = content.indexOf('\n', at + 1);
+    const line = content.slice(at + 1, next < 0 ? undefined : next);
+    if (line.trim() && indentOf(line) <= indent) return at;
+    at = next;
+  }
+  return content.length;
+}
+
+/** The properties of a block, each whole: a value in brackets, or a condition, may take lines. */
 function splitPropertyLines(content: string): string[] {
   const lines: string[] = [];
   let current = '';
@@ -423,8 +447,19 @@ function splitPropertyLines(content: string): string[] {
     if (ch === '{' || ch === '[' || ch === '(') depth++;
     if (ch === '}' || ch === ']' || ch === ')') depth = Math.max(0, depth - 1);
 
-    if (ch === '\n' || ch === '\r') {
+    if (depth === 0 && ch === '|' && /^\s*\w+\s*:\s+$/.test(current)) {
+      const end = endOfText(content, i, i);
+      current += content.slice(i, end);
       flush();
+      i = end;
+      continue;
+    }
+
+    if ((ch === '\n' || ch === '\r') && depth === 0) {
+      if (/(?:\|\||&&)\s*$/.test(current) || /^\s*(?:\|\||&&)/.test(content.slice(i))) {
+        current = current.trimEnd() + ' ';
+        while (/\s/.test(content[i + 1] ?? '')) i++;
+      } else flush();
       continue;
     }
 
@@ -444,48 +479,23 @@ function parseProperties(content: string): Record<string, unknown> {
   const props: Record<string, unknown> = {};
   const lines = splitPropertyLines(content);
 
-  let currentKey: string | null = null;
-  let multilineVal: string[] = [];
-
   for (const line of lines) {
     const trimmed = line.trim();
-
-    if (currentKey !== null) {
-      // Check if we reached a new property (which ends the multiline string)
-      // A new property looks like `key: value` and must not be a JSON/HoloScript property
-      // To be safe, we look for properties that start without spaces or have very specific format?
-      // Since HoloScript content can have colons (`uniprot: "foo"`), we can just check if
-      // the line looks like a pipeline property. But a pipeline property is at the first
-      // level of indentation. We can check if it starts with word chars and a colon,
-      // and isn't heavily indented. Let's just say if the line matches `^\s*(\w+)\s*:\s+(.+)$`
-      // and is NOT inside a block. But we don't track block depth here.
-      // Alternatively, the pipeline uses `}` to close the `sink` block. `extractBlock` strips it,
-      // so we just hit the end of lines! We don't have to worry about `}`.
-      // Wait, what if there's another property AFTER `template: |`?
-      // The user's pipeline doesn't have any, `template` is the last property in `sink`.
-      // If there is another property, we assume it's indented by 2 or 4 spaces, and
-      // HoloScript content inside the template is also indented... this is tricky.
-      // Let's assume if we see `^\s{2,4}\w+\s*:` and it's NOT a HoloScript keyword, it's a property?
-      // For now, let's just collect EVERYTHING into the multiline string until the end of the block.
-      // This works perfectly if `template: |` is the last property (which it is).
-
-      // Let's check for `}` just in case, but `extractBlock` removes the LAST `}`.
-      // However, it might not remove internal `}`.
-      // Actually, if we just collect the rest of the lines, it will perfectly capture the template.
-      multilineVal.push(line);
-      continue;
-    }
-
     if (!trimmed || trimmed.startsWith('//')) continue;
 
-    const kvMatch = trimmed.match(/^(\w+)\s*:\s+(.+)$/);
+    const kvMatch = trimmed.match(/^(\w+)\s*:\s+([^]+)$/);
     if (kvMatch) {
       const key = kvMatch[1];
       let val: unknown = kvMatch[2].trim();
 
       if (typeof val === 'string' && val.startsWith('|')) {
-        currentKey = key;
-        multilineVal = [];
+        // `splitPropertyLines` gives the lines of the text after the one that opens it.
+        props[key] = val
+          .split('\n')
+          .slice(1)
+          .map((text) => text.trim())
+          .filter(Boolean)
+          .join('\n');
         continue;
       }
 
@@ -519,10 +529,6 @@ function parseProperties(content: string): Record<string, unknown> {
     }
   }
 
-  if (currentKey !== null) {
-    props[currentKey] = multilineVal.join('\n');
-  }
-
   return props;
 }
 
@@ -550,9 +556,41 @@ function parseNestedBlock(content: string, keyword: string): Record<string, unkn
   return parseProperties(content.substring(startIdx + 1, i - 1));
 }
 
+/** `text` cut at each `separator` that is in no text and no bracket. */
+function splitOutside(text: string, separator: string): string[] {
+  const parts = [''];
+  let depth = 0;
+  let quote = '';
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (quote) {
+      if (ch === quote && text[i - 1] !== '\\') quote = '';
+    } else if (ch === '"' || ch === "'") quote = ch;
+    else if ('{[('.includes(ch)) depth++;
+    else if ('}])'.includes(ch)) depth--;
+    else if (ch === separator && depth === 0) {
+      parts.push('');
+      continue;
+    }
+    parts[parts.length - 1] += ch;
+  }
+  return parts.map((part) => part.trim()).filter(Boolean);
+}
+
+/** A setting written `retry: { … }` or `retry { … }`. */
+function setting(
+  content: string,
+  props: Record<string, unknown>,
+  key: string
+): Record<string, unknown> | undefined {
+  const value = props[key];
+  if (value && typeof value === 'object') return value as Record<string, unknown>;
+  return parseNestedBlock(content, key);
+}
+
 function parseFieldMappings(content: string): FieldMapping[] {
   const mappings: FieldMapping[] = [];
-  const lines = content.split('\n');
+  const lines = splitOutside(content, '\n');
   const pathPattern = '[A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*(?:\\[\\])?';
 
   for (const line of lines) {
@@ -562,15 +600,10 @@ function parseFieldMappings(content: string): FieldMapping[] {
     // Match: old_name -> new_name : func1() : func2()
     // Paths may use dotted fields and one array unwrap suffix, e.g. entries[] -> entry.
     const mapMatch = trimmed.match(
-      new RegExp(`^(${pathPattern})\\s*->\\s*(${pathPattern})(?:\\s*:\\s*(.+))?$`)
+      new RegExp(`^(${pathPattern})\\s*->\\s*(${pathPattern})(?:\\s*:\\s*([^]+))?$`)
     );
     if (mapMatch) {
-      const transforms = mapMatch[3]
-        ? mapMatch[3]
-            .split(':')
-            .map((t) => t.trim())
-            .filter(Boolean)
-        : [];
+      const transforms = splitOutside(mapMatch[3] ?? '', ':');
       mappings.push({
         from: mapMatch[1],
         to: mapMatch[2],
@@ -591,12 +624,9 @@ function parseValidateFields(content: string): PipelineValidateField[] {
     if (!trimmed || trimmed.startsWith('//')) continue;
 
     // Match: fieldName : rule1, rule2, rule3(arg)
-    const vMatch = trimmed.match(/^(\w+)\s*:\s*(.+)$/);
+    const vMatch = trimmed.match(/^(\w+(?:\.\w+)*)\s*:\s*(.+)$/);
     if (vMatch) {
-      const rules = vMatch[2]
-        .split(',')
-        .map((r) => r.trim())
-        .filter(Boolean);
+      const rules = splitOutside(vMatch[2], ',');
       fields.push({ field: vMatch[1], rules });
     }
   }
@@ -668,16 +698,18 @@ export function parsePipeline(source: string): PipelineParseResult {
     }
 
     const pipelineContent = clean.substring(startIdx + 1, i - 1);
-    return parsePipelineContent(quotedMatch[1], pipelineContent, errors);
+    return parsePipelineContent(quotedMatch[1], pipelineContent, lineOf(clean, startIdx), errors);
   }
 
   // Unquoted name
-  return parsePipelineContent(pipelineBlocks[0].name, pipelineBlocks[0].content, errors);
+  const { name, content, contentLine } = pipelineBlocks[0];
+  return parsePipelineContent(name, content, contentLine, errors);
 }
 
 function parsePipelineContent(
   name: string,
   content: string,
+  firstLine: number,
   errors: PipelineParseError[]
 ): PipelineParseResult {
   // Strict format boundaries: Pipeline context cannot contain .holo spatial
@@ -748,7 +780,11 @@ function parsePipelineContent(
     });
   }
 
-  const props = parseProperties(content);
+  // What the pipeline itself says. A `timeout:` in one of its stages is for that stage.
+  let own = content;
+  for (const stage of ['source', 'merge', 'transform', 'filter', 'validate', 'branch', 'sink'])
+    for (const block of extractBlock(content, stage)) own = own.replace(block.content, () => '');
+  const props = parseProperties(own);
 
   // Parse top-level pipeline properties
   const schedule = typeof props.schedule === 'string' ? props.schedule : undefined;
@@ -756,7 +792,7 @@ function parsePipelineContent(
     typeof props.timeout === 'string' ? parseDuration(props.timeout as string) : undefined;
 
   let retry: PipelineRetry | undefined;
-  const retryBlock = parseNestedBlock(content, 'retry');
+  const retryBlock = setting(own, props, 'retry');
   if (retryBlock) {
     retry = {
       max: typeof retryBlock.max === 'number' ? retryBlock.max : 3,
@@ -764,7 +800,7 @@ function parsePipelineContent(
     };
   }
 
-  const paramsBlock = parseNestedBlock(content, 'params');
+  const paramsBlock = setting(own, props, 'params');
   const params = paramsBlock as Record<string, string> | undefined;
 
   // Parse sources
@@ -788,8 +824,8 @@ function parsePipelineContent(
       pattern: p.pattern as string | undefined,
       since: p.since as string | undefined,
       method: p.method as string | undefined,
-      auth: parseNestedBlock(block.content, 'auth') as unknown as PipelineAuth | undefined,
-      pagination: parseNestedBlock(block.content, 'pagination') as unknown as
+      auth: setting(block.content, p, 'auth') as unknown as PipelineAuth | undefined,
+      pagination: setting(block.content, p, 'pagination') as unknown as
         PipelinePagination | undefined,
       properties: p,
     });
@@ -875,7 +911,7 @@ function parsePipelineContent(
       kind: 'merge',
       name: block.name,
       from: fromArr,
-      dedup: parseNestedBlock(block.content, 'dedup') as unknown as PipelineMerge['dedup'],
+      dedup: setting(block.content, p, 'dedup') as unknown as PipelineMerge['dedup'],
       strategy: p.strategy as PipelineMerge['strategy'],
     });
   }
@@ -909,10 +945,9 @@ function parsePipelineContent(
       endpoint: p.endpoint as string | undefined,
       path: p.path as string | undefined,
       method: p.method as string | undefined,
-      auth: parseNestedBlock(block.content, 'auth') as unknown as PipelineAuth | undefined,
-      batch: parseNestedBlock(block.content, 'batch') as unknown as PipelineBatch | undefined,
-      onError: parseNestedBlock(block.content, 'on_error') as unknown as
-        PipelineOnError | undefined,
+      auth: setting(block.content, p, 'auth') as unknown as PipelineAuth | undefined,
+      batch: setting(block.content, p, 'batch') as unknown as PipelineBatch | undefined,
+      onError: setting(block.content, p, 'on_error') as unknown as PipelineOnError | undefined,
       format: p.format as PipelineSink['format'],
       append: p.append as boolean | undefined,
       server: p.server as string | undefined,
@@ -964,6 +999,9 @@ function parsePipelineContent(
     branches,
     sinks,
   };
+
+  // The stages were found in the content of the pipeline. Their lines are said in the file.
+  for (const error of errors) if (error.line) error.line += firstLine - 1;
 
   return { success: errors.length === 0, pipeline, errors };
 }

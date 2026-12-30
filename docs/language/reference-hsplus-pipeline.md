@@ -728,6 +728,21 @@ All four canonical pipeline examples ship in the repository:
 
 ---
 
+## Checking a Pipeline
+
+`holoscript validate my.hsplus` refuses a pipeline of which a part would be lost when it runs, and
+says at which line: a misspelled step, a line it cannot read, a bracket or a text that is not
+closed, a route to a sink that is not there, a `timeout` that is not a time (`30s`, `5m`, `2h`,
+`1d`), or anything after the pipeline. A block it does not read, such as `receipt { … }`, is kept
+for people to read and gives a warning.
+
+This is for a `.hsplus` or `.holo` file that opens with `pipeline`. One inside a `composition` is
+not checked this way yet. A `.hs` file cannot hold a pipeline (see `docs/FORMATS.md`).
+
+A multi-line text (`prompt: |`) ends at the first line that is not indented more than its key.
+
+---
+
 ## Forbidden Keywords
 
 The following `.holo` and `.hsplus` keywords are rejected inside a `pipeline`

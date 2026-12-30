@@ -533,7 +533,11 @@ function genValidate(validate: PipelineValidate): string {
   for (const field of validate.fields) {
     const isRequired = field.rules.includes('required');
     if (isRequired) {
-      lines.push(`  if (r[${JSON.stringify(field.field)}] == null) {`);
+      // A mapping writes `disease.id` as one name; a source may give it as an object in an object.
+      const whole = `r[${JSON.stringify(field.field)}]`;
+      const inner = field.field.split('.').map((part) => `?.[${JSON.stringify(part)}]`);
+      const value = inner.length > 1 ? `(${whole} ?? r${inner.join('')})` : whole;
+      lines.push(`  if (${value} == null) {`);
       lines.push(`    ${validate.name}_errors.push(\`Record \${i}: ${field.field} is required\`);`);
       lines.push(`    return false;`);
       lines.push(`  }`);

@@ -906,6 +906,7 @@ async function main(): Promise<void> {
               message: diagnostic.message,
               code: diagnostic.code,
               severity: diagnostic.severity,
+              suggestion: diagnostic.suggestion,
             })
           );
 
@@ -969,10 +970,11 @@ async function main(): Promise<void> {
           // `.hs` is what the Rust/WASM reader says it is (docs/FORMATS.md), so parse and
           // validate give one answer.
           const { validate_detailed: validateHsDetailed } = await import('@holoscript/wasm/node');
-          const result = JSON.parse(validateHsDetailed(content)) as {
-            valid: boolean;
-            errors: CliParseError[];
-          };
+          const { validateCanonicalSource } = await import('@holoscript/core');
+          const result = validateCanonicalSource(
+            { source: content, surface: 'hs' },
+            { validateHsDetailed }
+          );
           success = result.valid;
           errorList = result.errors;
         }
@@ -1051,6 +1053,7 @@ async function main(): Promise<void> {
             console.log(`\x1b[33m✓ Validation passed with ${errorList.length} warnings:\x1b[0m`);
             errorList.forEach((err) => {
               console.log(`  Line ${err.line}:${err.column}: ${err.message}`);
+              if (err.suggestion) console.log(`    ${err.suggestion}`);
             });
           } else {
             console.log(`\x1b[32m✓ Validation successful!\x1b[0m\n`);
@@ -1060,6 +1063,7 @@ async function main(): Promise<void> {
           console.error(`\x1b[31mValidation failed with ${errorList.length} errors:\x1b[0m`);
           errorList.forEach((err) => {
             console.error(`  Line ${err.line}:${err.column}: ${err.message}`);
+            if (err.suggestion) console.error(`    ${err.suggestion}`);
           });
           process.exit(1);
         }
@@ -6007,6 +6011,7 @@ async function watchFile(options: ReturnType<typeof parseArgs>): Promise<void> {
         console.log('\x1b[31mParse errors:\x1b[0m');
         parseResult.errors.forEach((err) => {
           console.log(`  Line ${err.line}:${err.column}: ${err.message}`);
+          if (err.suggestion) console.log(`    ${err.suggestion}`);
         });
         return;
       }

@@ -545,3 +545,29 @@ describe('PipelineNodeCompiler — environment-read gate', () => {
     });
   });
 });
+
+describe('a rule for a name in a name', () => {
+  it('finds it in a record, whole or in parts', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pipeline-dotted-'));
+    try {
+      const [from, to] = [join(dir, 'in.json'), join(dir, 'out.json')].map((path) =>
+        path.replace(/\\/g, '/')
+      );
+      writeFileSync(from, JSON.stringify([{ a: { b: 1 } }, { a: {} }, { 'a.b': 2 }, {}]));
+      const source = `pipeline "X" {
+        source A { type: "filesystem" path: "${from}" }
+        validate V {
+          a.b : required
+        }
+        sink B { type: "filesystem" format: "json" path: "${to}" }
+      }`;
+      const file = join(dir, 'index.mjs');
+      writeFileSync(file, compilePipelineSourceToNode(source).code!);
+      const { data } = await (await import(pathToFileURL(file).href)).runPipeline();
+      expect(data).toEqual([{ a: { b: 1 } }, { 'a.b': 2 }]);
+      expect(compilePipelineSourceToPython(source).code).toContain("else key.split('.')");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
