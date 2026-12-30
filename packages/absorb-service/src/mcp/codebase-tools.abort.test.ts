@@ -7,7 +7,8 @@ import {
   invalidateOAuthTokenCache,
   resetConfigSecretResolver,
 } from '@holoscript/config';
-import { handleCodebaseTool, resetCodebaseToolStateForTests, syncWithMesh } from './codebase-tools';
+import { handleCodebaseTool, resetCodebaseToolStateForTests } from './codebase-tools';
+import { syncWithMesh } from './online';
 
 const originalCacheDir = process.env.HOLOSCRIPT_CACHE_DIR;
 const originalCacheLayout = process.env.HOLOSCRIPT_CACHE_LAYOUT;
