@@ -20,6 +20,7 @@ export default defineConfig({
     'math/tropical-spmv': 'src/math/tropicalSpmv.ts',
     constants: 'src/constants.ts',
     parser: 'src/parser/index.ts',
+    'parser/read': 'src/parser/read.ts',
     'parser/HoloCompositionTypes': 'src/parser/HoloCompositionTypes.ts',
     'parser/NFTMarketplaceTypes': 'src/parser/NFTMarketplaceTypes.ts',
     runtime: 'src/runtime.ts',

@@ -1,7 +1,7 @@
 import { defineConfig } from 'tsup';
 
 export default defineConfig({
-  entry: ['src/index.ts'],
+  entry: ['src/index.ts', 'src/ensure-node-webgpu.ts'],
   format: ['esm', 'cjs'],
   // Emit d.ts so engine consumers (engine/src/simulation/SNNCognitionEngine.ts)
   // get a real declaration file. Previously `dts: false` left consumers

@@ -7823,6 +7823,10 @@ const files = [
   { path: path.join(distDir, 'index.d.ts'), content: finalMainDTS },
   { path: path.join(distDir, 'testing.d.ts'), content: testingDTS },
   { path: path.join(distDir, 'parser.d.ts'), content: parserDTS },
+  {
+    path: path.join(distDir, 'parser', 'read.d.ts'),
+    content: "export { parse, parseHolo, parseHoloPartial } from '../parser.js';\n",
+  },
   { path: path.join(distDir, 'runtime.d.ts'), content: runtimeDTS },
   { path: path.join(distDir, 'type-checker.d.ts'), content: typeCheckerDTS },
   { path: path.join(distDir, 'debugger.d.ts'), content: debuggerDTS },

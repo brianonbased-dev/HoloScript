@@ -22,8 +22,8 @@
  * @see memory/feedback_no-regex-hs-parsing.md
  */
 
-import { parseHolo } from '@holoscript/core/parser';
-import type { HoloComposition, HoloParseError } from '@holoscript/core';
+import { parseHolo } from '@holoscript/core/parser/read';
+import type { HoloComposition, HoloParseError } from '@holoscript/core/parser/HoloCompositionTypes';
 import { ReferenceGraph } from '../analysis/ReferenceGraph';
 
 /**

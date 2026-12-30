@@ -35,6 +35,9 @@ const CASES: Record<string, [string, string]> = {
   'npm-token': ((s) => [s, s] as [string, string])('np' + 'm_' + alnum(36)),
   'huggingface-token': ((s) => [s, s] as [string, string])('h' + 'f_' + alnum(34)),
   'aws-access-key': ((s) => [s, s] as [string, string])('AK' + 'IA' + 'ABCDEFGH23456789'),
+  'aws-secret-key': ((s) => [`aws_secret_access_key = ${s}`, s] as [string, string])(
+    alnum(19, 43) + '/' + alnum(20, 47)
+  ),
   'stripe-secret': ((s) => [s, s] as [string, string])('sk' + '_live_' + alnum(24)),
   'llm-api-key': ((s) => [s, s] as [string, string])('sk' + '-ant-' + alnum(40)),
   'slack-token': ((s) => [s, s] as [string, string])('xo' + 'xb-' + alnum(24)),
@@ -100,6 +103,95 @@ describe('maskSecrets', () => {
     expect(content).not.toContain(PEM_BODY);
   });
 
+  it('masks an Amazon secret key however the file writes it', () => {
+    const key = `${alnum(12, 53)}/${alnum(13, 59)}+${alnum(13, 61)}`;
+    const forms = [
+      `aws_secret_access_key = "${key}"`,
+      `aws_secret_access_key = ${key}`,
+      `export AWS_SECRET_ACCESS_KEY=${key}`,
+      `AWS_SECRET_ACCESS_KEY: ${key}`,
+      `{ "SecretAccessKey": "${key}" }`,
+      `const secretAccessKey: string = '${key}';`,
+      `os.environ.setdefault("AWS_SECRET_ACCESS_KEY", "${key}")`,
+      `ENV['AWS_SECRET_KEY'] => '${key}'`,
+      `<SecretAccessKey>${key}</SecretAccessKey>`,
+      `aws configure set aws_secret_access_key ${key}`,
+      `aws_secret = "${key}"`,
+    ];
+    for (const text of forms) expect(maskSecrets(text).content, text).not.toContain(key);
+  });
+
+  it('masks a secret holding = under an Amazon name, as other storage services write it', () => {
+    const middle = `${alnum(12, 53)}=${alnum(13, 59)}+${alnum(13, 61)}`;
+    const padded = [`${alnum(39, 43)}=`, `${alnum(43, 47)}=`, `${alnum(86, 53)}==`];
+    const early = `${alnum(2, 71)}=${alnum(37, 73)}`;
+    const short = `${alnum(22, 43)}==`;
+    for (const key of [middle, ...padded, early, short]) {
+      const forms = [
+        `aws_secret_access_key = "${key}"`,
+        `AWS_SECRET_ACCESS_KEY=${key}`,
+        `AWS_SECRET_ACCESS_KEY=${key} # rotated`,
+        `{ "SecretAccessKey": "${key}" }`,
+        `os.environ.setdefault("AWS_SECRET_ACCESS_KEY", "${key}")`,
+        `<SecretAccessKey>${key}</SecretAccessKey>`,
+        `aws configure set aws_secret_access_key ${key}`,
+      ];
+      for (const text of forms) {
+        const { content } = maskSecrets(text);
+        expect(content, text).toHaveLength(text.length);
+        // Not even a part of it: a rule that stops at the = would leave the rest.
+        for (let at = 0; at + 6 <= key.length; at++)
+          expect(content, text).not.toContain(key.slice(at, at + 6));
+      }
+    }
+  });
+
+  it('masks an unquoted value of any other length under an Amazon name', () => {
+    // Unquoted text needs four digits to count as a key, else code names would be hidden.
+    const lower = (alnum(64, 43) + alnum(64, 47)).toLowerCase();
+    for (const key of [
+      lower.slice(0, 64),
+      lower.slice(0, 40),
+      `${alnum(20, 53)}2468`,
+      `${alnum(39, 59)}1357`,
+    ])
+      for (const text of [
+        `AWS_SECRET_ACCESS_KEY=${key}`,
+        `secret_access_key: ${key}`,
+        `aws_secret_access_key = ${key}`,
+      ])
+        expect(maskSecrets(text).content, text).not.toContain(key.slice(0, 12));
+  });
+
+  it('masks a quoted value of any length under an Amazon name', () => {
+    const key = alnum(16, 43);
+    expect(maskSecrets(`secretAccessKey: '${key}'`).content).not.toContain(key);
+  });
+
+  it.each(['aws_secret', 'jwtSecret', 'webhook_secret', 'SECRET', 'AWS_SESSION_TOKEN'])(
+    'masks a quoted value named %s',
+    (name) => {
+      const value = alnum(18, 67);
+      for (const text of [`${name} = "${value}"`, `os.environ["${name}"] = "${value}"`])
+        expect(maskSecrets(text).content, text).not.toContain(value);
+    }
+  );
+
+  it('leaves 40 characters alone when no secret name leads to them', () => {
+    const run = alnum(40, 71);
+    const plain = [
+      `const digest = "${run}";`,
+      `aws_secret_access_key = load("${run}")`,
+      `aws_secret_access_key = os.environ["AWS_SECRET_ACCESS_KEY"]`,
+      `const secretName = "${run}";`,
+      `aws_secret_access_key=getSecretFromVault(accountName)`,
+      `run(aws_secret_access_key=storageSettingsOfTheProject, region=mainRegionOfTheProject2)`,
+      `if (aws_secret_access_key == previousSecretAccessKeyOfTheAccount2) return;`,
+      `INTERNAL_RESET_SESSION_TOKEN = "_password_reset_token"`,
+    ].join('\n');
+    expect(maskSecrets(plain)).toEqual({ content: plain, findings: [] });
+  });
+
   it('leaves ordinary code alone', () => {
     const plain = [
       `const API_KEY_ENV = 'HOLOSCRIPT_MCP_API_KEY';`,
@@ -122,6 +214,8 @@ describe('maskSecrets', () => {
       'eyJ'.repeat(100_000),
       `-----BEGIN ${'PRIVATE'} KEY-----`.repeat(5_000),
       'password'.repeat(40_000),
+      'aws_secret'.repeat(40_000),
+      'secret_access_key = '.repeat(20_000),
       'x://a:'.repeat(50_000),
     ];
     for (const text of hostile) {

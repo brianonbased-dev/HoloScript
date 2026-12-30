@@ -24,6 +24,10 @@ export interface Material {
   readonly friction: number;
   /** Young's modulus, Pa — stiffness; drives future soft-body deformation. */
   readonly youngsModulus: number;
+  /** Watts through a metre of it for each degree: how fast heat goes through. */
+  readonly conductivity: number;
+  /** Joules that warm a kilo of it by a degree. */
+  readonly specificHeat: number;
   /** Relative hardness 0..1 (Mohs-ish, normalized). */
   readonly hardness: number;
   // ── render ("paint the window") ──────────────────────────────────────────────
@@ -46,6 +50,8 @@ const MATERIALS: Record<string, Material> = {
     restitution: 0.85,
     friction: 0.9,
     youngsModulus: 5.0e7,
+    conductivity: 0.16,
+    specificHeat: 1900,
     hardness: 0.3,
     albedo: [0.05, 0.05, 0.06],
     roughness: 0.8,
@@ -58,6 +64,8 @@ const MATERIALS: Record<string, Material> = {
     restitution: 0.6,
     friction: 0.6,
     youngsModulus: 2.0e11,
+    conductivity: 50,
+    specificHeat: 490,
     hardness: 0.95,
     albedo: [0.56, 0.57, 0.58],
     roughness: 0.28,
@@ -70,6 +78,8 @@ const MATERIALS: Record<string, Material> = {
     restitution: 0.7,
     friction: 0.35,
     youngsModulus: 2.3e9,
+    conductivity: 0.2,
+    specificHeat: 1500,
     hardness: 0.5,
     albedo: [0.2, 0.45, 0.85],
     roughness: 0.42,
@@ -82,6 +92,8 @@ const MATERIALS: Record<string, Material> = {
     restitution: 0.5,
     friction: 0.5,
     youngsModulus: 1.1e10,
+    conductivity: 0.15,
+    specificHeat: 1700,
     hardness: 0.6,
     albedo: [0.42, 0.28, 0.14],
     roughness: 0.78,
@@ -94,6 +106,8 @@ const MATERIALS: Record<string, Material> = {
     restitution: 0.55,
     friction: 0.4,
     youngsModulus: 7.0e10,
+    conductivity: 1.0,
+    specificHeat: 840,
     hardness: 0.9,
     albedo: [0.85, 0.9, 0.92],
     roughness: 0.06,
@@ -106,6 +120,8 @@ const MATERIALS: Record<string, Material> = {
     restitution: 0.08,
     friction: 0.9,
     youngsModulus: 1.0e7,
+    conductivity: 1.2,
+    specificHeat: 1400,
     hardness: 0.12,
     albedo: [0.62, 0.44, 0.36],
     roughness: 0.92,
@@ -118,6 +134,8 @@ const MATERIALS: Record<string, Material> = {
     restitution: 0.12,
     friction: 0.05,
     youngsModulus: 9.0e9,
+    conductivity: 2.2,
+    specificHeat: 2050,
     hardness: 0.4,
     albedo: [0.78, 0.86, 0.92],
     roughness: 0.14,
@@ -130,6 +148,8 @@ const MATERIALS: Record<string, Material> = {
     restitution: 0.25,
     friction: 0.7,
     youngsModulus: 1.0e6,
+    conductivity: 0.035,
+    specificHeat: 1400,
     hardness: 0.05,
     albedo: [0.9, 0.86, 0.7],
     roughness: 0.95,
@@ -142,11 +162,69 @@ const MATERIALS: Record<string, Material> = {
     restitution: 0.35,
     friction: 0.7,
     youngsModulus: 5.0e10,
+    conductivity: 2.8,
+    specificHeat: 790,
     hardness: 0.8,
     albedo: [0.45, 0.45, 0.47],
     roughness: 0.85,
     metalness: 0.0,
     subsurface: 0.0,
+  },
+  gold: {
+    name: 'gold',
+    density: 19300,
+    restitution: 0.3,
+    friction: 0.5,
+    youngsModulus: 7.8e10,
+    conductivity: 318,
+    specificHeat: 129,
+    hardness: 0.4,
+    albedo: [1.0, 0.77, 0.34],
+    roughness: 0.3,
+    metalness: 1.0,
+    subsurface: 0.0,
+  },
+  copper: {
+    name: 'copper',
+    density: 8960,
+    restitution: 0.4,
+    friction: 0.5,
+    youngsModulus: 1.2e11,
+    conductivity: 385,
+    specificHeat: 385,
+    hardness: 0.5,
+    albedo: [0.95, 0.64, 0.54],
+    roughness: 0.4,
+    metalness: 1.0,
+    subsurface: 0.0,
+  },
+  leather: {
+    name: 'leather',
+    density: 860,
+    restitution: 0.2,
+    friction: 0.6,
+    youngsModulus: 1.0e8,
+    conductivity: 0.16,
+    specificHeat: 1500,
+    hardness: 0.15,
+    albedo: [0.24, 0.17, 0.12],
+    roughness: 0.7,
+    metalness: 0.0,
+    subsurface: 0.1,
+  },
+  cloth: {
+    name: 'cloth',
+    density: 300,
+    restitution: 0.05,
+    friction: 0.6,
+    youngsModulus: 1.0e5,
+    conductivity: 0.06,
+    specificHeat: 1300,
+    hardness: 0.05,
+    albedo: [0.8, 0.8, 0.78],
+    roughness: 0.95,
+    metalness: 0.0,
+    subsurface: 0.2,
   },
   // Toward "limbs and body" (D.125) — soft, subsurface-heavy matter for later deformation.
   flesh: {
@@ -155,6 +233,8 @@ const MATERIALS: Record<string, Material> = {
     restitution: 0.2,
     friction: 0.6,
     youngsModulus: 5.0e4,
+    conductivity: 0.5,
+    specificHeat: 3500,
     hardness: 0.08,
     albedo: [0.8, 0.52, 0.45],
     roughness: 0.6,
@@ -167,6 +247,8 @@ const MATERIALS: Record<string, Material> = {
     restitution: 0.15,
     friction: 0.8,
     youngsModulus: 1.0e5,
+    conductivity: 0.05,
+    specificHeat: 1500,
     hardness: 0.06,
     albedo: [0.35, 0.24, 0.14],
     roughness: 0.98,
@@ -184,6 +266,13 @@ const ALIAS: Record<string, string> = {
   metal: 'steel',
   iron: 'steel',
   ballbearing: 'steel',
+  chrome: 'steel',
+  gold: 'gold',
+  copper: 'copper',
+  leather: 'leather',
+  cloth: 'cloth',
+  fabric: 'cloth',
+  cotton: 'cloth',
   plastic: 'plastic',
   abs: 'plastic',
   pvc: 'plastic',
@@ -277,10 +366,8 @@ export function massFor(material: Material, volume: number): number {
 }
 
 // ── material-pair reactions (objects reacting to OTHER objects) ────────────────
-/** Coefficient of restitution for a contact between two materials (geometric mean). */
-export function combineRestitution(a: Material, b: Material): number {
-  return Math.sqrt(Math.max(0, a.restitution) * Math.max(0, b.restitution));
-}
+// How two of them bounce is the physics' to say, and only there: the softer decides (restitutionOf
+// in @holoscript/engine's PhysicsWorldImpl.ts).
 /** Kinetic friction for a contact between two materials (geometric mean). */
 export function combineFriction(a: Material, b: Material): number {
   return Math.sqrt(Math.max(0, a.friction) * Math.max(0, b.friction));
