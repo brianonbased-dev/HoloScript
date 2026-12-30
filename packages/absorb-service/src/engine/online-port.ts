@@ -17,6 +17,8 @@ export interface OnlineParts {
     OnlineProviderName,
     (options: EmbeddingProviderOptions) => Promise<EmbeddingProvider>
   >;
+  /** The worker file, without its extension, that has those encoders too. */
+  embeddingWorker?: string;
   /** Writes an answer when the caller gave no model of its own. */
   writeAnswer?: (prompt: string, options: { url?: string; model?: string }) => Promise<string>;
   /** Sends a project's public symbols to the operator's shared server. */

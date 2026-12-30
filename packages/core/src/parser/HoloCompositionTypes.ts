@@ -11,7 +11,7 @@
 // SOURCE LOCATION
 // =============================================================================
 
-import type { ProvenanceContext } from '../compiler/traits/ProvenanceSemiring';
+import type { ProvenanceContext } from '../types/base';
 
 export interface SourceLocation {
   line: number;
