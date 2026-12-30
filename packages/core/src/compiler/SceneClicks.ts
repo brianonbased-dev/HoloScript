@@ -26,12 +26,19 @@ import {
 import { readSceneMotion } from './SceneMotion';
 import {
   readLook,
+  readMemories,
   readSceneReactions,
   sameLook,
   unsaidLook,
+  thatMatter,
+  everyStep,
+  type SceneAsk,
   type SceneChoice,
   type SceneLook,
+  type SceneLookValue,
+  type SceneMemory,
   type SceneMoment,
+  type SceneStep,
   type SceneReaction,
 } from './SceneReactions';
 import { drawsNothing, modelFile } from './SceneShapes';
@@ -43,11 +50,15 @@ export type ClickChange =
 export type ClickStep =
   | { set: ClickChange; of: string; kind: ClickKind; to: number[]; now: Now }
   | { play: string; now?: Now }
+  /** Something is remembered, and nothing is seen of it yet. */
+  | { now: Now }
   | { ask: Now; not: boolean; yes: ClickStep[]; no: ClickStep[] };
 /** How a look of a thing is, for a later step that asks: `Ball.color` and `"#cc3333"`. */
 export interface Now {
   look: string;
   is: string;
+  of: string;
+  about: SceneLook | SceneMemory;
 }
 export interface ClickReaction {
   of: string;
@@ -72,7 +83,12 @@ interface Thing {
   reactions: SceneReaction[];
   /** The words `animate` can be here, when a step changes it. */
   words: string[];
+  /** What it remembers, as it is at first. */
+  remembers: Readonly<Record<string, SceneLookValue>>;
 }
+/** The scene itself, for what it remembers. Nothing else is called that. */
+const SCENE = '';
+const isMemory = (look: string): look is SceneMemory => look.startsWith('state.');
 
 const LINE: Record<ClickChange, EngineLine | null> = {
   position: 'position',
@@ -154,6 +170,8 @@ export class SceneClicks {
     restOf: (properties: Properties, text: boolean) => Rest
   ) {
     this.gather(composition, restOf);
+    const memory = ({ thing }: { thing: Thing }, about: Pick<SceneAsk, 'of' | 'look'>) =>
+      `${this.about(thing, about)?.name} ${about.look}`;
     const wanted = [...this.things.values()].flatMap((thing) =>
       thing.reactions.map((reaction) => ({ thing, reaction }))
     );
@@ -162,15 +180,29 @@ export class SceneClicks {
     for (let before = -1; before !== kept.length;) {
       before = kept.length;
       this.findWords(kept);
-      kept = kept.filter(({ thing, reaction }) => this.stepsOf(thing, reaction));
+      const done = kept.filter(({ thing, reaction }) => this.stepsOf(thing, reaction.then));
+      kept = thatMatter(done, memory);
     }
     this.findWords(kept);
     for (const one of wanted) if (!kept.includes(one)) this.leaveOut(one.thing, one.reaction.on);
-    for (const { thing, reaction } of kept) {
-      const steps = this.stepsOf(thing, reaction)!;
-      steps.forEach((step) => this.note(step));
-      this.reactions.push({ of: thing.name, on: reaction.on, steps });
-    }
+    const all = kept.map(({ thing, reaction }) => ({
+      of: thing.name,
+      on: reaction.on,
+      steps: this.stepsOf(thing, reaction.then)!,
+    }));
+    for (const { steps } of all) steps.forEach((step) => this.note(step));
+    for (const one of all) this.reactions.push({ ...one, steps: this.worthWriting(one.steps) });
+  }
+
+  /** Without what is remembered and never asked about, and the questions that then lead to nothing. */
+  private worthWriting(steps: ClickStep[]): ClickStep[] {
+    return steps.flatMap((step): ClickStep[] => {
+      if ('ask' in step) {
+        const [yes, no] = [step.yes, step.no].map((some) => this.worthWriting(some));
+        return yes.length || no.length ? [{ ...step, yes, no }] : [];
+      }
+      return 'set' in step || 'play' in step || this.asked.has(step.now.look) ? [step] : [];
+    });
   }
 
   /** What moves a thing here, and what its surface has to be ready for. */
@@ -202,7 +234,8 @@ export class SceneClicks {
     restOf: (properties: Properties, text: boolean) => Rest
   ): void {
     const add = (
-      of: { name: string; properties?: unknown; traits?: HoloObjectDecl['traits'] },
+      of: Pick<HoloObjectDecl, 'name'> &
+        Partial<Pick<HoloObjectDecl, 'traits' | 'state'>> & { properties?: unknown },
       kind: ClickKind,
       handlers?: HoloObjectDecl['keptHandlers']
     ) => {
@@ -218,10 +251,12 @@ export class SceneClicks {
         rest: restOf(properties, kind === 'text'),
         reactions: whenThen,
         words: [],
+        remembers: readMemories(of.state) ?? {},
       };
       if (!this.things.has(of.name)) this.things.set(of.name, thing);
       for (const on of leftOut) this.leaveOut(thing, on);
     };
+    add({ name: SCENE, state: composition.state }, 'group');
     const object = (obj: HoloObjectDecl) => {
       const kind = clickKind(obj);
       // As in Studio, a click is for a thing one can see.
@@ -254,9 +289,9 @@ export class SceneClicks {
   private findWords(kept: { thing: Thing; reaction: SceneReaction }[]): void {
     for (const thing of this.things.values()) thing.words = [];
     for (const { thing, reaction } of kept)
-      for (const step of reaction.then) {
-        if ('play' in step || step.look !== 'animate') continue;
-        const about = this.named(thing, step.of);
+      for (const step of everyStep(reaction.then)) {
+        if (!('to' in step) || step.look !== 'animate') continue;
+        const about = this.about(thing, step);
         if (!about) continue;
         const words = [this.wordNow(about), ...valuesOf(step.to).map(String), 'none'];
         about.words = [...new Set([...about.words, ...words])];
@@ -265,6 +300,16 @@ export class SceneClicks {
 
   private named(self: Thing, of: string): Thing | undefined {
     return of === 'this' ? self : this.things.get(of);
+  }
+
+  /** The thing that a step or a question is about, when it has that look or that memory. */
+  private about(self: Thing, { of, look }: Pick<SceneAsk, 'of' | 'look'>): Thing | undefined {
+    if (!isMemory(look)) {
+      const found = this.named(self, of);
+      return found && canHave(found, look) ? found : undefined;
+    }
+    const some = of === 'state' ? [self, this.things.get(SCENE)!] : [this.named(self, of)];
+    return some.find((one) => one?.remembers[look.slice(6)] !== undefined);
   }
 
   private wordNow({ properties }: Thing): string {
@@ -315,7 +360,7 @@ export class SceneClicks {
     const asked = new Set<string>();
     for (const one of this.things.values())
       for (const { then } of one.reactions)
-        for (const step of then)
+        for (const step of everyStep(then))
           if ('play' in step && typeof step.play === 'string' && this.named(one, step.of) === thing)
             asked.add(step.play);
     return own
@@ -342,34 +387,48 @@ export class SceneClicks {
     return { byAnimations: linesOf(clips(own, null)), byWords };
   }
 
-  /** What a reaction does, or null when something of it cannot be done. */
-  private stepsOf(self: Thing, reaction: SceneReaction): ClickStep[] | null {
-    const steps: ClickStep[] = [];
-    for (const step of reaction.then) {
+  /** What steps do, or null when something of it cannot be done. */
+  private stepsOf(self: Thing, then: readonly SceneStep[]): ClickStep[] | null {
+    const made = then.map((step) => {
+      if ('yes' in step) {
+        const ask = this.ask(self, step.ask);
+        const [yes, no] = [step.yes, step.no].map((steps) => this.stepsOf(self, steps));
+        return ask && yes && no && [{ ...ask, yes, no }];
+      }
+      if ('to' in step) {
+        const about = this.about(self, step);
+        return about ? this.choose(self, about, step.look, step.to) : null;
+      }
       const about = this.named(self, step.of);
-      const made =
-        about &&
-        ('play' in step ? play(about, step.play) : this.choose(self, about, step.look, step.to));
-      if (!made) return null;
-      steps.push(...made);
-    }
-    return steps;
+      return about ? play(about, step.play) : null;
+    });
+    return made.every((one) => one !== null) ? made.flat() : null;
   }
 
-  private choose(self: Thing, about: Thing, look: SceneLook, to: SceneChoice): ClickStep[] | null {
-    if ('is' in to) return this.change(about, look, to.is);
-    const { ask } = to;
-    const of = this.named(self, ask.of);
+  private ask(self: Thing, ask: SceneAsk): { ask: Now; not: boolean } | null {
+    const about = this.about(self, ask);
+    if (!about || !staysOfItsKind(about, ask.look, ask.is)) return null;
+    return { ask: nowOf(about, ask.look, ask.is), not: !!ask.not };
+  }
+
+  private choose(
+    self: Thing,
+    about: Thing,
+    look: SceneLook | SceneMemory,
+    to: SceneChoice
+  ): ClickStep[] | null {
+    if ('is' in to) {
+      if (!isMemory(look)) return this.change(about, look, to.is);
+      return staysOfItsKind(about, look, to.is) ? [{ now: nowOf(about, look, to.is) }] : null;
+    }
+    const ask = this.ask(self, to.ask);
     const [yes, no] = [to.yes, to.no].map((one) => this.choose(self, about, look, one));
-    if (!of || !yes || !no || !canHave(of, ask.look)) return null;
-    const is = sameLook(readLook(ask.look, ask.is)!);
-    return [{ ask: { look: `${of.name}.${ask.look}`, is }, not: !!ask.not, yes, no }];
+    return ask && yes && no && [{ ...ask, yes, no }];
   }
 
   private change(about: Thing, look: SceneLook, value: unknown): ClickStep[] | null {
     const { name, kind } = about;
-    if (!canHave(about, look)) return null;
-    const now = { look: `${name}.${look}`, is: sameLook(readLook(look, value)!) };
+    const now = nowOf(about, look, value);
     const { byAnimations, byWords } = this.taken(about);
     if (look === 'animate') {
       const goesOn = about.own.some(({ starts, runs }) => starts && runs === Infinity);
@@ -395,12 +454,8 @@ export class SceneClicks {
 
   private note(step: ClickStep): void {
     if ('ask' in step) {
-      const { look } = step.ask;
-      const at = look.lastIndexOf('.');
-      this.asked.set(
-        look,
-        this.atRest(this.things.get(look.slice(0, at))!, look.slice(at + 1) as SceneLook)
-      );
+      const { of, about, look } = step.ask;
+      this.asked.set(look, this.atRest(this.things.get(of)!, about));
       [...step.yes, ...step.no].forEach((one) => this.note(one));
     } else if ('set' in step) {
       const { set, of, to } = step;
@@ -425,7 +480,8 @@ export class SceneClicks {
   }
 
   /** How a look is before anything has happened, written as a step that asks writes it. */
-  private atRest({ properties }: Thing, look: SceneLook): string {
+  private atRest({ properties, remembers }: Thing, look: SceneLook | SceneMemory): string {
+    if (isMemory(look)) return sameLook(remembers[look.slice(6)], look);
     const material = valueOf(properties, 'material') as Record<string, unknown> | undefined;
     const inMaterial = material && typeof material === 'object' ? material[look] : undefined;
     const own = readLook(look, valueOf(properties, look)) ?? readLook(look, inMaterial);
@@ -433,6 +489,17 @@ export class SceneClicks {
     return said === undefined ? '' : sameLook(said);
   }
 }
+
+const nowOf = ({ name }: Thing, about: SceneLook | SceneMemory, value: unknown): Now => ({
+  look: `${name}.${about}`,
+  is: sameLook(readLook(about, value)!, about),
+  of: name,
+  about,
+});
+
+/** What is remembered stays of its kind: a yes or no does not become a word. */
+const staysOfItsKind = ({ remembers }: Thing, look: string, value: unknown): boolean =>
+  !isMemory(look) || typeof remembers[look.slice(6)] === typeof value;
 
 const canHave = ({ kind }: Thing, look: SceneLook): boolean =>
   look === 'animate' ? kind !== 'light' : !!CHANGE[look] && CAN[kind].includes(CHANGE[look]);

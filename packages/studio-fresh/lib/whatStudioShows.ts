@@ -469,6 +469,10 @@ export function notShown(code: string): string[] {
       else if (kind === ANIMATION && header.length === 1 && (place === 'object' || place === 'text')) {
         at--;
         bracket();
+      } else if (kind === 'state' && !header.length && (place === 'object' || place === 'text' || place === 'root')) {
+        // What a click remembers. A click that cannot be followed is named by itself.
+        at--;
+        bracket();
       } else if (kind === 'material' && place === 'object') inside('material');
       else if (kind === 'material' && place === 'root' && header[0]?.kind === 'text') inside('own_material');
       else if (place === 'root' && (kind === 'light' || LIGHTS.some((name) => kind === `${name}_light`))) inside('light');
@@ -607,11 +611,12 @@ export function studioGuide(): string {
     '  on_click() { Lamp.emissive = "#ffee88" }',
     '  on_click() { this.animate = this.animate == "spin" ? "none" : "spin" }',
     '  on_click() { animate "Door" { animation: "open" } }',
+    '  state { on: false }  on_click() { state.on = !state.on  if (state.on) { this.scale = 1.3  Lamp.visible = true } else { this.scale = 1  Lamp.visible = false } }',
     '  on_hover_enter() { this.scale = 1.3 }',
     '  on_hover_exit() { this.scale = 1 }',
-    '  In these, each line starts an animation, or sets one of color, scale, position, rotation, opacity, emissive, emissiveIntensity, animate, animSpeed or visible, on this or on another object by its name (one word, such as Lamp), to a plain value or to one of two with ? and :. No functions, sums, if or state: one such line and none of it happens.',
+    '  In these, each line starts an animation, or sets one of color, scale, position, rotation, opacity, emissive, emissiveIntensity, animate, animSpeed or visible, on this or on another object by its name (one word, such as Lamp), to a plain value or to one of two with ? and :. state { } holds what the object remembers: words, numbers, true and false. A line can set one of these too, and if and else can ask about them. No functions, sums, counting or loops: one such line and none of it happens.',
     '- template, spatial_group and comments',
-    'Do not use files, timelines, states or any other trait or block: nothing would show.',
+    'Do not use files, timelines, state machines or any other trait or block: nothing would show.',
     "If the request asks for something this list cannot do, leave it out and write one line inside the composition for it: // can't show: <what it was, in the visitor's words>",
   ].join('\n');
 }

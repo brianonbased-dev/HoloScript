@@ -195,6 +195,42 @@ it('on_click inside a thing changes that thing, and back', async () => {
   expect([colour(), thing('Ball').scale.x]).toEqual(['cc3333', 4]);
 });
 
+it('a thing remembers for itself, from its own state', async () => {
+  const lamp = (name: string, x: number, steps: string, state = 'state { on: false }') =>
+    `object "${name}" { geometry: "cube"\nposition: [${x}, 0, 0]\n${state}\non_click() { ${steps} } }`;
+  const flip = 'state.on = !state.on\nif (state.on) { this.scale = 2 } else { this.scale = 1 }';
+  await world(`${lamp('A', -3, flip)}\n${lamp('B', 0, flip)}
+    ${lamp('C', 3, 'A.state.on = true\nstate.n = 7\nthis.scale = A.state.on ? 3 : 4', '')}`);
+  const sizes = () => ['A', 'B', 'C'].map((name) => thing(name).scale.x);
+  click(-3, 0);
+  expect(sizes()).toEqual([2, 1, 1]);
+  click(0, 0);
+  expect(sizes()).toEqual([2, 2, 1]);
+  click(-3, 0);
+  expect(sizes()).toEqual([1, 2, 1]);
+  click(3, 0);
+  expect(sizes()).toEqual([1, 2, 3]);
+  // Its own state is on now, so the next click is off.
+  click(-3, 0);
+  expect(sizes()).toEqual([1, 2, 3]);
+  // `n` is no thing's, so it is the scene's.
+  expect(runtime.getState()).toMatchObject({ n: 7 });
+  expect(runtime.getState()).not.toHaveProperty('on');
+});
+
+it('two made with one template each remember for themselves, from where they say', async () => {
+  await world(`template "Lamp" { geometry: "cube"\nstate { on: false }
+      on_click() { this.state.on = !this.state.on\nthis.scale = this.state.on ? 2 : 1 } }
+    object "A" using "Lamp" { position: [-2, 0, 0] }
+    object "B" using "Lamp" { position: [2, 0, 0]\nstate { on: true } }`);
+  click(-2, 0);
+  expect([thing('A').scale.x, thing('B').scale.x]).toEqual([2, 1]);
+  click(2, 0);
+  expect([thing('A').scale.x, thing('B').scale.x]).toEqual([2, 1]);
+  click(2, 0);
+  expect([thing('A').scale.x, thing('B').scale.x]).toEqual([2, 2]);
+});
+
 it('on_click can change another thing, and its shine and how much it lets through', async () => {
   await world(`${BALL}\nobject "Button" { geometry: "cube"
     onClick() { Ball.emissive = "#ffee88"

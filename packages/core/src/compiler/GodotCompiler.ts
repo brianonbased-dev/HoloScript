@@ -1231,7 +1231,7 @@ export class GodotCompiler extends CompilerBase {
     if ('play' in step) {
       this.somethingMoves = true;
       this.emit(`play_animation(${quoted(step.play)})`);
-    } else this.emitChange(step);
+    } else if ('set' in step) this.emitChange(step);
     if (step.now && asked.has(step.now.look))
       this.emit(`_holo_looks[${quoted(step.now.look)}] = ${quoted(step.now.is)}`);
   }

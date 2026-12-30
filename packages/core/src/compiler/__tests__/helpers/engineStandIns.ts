@@ -642,8 +642,11 @@ export function playGodot(code: string): Played {
     Vector2: (x: number, y: number) => ({ x, y }),
     Quaternion: quaternion,
     Color: Object.assign(color, {
-      html: (hex: string) =>
-        color(...[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)),
+      html: (hex: string) => {
+        // Godot takes the short way too.
+        const full = hex.length === 4 ? hex.replace(/[^#]/g, '$&$&') : hex;
+        return color(...[1, 3, 5].map((i) => parseInt(full.slice(i, i + 2), 16) / 255));
+      },
       WHITE: color(),
     }),
     NodePath: (path: string) => path,
