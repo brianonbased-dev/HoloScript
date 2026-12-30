@@ -23,7 +23,8 @@ const ice = (inside = '', at = '[0, 1, 0]') => `${HOT} object "Ice" { geometry: 
 const SLIDES = 'animation "go" { property: "position.x" from: 0 to: 2 duration: 1000 easing: "linear" autoplay: true loop: infinite yoyo: true }';
 const SWELLS = 'animation "go" { property: "scale" from: 0.1 to: 0.2 duration: 1000 easing: "linear" autoplay: true loop: infinite yoyo: true }';
 
-async function open(body: string) {
+/** `also` is put on what a scene holds first, for what one scene file alone does not give it. */
+async function open(body: string, also: Record<string, unknown> = {}) {
   const canvas = Object.assign(new EventTarget(), { style: {}, width: 100, height: 100 });
   const gl = {
     domElement: canvas, render() {}, setSize() {}, setPixelRatio() {}, dispose() {}, shadowMap: {},
@@ -33,7 +34,11 @@ async function open(body: string) {
   await root.configure({ gl: () => gl as never, frameloop: 'never', size: { width: 100, height: 100, top: 0, left: 0 } });
   let state!: RootState;
   close = async () => act(async () => root.unmount());
-  const show = async (next: string) => act(async () => void (state = root.render(createElement(HoloSceneIRRenderer, { node: read(next), falls: true } as never)).getState()));
+  const show = async (next: string) => {
+    const node = read(next);
+    Object.assign(node.children!.find(({ id }) => id === 'Ice')?.props ?? {}, also);
+    await act(async () => void (state = root.render(createElement(HoloSceneIRRenderer, { node, falls: true } as never)).getState()));
+  };
   await show(body);
   const mesh = () => {
     let found: Mesh | undefined;
@@ -43,6 +48,7 @@ async function open(body: string) {
   return {
     mesh,
     show,
+    scene: () => state.scene,
     frames(count: number, each?: (ice: Mesh) => void) {
       for (let i = 0; i < count; i++) {
         state.internal.subscribers.forEach((s) => s.ref.current(state, 0.05));
@@ -113,5 +119,12 @@ describe('wind from the words of a scene', () => {
     const dryer = (wind: string) => `environment { temperature: 20 clock: 20 } object "Dryer" { geometry: "cube" scale: 0.1 position: [-0.15, 1, 0] temperature: 100 stays_at: true ${wind} } object "Ice" { geometry: "cube" scale: 0.1 position: [0, 1, 0] material: "ice" temperature: 0 }`;
     const [still, windy] = [await after(dryer(''), 400), await after(dryer('@wind(direction: [1, 0, 0], strength: 20)'), 400)];
     expect(0.1 - windy).toBeGreaterThan(3 * (0.1 - still));
+  });
+  it.each(['', '@wind(direction: [1, 0, 0], strength: 1)'])('leaves the works of a clock on a part %s', async (wind) => {
+    const works = { train: 0 };
+    const page = await open(ice(wind), { works });
+    const hung: Record<string, unknown>[] = [];
+    page.scene().traverse(({ userData }) => void (userData.works && hung.push(userData)));
+    expect(hung).toEqual([expect.objectContaining({ works, key: page.mesh().userData.sceneKey, moves: true, ...(wind && { wind: expect.anything() }) })]);
   });
 });
