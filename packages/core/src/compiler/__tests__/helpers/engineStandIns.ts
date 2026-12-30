@@ -28,6 +28,8 @@ export interface Played {
   point(at: [number, number] | null): void;
   /** It goes there and is pressed. */
   click(at: [number, number]): void;
+  /** Something else is done there: another button in Godot. */
+  otherwise(at: [number, number]): void;
 }
 
 const SHAPES: Record<string, () => THREE.BufferGeometry> = {
@@ -356,6 +358,9 @@ return { Awake, Update: typeof Update === 'undefined' ? () => {} : Update, LateU
       pointer = at;
       Time.deltaTime = 0;
       frame();
+    },
+    otherwise(at) {
+      this.point(at);
     },
     click(at) {
       [pointer, pressed, Time.deltaTime] = [at, true, 0];
@@ -714,6 +719,12 @@ return { _ready, _process: typeof _process === 'undefined' ? () => {} : _process
     point(at) {
       pointer = at;
       scene._process(0);
+    },
+    otherwise(at) {
+      const press = { kind: 'InputEventMouseButton', button_index: 1, position: at };
+      scene._unhandled_input({ ...press, pressed: true, button_index: 2 });
+      scene._unhandled_input({ ...press, pressed: false });
+      scene._unhandled_input({ kind: 'InputEventMouseMotion', position: at });
     },
     click(at) {
       pointer = at;

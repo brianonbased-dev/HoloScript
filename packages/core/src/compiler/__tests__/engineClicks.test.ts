@@ -222,6 +222,62 @@ describe.each(Object.entries(engines))('a click in %s', (_, { compiler, play }) 
     near(film.glow(), [0, 3, 0]);
   });
 
+  it('is one press of the first button', () => {
+    const film = run(
+      'object "Box" { geometry: "cube" on_click() { this.scale = this.scale == 1 ? 2 : 3 } }'
+    );
+    film.otherwise([0, 0]);
+    near(film.size(), [1, 1, 1]);
+    film.click([0, 0]);
+    film.otherwise([0, 0]);
+    film.wait(1);
+    near(film.size(), [2, 2, 2]);
+  });
+
+  it('of three in a line the one in front, however they are written', () => {
+    const box = (name: string, z: number) =>
+      `object "${name}" { geometry: "cube" position: [0, 0, ${z}] on_click() { this.scale = 0.5 } }`;
+    const film = run(`${box('Far', -3)} ${box('Near', 3)} ${box('Middle', 0)}`);
+    film.click([0, 0]);
+    expect(['Far', 'Middle', 'Near'].map((name) => film.size(name)[0])).toEqual([1, 1, 0.5]);
+  });
+
+  it('a motion goes on for as long as nobody stops it', () => {
+    const film = run('object "Box" { geometry: "cube" on_click() { this.animate = "spin" } }');
+    film.click([0, 0]);
+    film.wait(Math.PI * 1.25);
+    turned(film.turn(), [0, 90, 0]);
+  });
+
+  it('a click can make a solid thing flicker', () => {
+    const film = run(
+      'object "Box" { geometry: "cube" color: "#cc3333" on_click() { this.animate = "flicker" } }'
+    );
+    film.click([0, 0]);
+    expect(film.seeThrough()).toBe(true);
+    const seen = Array.from({ length: 40 }, () => (film.wait(0.1), film.color()[3]));
+    expect(Math.min(...seen)).toBeLessThan(0.95);
+  });
+
+  it('knows that a thing is hidden at first', () => {
+    const film =
+      run(`object "Box" { geometry: "cube" on_click() { Lamp.visible = Lamp.visible == false ? true : false } }
+      object "Lamp" { geometry: "cube" position: [9, 0, 0] visible: false }`);
+    film.click([0, 0]);
+    expect(film.seen('Lamp')).toBe(true);
+    film.click([0, 0]);
+    expect(film.seen('Lamp')).toBe(false);
+  });
+
+  it('a capsule that is given another size has it once', () => {
+    const film = run(
+      'object "Box" { geometry: "capsule" scale: [2, 6, 2] on_click() { this.scale = [2, 8, 2] } }'
+    );
+    near(film.size(), [2, 6, 2]);
+    film.click([0, 0]);
+    near(film.size(), [2, 8, 2]);
+  });
+
   it('answers being pointed at, and the pointer going away, once each', () => {
     const film =
       run(`object "Box" { geometry: "cube" on_hover_enter() { this.scale = this.scale == 1 ? 1.5 : 9 } on_hover_exit() { this.scale = 1 } }
@@ -308,4 +364,24 @@ describe.each(Object.entries(engines))('a click in %s', (_, { compiler, play }) 
     const code = write(`object "Box\\nDanger()" { geometry: "cube" on_click() { boom() } }`);
     expect(code).not.toMatch(/^\s*Danger\(\)/m);
   });
+});
+
+it('a Unity thing with a `size` keeps it when its scale changes', () => {
+  const film = engines.Unity.play(
+    engines.Unity.compiler().compile(
+      scene('object "Box" { geometry: "cube" size: [2, 4, 6] on_click() { this.scale = 2 } }'),
+      'test'
+    )
+  );
+  film.click([0, 0]);
+  near(film.size(), [4, 8, 12]);
+});
+
+it('a Unity zone is as large as it says, in words that C# knows', () => {
+  const code = engines.Unity.compiler().compile(
+    scene('zone "Yard" { shape: "box" size: [4, 5, 6] }'),
+    'test'
+  );
+  expect(code).not.toMatch(/ == .*;/);
+  near(engines.Unity.play(code).size('Yard'), [4, 5, 6]);
 });

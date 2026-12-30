@@ -34,7 +34,7 @@ import {
   type SceneMoment,
   type SceneReaction,
 } from './SceneReactions';
-import { drawsNothing, isHidden, modelFile } from './SceneShapes';
+import { drawsNothing, modelFile } from './SceneShapes';
 
 export type ClickKind = 'shape' | 'text' | 'model' | 'group' | 'light';
 /** `glow` is the colour of a glow, and `strength` how strong it is. `paint` leaves alone what is seen. */
@@ -429,7 +429,6 @@ export class SceneClicks {
     const material = valueOf(properties, 'material') as Record<string, unknown> | undefined;
     const inMaterial = material && typeof material === 'object' ? material[look] : undefined;
     const own = readLook(look, valueOf(properties, look)) ?? readLook(look, inMaterial);
-    if (look === 'visible') return sameLook(!isHidden({ properties }));
     const said = own ?? unsaidLook(look);
     return said === undefined ? '' : sameLook(said);
   }

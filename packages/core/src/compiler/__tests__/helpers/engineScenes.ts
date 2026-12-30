@@ -30,6 +30,8 @@ export interface Seen {
   /** The pointer goes over [x, y] of the scene, seen from the front, or away from everything. */
   point(at: [number, number] | null): void;
   click(at: [number, number]): void;
+  /** Something that is no click is done there, such as pressing another button. */
+  otherwise(at: [number, number]): void;
   thing(name: string): any; // eslint-disable-line @typescript-eslint/no-explicit-any
 }
 const rgba = ({ r, g, b, a }: { r: number; g: number; b: number; a: number }) => [r, g, b, a];
