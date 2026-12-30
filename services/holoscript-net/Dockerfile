@@ -58,6 +58,9 @@ COPY packages/plugins/fitness-wellness-plugin/ packages/plugins/fitness-wellness
 COPY packages/plugins/travel-hospitality-plugin/ packages/plugins/travel-hospitality-plugin/
 COPY packages/mcp-server/ packages/mcp-server/
 COPY packages/runtime/ packages/runtime/
+# r3f-renderer takes @holoscript/std/uaal-abi from std's source (an alias in
+# its tsup config), so the source must be in the image. std is not built
+# here: nothing in this image reads its output.
 COPY packages/std/ packages/std/
 COPY packages/r3f-renderer/ packages/r3f-renderer/
 COPY services/holoscript-net/ services/holoscript-net/
@@ -84,9 +87,6 @@ RUN cd packages/engine && pnpm exec tsup --no-dts
 RUN cd packages/ui && pnpm exec tsup --no-dts
 RUN cd packages/mcp-server && pnpm exec tsup --no-dts
 RUN cd packages/runtime && pnpm exec tsup --no-dts
-# r3f-renderer bundles @holoscript/std/uaal-abi (noExternal in its tsup
-# config), so std must be built before it for the same reason.
-RUN cd packages/std && pnpm exec tsup --no-dts
 RUN cd packages/r3f-renderer && pnpm exec tsup --no-dts
 
 # Force workspace symlinks during client bundling. The manifest-first Docker
@@ -110,7 +110,6 @@ RUN mkdir -p /app/node_modules/@holoscript && \
 		/app/node_modules/@holoscript/crdt-spatial \
 		/app/node_modules/@holoscript/agent-protocol \
 		/app/node_modules/@holoscript/meaning \
-		/app/node_modules/@holoscript/std \
 		/app/node_modules/@holoscript/holoembed && \
 	ln -s /app/packages/core /app/node_modules/@holoscript/core && \
 	ln -s /app/packages/core-types /app/node_modules/@holoscript/core-types && \
@@ -129,7 +128,6 @@ RUN mkdir -p /app/node_modules/@holoscript && \
 	ln -s /app/packages/crdt-spatial /app/node_modules/@holoscript/crdt-spatial && \
 	ln -s /app/packages/agent-protocol /app/node_modules/@holoscript/agent-protocol && \
 	ln -s /app/packages/meaning /app/node_modules/@holoscript/meaning && \
-	ln -s /app/packages/std /app/node_modules/@holoscript/std && \
 	ln -s /app/packages/holoembed /app/node_modules/@holoscript/holoembed
 
 # Build the service (client + server)
@@ -157,6 +155,8 @@ COPY --from=builder /app/packages/crdt/dist packages/crdt/dist
 COPY --from=builder /app/packages/crdt-spatial/dist packages/crdt-spatial/dist
 COPY --from=builder /app/packages/agent-protocol/dist packages/agent-protocol/dist
 COPY --from=builder /app/packages/core-types/dist packages/core-types/dist
+# core's output imports @holoscript/meaning at run time: without this copy,
+# core, framework, crdt-spatial and runtime cannot be loaded in this image.
 COPY --from=builder /app/packages/meaning/dist packages/meaning/dist
 COPY --from=builder /app/packages/mesh/dist packages/mesh/dist
 COPY --from=builder /app/packages/platform/dist packages/platform/dist
@@ -170,7 +170,6 @@ COPY --from=builder /app/packages/config/dist packages/config/dist
 COPY --from=builder /app/packages/llm-provider/dist packages/llm-provider/dist
 COPY --from=builder /app/packages/mcp-server/dist packages/mcp-server/dist
 COPY --from=builder /app/packages/runtime/dist packages/runtime/dist
-COPY --from=builder /app/packages/std/dist packages/std/dist
 COPY --from=builder /app/packages/r3f-renderer/dist packages/r3f-renderer/dist
 COPY --from=builder /app/services/holoscript-net/dist services/holoscript-net/dist
 
@@ -193,7 +192,6 @@ RUN mkdir -p /app/node_modules/@holoscript && \
 	ln -sfn /app/packages/crdt-spatial /app/node_modules/@holoscript/crdt-spatial && \
 	ln -sfn /app/packages/agent-protocol /app/node_modules/@holoscript/agent-protocol && \
 	ln -sfn /app/packages/meaning /app/node_modules/@holoscript/meaning && \
-	ln -sfn /app/packages/std /app/node_modules/@holoscript/std && \
 	ln -sfn /app/packages/holoembed /app/node_modules/@holoscript/holoembed
 
 WORKDIR /app/services/holoscript-net
