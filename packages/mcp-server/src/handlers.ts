@@ -37,7 +37,12 @@ import { handleEditHoloTool } from './edit-holo-tools';
 import { runCompileFanout } from './compileFanout.js';
 import { TRAIT_DOCS, SYNTAX_DOCS, EXAMPLES } from './documentation';
 import { EXAMPLE_CATALOG, EXAMPLE_INVENTORY, PUBLIC_LINK_POLICIES } from './examples-catalog';
-import { handleCodebaseTool, handleGraphRagTool } from '@holoscript/absorb-service/mcp';
+import {
+  handleCodebaseTool,
+  handleGraphRagTool,
+  runAsCaller,
+} from '@holoscript/absorb-service/mcp';
+import { absorbCaller } from './security/absorb-caller';
 import { handleGraphTool } from './graph-tools';
 import { handleIDETool } from './ide-tools';
 import { handleBrittneyLiteTool } from './brittney-lite';
@@ -664,11 +669,11 @@ export async function handleTool(
     name === 'holo_graph_status' ||
     name === 'holo_query_codebase'
   ) {
-    return handleCodebaseTool(name, args);
+    return runAsCaller(absorbCaller(signingCtx), () => handleCodebaseTool(name, args));
   }
 
   if (name === 'holo_semantic_search' || name === 'holo_ask_codebase') {
-    return handleGraphRagTool(name, args);
+    return runAsCaller(absorbCaller(signingCtx), () => handleGraphRagTool(name, args));
   }
 
   // All remaining holo_ tools go to the Graph tool handler
