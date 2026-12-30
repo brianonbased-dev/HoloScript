@@ -78,12 +78,11 @@ composition "Brittney Workspace" {
     }
 
     onHoverEnter() {
-      emissiveIntensity = 0.6
-      haptic.feedback("light")
+      this.emissiveIntensity = 0.6
     }
 
     onHoverExit() {
-      emissiveIntensity = 0.3
+      this.emissiveIntensity = 0.3
     }
 
     on_point() {

@@ -53,6 +53,8 @@ export interface SceneIRNode {
   state?: SceneStateValues;
   /** On a whole scene: what its `.hsplus` and `.hs` files say (SceneFiles.ts). Absent without any. */
   behavior?: SceneBehavior;
+  /** What its reactions remember from one to the next, as it is at first: its `state { … }`. Absent when nothing. */
+  remembers?: Record<string, string | number | boolean | number[]>;
   /** The animations it has: those that play, and those that wait for a click (SceneAnimation.ts). Absent when none. */
   animations?: SceneAnimation[];
   /** The names of those that cannot play, or that nothing starts. Absent when none. */

@@ -5,7 +5,7 @@ import { fillTemplates } from './fillTemplates';
 import { bindState, type SceneBehavior, type SceneStateValues } from './SceneState';
 import { drawsNothing, onlyHolds, saysItsLook } from './SceneShapes';
 import { animatedWord, canAnimate, readSceneAnimations, type SceneAnimation } from './SceneAnimation';
-import { readSceneReactions, settleSceneReactions, type SceneMoment, type SceneReaction } from './SceneReactions';
+import { readMemories, readSceneReactions, settleSceneReactions, type SceneLookValue, type SceneMoment, type SceneReaction } from './SceneReactions';
 import { settleScenePlaces, type ScenePlaceWord } from './ScenePlaces';
 import { readCuts } from './CutShape';
 import { withPlacesAsLists } from './ScenePlaceSpelling';
@@ -94,6 +94,7 @@ const sceneIRNodePool = new ASTNodePool<R3FNode>(
     node.assetMaturity = undefined;
     delete node.whenThen;
     delete node.whenThenLeftOut;
+    delete node.remembers;
     delete node.animations;
     delete node.animationsLeftOut;
     delete node.placeLeftOut;
@@ -172,6 +173,8 @@ export interface R3FNode {
   whenThen?: SceneReaction[];
   /** Moments the scene asks it to react to in a way a window cannot follow. Absent when none. */
   whenThenLeftOut?: SceneMoment[];
+  /** What its reactions remember, as it is at first (SceneReactions.ts). Absent when nothing. */
+  remembers?: Record<string, SceneLookValue>;
   /** The animations it has, and the names of those that cannot play (SceneAnimation.ts). Absent when none. */
   animations?: SceneAnimation[];
   animationsLeftOut?: string[];
@@ -3255,6 +3258,9 @@ export class SceneIRCompiler {
     this.injectHolomapPointCloud(root);
     this.injectDefaultLighting(root);
     settleSceneWays(root, composition);
+    // Where a `.hsplus` file keeps the state, a click has no second one of its own to change.
+    const remembers = this._behavior ? undefined : readMemories(composition.state);
+    if (remembers) root.remembers = remembers;
     settleSceneReactions(root);
     if (this._behavior) {
       bindState(root, composition.state, this._behavior.state);
@@ -4115,6 +4121,8 @@ export class SceneIRCompiler {
     if (this._behavior) bindState(r3fNode, obj.state as HoloState | undefined, this._behavior.state);
     if (whenThen.length) r3fNode.whenThen = whenThen;
     if (leftOut.length) r3fNode.whenThenLeftOut = [...new Set(leftOut)];
+    const remembers = this._behavior ? undefined : readMemories(obj.state as HoloState | undefined);
+    if (remembers) r3fNode.remembers = remembers;
 
     this.addAnimations(r3fNode, obj, templateMap?.get(obj.template as string));
 

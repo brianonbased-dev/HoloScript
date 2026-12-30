@@ -84,10 +84,12 @@ import {
   readMoves,
   restOf,
   seenThrough,
+  writes,
   type EngineClip,
   type EngineLine,
   type Rest,
 } from './SceneClips';
+import { SceneClicks, type ClickReaction, type ClickStep } from './SceneClicks';
 import { planeLiesFlat } from './ScenePlaces';
 
 import {
@@ -112,6 +114,9 @@ export interface UnityCompilerOptions {
   /** Target platform for @platform() conditional compilation (Adaptive Platform Layers). */
   platformTarget?: CompilePlatformTarget | string;
 }
+
+const list = (values: number[]) => values.map((n) => `${Number(n.toFixed(6)) + 0}f`).join(', ');
+const quoted = (text: string) => JSON.stringify(text);
 
 /** In a scene where something moves. */
 const PLAYER = `// === Animations ===
@@ -205,9 +210,10 @@ private void Update()
         }
         clip.Show();
     }
-}
+}`.split('\n');
 
-private static void HoloSeen(Material paint, float seen)
+/** In a scene where one can come to see through something. */
+const SURFACE = `private static void HoloSeen(Material paint, float seen)
 {
     var color = paint.color;
     color.a = seen;
@@ -226,6 +232,121 @@ private static void HoloSeeThrough(Material paint)
     paint.EnableKeyword("_ALPHABLEND_ON");
     paint.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
     paint.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+}`.split('\n');
+
+/** In a scene where something answers a click or being pointed at. */
+const CLICKS = `// === Clicks ===
+private class HoloAnswer
+{
+    public GameObject thing;
+    public string on;
+    public System.Action then;
+}
+
+private readonly System.Collections.Generic.List<HoloAnswer> holoAnswers = new System.Collections.Generic.List<HoloAnswer>();
+/// <summary>How the looks that an answer asks about are now.</summary>
+private readonly System.Collections.Generic.Dictionary<string, string> holoLooks = new System.Collections.Generic.Dictionary<string, string>();
+private GameObject holoPointed;
+private readonly System.Collections.Generic.List<Collider> holoAround = new System.Collections.Generic.List<Collider>();
+
+private void HoloWhen(GameObject thing, string on, System.Action then)
+{
+    holoAnswers.Add(new HoloAnswer { thing = thing, on = on, then = then });
+}
+
+/// <summary>Everything drawn can be clicked where it is seen, and what stands before a thing hides it.</summary>
+private void HoloTouch()
+{
+    foreach (var shape in GetComponentsInChildren<MeshFilter>(true))
+    {
+        var mesh = shape.sharedMesh;
+        bool falls = shape.GetComponentInParent<Rigidbody>(true) != null;
+        if (mesh == null || (falls && shape.GetComponent<Collider>() != null)) continue;
+        // Unity's own colliders are rounder and larger than some shapes.
+        foreach (var old in shape.GetComponents<Collider>()) old.enabled = false;
+        if (mesh.isReadable)
+        {
+            var exact = shape.gameObject.AddComponent<MeshCollider>();
+            exact.convex = falls;
+            exact.sharedMesh = mesh;
+            continue;
+        }
+        var around = shape.gameObject.AddComponent<BoxCollider>();
+        around.center = mesh.bounds.center;
+        around.size = mesh.bounds.size;
+    }
+    foreach (var drawn in GetComponentsInChildren<Renderer>(true))
+    {
+        // Writing, and characters with a skeleton, have no shape of their own that a line can meet.
+        if (drawn.GetComponent<TextMesh>() == null && drawn.GetComponent<SkinnedMeshRenderer>() == null) continue;
+        var around = drawn.gameObject.AddComponent<BoxCollider>();
+        around.isTrigger = true;
+        around.center = drawn.localBounds.center;
+        around.size = drawn.localBounds.size;
+        holoAround.Add(around);
+    }
+}
+
+/// <summary>The thing under the pointer that answers, or the nearest one that it is a part of.</summary>
+private GameObject HoloAt(bool click)
+{
+    var camera = Camera.main;
+    var events = UnityEngine.EventSystems.EventSystem.current;
+    if (camera == null || (events != null && events.IsPointerOverGameObject())) return null;
+    Physics.SyncTransforms();
+    float nearest = Mathf.Infinity;
+    Transform found = null;
+    foreach (var hit in Physics.RaycastAll(camera.ScreenPointToRay(HoloPointer())))
+    {
+        // A place that only notices who walks in is not seen, so a click goes through it.
+        if (hit.distance >= nearest || (hit.collider.isTrigger && !holoAround.Contains(hit.collider))) continue;
+        nearest = hit.distance;
+        found = hit.collider.transform;
+    }
+    for (var at = found; at != null; at = at.parent)
+        foreach (var one in holoAnswers)
+            if (one.thing == at.gameObject && (one.on == "click") == click) return one.thing;
+    return null;
+}
+
+private void HoloHappen(GameObject thing, string on)
+{
+    if (thing == null) return;
+    foreach (var one in holoAnswers) if (one.thing == thing && one.on == on) one.then();
+}
+
+private void LateUpdate()
+{
+    var pointed = HoloAt(false); // when pointed at
+    if (pointed != holoPointed) // when pointed at
+    { // when pointed at
+        var left = holoPointed; // when pointed at
+        holoPointed = pointed; // when pointed at
+        HoloHappen(left, "hover_exit"); // when pointed at
+        HoloHappen(pointed, "hover_enter"); // when pointed at
+    } // when pointed at
+    if (HoloPressed()) HoloHappen(HoloAt(true), "click");
+}
+
+// A project has the old input, the new one, or both. A finger counts as the pointer in either.
+private static Vector3 HoloPointer()
+{
+#if ENABLE_LEGACY_INPUT_MANAGER
+    return Input.mousePosition;
+#else
+    var pointer = UnityEngine.InputSystem.Pointer.current;
+    return pointer != null ? (Vector3)pointer.position.ReadValue() : new Vector3(-1f, -1f, 0f);
+#endif
+}
+
+private static bool HoloPressed()
+{
+#if ENABLE_LEGACY_INPUT_MANAGER
+    return Input.GetMouseButtonDown(0);
+#else
+    var pointer = UnityEngine.InputSystem.Pointer.current;
+    return pointer != null && pointer.press.wasPressedThisFrame;
+#endif
 }`.split('\n');
 
 export class UnityCompiler extends CompilerBase {
@@ -282,6 +403,16 @@ export class UnityCompiler extends CompilerBase {
     this.lines = [];
     this.indentLevel = 0;
     this.somethingMoves = false;
+    this.seesThrough = false;
+    this.sizes.clear();
+    const clicks = new SceneClicks(composition, (properties, text) =>
+      restOf(
+        properties,
+        (!text && this.findProp(properties as HoloObjectDecl['properties'], 'size')) ||
+          this.findProp(properties as HoloObjectDecl['properties'], 'scale')
+      )
+    );
+    this.clicks = clicks;
 
     this.emit('// Auto-generated by HoloScript UnityCompiler');
     this.emit(
@@ -290,6 +421,9 @@ export class UnityCompiler extends CompilerBase {
     this.emit('// Do not edit manually — regenerate from .holo source');
     if (this.options.provenanceHash) {
       this.emit(`// Provenance Hash: ${this.options.provenanceHash}`);
+    }
+    for (const sentence of clicks.leftOut) {
+      this.emit(`// WARNING: ${sentence}`);
     }
     this.emit('');
     this.emit('using UnityEngine;');
@@ -377,13 +511,25 @@ export class UnityCompiler extends CompilerBase {
       }
     }
 
+    if (clicks.reactions.length) this.emitClicks(clicks);
+
     this.emitHolomapPointCloudLoader();
 
     this.indentLevel--;
     this.emit('}');
     this.emit('');
 
-    if (this.somethingMoves) this.emitPlayer();
+    if (this.somethingMoves) this.emitCode(PLAYER);
+    if (this.somethingMoves || this.seesThrough) this.emitCode(SURFACE);
+    if (clicks.reactions.length) {
+      const pointed = clicks.reactions.some(({ on }) => on !== 'click');
+      const mark = ' // when pointed at';
+      this.emitCode(
+        CLICKS.filter((line) => pointed || !line.endsWith(mark)).map((line) =>
+          line.replace(mark, '')
+        )
+      );
+    }
 
     // Timeline coroutines
     if (composition.timelines) {
@@ -755,10 +901,16 @@ export class UnityCompiler extends CompilerBase {
 
     const moves = readMoves(obj);
     const rest = restOf(obj.properties, (!isText && size) || scale);
-    const clips = moves ? engineClips({ of: obj, name: obj.name, moves, rest }) : [];
+    const { clips, looks } = this.clicks!.of(obj.name, () =>
+      moves ? engineClips({ of: obj, name: obj.name, moves, rest }) : []
+    );
+    if (size && !isText) this.sizes.set(obj.name, rest.scale);
     const hasLooks = !nothing && !isText && !isModel && !isSparkles;
     const looksChange =
-      hasLooks && changes(moves, 'color', 'opacity', 'emissive', 'emissiveIntensity');
+      hasLooks &&
+      (looks.lines.length > 0 ||
+        writes(clips, 'color', 'seen') ||
+        changes(moves, 'color', 'opacity', 'emissive', 'emissiveIntensity'));
 
     // Material
     const material = this.findObjProp(obj, 'material');
@@ -780,7 +932,7 @@ export class UnityCompiler extends CompilerBase {
       }
     }
     const paint = isText ? `${varName}TM` : looksChange ? `${varName}Mat` : '';
-    this.emitClips(`${varName}GO`, paint, clips, rest);
+    this.emitClips(`${varName}GO`, paint, clips, rest, looks);
 
     // Physics traits
     if (obj.traits) {
@@ -999,8 +1151,10 @@ export class UnityCompiler extends CompilerBase {
     const { properties, name } = group;
     const moves = readMoves({ properties });
     const rest = restOf(properties, this.findProp(properties, 'scale'));
-    if (moves)
-      this.emitClips(`${varName}GO`, '', engineClips({ of: group, name, moves, rest }), rest);
+    const { clips } = this.clicks!.of(name, () =>
+      moves ? engineClips({ of: group, name, moves, rest }) : []
+    );
+    this.emitClips(`${varName}GO`, '', clips, rest);
 
     for (const obj of group.objects) {
       this.compileObject(obj, `${varName}GO.transform`);
@@ -1062,7 +1216,7 @@ export class UnityCompiler extends CompilerBase {
         this.emit(`${varName}Col.isTrigger = true;`);
       } else if (prop.key === 'size' && Array.isArray(prop.value)) {
         this.emit(
-          `${varName}GO.GetComponent<Collider>().bounds.size == ${this.toVector3(prop.value)}; // Set via scale`
+          `${varName}GO.transform.localScale = ${this.toVector3(prop.value)}; // its collider is as large`
         );
       } else if (prop.key === 'radius') {
         this.emit(`${varName}GO.GetComponent<SphereCollider>().radius = ${prop.value}f;`);
@@ -1211,21 +1365,32 @@ export class UnityCompiler extends CompilerBase {
   private somethingMoves = false;
 
   /** How a thing moves. `paint` is the material or the text that its looks are in, if any. */
-  private emitClips(go: string, paint: string, clips: EngineClip[], rest: Rest): void {
+  private emitClips(
+    go: string,
+    paint: string,
+    clips: EngineClip[],
+    rest: Rest,
+    looks?: EngineClip
+  ): void {
     const isText = paint.endsWith('TM');
-    const list = (values: number[]) => values.map((n) => `${Number(n.toFixed(6)) + 0}f`).join(', ');
+    const every = looks ? [...clips, looks] : clips;
     if (paint && !isText) {
-      if (seenThrough(clips)) {
+      if (seenThrough(every)) {
+        this.seesThrough = true;
         this.emit(`HoloSeeThrough(${paint});`);
         if (rest.opacity) this.emit(`HoloSeen(${paint}, ${list(rest.opacity)});`);
       }
-      if (clips.some(({ lines }) => lines.some(({ what }) => what === 'glow'))) {
+      if (writes(every, 'glow')) {
         const color = (rest.emissive ?? [0, 0, 0]).map(screenNumber);
         const strength = rest.emissiveIntensity ?? [1];
         this.emit(`${paint}.EnableKeyword("_EMISSION");`);
         this.emit(
           `${paint}.SetColor("_EmissionColor", new Color(${list(color)}) * ${list(strength)});`
         );
+        if (looks && writes([looks], 'glow'))
+          this.emit(
+            `var ${paint.replace(/Mat$/, 'Glow')} = new float[] { ${list([...color, ...strength])} };`
+          );
       }
     }
     const sets: Record<EngineLine, string> = {
@@ -1260,9 +1425,80 @@ export class UnityCompiler extends CompilerBase {
     }
   }
 
-  /** What plays the clips. Some writes, such as that of a colour, are not in Unity's own clips. */
-  private emitPlayer(): void {
-    for (const line of PLAYER) {
+  /** Whether something can be seen through, or can come to be. */
+  private seesThrough = false;
+  /** What a click does in this scene. */
+  private clicks: SceneClicks | undefined;
+  /** The `size` of the things that have one. Their scale comes on top. */
+  private readonly sizes = new Map<string, number[]>();
+
+  /** What each thing does on a click, once all of them are there. */
+  private emitClicks({ reactions, asked }: SceneClicks): void {
+    this.emit('// === Clicks ===');
+    this.emit('HoloTouch();');
+    for (const [look, is] of asked) this.emit(`holoLooks[${quoted(look)}] = ${quoted(is)};`);
+    for (const { of, on, steps } of reactions satisfies ClickReaction[]) {
+      this.emit(`HoloWhen(${this.sanitizeName(of)}GO, "${on}", () =>`);
+      this.emitBlock(() => steps.forEach((step) => this.emitStep(step, asked)), ');');
+    }
+    this.emit('');
+  }
+
+  private emitBlock(inside: () => void, end = ''): void {
+    this.emit('{');
+    this.indentLevel++;
+    inside();
+    this.indentLevel--;
+    this.emit(`}${end}`);
+  }
+
+  private emitStep(step: ClickStep, asked: ReadonlyMap<string, string>): void {
+    if ('ask' in step) {
+      const { ask, not, yes, no } = step;
+      const both = [yes, no].map((steps) => () => {
+        for (const one of steps) this.emitStep(one, asked);
+      });
+      const [first, second] = yes.length ? both : [both[1], undefined];
+      const same = yes.length ? !not : not;
+      this.emit(`if (holoLooks[${quoted(ask.look)}] ${same ? '==' : '!='} ${quoted(ask.is)})`);
+      this.emitBlock(first);
+      if (!second || !no.length) return;
+      this.emit('else');
+      this.emitBlock(second);
+      return;
+    }
+    if ('play' in step) {
+      this.somethingMoves = true;
+      this.emit(`PlayAnimation(${quoted(step.play)});`);
+    } else if ('set' in step) this.emitChange(step);
+    if (step.now && asked.has(step.now.look))
+      this.emit(`holoLooks[${quoted(step.now.look)}] = ${quoted(step.now.is)};`);
+  }
+
+  private emitChange({ set, of, kind, to }: Extract<ClickStep, { set: unknown }>): void {
+    const name = this.sanitizeName(of);
+    const place = `${name}GO.transform`;
+    const paint = kind === 'light' ? name : kind === 'text' ? `${name}TM` : `${name}Mat`;
+    const glow = `${name}Glow`;
+    const shine = `${paint}.SetColor("_EmissionColor", new Color(${glow}[0], ${glow}[1], ${glow}[2]) * ${glow}[3]);`;
+    const size = this.sizes.get(of) ?? [1, 1, 1];
+    const written: Record<typeof set, string[]> = {
+      position: [`${place}.localPosition = new Vector3(${list(to)});`],
+      turn: [`${place}.localRotation = new Quaternion(${list(to)});`],
+      scale: [`${place}.localScale = new Vector3(${list(to.map((n, i) => n * size[i]))});`],
+      paint: [`${paint}.color = new Color(${list(to)}, ${paint}.color.a);`],
+      seen: [`HoloSeen(${paint}, ${list(to)});`],
+      glow: [...to.map((n, i) => `${glow}[${i}] = ${list([n])};`), shine],
+      strength: [`${glow}[3] = ${list(to)};`, shine],
+      visible: [`${name}GO.SetActive(${!!to[0]});`],
+    };
+    if (set === 'seen') this.seesThrough = true;
+    for (const line of written[set]) this.emit(line);
+  }
+
+  /** Some writes, such as that of a colour, are not in Unity's own clips, so the class plays them. */
+  private emitCode(code: string[]): void {
+    for (const line of code) {
       if (line) this.emit(line);
       else this.lines.push('');
     }
