@@ -23,6 +23,12 @@
 
 composition "Interactive Art Gallery" {
 
+  // Where a visitor stands on arrival: inside the entrance, looking down the axis
+  camera "perspective" {
+    position: [0, 1.7, 3]
+    look_at: [0, 1.9, -3.9]
+  }
+
   // ----------------------------------------------------------
   // ENVIRONMENT
   // ----------------------------------------------------------

@@ -156,7 +156,7 @@ const linesOf = (clips: EngineClip[]) =>
 const wordClip = (thing: string, word: string) => `${thing}.animate.${word}`;
 
 export class SceneClicks {
-  readonly reactions: ClickReaction[] = [];
+  reactions: ClickReaction[] = [];
   /** What is not in the file, one plain sentence each. */
   readonly leftOut: string[] = [];
   /** How the looks that some step asks about are at first. */
@@ -185,24 +185,13 @@ export class SceneClicks {
     }
     this.findWords(kept);
     for (const one of wanted) if (!kept.includes(one)) this.leaveOut(one.thing, one.reaction.on);
-    const all = kept.map(({ thing, reaction }) => ({
+    this.reactions = kept.map(({ thing, reaction }) => ({
       of: thing.name,
       on: reaction.on,
       steps: this.stepsOf(thing, reaction.then)!,
     }));
-    for (const { steps } of all) steps.forEach((step) => this.note(step));
-    for (const one of all) this.reactions.push({ ...one, steps: this.worthWriting(one.steps) });
-  }
-
-  /** Without what is remembered and never asked about, and the questions that then lead to nothing. */
-  private worthWriting(steps: ClickStep[]): ClickStep[] {
-    return steps.flatMap((step): ClickStep[] => {
-      if ('ask' in step) {
-        const [yes, no] = [step.yes, step.no].map((some) => this.worthWriting(some));
-        return yes.length || no.length ? [{ ...step, yes, no }] : [];
-      }
-      return 'set' in step || 'play' in step || this.asked.has(step.now.look) ? [step] : [];
-    });
+    this.reactions = worthWriting(this.reactions);
+    for (const { steps } of this.reactions) steps.forEach((step) => this.note(step));
   }
 
   /** What moves a thing here, and what its surface has to be ready for. */
@@ -488,6 +477,29 @@ export class SceneClicks {
     const said = own ?? unsaidLook(look);
     return said === undefined ? '' : sameLook(said);
   }
+}
+
+/** All that some steps ask, in either way of each question. */
+const asksOf = (steps: ClickStep[]): string[] =>
+  steps.flatMap((step) =>
+    'ask' in step ? [step.ask.look, ...asksOf(step.yes), ...asksOf(step.no)] : []
+  );
+
+/** Without what is remembered and never asked about, and the questions that then lead to nothing. */
+function worthWriting(all: readonly ClickReaction[]): ClickReaction[] {
+  const asked = new Set(all.flatMap(({ steps }) => asksOf(steps)));
+  const without = (steps: ClickStep[]): ClickStep[] =>
+    steps.flatMap((step): ClickStep[] => {
+      if ('ask' in step) {
+        const [yes, no] = [without(step.yes), without(step.no)];
+        return yes.length || no.length ? [{ ...step, yes, no }] : [];
+      }
+      return 'set' in step || 'play' in step || asked.has(step.now.look) ? [step] : [];
+    });
+  const some = all.map((one) => ({ ...one, steps: without(one.steps) }));
+  // A question less may leave something else unasked.
+  const fewer = new Set(some.flatMap(({ steps }) => asksOf(steps))).size < asked.size;
+  return fewer ? worthWriting(some) : some;
 }
 
 const nowOf = ({ name }: Thing, about: SceneLook | SceneMemory, value: unknown): Now => ({

@@ -318,6 +318,8 @@ describe('a thing remembers from one click to the next', () => {
     ['a list', 'state.l = [1]\n this.scale = 2'],
     ['a name every object has', 'state.constructor = "x"\n this.scale = 2'],
     ['one bad line in an if', 'if (state.on) { this.scale = 2 } else { boom() }'],
+    ['a thing that is not there, in an if', 'if (state.on) { Nobody.scale = 2 } else { this.scale = 2 }'],
+    ['a size asked for a yes or no', 'if (this.scale) { this.color = "#f00" }'],
     ['an empty if', 'if (state.on) { }'],
     ['it is remembered, and nobody asks', 'state.on = true'],
     ['only it asks, and nothing is seen', 'state.on = !state.on'],

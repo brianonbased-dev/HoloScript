@@ -19,6 +19,12 @@
 
 composition "Multiplayer Meeting Room" {
 
+  // Where a visitor stands on arrival: in the room, facing the whiteboard
+  camera "perspective" {
+    position: [0, 1.9, 0.6]
+    look_at: [0, 1.6, -3.9]
+  }
+
   // ----------------------------------------------------------
   // ENVIRONMENT
   // ----------------------------------------------------------
@@ -495,6 +501,7 @@ composition "Multiplayer Meeting Room" {
 
   // Main room reverb -- gives voices a natural room resonance
   object "RoomReverb" @spatial_audio @reverb_zone {
+    visible: false // heard, not seen
     position: [0, 1.6, 0]
     audio_falloff: "linear"
     audio_max_distance: 12
@@ -508,6 +515,7 @@ composition "Multiplayer Meeting Room" {
   // Quiet corner -- near the door (south-west corner)
   // Reduced audio propagation for private conversations
   object "QuietZone" @spatial_audio @reverb_zone {
+    visible: false // heard, not seen
     position: [-4, 1.6, 3]
     audio_falloff: "exponential"
     audio_max_distance: 2.5
@@ -521,6 +529,7 @@ composition "Multiplayer Meeting Room" {
   // Presentation audio -- directional audio zone focused
   // toward the audience when the screen is active
   object "PresentationAudio" @spatial_audio {
+    visible: false // heard, not seen
     position: [4.5, 1.8, 0]
     audio_falloff: "linear"
     audio_max_distance: 8

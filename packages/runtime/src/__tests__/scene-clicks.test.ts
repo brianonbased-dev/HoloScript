@@ -219,16 +219,16 @@ it('a thing remembers for itself, from its own state', async () => {
 });
 
 it('two made with one template each remember for themselves, from where they say', async () => {
-  await world(`template "Lamp" { geometry: "cube"\nstate { on: false }
-      on_click() { this.state.on = !this.state.on\nthis.scale = this.state.on ? 2 : 1 } }
+  await world(`template "Lamp" { geometry: "cube"\nstate { on: true }
+      on_click() { this.state.on = !this.state.on\nthis.scale = this.state.on ? 2 : 3 } }
     object "A" using "Lamp" { position: [-2, 0, 0] }
-    object "B" using "Lamp" { position: [2, 0, 0]\nstate { on: true } }`);
+    object "B" using "Lamp" { position: [2, 0, 0]\nstate { on: false } }`);
   click(-2, 0);
-  expect([thing('A').scale.x, thing('B').scale.x]).toEqual([2, 1]);
+  expect([thing('A').scale.x, thing('B').scale.x]).toEqual([3, 1]);
   click(2, 0);
-  expect([thing('A').scale.x, thing('B').scale.x]).toEqual([2, 1]);
+  expect([thing('A').scale.x, thing('B').scale.x]).toEqual([3, 2]);
   click(2, 0);
-  expect([thing('A').scale.x, thing('B').scale.x]).toEqual([2, 2]);
+  expect([thing('A').scale.x, thing('B').scale.x]).toEqual([3, 3]);
 });
 
 it('on_click can change another thing, and its shine and how much it lets through', async () => {

@@ -347,12 +347,62 @@ describe.each(Object.entries(engines))('a click in %s', (_, { compiler, play }) 
     const code = write(
       `object "Box" { geometry: "cube" state { on: false, idle: "" } on_click() {
       if (state.on) { state.idle = "x" } else { state.idle = "y"
-        this.scale = 2 }
-      if (state.idle != state.on) { } } }`.replace('\n      if (state.idle != state.on) { }', '')
+        this.scale = 2 } } }`
     );
     expect(code).not.toContain('idle');
+    const only = write(`object "Box" { geometry: "cube" state { on: false, idle: "" } on_click() {
+      this.scale = 2
+      if (state.on) { state.idle = "x" } } }`);
+    expect(only).toBe(write(`object "Box" { geometry: "cube" on_click() { this.scale = 2 } }`));
     play(code).click([0, 0]);
     expect(code).not.toMatch(/:\n\s*(else:|\))/);
+  });
+
+  it('a word for a movement, in an if', () => {
+    const film = run(`object "Box" { geometry: "cube" state { on: false } on_click() {
+      state.on = !state.on
+      if (state.on) { this.animate = "spin" } else { this.animate = "none" } } }`);
+    film.wait(0.4);
+    turned(film.turn(), [0, 0, 0]);
+    film.click([0, 0]);
+    film.wait(0.4);
+    expect(() => turned(film.turn(), [0, 0, 0])).toThrow();
+  });
+
+  it('its own memory comes before the one of the scene', () => {
+    const film = run(`state { on: true }
+      object "Box" { geometry: "cube" state { on: false } on_click() { state.on = !state.on
+        this.scale = state.on ? 2 : 1 } }
+      object "Other" { geometry: "cube" position: [5, 0, 0] on_click() {
+        this.scale = state.on ? 1.2 : 1.4 } }`);
+    film.click([0, 0]);
+    near(film.size(), [2, 2, 2]);
+    film.click([5, 0]);
+    near(film.size('Other'), [1.2, 1.2, 1.2]);
+  });
+
+  it('an animation that waits for the second click', () => {
+    const film = run(`object "Box" { geometry: "cube" state { on: false }
+      animation "up" { property: "position.y" from: 0 to: 3 duration: 1 }
+      on_click() { if (state.on) { animate "Box" { animation: "up" } }
+        state.on = true } }`);
+    film.click([0, 0]);
+    film.wait(2);
+    near(film.place(), [0, 0, 0]);
+    film.click([0, 0]);
+    film.wait(2);
+    near(film.place(), [0, 3, 0]);
+  });
+
+  it.each([
+    ['only remembers', 'state.on = !state.on'],
+    ['asks a size for a yes or no', 'if (this.scale) { this.color = "#f00" }'],
+    ['turns a yes or no into a word', 'state.on = "yes"\n this.scale = state.on ? 2 : 1'],
+  ])('names a click that %s', (_what, steps) => {
+    const code = write(
+      `object "Box" { geometry: "cube" state { on: false } on_click() { ${steps} } }`
+    );
+    expect(warnings(code)).toEqual([expect.stringContaining('"Box"')]);
   });
 
   it('does what Studio does, whatever the steps', () => {

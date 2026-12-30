@@ -115,7 +115,7 @@ const LOOKS: ReadonlyMap<string, { read: (v: unknown) => SceneLookValue | null; 
 
 const LONGEST_WORDS = 200;
 const isMemory = (look: unknown): look is SceneMemory =>
-  typeof look === 'string' && /^state\.[A-Za-z_]\w{0,60}$/.test(look) && !(look.slice(6) in {});
+  typeof look === 'string' && /^state\.[A-Za-z_]\w{0,60}$/.test(look);
 const MEMORY: { read: (v: unknown) => SceneLookValue | null; unsaid?: SceneLookValue } = {
   read: (v) => (typeof v === 'boolean' || isNumber(v) || (typeof v === 'string' && v.length <= LONGEST_WORDS) ? v : null),
 };
