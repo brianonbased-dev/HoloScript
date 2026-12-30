@@ -333,3 +333,16 @@ it('searches the project again once its own sender asked about the project', asy
   expect((await tool(owner, 'holo_query_codebase', { query: 'stats' })).error).toBeUndefined();
   expect(JSON.stringify((await search(owner, 'open the shop door')).results)).toContain('openShop');
 }, 60_000);
+
+it('lists functions of the project asked about, not of files that arrive meanwhile', async () => {
+  project();
+  await read(owner);
+  // The same file name, so that a list made from the wrong files would show up.
+  const theirs = [{ path: 'shop.ts', content: `export function ${SECRET}() {\n  return 1;\n}\n` }];
+  const landed = during('a file is opened', () => send(ann, { sourceFiles: theirs }));
+  // Part of a name: search looks in the files for it before it reads the functions.
+  const reply = await search(bob, 'where is ShopDoor opened in the morning?');
+  expect(landed()).toBe(true);
+  expect(JSON.stringify(reply.functions)).toContain('openShopDoor');
+  expect(JSON.stringify(reply)).not.toContain(SECRET);
+}, 60_000);
