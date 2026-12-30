@@ -41,6 +41,9 @@ const PICK_PASSAGES = 12;
 const PICK_TELLING = 4;
 /** Characters of a short reply, file names included, and what each place and each file adds. */
 const SHORT_CHARS = 850;
+/** A closer look: so many of the best files, each with so much room. */
+const CLOSER_FILES = 4;
+const CLOSER_CHARS = 600;
 const PLACE_CHARS = 8;
 const FILE_CHARS = 30;
 const LONGEST_LINE = 200;
@@ -79,7 +82,9 @@ export async function placesByHouse(
   /** Told what is held back, when the project does not seem to speak of the question. */
   onHeld?: (places: Place[]) => void,
   /** Whole passages; otherwise only the lines that fit best. */
-  whole = false
+  whole = false,
+  /** For a closer look: how much a short reply may hold, and which lines it leaves out. */
+  { chars = SHORT_CHARS, without }: { chars?: number; without?: ReadonlySet<string> } = {}
 ): Promise<Place[]> {
   const asked = subjectWords(query);
   if (asked.length === 0) return [];
@@ -163,7 +168,7 @@ export async function placesByHouse(
       : bestLines(
           [...new Set([...best(passages, PICK_PASSAGES), ...named])],
           best(lines, PICK_TELLING),
-          { max, named: named.map(({ one }) => one.file) },
+          { max, named: named.map(({ one }) => one.file), chars, without },
           lineWorth,
           defining
         );
@@ -173,6 +178,28 @@ export async function placesByHouse(
   if (isKnown && isItHere(query, blocks, files, places[0]?.file, all)) return show();
   onHeld?.(show());
   return [];
+}
+
+/**
+ * Asks each of these files on its own. Among all files the best lines of one crowd out those
+ * of another, and what is rare in the project may be everywhere in the file that answers.
+ */
+export async function closerLook(
+  rootDir: string,
+  files: string[],
+  query: string,
+  shown: Place[] = []
+): Promise<Place[]> {
+  const without = new Set(
+    shown.flatMap(({ file, line, text }) => text.split('\n').map((_, i) => `${line + i} ${file}`))
+  );
+  const looks = files.slice(0, CLOSER_FILES).map(async (file) =>
+    placesByHouse(rootDir, [file], query, 1, true, undefined, undefined, false, {
+      chars: CLOSER_CHARS,
+      without,
+    })
+  );
+  return (await Promise.all(looks)).flat();
 }
 
 /** A name written as code writes it is defined here, and nothing else in the question is unknown. */
@@ -210,7 +237,7 @@ interface Line {
 function bestLines(
   passages: Ranked[],
   telling: Ranked[],
-  files: { max: number; named: string[] },
+  files: { max: number; named: string[]; chars: number; without?: ReadonlySet<string> },
   lineWorth: (text: string) => number,
   defining: ReadonlyMap<string, number>
 ): Place[] {
@@ -224,6 +251,7 @@ function bestLines(
       if (!/[\p{L}\d]/u.test(text)) return;
       const at = one.line + i;
       const key = `${at} ${one.file}`;
+      if (files.without?.has(key)) return;
       const line = lines.get(key) ?? {
         ...{ file: one.file, at, text: fitting(text, lineWorth), passage: 0, telling: 0 },
         speaks: lineWorth(text) > 0,
@@ -252,7 +280,7 @@ function bestLines(
   // Lines that speak of the question; one already shown for another file is not repeated, but
   // what differs beside it still counts.
   const anchors = new Map<string, Set<number>>();
-  let room = SHORT_CHARS;
+  let room = files.chars;
   // Files still to be named: a few long answers must not push out where else to look.
   const owed = new Set(files.named);
   const owedBut = (shown: string): number =>

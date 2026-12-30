@@ -12,7 +12,13 @@
 import { Tool } from '@modelcontextprotocol/sdk/types.js';
 import type { SearchResult } from '../engine/EmbeddingIndex';
 import { matchingLines } from '../engine/code-lines';
-import { missingWords, placesByHouse, tooLittleToJudge, unknownName } from '../engine/house-search';
+import {
+  closerLook,
+  missingWords,
+  placesByHouse,
+  tooLittleToJudge,
+  unknownName,
+} from '../engine/house-search';
 import type { ProjectWords } from '../engine/is-it-here';
 import type { Place } from '../engine/telling-lines';
 import { languageModelFolder, placesByMeaning } from '../engine/meaning';
@@ -77,6 +83,11 @@ export const graphSearchTools: Tool[] = [
           type: 'boolean',
           description:
             'Show whole passages instead of only the lines that fit the question best. The reply is about three times as long; use it when the lines alone do not settle the question.',
+        },
+        closer: {
+          type: 'boolean',
+          description:
+            'Look again inside the best few files of the same question and show other lines than the first reply did. Use it when that reply named likely files but not the answer.',
         },
         includeScores: {
           type: 'boolean',
@@ -311,23 +322,23 @@ async function handleSemanticSearch(args: Record<string, unknown>): Promise<unkn
             ? index.searchHybrid(query, count)
             : index.search(query, count);
     const project = index.projectWords?.();
-    const byPlaces = filters.type
-      ? {}
-      : await searchByPlaces(
-          async () => {
-            const picked = index.pickFiles?.(query, PLACE_FILES, filters, fingerprint) ?? [];
-            if (picked.length >= ENOUGH_FILES) return picked;
-            // Few files share a word with the question: add what is closest otherwise.
-            const seen = new Set(picked.flatMap(({ file, alsoIn = [] }) => [file, ...alsoIn]));
-            const more = await find(PLACE_FILES, { includeWeak: true, fingerprint });
-            return [...picked, ...more.filter(({ file }) => !seen.has(file))].slice(0, PLACE_FILES);
-          },
-          query,
-          topK,
-          includeWeak,
-          project,
-          args.whole === true
-        );
+    const askPlaces = (withWeak: boolean) =>
+      searchByPlaces(
+        async () => {
+          const picked = index.pickFiles?.(query, PLACE_FILES, filters, fingerprint) ?? [];
+          if (picked.length >= ENOUGH_FILES) return picked;
+          // Few files share a word with the question: add what is closest otherwise.
+          const seen = new Set(picked.flatMap(({ file, alsoIn = [] }) => [file, ...alsoIn]));
+          const more = await find(PLACE_FILES, { includeWeak: true, fingerprint });
+          return [...picked, ...more.filter(({ file }) => !seen.has(file))].slice(0, PLACE_FILES);
+        },
+        query,
+        topK,
+        withWeak,
+        project,
+        args.whole === true
+      );
+    const byPlaces = filters.type ? {} : await askPlaces(includeWeak);
     const byWords = async (how: HybridSearchOptions): Promise<SearchResult[]> => {
       const hits = await find(topK, how);
       await addMatchingLines(hits, query);
@@ -337,6 +348,26 @@ async function handleSemanticSearch(args: Record<string, unknown>): Promise<unkn
     const results = byPlaces.results ?? (await byWords(options));
     if (byPlaces.held !== undefined)
       weak = byPlaces.held || (await byWords({ includeWeak: true, fingerprint })).length;
+    if (args.closer === true && cachedGraphRAGRootDir && !filters.type) {
+      const first = results.length > 0 ? results : ((await askPlaces(true)).results ?? []);
+      const files = [...new Set(first.map(({ file }) => file))];
+      // Held back in the first reply is not shown in it.
+      const shown = results.flatMap(({ file, excerpt, moreLines: more = [] }) =>
+        [...(excerpt ? [excerpt] : []), ...more].map((place) => ({ file, value: 0, ...place }))
+      );
+      const closer = await closerLook(cachedGraphRAGRootDir, files, query, shown);
+      return {
+        ...(results.length === 0 &&
+          (await sayWhatIsMissing(query, 0, weak, byPlaces.unknown, project))),
+        results: files.flatMap((file) => {
+          const [best, ...more] = closer.filter((place) => place.file === file);
+          if (!best) return [];
+          const at = Object.fromEntries(more.map(({ line, text }) => [line, text]));
+          const { line, text } = best;
+          return [{ file, line, text, ...(more.length > 0 && { moreLines: at }) }];
+        }),
+      };
+    }
 
     return {
       // Lines name their file, so where the index came from only matters when it is not this one.
