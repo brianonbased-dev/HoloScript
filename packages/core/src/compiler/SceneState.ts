@@ -23,11 +23,21 @@ export interface SceneBehavior {
 /** The state now, by the place in the tree of the thing that keeps it ('' is the scene). */
 export type SceneStates = Readonly<Record<string, SceneStateValues>>;
 
-/** The settings of a thing that can follow the state. */
-export const FOLLOWS = ['height', 'radius', 'radiusTop', 'radiusBottom', 'position', 'visible', 'text'];
+/** The settings that change how a thing is drawn as the state changes, and all that can follow it. */
+export const SHOWS = ['height', 'radius', 'radiusTop', 'radiusBottom', 'position', 'visible', 'text'];
+export const FOLLOWS = [...SHOWS, 'muted', 'beats_done', 'beats_remaining'];
+/** And of its traits, written inside their own { }. */
+export const IN_TRAITS: Readonly<Record<string, string>> = { pendulum: 'oscillating', latch: 'engaged', lockable: 'locked' };
 
 /** Takes each `bind(state.x)` out of a compiled thing's settings, and notes which follows what. */
 export function bindState(node: SceneIRNode, own: HoloState | undefined, first: SceneStateValues): void {
+  for (const [trait, setting] of Object.entries(IN_TRAITS)) {
+    const { [setting]: value, ...rest } = (node.props[trait] ?? {}) as Record<string, unknown>;
+    const { __bind, source } = (value ?? {}) as { __bind?: true; source?: string };
+    if (!__bind) continue;
+    node.props[trait] = rest;
+    node.bound = { ...node.bound, [setting]: String(source).replace(/^state\./, '') };
+  }
   for (const [setting, value] of Object.entries(node.props)) {
     const { __bind, source } = (value ?? {}) as { __bind?: true; source?: string };
     if (!__bind) continue;
@@ -99,9 +109,17 @@ function nearer(from: SceneStateValue, to: SceneStateValue, share: number): Scen
   return from + (to - from) * share;
 }
 
+const shown = new WeakMap<SceneIRNode, string[]>();
+/** The words of the state that can be seen to change. */
+function shownWords(node: SceneIRNode): string[] {
+  const own = Object.entries(node.bound ?? {}).flatMap(([setting, word]) => (SHOWS.includes(setting) ? [word] : []));
+  if (!shown.has(node)) shown.set(node, [...own, ...(node.children ?? []).flatMap(shownWords)]);
+  return shown.get(node)!;
+}
 /** What to draw next on the way to `now`: sizes and places take a moment, the rest changes at once. */
 export function nearerStates(root: SceneIRNode, drawn: SceneStates, now: SceneStates, seconds: number): SceneStates {
-  if (drawn === now) return now;
+  const same = ([keeper, state]: [string, SceneStateValues]) => shownWords(root).every((word) => String((drawn[keeper] ?? firstState(root, keeper))[word]) === String(state[word]));
+  if (Object.entries(now).every(same)) return drawn;
   const share = Math.min(1, seconds * HASTE);
   let there = true;
   const next = Object.entries(now).map(([keeper, state]) => {

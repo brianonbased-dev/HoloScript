@@ -49,6 +49,7 @@ export {
 } from './SceneReactions';
 export { firstState, nearerStates, sceneWithStates, stateKeeper, type SceneBehavior, type SceneStates, type SceneStateValues } from './SceneState';
 export { cutThing } from './CutShape';
+export type { SceneWork, ToothList } from './SceneWorks';
 export { planeLiesFlat } from './ScenePlaces';
 export { sizesItsParts, takenBack } from './SceneParts';
 export { drawsNothing, modelFile, shapeName } from './SceneShapes';

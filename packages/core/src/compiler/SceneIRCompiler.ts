@@ -8,6 +8,7 @@ import { animatedWord, canAnimate, readSceneAnimations, type SceneAnimation } fr
 import { readMemories, readSceneReactions, settleSceneReactions, type SceneLookValue, type SceneMoment, type SceneReaction } from './SceneReactions';
 import { settleScenePlaces, type ScenePlaceWord } from './ScenePlaces';
 import { readCuts } from './CutShape';
+import { settleWorks } from './SceneWorks';
 import { withPlacesAsLists } from './ScenePlaceSpelling';
 import { settleSceneControls, type SceneControlsSaid } from './SceneControlWords';
 import { settleSceneWays } from './SceneWayWords';
@@ -3266,6 +3267,7 @@ export class SceneIRCompiler {
       bindState(root, composition.state, this._behavior.state);
       root.behavior = this._behavior;
     }
+    settleWorks(root);
     if (isWorldMode(composition.environment)) settleWorldMode(root);
     settleScenePlaces(root);
     settleSceneCamera(root);

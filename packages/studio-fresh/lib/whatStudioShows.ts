@@ -81,7 +81,9 @@ const BY_NAME = ['on_top_of', 'next_to'];
 const MOTION = ['animate', 'animSpeed', 'animAmplitude'];
 /** Movements the scene spells out itself (core's SceneAnimation.ts). sceneFromCode.ts names the ones that cannot play. */
 const ANIMATION = 'animation';
-const SIZE = ['size', 'radius', 'height', 'width', 'radiusTop', 'radiusBottom', 'radialSegments'];
+const SIZE = ['size', 'radius', 'height', 'width', 'radiusTop', 'radiusBottom', 'radialSegments', 'teeth'];
+/** How parts make each other go (core's SceneWorks.ts), in a scene where some do. */
+const WORKS = new Set(['drives', 'catches', 'strikes', 'muted', 'beats_done', 'beats_remaining', 'pendulum', 'latch', 'lockable', 'on_beat']);
 const PROCEDURAL = ['blobs', 'resolution', 'threshold', 'points', 'radii', 'anchors', 'subdivisions', 'bulge'];
 /**
  * What a thing can do when clicked or pointed at (core's SceneReactions.ts), when it is written
@@ -232,8 +234,8 @@ function tokensOf(code: string): Token[] {
 /** The AI's own notes of what it left out: `// can't show: rain, music` (asked for in studioGuide). */
 const LEFT_OUT = /^\s*can(?:'|’)?(?:no)?t show\s*:\s*(.+)$/i;
 
-/** What a scene's text asks for that the window will not show. Empty when it shows all of it. */
-export function notShown(code: string): string[] {
+/** What a scene's text asks for that the window will not show. Empty when it shows all of it. `goes` when parts of it make each other go. */
+export function notShown(code: string, goes = false): string[] {
   const found = new Set<string>();
   const all = tokensOf(code);
   for (const { kind, text } of all) {
@@ -257,6 +259,7 @@ export function notShown(code: string): string[] {
   const take = () => tokens.at(at++)!;
 
   const missing = (word: string, kind: string) => {
+    if (goes && WORKS.has(word)) return;
     const said = NOT_YET.get(word.toLowerCase()) ?? NOT_YET.get(plain(word).replace(/ /g, '_'));
     found.add(said ?? `${kind} "${tidy(plain(word))}"`);
   };
@@ -395,7 +398,7 @@ export function notShown(code: string): string[] {
         continue;
       }
       if (token.kind !== 'word' && token.kind !== 'text') continue;
-      const moment = reacts ? REACTIONS.get(token.text) : undefined;
+      const moment = reacts ? (REACTIONS.get(token.text) ?? (goes && token.text === 'on_beat' ? 'beat' : undefined)) : undefined;
       if (moment) {
         const start = at;
         if (isMark(':')) at++;
@@ -516,6 +519,10 @@ export function notPlayed(word: string, name: string): string {
 export function notHollow(name: string): string {
   return `the inside of ${tidy(name) ? `"${tidy(name)}"` : 'a hollow thing'}`;
 }
+/** What is said of teeth that are not drawn: too few, too many, or on what is not a gear. */
+export function notToothed(name: string): string {
+  return `the teeth of ${tidy(name) ? `"${tidy(name)}"` : 'a wheel'}`;
+}
 /** What is said of a cut that could not be made. */
 export function notCut(name: string): string {
   return `a cut in ${tidy(name) ? `"${tidy(name)}"` : 'a thing'}`;
@@ -611,6 +618,7 @@ export function studioGuide(): string {
     '  animation "drift" { property: "position.x" from: -2 to: 2 duration: 4 loop: infinite }',
     '  property is position, rotation or scale (or one side of it, such as rotation.y), color, opacity, emissive or emissiveIntensity. from and to are places in the scene, not distances. duration is in seconds. With loop: infinite it goes there and back for ever. Without loop it waits until a click starts it:',
     '  animation "open" { property: "rotation.y" from: 0 to: 90 duration: 1 }',
+    '- wheels that turn each other: geometry: "gear" teeth: 60 height: 0.002 drives: "Next wheel". Their speeds come from their teeth. What is written inside a wheel turns with it. A pendulum or a hammer has to let them go, so leave drives out unless you are shown a clock.',
     '- visible: false to hide a thing until something shows it',
     '- a door people walk through to another world: portal "ToForest" { position: [2, 1.2, -3] rotation: [0, 0, 0] destination: "Forest" label: "To the forest" }',
     '  The world behind it is a second composition "Forest" { ... } after the end of this one, with its own ground, sky and things, and a portal back whose destination is the name of the first composition. A door is 2.4 high, so on the ground its position is 1.2 up. People come out on its +z side. Only make another world when asked for one.',

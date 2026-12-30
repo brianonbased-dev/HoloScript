@@ -22,6 +22,8 @@ import {
   type SceneStates,
 } from '@holoscript/core/compiler/scene-render-helpers';
 import { act } from '../utils/behavior';
+import { Bell } from '../utils/bell';
+import { Works } from '../utils/works';
 
 export interface PointerListener {
   click(key: string): void;
@@ -35,12 +37,29 @@ export const ReactionsContext = createContext<PointerListener | null>(null);
 
 const NOTHING_CHANGED: SceneChanges = {};
 
+const thingAt = (node: R3FNode, key: string) => key.split('.').reduce<R3FNode>((one, i) => one.children![Number(i)], node);
+
 /** What a scene with a `.hsplus` file keeps track of: as it is drawn, and how a click changes it. */
-function useSceneState(node: R3FNode): { drawn: SceneStates; now: SceneStates; does(key: string, name: string): void } {
-  const life = useMemo(() => ({ node, now: {} as SceneStates, last: Promise.resolve() }), [node]);
+function useSceneState(node: R3FNode): { drawn: SceneStates; now: SceneStates; bell: Bell; does(key: string, name: string): void } {
+  const life = useMemo(() => {
+    const bell = new Bell();
+    return { node, now: {} as SceneStates, last: Promise.resolve(), bell, works: new Works(undefined, (across) => bell.ring(across)) };
+  }, [node]);
+  useEffect(() => () => life.bell.close(), [life]);
+  const drawnIn = useThree((state) => state.scene);
   const [seen, setSeen] = useState({ life, drawn: life.now });
   const drawn = seen.life === life ? seen.drawn : life.now;
   useFrame((_state, seconds) => {
+    if (node.behavior)
+      life.works.update(
+        drawnIn,
+        seconds,
+        (key) => life.now[stateKeeper(node, key)] ?? firstState(node, stateKeeper(node, key)),
+        (key, state, fell) => {
+          life.now = { ...life.now, [stateKeeper(node, key)]: state };
+          for (const { on, does: name } of thingAt(node, key).whenThen ?? []) if (fell && on === 'beat' && name) does(key, name);
+        }
+      );
     const next = nearerStates(node, drawn, life.now, seconds);
     if (next !== drawn) setSeen({ life, drawn: next });
   });
@@ -57,7 +76,7 @@ function useSceneState(node: R3FNode): { drawn: SceneStates; now: SceneStates; d
     },
     [node, life]
   );
-  return { drawn, now: life.now, does };
+  return { drawn, now: life.now, bell: life.bell, does };
 }
 
 export function useSceneReactions(node: R3FNode): { scene: R3FNode; pointer: PointerListener | null } {
@@ -65,7 +84,7 @@ export function useSceneReactions(node: R3FNode): { scene: R3FNode; pointer: Poi
   const reacts = useMemo(() => anyReaction(node), [node]);
   const [seen, setSeen] = useState({ node, changes: NOTHING_CHANGED });
   const changes = seen.node === node ? seen.changes : NOTHING_CHANGED;
-  const { drawn, now, does } = useSceneState(node);
+  const { drawn, now, bell, does } = useSceneState(node);
   const scene = useMemo(() => sceneWithStates(reacts ? sceneWithChanges(node, changes) : node, drawn, now), [node, reacts, changes, drawn, now]);
 
   const at = useRef<string | null>(null); // the thing the pointer is on
@@ -75,7 +94,7 @@ export function useSceneReactions(node: R3FNode): { scene: R3FNode; pointer: Poi
     let waiting = false;
     let held = false; // by a finger
     const happen = (key: string, moment: SceneMoment) => {
-      const { whenThen = [] } = key.split('.').reduce<R3FNode>((one, i) => one.children![Number(i)], node);
+      const { whenThen = [] } = thingAt(node, key);
       for (const reaction of whenThen) if (reaction.does && reaction.on === moment) does(key, reaction.does);
       setSeen((was) => {
         const before = was.node === node ? was.changes : NOTHING_CHANGED;
@@ -100,6 +119,7 @@ export function useSceneReactions(node: R3FNode): { scene: R3FNode; pointer: Poi
     };
     return {
       click(key) {
+        bell.wake();
         const who = reactingKey(node, key, 'click');
         if (who !== null) happen(who, 'click');
       },
@@ -124,7 +144,7 @@ export function useSceneReactions(node: R3FNode): { scene: R3FNode; pointer: Poi
         settle();
       },
     };
-  }, [node, reacts, canvas, does]);
+  }, [node, reacts, canvas, bell, does]);
 
   useEffect(() => {
     if (!pointer || !canvas) return undefined;
