@@ -170,12 +170,12 @@ export function MeshNode({
   );
 
   return (
-    <group ref={meshRef} userData={props.holds ? { holds: bodyOf(props), nodeId: node.id, sceneKey: props.sceneKey, viewable: props.viewable } : undefined}>
+    <group ref={meshRef} userData={props.holds || props.works ? { ...(props.holds ? { holds: bodyOf(props), nodeId: node.id, sceneKey: props.sceneKey, viewable: props.viewable } : {}), ...(props.works ? { works: props.works, key: props.sceneKey, moves: true } : {}) } : undefined}>
       {!props.holds && <mesh
         position={position}
         rotation={rotation}
         scale={typeof scale === 'number' ? [scale, scale, scale] : scale}
-        userData={{ nodeId: node.id, sceneKey: props.sceneKey, body: bodyOf(props), bounces: props.animate === 'bounce', viewable: props.viewable }}
+        userData={{ nodeId: node.id, sceneKey: props.sceneKey, body: bodyOf(props), bounces: props.animate === 'bounce', viewable: props.viewable, onePiece: props.onePiece }}
         castShadow={props.sceneShadow?.cast ?? false}
         receiveShadow={props.sceneShadow?.receive ?? false}
         onClick={(e: any) => {

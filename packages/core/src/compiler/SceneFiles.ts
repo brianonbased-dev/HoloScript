@@ -13,7 +13,7 @@
 import { parseHolo } from '../parser/HoloCompositionParser';
 import { HoloScriptPlusParser } from '../parser/HoloScriptPlusParser';
 import type { HoloAction, HoloStatement } from '../parser/HoloCompositionTypes';
-import { FOLLOWS, type SceneBehavior, type SceneStateValue } from './SceneState';
+import { FOLLOWS, IN_TRAITS, type SceneBehavior, type SceneStateValue } from './SceneState';
 
 /** The `.hs` reader (@holoscript/wasm/node), handed in so that core does not load it. */
 export interface HsReader {
@@ -152,11 +152,14 @@ export function joinScene(text: string, hs: HsReader): JoinedScene | null {
 
     for (const { imported } of from[0].specifiers) known(imported, 'the scene', holo, actions, 'action');
     const usable = new Set(from[0].specifiers.map(({ imported }) => imported));
+    const traits = new Map<unknown, string>(); // the settings in a trait's { }, and whose they are
     JSON.stringify(scene.ast, function (this: { key?: string; type?: string }, key, v) {
       if (key === 'keptHandlers') for (const { name } of saidIn(v).calls) known(name, 'the scene', holo, usable, 'action');
       if (v?.__bind) for (const word of saidIn(v).words) known(word, 'the scene', holo, state, 'state');
-      if (v?.__bind && !FOLLOWS.includes(key === 'value' ? this.key! : key))
-        throw new Wrong('the scene', lineOf(holo, 'bind'), `only ${FOLLOWS.join(', ')} can follow the state`);
+      if (v?.config) traits.set(v.config, v.name);
+      const trait = traits.get(this);
+      if (v?.__bind && !(trait ? IN_TRAITS[trait] === key : FOLLOWS.includes(key === 'value' ? this.key! : key)))
+        throw new Wrong('the scene', lineOf(holo, String(v.source)), `only ${[...FOLLOWS, ...Object.entries(IN_TRAITS).map(([name, word]) => `${word} in @${name}`)].join(', ')} can follow the state`);
       if (this?.type === 'StateProperty' && key === 'key') known(v, 'the scene', holo, state, 'state');
       return v;
     });

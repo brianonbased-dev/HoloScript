@@ -8,7 +8,7 @@ import type { R3FNode } from '@holoscript/core';
 import { MATERIAL_PRESETS } from '@holoscript/core/compiler/scene-render-helpers';
 import { ProceduralGeometryComponent } from '../components/ProceduralMesh';
 import { traitMapOf } from './traitMap';
-import { outlineGeometry } from './outlineGeometry';
+import { gearGeometry, outlineGeometry } from './outlineGeometry';
 import { cutShape } from './cutShape';
 import { hollowBox, hollowWalls } from './hollowBox';
 
@@ -120,9 +120,10 @@ export function getGeometry(
       return <ringGeometry args={[s * 0.3, s * 0.5, seg]} />;
     case 'star':
     case 'heart':
-    case 'gear':
     case 'lightning':
       return outlineGeometry(hsType, s);
+    case 'gear':
+      return gearGeometry(s, props);
     case 'crystal':
     case 'gem':
     case 'diamond':
