@@ -12,6 +12,7 @@
  * - stream <name> from <source> { transformations }
  */
 
+import { lostAfter } from './parser/lostAfterNumber';
 import { logger } from './logger';
 import type {
   ASTNode,
@@ -268,7 +269,12 @@ interface Token {
   value: string;
   line: number;
   column: number;
+  /** A number with something after it that would be lost, as in `5kg`, and how many tokens that is. */
+  refused?: { message: string; suggestion: string; covers: number };
 }
+
+const PLAIN_NUMBER = /^-?\d+(?:\.\d+)?/;
+const EXPONENT = /[eE][+-]?\d+/y;
 
 /** Brackets and `@`: input made only of these and other symbols is not a program. */
 const STRAY_PUNCTUATION = new Set(['{', '}', '[', ']', '(', ')', '@']);
@@ -637,8 +643,15 @@ export class HoloScriptCodeParser {
     let line = 1;
     let column = 1;
     let i = 0;
+    // Where the text ends that the last refused number would lose, and which token that number is.
+    let tail: { end: number; index: number } | null = null;
+    const closeTail = () => {
+      if (tail) tokens[tail.index].refused!.covers = tokens.length - 1 - tail.index;
+      tail = null;
+    };
 
     while (i < code.length) {
+      if (tail && i >= tail.end) closeTail();
       const char = code[i];
 
       // Skip whitespace (except newlines)
@@ -670,6 +683,7 @@ export class HoloScriptCodeParser {
         const quote = char;
         let str = '';
         const startCol = column;
+        const startLine = line;
         i++;
         column++;
 
@@ -680,6 +694,10 @@ export class HoloScriptCodeParser {
             column += 2;
           } else {
             str += code[i];
+            if (code[i] === '\n') {
+              line++;
+              column = 0;
+            }
             i++;
             column++;
           }
@@ -688,7 +706,7 @@ export class HoloScriptCodeParser {
         i++; // Skip closing quote
         column++;
 
-        tokens.push({ type: 'string', value: str, line, column: startCol });
+        tokens.push({ type: 'string', value: str, line: startLine, column: startCol });
         continue;
       }
 
@@ -696,14 +714,31 @@ export class HoloScriptCodeParser {
       if (/[0-9]/.test(char) || (char === '-' && /[0-9]/.test(code[i + 1]))) {
         let num = '';
         const startCol = column;
+        const start = i;
 
         while (i < code.length && /[0-9.\-]/.test(code[i])) {
           num += code[i];
           i++;
           column++;
         }
+        // 1e9, 6.67e-11
+        EXPONENT.lastIndex = i;
+        const exponent = PLAIN_NUMBER.exec(num)?.[0] === num && EXPONENT.exec(code)?.[0];
+        if (exponent) {
+          num += exponent;
+          i += exponent.length;
+          column += exponent.length;
+        }
 
+        // In `4..6` the dots were read with the number.
+        const plain = exponent ? num : (PLAIN_NUMBER.exec(num)?.[0] ?? num);
+        const lost = lostAfter(code, start + plain.length, plain);
         tokens.push({ type: 'number', value: num, line, column: startCol });
+        if (lost) {
+          const { message, suggestion, after } = lost;
+          tokens[tokens.length - 1].refused = { message, suggestion, covers: 0 };
+          tail = { end: start + plain.length + after.length, index: tokens.length - 1 };
+        }
         continue;
       }
 
@@ -801,6 +836,7 @@ export class HoloScriptCodeParser {
       column++;
     }
 
+    closeTail();
     return tokens;
   }
 
@@ -1316,8 +1352,7 @@ export class HoloScriptCodeParser {
         result.value = valueToken.value;
         this.advance();
       } else if (valueToken?.type === 'number') {
-        result.value = parseFloat(valueToken.value);
-        this.advance();
+        result.value = this.takeNumber(valueToken);
       } else if (this.check('punctuation', '[')) {
         result.value = this.parseArray() as HoloScriptValue;
       } else if (this.check('punctuation', '{')) {
@@ -3169,8 +3204,7 @@ export class HoloScriptCodeParser {
         this.advance();
         const n = this.currentToken();
         if (n && n.type === 'number') {
-          duration = parseFloat(n.value);
-          this.advance();
+          duration = this.takeNumber(n);
         }
       } else if (this.check('keyword', 'via')) {
         this.advance();
@@ -3203,8 +3237,8 @@ export class HoloScriptCodeParser {
       this.advance();
       while (!this.check('punctuation', ']') && this.position < this.tokens.length) {
         const t = this.currentToken();
-        if (t && t.type === 'number') out.push(parseFloat(t.value));
-        this.advance();
+        if (t && t.type === 'number') out.push(this.takeNumber(t));
+        else this.advance();
         if (this.check('punctuation', ',')) this.advance();
       }
       if (this.check('punctuation', ']')) this.advance();
@@ -3469,6 +3503,17 @@ export class HoloScriptCodeParser {
     };
   }
 
+  /** The number here. Something after it that would be lost is named, and read over. */
+  private takeNumber(token: Token): number {
+    this.advance();
+    if (token.refused) {
+      const { message, suggestion, covers } = token.refused;
+      this.addError(this.createError('HS004', message, token, suggestion));
+      for (let i = 0; i < covers; i++) this.advance();
+    }
+    return parseFloat(token.value);
+  }
+
   /**
    * Parse a literal value (string, number, boolean, array, or object)
    */
@@ -3481,10 +3526,7 @@ export class HoloScriptCodeParser {
       return token.value;
     }
 
-    if (token.type === 'number') {
-      this.advance();
-      return parseFloat(token.value);
-    }
+    if (token.type === 'number') return this.takeNumber(token);
 
     if (token.type === 'identifier') {
       const val = token.value.toLowerCase();
@@ -3536,11 +3578,11 @@ export class HoloScriptCodeParser {
       const token = this.currentToken();
       if (token?.type === 'string' || token?.type === 'number' || token?.type === 'identifier') {
         if (token.type === 'number') {
-          arr.push(parseFloat(token.value));
+          arr.push(this.takeNumber(token));
         } else {
           arr.push(token.value);
+          this.advance();
         }
-        this.advance();
       } else if (this.check('punctuation', ',')) {
         this.advance();
       } else {
