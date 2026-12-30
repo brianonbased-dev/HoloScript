@@ -32,6 +32,9 @@
 
 import type { HoloExpression, HoloFunctionExpression } from '../parser/HoloCompositionTypes';
 import type { HoloScriptValue, ExecutionResult } from '../types';
+import { calledName } from '../validation/BorrowCheck';
+import { callHost } from './key-loan';
+import { everyday } from './everyday';
 
 /**
  * Structural mirror of HoloScriptRuntime's `Scope`. Duplicated (not
@@ -289,7 +292,7 @@ export async function evaluateHoloExpression(
     case 'Literal':
       return expr.value;
     case 'Identifier':
-      return ctx.getVariable(expr.name, scopeOverride);
+      return ctx.getVariable(expr.name, scopeOverride) ?? (everyday(expr.name) as HoloScriptValue);
     case 'MemberExpression': {
       const obj = await evaluateHoloExpression(expr.object, scopeOverride, ctx);
       if (typeof obj !== 'string' && (!obj || typeof obj !== 'object')) return undefined;
@@ -317,14 +320,24 @@ export async function evaluateHoloExpression(
           : expr.callee.property;
         callee = callOf(on, String(key));
       } else {
-        callee = await evaluateHoloExpression(expr.callee, scopeOverride, ctx);
+        // A program's own function of that name is found by `callFunction`, before any helper.
+        callee =
+          expr.callee.type === 'Identifier'
+            ? ctx.getVariable(expr.callee.name, scopeOverride)
+            : await evaluateHoloExpression(expr.callee, scopeOverride, ctx);
       }
       const args = await Promise.all(
         expr.arguments.map((a: HoloExpression) => evaluateHoloExpression(a, scopeOverride, ctx))
       );
 
       if (typeof callee === 'function') {
-        return (callee as (...a: HoloScriptValue[]) => HoloScriptValue).apply(on, args);
+        // A function that is handed a borrowed key is not told what it was called on.
+        return (await callHost(calledName(expr.callee), callee, args, (given, isLent) =>
+          (callee as (...a: HoloScriptValue[]) => HoloScriptValue).apply(
+            isLent ? undefined : on,
+            given
+          )
+        )) as HoloScriptValue;
       }
       if (expr.callee.type === 'Identifier') {
         const result = await ctx.callFunction(expr.callee.name, args);

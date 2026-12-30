@@ -313,6 +313,8 @@ export interface Token {
   parts?: (string | EmbeddedSource)[];
   /** A text in backticks that is never closed. */
   unended?: true;
+  /** A number with something after it that would be lost, as in `5kg`: what to say about it. */
+  refused?: { after: string; message: string; suggestion: string };
 }
 
 /** What stands in one `${...}`, and where. */

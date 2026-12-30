@@ -21,9 +21,11 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 
 import { SCENE_MOTIONS } from '../../core/src/compiler/SceneMotion';
 import { MATERIAL_PRESETS } from '../../core/src/compiler/SceneIRCompiler';
+import { resolveMaterial } from '../../core/src/compiler/render-modules/material-registry';
 import { sceneIRRenderableKind } from '../../r3f-renderer/src/components/HoloSceneIRRenderer';
 import { getGeometry } from '../../r3f-renderer/src/utils/materialUtils';
 import { bodyOf } from '../../r3f-renderer/src/utils/sceneBodies';
+import { airOf, warmthOf } from '../../r3f-renderer/src/utils/heat';
 import { sceneForWindow } from '../../r3f-renderer/src/utils/sceneForWindow';
 import { SKY_WORDS, skyNamed } from '../../r3f-renderer/src/utils/skies';
 import { readScene } from '../lib/sceneFromCode';
@@ -62,7 +64,7 @@ const ASKS: Array<[string, string, string]> = [
   ['pulse', ball('animate: "pulse"'), ''],
   ['flicker', ball('animate: "flicker"'), ''],
   ['back and forth', ball('animate: "oscillate"'), ''],
-  ['move along a path', ball('animation "go" { property: "position.x", from: -2, to: 2, duration: 1000 }'), 'moving along a path'],
+  ['move along a path', ball('animation "go" { property: "position.x", from: -2, to: 2, duration: 1000 }'), 'the animation "go" of "Ball"'],
   ['fall down', ball('@physics'), ''],
   ['turn blue on click', ball('on_click { color: "#2255cc" }'), 'reacting to a click'],
   ['turn blue on click, by states', `${ball()}\nstate_machine "s" {\n  initial: "red"\n  state "red" {\n    transitions: [\n      {\n        target: "blue"\n        event: "click"\n      }\n    ]\n  }\n  state "blue" { color: "#2255cc" }\n}`, 'changing from one state to another'],
@@ -86,7 +88,24 @@ describe('found on 2026-12-22 while measuring "on top of": words that were passe
   });
 
   it('control: the same things written so the window can follow are not mentioned', () => {
+    expect(notShown(scene('object "Lamp" {\n  geometry: "sphere"\n  scale: 2\n  scale_parts: true\n}'))).toEqual([]);
     expect(notShown(scene('object "Lamp" @glowing @clickable {\n  geometry: "sphere"\n  position: [0, 1, 0]\n  scale: 2\n  on_click() { this.color = "#2255cc" }\n}'))).toEqual([]);
+  });
+});
+
+describe('what a click remembers', () => {
+  const flip = 'state.on = !state.on\n if (state.on) { this.color = "#2255cc" } else { this.color = "#cc3333" }';
+  const said = (body: string) => notShownNote(readScene(scene(body)).missing);
+  it.each([
+    ['its own', ball(`state { on: false }\n on_click() {\n ${flip}\n }`)],
+    ['the scene\'s', `state { on: false }\n${ball(`on_click() {\n ${flip}\n }`)}`],
+    ['a template\'s', `template "T" {\n geometry: "sphere"\n state { on: false }\n on_click() {\n ${flip}\n }\n}\nobject "Ball" using "T" { position: [0, 1, 0] }`],
+  ])('%s: nothing is missing', (_whose, body) => {
+    expect(said(body)).toBe('');
+  });
+  it('a count is named, and a state machine still is', () => {
+    expect(said(ball('state { n: 0 }\n on_click() {\n state.n = state.n + 1\n this.scale = 2\n }'))).toContain('the way "Ball" asks');
+    expect(said(`${ball()}\nstate "red" { color: "#f00" }`)).toContain('changing from one state to another');
   });
 });
 
@@ -107,6 +126,31 @@ describe('rule 1: the 33 asks', () => {
   });
 });
 
+describe('a movement the scene spells out', () => {
+  it.each([
+    ['move from side to side', ball('animation "go" { property: "position.x", from: -2, to: 2, duration: 1000, loop: infinite }'), ''],
+    ['fade in and out', ball('animation: { property: "opacity" from: 1 to: 0.2 loop: infinite }'), ''],
+    ['turn slowly, on the trait', ball('@animated(property: "rotation.y", from: 0, to: 360, duration: 8, loop: infinite)'), ''],
+    ['open when clicked', ball('animation "open" { property: "position.y" from: 1 to: 3 duration: 1 }\n  on_click() { animate "Ball" { animation: "open" } }'), ''],
+    ['a movement nothing starts', ball('animation "open" { property: "position.y" from: 1 to: 3 duration: 1 }'), 'the animation "open" of "Ball"'],
+    ['a movement of something it does not have', ball('animation "wave" { property: "bone.arm" from: 0 to: 1 duration: 1 loop: infinite }'), 'the animation "wave" of "Ball"'],
+    ['a movement by a word there is none of', ball('@animated(animation: "moonwalk")'), 'an animation of "Ball"'],
+    ['open what has no such movement', ball('on_click() { animate "Ball" { animation: "open" } }'), 'reacting to a click the way "Ball" asks'],
+    ['fall and move by itself', ball('@physics\n  animation "go" { property: "position.x", from: -2, to: 2, duration: 1000, loop: infinite }'), 'falling for "Ball", which has a movement of its own'],
+    ['a path to follow', `${ball()}\npath "p" {\n  points: 3\n}`, 'moving along a path'],
+    ['a bare @animated', ball('@animated'), 'this kind of movement'],
+  ])('%s', (_what, body, named) => {
+    const reading = readScene(scene(body));
+    expect(reading.ok && reading.missing).toEqual(named ? [expect.stringContaining(named)] : []);
+  });
+  it('is what the guide shows how to write', () => {
+    const lines = studioGuide().split('\n').filter((l) => /^  animation "/.test(l));
+    expect(lines).toHaveLength(2);
+    const reading = readScene(scene(ball(`${lines.join('\n')}\n  on_click() { animate "Ball" { animation: "open" } }`)));
+    expect(reading.ok && reading.missing).toEqual([]);
+  });
+});
+
 describe('rule 2: a word is named unless the list says the window draws it', () => {
   it.each([
     ['a misspelled setting', ball('colr: "#f00"'), 'the setting "colr"'],
@@ -122,7 +166,7 @@ describe('rule 2: a word is named unless the list says the window draws it', () 
     ['a block nobody listed', `volcano "v" { heat: 3 }\n${ball()}`, 'the word "volcano"'],
     ['a block inside an object', ball('lava { heat: 3 }'), 'the word "lava"'],
     ['a material nobody listed', ball('material: "cheese"'), 'the material "cheese"'],
-    ['a material that changes nothing', ball('material: "wood"'), 'the material "wood"'],
+    ['a material that changes nothing', ball('material: "velvet"'), 'the material "velvet"'],
     ['a setting inside a material', ball('material: { color: "#fff", bumpy: 1 }'), 'the setting "bumpy"'],
     ['something inside a group', `spatial_group "g" {\n  position: [1, 0, 0]\n  ${shape('dragon')}\n}`, 'a dragon'],
     ['something inside a scene block', `scene "s" {\n  ${shape('dragon')}\n}`, 'a dragon'],
@@ -222,10 +266,12 @@ describe('clicking and pointing (step 3): it reacts, or the page says it does no
     }
   });
   it('every click line in the guide is one that works', () => {
-    const lines = studioGuide().split('\n').filter((l) => /^  on_(?:click|hover)/.test(l));
+    const lines = studioGuide().split('\n').filter((l) => /^  (?:state .*)?on_(?:click|hover)/.test(l));
     expect(lines.length).toBeGreaterThanOrEqual(5);
+    expect(lines.filter((l) => l.includes('state {'))).toHaveLength(1);
     for (const line of lines) {
-      const reading = readScene(scene(`${ball(line)}\nobject "Lamp" { geometry: "cone" }`));
+      // The door's own `animation "open"` is in the guide a few lines above.
+      const reading = readScene(scene(`${ball(line)}\nobject "Lamp" { geometry: "cone" }\nobject "Door" { geometry: "cube" animation "open" { property: "rotation.y" from: 0 to: 90 duration: 1 autoplay: true } }`));
       expect(reading.ok && reading.missing, line).toEqual([]);
       expect(reading.ok && reacts(reading.scene), line).toBe(true);
     }
@@ -357,6 +403,7 @@ describe('rule 3: the list is what the renderer draws', () => {
   it('every material on it is one the compiler knows', () => {
     for (const word of MATERIALS) {
       expect(MATERIAL_PRESETS[word], word).toBeTruthy();
+      expect(resolveMaterial(word).defaulted, word).toBe(false);
     }
   });
 });
@@ -408,6 +455,36 @@ describe('falling and being solid', () => {
     expect(studioGuide()).toMatch(/@physics on an object that should fall/);
     expect(studioGuide()).toMatch(/physics: false/);
     expect(studioGuide()).not.toMatch(/Do not use files, physics/);
+  });
+});
+
+describe('being warm', () => {
+  it.each([
+    ['temperature: 400', []],
+    ['temperature: -5', []],
+    ['temperature: 400 stays_at: true', []],
+    ['stays_at: false', []],
+    ['temperature: "hot"', ['the temperature "hot"']],
+    ['stays_at: 400', ['the stays at "400"']],
+  ])('%s', (words, said) => {
+    expect(notShown(scene(ball(words)))).toEqual(said);
+  });
+  it.each([
+    ['temperature: 5 clock: 60', []],
+    ['clock: "fast"', ['the clock "fast"']],
+    ['stays_at: true', ['the setting "stays at"']],
+  ])('environment { %s }', (words, said) => {
+    expect(notShown(scene(`environment { ${words} }\n${ball()}`))).toEqual(said);
+  });
+  it('the renderer takes them, from a scene as Studio reads it', () => {
+    const read = readScene(scene(`environment { skybox: "day" temperature: 5 clock: 60 }\n${ball('material: "copper" temperature: 400 stays_at: true')}`));
+    const nodes = (read.ok ? (read.scene as unknown as { children: { id?: string; type: string; props: Record<string, unknown> }[] }) : { children: [] }).children;
+    expect(airOf(nodes.find(({ type }) => type === 'Environment')!.props)).toEqual({ temperature: 5, clock: 60 });
+    expect(warmthOf(nodes.find(({ id }) => id === 'Ball')!.props)).toMatchObject({ temperature: 400, stays: true, conductivity: 385 });
+  });
+  it('the house AI is told, and told what does not happen', () => {
+    expect(studioGuide()).toMatch(/only if the request is about heat: temperature: 400/);
+    expect(studioGuide()).toMatch(/Ice at 0, gold and copper melt.*Nothing else melts, and nothing burns or boils/);
   });
 });
 

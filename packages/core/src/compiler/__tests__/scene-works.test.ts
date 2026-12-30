@@ -91,6 +91,25 @@ describe('one part drives another', () => {
     settled(gear('Wheel', 30, 'Pendulum', parts), thing('Box', { hsType: 'cube' }), pendulum());
     expect(parts.map(({ props }) => props.onePiece)).toEqual([true, undefined, undefined]);
   });
+  const NEEDS = /needs from 5 to 1,000 teeth/;
+  it.each([[3], [2000], [[1]], [[1, 0]], [5.5]])('teeth: %j on a wheel that is only looked at stops nothing, with or without a clock beside it', (teeth) => {
+    const deco = gear('Deco', teeth as number);
+    expect(settled(deco)).toEqual([undefined]);
+    expect(deco.props.toothList).toBeUndefined();
+    expect(settled(deco, gear('Wheel', 30, 'Pendulum'), pendulum())).toEqual([undefined, [1, 60], undefined]);
+  });
+  it('but a wheel that drives, is driven or is caught still has to be able to work', () => {
+    expect(() => settled(gear('Few', 3, 'Pendulum'), pendulum())).toThrow(NEEDS);
+    expect(() => settled(gear('Wheel', 30, 'Pendulum'), gear('B', 30, 'Few'), gear('Few', 3), pendulum())).toThrow(NEEDS);
+    expect(() => settled(...strike(78, [1]), hammer(), lever(), minutes(1, 0), pendulum())).toThrow(NEEDS);
+  });
+  it('is not one piece with a part that an animation or a click deep inside an if moves', () => {
+    const moved = { ...thing('Moved', { hsType: 'cube' }), animations: [{}] } as unknown as SceneIRNode;
+    const asked = { ask: { of: 'this', look: 'visible', is: true }, yes: [{ of: 'Red', look: 'color', to: { is: 'red' } }], no: [{ of: 'Swung', play: 'open' }] };
+    const parts = [moved, thing('Red', { hsType: 'cube' }), thing('Swung', { hsType: 'cube' }), thing('Hand', { hsType: 'cube' })];
+    settled(gear('Wheel', 30, 'Pendulum', parts), { ...thing('Box', { hsType: 'cube' }), whenThen: [{ on: 'click', then: [asked] }] } as SceneIRNode, pendulum());
+    expect(parts.map(({ props }) => props.onePiece)).toEqual([undefined, undefined, undefined, true]);
+  });
   it('leaves a scene without it alone', () => {
     const root = scene(thing('Box', { hsType: 'cube' }), thing('Gear', { hsType: 'gear' }));
     const before = JSON.stringify(root);

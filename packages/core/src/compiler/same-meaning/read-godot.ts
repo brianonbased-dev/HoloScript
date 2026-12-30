@@ -37,13 +37,17 @@ interface Node {
   name?: string;
   position: Vec3;
   degrees: Vec3;
+  /** Whether it turns about Y before X. */
+  yFirst?: boolean;
   scale: Vec3;
   look: Material;
   children: string[];
+  /** It shows nothing, and only holds the parts of a thing. */
+  holder?: boolean;
 }
 
-/** Godot turns about Z first, then X, then Y. */
-function turned([x, y, z]: Vec3): Placement['axes'] {
+/** Godot turns about Z first, then X, then Y. Told so, it turns about Z, then Y, then X. */
+function turned([x, y, z]: Vec3, yFirst: boolean): Placement['axes'] {
   const [a, b, c] = [x, y, z].map((degrees) => (degrees * Math.PI) / 180);
   const about = (axes: Placement['axes']): Placement => ({ axes, middle: [0, 0, 0] });
   const [sa, ca, sb, cb, sc, cc] = [a, b, c].flatMap((angle) => [Math.sin(angle), Math.cos(angle)]);
@@ -62,7 +66,8 @@ function turned([x, y, z]: Vec3): Placement['axes'] {
     [-sc, cc, 0],
     [0, 0, 1],
   ]);
-  return within(within(aboutY, aboutX), aboutZ).axes;
+  const last = yFirst ? within(aboutX, aboutY) : within(aboutY, aboutX);
+  return within(last, aboutZ).axes;
 }
 
 const NUMBER = String.raw`(-?[\d.]+(?:e[+-]?\d+)?)`;
@@ -101,10 +106,31 @@ export function readGodot(output: string): Reading {
         }),
     ],
     [
+      /^var (\w+) = Node3D\.new\(\)$/,
+      (v) =>
+        make(nodes, v, {
+          position: [0, 0, 0],
+          degrees: [0, 0, 0],
+          scale: [1, 1, 1],
+          look: BARE,
+          children: [],
+          holder: true,
+        }),
+    ],
+    [
+      RegExp(
+        String.raw`^(\w+)\.scale = Vector3\(1\.0 / ${NUMBER}, 1\.0 / ${NUMBER}, 1\.0 / ${NUMBER}\)$`
+      ),
+      (v, ...parts) => {
+        get(nodes, v).scale = three(parts).map((n) => 1 / n) as Vec3;
+      },
+    ],
+    [
       /^(\w+)\.mesh = (\w+)\.new\(\)$/,
       (v, mesh) => {
         if (!MESHES[mesh]) throw new UnreadableOutput(`the mesh ${mesh} is not known`);
-        get(nodes, v).mesh = MESHES[mesh];
+        const [shape, size] = MESHES[mesh];
+        get(nodes, v).mesh = [shape, [...size]];
       },
     ],
     [
@@ -121,6 +147,29 @@ export function readGodot(output: string): Reading {
         const node = get(nodes, v);
         if (node.mesh?.[0] !== 'plane') throw new UnreadableOutput(`${v} is given a plane's size`);
         node.mesh = ['plane', [Number(wide), 0, Number(deep)]];
+      },
+    ],
+    [
+      RegExp(
+        String.raw`^(\w+)\.mesh\.(height|radius|top_radius|inner_radius|outer_radius) = ${NUMBER}$`
+      ),
+      (v, what, number) => {
+        const { mesh } = get(nodes, v);
+        const n = Number(number);
+        if (what === 'height' && ['cylinder', 'cone', 'capsule'].includes(mesh?.[0] ?? '')) {
+          mesh![1][1] = n;
+        } else if (what === 'radius' && mesh?.[0] === 'capsule') {
+          mesh[1][0] = mesh[1][2] = 2 * n;
+        } else if (what === 'top_radius' && mesh?.[0] === 'cylinder' && n === 0) {
+          mesh[0] = 'cone';
+        } else if (what === 'inner_radius' && mesh?.[0] === 'torus') {
+          mesh[1][1] = mesh[1][0] / 2 - n;
+        } else if (what === 'outer_radius' && mesh?.[0] === 'torus') {
+          const inner = mesh[1][0] / 2 - mesh[1][1];
+          mesh[1] = [2 * n, n - inner, 2 * n];
+        } else {
+          throw new UnreadableOutput(`${v} is given a ${what} of ${number}`);
+        }
       },
     ],
     [/^var (\w+) = StandardMaterial3D\.new\(\)$/, (v) => make(materials, v, { ...BARE })],
@@ -158,6 +207,20 @@ export function readGodot(output: string): Reading {
       },
     ],
     [
+      /^(\w+)\.rotation_order = EULER_ORDER_XYZ$/,
+      (v) => {
+        get(nodes, v).yFirst = true;
+      },
+    ],
+    [
+      /^(\w+)\.mesh\.orientation = PlaneMesh\.FACE_Z$/,
+      (v) => {
+        const { mesh } = get(nodes, v);
+        if (mesh?.[0] !== 'plane') throw new UnreadableOutput(`${v} is stood up as a plane is`);
+        mesh[1] = [mesh[1][0], mesh[1][2], 0];
+      },
+    ],
+    [
       /^(\w+)\.add_child\((\w+)\)$/,
       (into, v) => {
         get(nodes, v);
@@ -178,8 +241,13 @@ export function readGodot(output: string): Reading {
 
   const reading: Reading = new Map();
   const visit = (outer: Placement) => (v: string) => {
-    const { mesh, name, position, degrees, scale, look, children } = get(nodes, v);
-    const own = within(outer, stretched({ axes: turned(degrees), middle: position }, scale));
+    const node = get(nodes, v);
+    const { mesh, name, position, degrees, yFirst = false, scale, look, children } = node;
+    const own = within(
+      outer,
+      stretched({ axes: turned(degrees, yFirst), middle: position }, scale)
+    );
+    if (node.holder && !mesh) return void children.forEach(visit(own));
     if (!mesh || name === undefined) throw new UnreadableOutput(`${v} has no mesh or no name`);
     if (reading.has(name)) throw new UnreadableOutput(`"${name}" is shown twice`);
     reading.set(name, { shape: mesh[0], placed: stretched(own, mesh[1]), ...look });

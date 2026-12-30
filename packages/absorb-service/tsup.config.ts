@@ -65,6 +65,7 @@ export default defineConfig([
       schema: 'src/schema.ts',
       'workers/parse-worker': 'src/engine/workers/parse-worker.ts',
       'workers/embedding-worker': 'src/engine/workers/embedding-worker.ts',
+      'workers/embedding-worker-online': 'src/engine/workers/embedding-worker-online.ts',
       'workers/WorkerPool': 'src/engine/workers/WorkerPool.ts',
     },
     dts: true,

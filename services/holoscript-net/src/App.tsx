@@ -312,17 +312,17 @@ export function HoloScriptLandingComponent() {
           <div className="mb-8 text-center">
             <h2 className="text-3xl md:text-4xl font-bold text-white mb-3">Use-case stories already live in the repo</h2>
             <p className="text-gray-400 max-w-3xl mx-auto">
-              The formats are easiest to understand when they carry a story: process in <code className="text-cyan-300">.hs</code>,
+              The formats are easiest to understand when they carry a story: process and
               behavior in <code className="text-purple-300">.hsplus</code>, and full-world intent in <code className="text-pink-300">.holo</code>.
             </p>
           </div>
           <div className="grid md:grid-cols-3 gap-5">
             {[
               {
-                format: '.hs',
+                format: '.hsplus',
                 title: 'Inventory sync pipeline',
                 body: 'A scheduled POS sync that reads products, maps fields, validates inventory, and updates storefront plus analytics sinks.',
-                href: 'https://github.com/brianonbased-dev/HoloScript/blob/main/examples/pipelines/inventory-sync.hs'
+                href: 'https://github.com/brianonbased-dev/HoloScript/blob/main/examples/pipelines/inventory-sync.hsplus'
               },
               {
                 format: '.hsplus',

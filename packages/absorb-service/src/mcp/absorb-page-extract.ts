@@ -4,21 +4,40 @@
  * without loading the full absorb scan pipeline.
  */
 
+import { parseHolo } from '@holoscript/core/parser/read';
+import { CodebaseGraph } from '../engine/CodebaseGraph';
 import {
   hasObservedPageExtractInput,
-  ingestObservedPage,
-  type IngestObservedPageResult,
+  normalizeObservedPageExtract,
+  OBSERVED_PAGE_EXTRACT_KIND,
+  observedPageToScanResult,
+  observedPageToSourceFiles,
+  type NormalizedObservedPage,
   type ObservedPageExtractInput,
-} from '../ingest/ingestObservedPage';
-import { setKnowledgeExtractionGraph } from './knowledge-extraction-tools';
+} from '../ingest/observed-page';
+
+/** The graph `absorb_extract_knowledge` reads. Kept here so that reading a page does not load that tool. */
+let activeGraph: CodebaseGraph | null = null;
+
+/**
+ * Set the active graph for knowledge extraction.
+ * Called by the absorb pipeline after building the graph.
+ */
+export function setKnowledgeExtractionGraph(graph: CodebaseGraph | null): void {
+  activeGraph = graph;
+}
+
+export function getActiveGraph(): CodebaseGraph | null {
+  return activeGraph;
+}
 
 export interface AbsorbPageExtractReceipt {
-  kind: IngestObservedPageResult['kind'];
+  kind: typeof OBSERVED_PAGE_EXTRACT_KIND;
   url: string;
   title: string;
   charCount: number;
   sha256: string;
-  source: IngestObservedPageResult['extract']['source'];
+  source: NormalizedObservedPage['source'];
   fetched: boolean;
   sourceFiles: string[];
   formatId: string;
@@ -56,25 +75,29 @@ export async function foldObservedPageIntoAbsorbArgs(
   }
 
   try {
-    const ingested = await ingestObservedPage(pageExtractInput);
-    setKnowledgeExtractionGraph(ingested.graph);
+    const extract = await normalizeObservedPageExtract(pageExtractInput);
+    const sourceFiles = observedPageToSourceFiles(extract);
+    const { errors } = parseHolo(sourceFiles[0].content, { locations: true, tolerant: true });
+    const graph = new CodebaseGraph();
+    graph.buildFromScanResult(observedPageToScanResult(extract));
+    setKnowledgeExtractionGraph(graph);
     return {
       ok: true,
       args: {
         ...args,
-        sourceFiles: ingested.sourceFiles,
+        sourceFiles,
       },
       pageExtract: {
-        kind: ingested.kind,
-        url: ingested.extract.url,
-        title: ingested.extract.title,
-        charCount: ingested.extract.charCount,
-        sha256: ingested.extract.sha256,
-        source: ingested.extract.source,
-        fetched: ingested.extract.fetched,
-        sourceFiles: ingested.sourceFiles.map((file) => file.path),
-        formatId: ingested.document.formatId,
-        holoPartial: ingested.holo.partial,
+        kind: OBSERVED_PAGE_EXTRACT_KIND,
+        url: extract.url,
+        title: extract.title,
+        charCount: extract.charCount,
+        sha256: extract.sha256,
+        source: extract.source,
+        fetched: extract.fetched,
+        sourceFiles: sourceFiles.map((file) => file.path),
+        formatId: 'markdown',
+        holoPartial: errors.length > 0,
       },
     };
   } catch (error) {

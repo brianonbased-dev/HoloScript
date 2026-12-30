@@ -129,4 +129,21 @@ describe('a living jar', () => {
   ])('%s is refused by name', (_what, starter, feed, file, wrong) => {
     expect(join(SCENE, starter, feed)).toMatchObject({ file, wrong: expect.stringContaining(wrong) });
   });
+  // 2026-12-30: main began to drop what a click does when it changes no look by itself. All of the jar's do so.
+  const clicks = (scene: string) => {
+    const joined = join(scene);
+    if (!joined || 'wrong' in joined) throw new Error(JSON.stringify(joined));
+    type Node = { id?: string; whenThen?: { on: string; does?: string }[]; whenThenLeftOut?: string[]; remembers?: unknown; children?: Node[] };
+    const all = (node: Node): Node[] => [node, ...(node.children ?? []).flatMap(all)];
+    const root = new SceneIRCompiler({ behavior: joined.behavior }).compileComposition(parseHolo(joined.holo).ast!) as unknown as Node;
+    return all(root).filter(({ whenThen, whenThenLeftOut, remembers }) => whenThen || whenThenLeftOut || remembers).map(({ id, whenThen, whenThenLeftOut, remembers }) => [id, whenThen?.map(({ does }) => does), whenThenLeftOut, remembers]);
+  };
+  it('every click of it is kept', () => {
+    expect(clicks(SCENE)).toEqual([['Lid', ['moveLid'], undefined, undefined], ['Flour', ['feed'], undefined, undefined], ['Clock', ['passTwoHours'], undefined, undefined]]);
+  });
+  it('only its file changes the state: a click that would do so by itself is named, not half done', () => {
+    const own = SCENE.replace('object "Flour" { geometry: "cube" on_click() { feed() } }', 'object "Flour" { geometry: "cube" state { hours: 1 } on_click() { if (state.hours == 1) { state.hours = 0  this.color = "red" } } }');
+    expect(own).not.toBe(SCENE);
+    expect(clicks(own)).toContainEqual(['Flour', undefined, ['click'], undefined]);
+  });
 });

@@ -12,15 +12,14 @@
  * outside `PHYSICAL_BOUNDS`; anything else outside its schema's range is a `warning` and the
  * scene still opens.
  *
+ * A plain `stays_at:` that is not true or false is a warning too: `stays_at: 400` would do nothing.
+ *
  * Only the range check is used. Unknown traits stay `HS1006` (a warning by the 2026-10-07 ruling
  * in strict/ERROR_CONTRACT.md), and unknown properties and type mismatches are not reported here:
  * many real files pass names, expressions and units where a schema expects a number, and the
  * contract keeps strict mode about garbage, not vocabulary.
  */
-import {
-  ConfabulationErrorCode,
-  ConfabulationValidator,
-} from '../compiler/identity/ConfabulationValidator';
+import { BUILT_IN_TRAIT_SCHEMAS, outOfRange } from '../compiler/identity/trait-schemas';
 import { collectTraitUses } from './KnownTraits';
 
 export const IMPOSSIBLE_VALUE_CODE = 'HS1014' as const;
@@ -32,6 +31,17 @@ export const IMPOSSIBLE_VALUE_CODE = 'HS1014' as const;
 export const PLAIN_PROPERTY_RANGES: Readonly<Record<string, string>> = Object.freeze({
   mass: 'physics',
 });
+
+/** Plain object properties that are so or not so, and what to write when one is given an amount. */
+const TRUE_OR_FALSE: ReadonlyMap<unknown, (value: unknown) => string> = new Map([
+  [
+    'stays_at',
+    (value: unknown) =>
+      typeof value === 'number'
+        ? `Write temperature: ${value} and stays_at: true.`
+        : 'Write stays_at: true, and how warm in temperature.',
+  ],
+]);
 
 const NOT_BELOW_ZERO = { min: 0 } as const;
 const FRACTION = { min: 0, max: 1 } as const;
@@ -102,7 +112,7 @@ export interface ImpossibleValueFinding {
   traitName: string;
   /** The property holding the value. */
   property: string;
-  value: number;
+  value: unknown;
   /** `trait` for `@t(p: v)`, `property` for a plain `p: v` on an object. */
   kind: 'trait' | 'property';
   /** For `kind: 'trait'`: this is the k-th written use of the trait's name in source order. */
@@ -113,21 +123,20 @@ export interface ImpossibleValueFinding {
   hint?: string;
 }
 
-let rangeValidator: ConfabulationValidator | undefined;
-function validator(): ConfabulationValidator {
-  // Built-in schemas only: they are the ones that declare min/max. The derived `.holo` schemas
-  // add names and enums but no ranges, so loading them changes nothing here.
-  rangeValidator ??= new ConfabulationValidator();
-  return rangeValidator;
+// Built-in schemas only: they are the ones that declare min/max. The derived `.holo` schemas
+// add names and enums but no ranges, so loading them changes nothing here.
+const SCHEMAS = new Map(BUILT_IN_TRAIT_SCHEMAS.map((schema) => [schema.name, schema]));
+
+function rangeProblems(traitName: string, props: Record<string, unknown>) {
+  const known = SCHEMAS.get(traitName)?.properties ?? [];
+  return Object.entries(props).flatMap(([name, value]) => {
+    const property = known.find((p) => p.name === name);
+    const problem = property && outOfRange(property, value, traitName);
+    return problem ? [{ ...problem, property }] : [];
+  });
 }
 
-function outOfRange(traitName: string, props: Record<string, unknown>) {
-  return validator()
-    .validateTraitProperties(traitName, props)
-    .errors.filter((e) => e.code === ConfabulationErrorCode.VALUE_OUT_OF_RANGE);
-}
-
-/** Every out-of-range number in `ast`, in source order of its trait or object. */
+/** Every out-of-range number in `ast`, and what should be true or false and is not, in source order of its trait or object. */
 export function checkImpossibleValues(ast: unknown): ImpossibleValueFinding[] {
   if (!ast || typeof ast !== 'object') return [];
   const findings: ImpossibleValueFinding[] = [];
@@ -143,9 +152,9 @@ export function checkImpossibleValues(ast: unknown): ImpossibleValueFinding[] {
       if (typeof value === 'number') numeric[key] = value;
     }
     if (Object.keys(numeric).length === 0) continue;
-    for (const e of outOfRange(use.name, numeric)) {
-      const traitName = e.traitName ?? use.name;
-      const property = e.propertyName ?? '';
+    for (const e of rangeProblems(use.name, numeric)) {
+      const traitName = use.name;
+      const property = e.property.name;
       const value = numeric[property] as number;
       findings.push({
         severity: severityOf(traitName, property, value),
@@ -171,10 +180,39 @@ export function checkImpossibleValues(ast: unknown): ImpossibleValueFinding[] {
       return;
     }
     const n = node as Record<string, unknown> & { loc?: { start?: unknown } };
+    // `.holo` keeps each property as a node, `.hsplus` all of an object's in one record.
+    const held = n.properties as Record<string, unknown> | undefined;
+    const said: [unknown, unknown][] =
+      n.type === 'ObjectProperty'
+        ? [[n.key, n.value]]
+        : held && typeof held === 'object' && !Array.isArray(held)
+          ? Object.entries(held)
+          : [];
+    for (const [key, value] of said) {
+      const hint = TRUE_OR_FALSE.get(key);
+      // Something worked out later (an object here) may still be true or false.
+      if (
+        !hint ||
+        typeof value === 'boolean' ||
+        (typeof value === 'object' && !Array.isArray(value))
+      )
+        continue;
+      findings.push({
+        severity: 'warning',
+        traitName: '',
+        property: String(key),
+        value,
+        kind: 'property',
+        useIndex: 0,
+        owner: n.type === 'ObjectProperty' ? owner : n,
+        message: `Property "${String(key)}" has value ${JSON.stringify(value)} but takes only true or false, so it does nothing (HS1014).`,
+        hint: hint(value),
+      });
+    }
     if (n.type === 'ObjectProperty' && typeof n.key === 'string' && typeof n.value === 'number') {
       const traitName = PLAIN_PROPERTY_RANGES[n.key];
       if (traitName) {
-        for (const e of outOfRange(traitName, { [n.key]: n.value })) {
+        for (const e of rangeProblems(traitName, { [n.key]: n.value })) {
           findings.push({
             severity: severityOf(traitName, n.key, n.value),
             traitName,
@@ -183,11 +221,7 @@ export function checkImpossibleValues(ast: unknown): ImpossibleValueFinding[] {
             kind: 'property',
             useIndex: 0,
             owner,
-            message: `Property "${n.key}" has value ${n.value} but minimum is ${
-              validator()
-                .getTraitSchema(traitName)
-                ?.properties.find((p) => p.name === n.key)?.min
-            } (HS1014).`,
+            message: `Property "${n.key}" has value ${n.value} but minimum is ${e.property.min} (HS1014).`,
             hint: e.suggestion,
           });
         }

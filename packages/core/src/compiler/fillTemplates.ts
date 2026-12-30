@@ -28,6 +28,23 @@ function over(base: unknown, own: unknown): unknown {
 /** A change to a part, without what it leaves unsaid. No parts means none of its own, or those there would be made over themselves. */
 const saying = (change: HoloObjectDecl) => ({ children: undefined, ...Object.fromEntries(Object.entries(change).filter(([key, value]) => value !== undefined && (key !== 'directives' || (value as unknown[]).length))) });
 
+/**
+ * Every object made with a template that is not here, told so, so that no target draws a box in its
+ * place. Only objects are looked into: a scene can hold much more than those.
+ */
+function nameMissing<T>(node: T, known: ReadonlyMap<string, unknown>): T {
+  let now = node as Block;
+  for (const key of ['objects', 'spatialGroups', 'groups', 'children']) {
+    const inside = now[key];
+    if (!Array.isArray(inside)) continue;
+    const told = inside.map((one) => (one && typeof one === 'object' ? nameMissing(one, known) : one));
+    if (told.some((one, i) => one !== inside[i])) now = { ...now, [key]: told };
+  }
+  const { template } = now;
+  if (typeof template === 'string' && Array.isArray(now.properties) && !known.has(template)) now = { ...now, notMadeFrom: template };
+  return now as T;
+}
+
 export function fillTemplates<T>(composition: T): T {
   const { templates, children, domainBlocks } = (composition ?? {}) as {
     templates?: HoloTemplate[];
@@ -37,7 +54,7 @@ export function fillTemplates<T>(composition: T): T {
   const list = (value: unknown) => (Array.isArray(value) ? value : []);
   const known = new Map<string, HoloTemplate>();
   for (const one of [...list(templates), ...list(children).filter(({ type }) => type === 'template')]) if (one.name) known.set(one.name, one);
-  if (!known.size) return composition;
+  if (!known.size) return nameMissing(composition, known);
   const materials = new Map(list(domainBlocks).filter(({ keyword }) => keyword === 'material').map(({ name, properties }) => [name, properties]));
   let filled = 0;
 
@@ -59,7 +76,11 @@ export function fillTemplates<T>(composition: T): T {
       ...made.map((part) => own.filter(({ name }) => name === part.name).reduce((now, change) => onto({ ...now, ...saying(change) }, now, list(now.children)), part)),
       ...own.filter(({ name }) => !made.some((part) => part.name === name)),
     ];
+    // An animation of its own takes the place of the template's of the same name.
+    const mine = list(obj.directives);
+    const animations = list(template.directives).filter(({ type, name }) => type === 'animation' && !mine.some((one) => one.type === type && one.name === name));
     const keptHandlers = handlersWithTemplate(obj.keptHandlers, template.keptHandlers);
+    const remembered = list(template.state?.properties).filter(({ key }) => !list(obj.state?.properties).some((one) => one.key === key));
     return {
       ...obj,
       // Its own come last: of two that say the same in other words, the later is followed.
@@ -71,7 +92,9 @@ export function fillTemplates<T>(composition: T): T {
         ...list(template.traits).filter(({ name }) => !traits.has(name)),
         ...list(obj.traits).map((trait) => (from.has(trait.name) ? { ...trait, config: over(from.get(trait.name).config, trait.config) } : trait)),
       ],
+      ...(animations.length && { directives: [...animations, ...mine] }),
       ...(parts.length && { children: parts }),
+      ...(remembered.length && { state: { type: 'State' as const, properties: [...remembered, ...list(obj.state?.properties)] } }),
       ...(keptHandlers && { keptHandlers: [...keptHandlers] }),
     };
   };
@@ -96,7 +119,7 @@ export function fillTemplates<T>(composition: T): T {
     return onto(node as unknown as HoloObjectDecl, template, walk(structuredClone(list(template.children)), [...inside, template.name]) as HoloObjectDecl[]);
   };
   const whole = walk(composition, []) as T;
-  if (whole === composition) return composition;
+  if (whole === composition) return nameMissing(composition, known);
   // Its parts now stand where it is used, and nowhere else.
-  return { ...whole, templates: list(templates).map(({ children: _parts, ...one }) => one) };
+  return { ...nameMissing(whole, known), templates: list(templates).map(({ children: _parts, ...one }) => one) };
 }

@@ -8,17 +8,30 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { ScenePanels } from './ScenePanels';
 import {
   parseHolo,
   parseHoloScriptPlus,
   type HoloComposition,
   type HoloEventHandler,
   type HoloObjectDecl,
+  type HoloPanel,
+  type HoloSpatialGroup,
+  type HoloTemplate,
   TraitCompositor,
   MATERIAL_PRESETS,
+  everyday,
   ownCall,
   type R3FMaterialProps,
 } from '@holoscript/core';
+import {
+  drawsNothing,
+  planeLiesFlat,
+  modelFile,
+  shapeName,
+  sizesItsParts,
+  takenBack,
+} from '@holoscript/core/compiler/scene-render-helpers';
 import { bridgeCoreEventBus, emit, on } from '../events.js';
 import { isVRCapable } from '../device.js';
 import { PhysicsWorld } from '../physics/PhysicsWorld';
@@ -47,6 +60,13 @@ import {
   ProximityTrait,
 } from '../traits/InteractionTraits';
 import { SceneMotionTrait, withSceneMotion } from '../traits/SceneMotionTrait';
+import {
+  animatedWord,
+  readSceneAnimation,
+  readSceneAnimations,
+  type SceneAnimation,
+} from '@holoscript/core/compiler/scene-render-helpers';
+import { SceneAnimationPlayer } from './SceneAnimationPlayer';
 import {
   BehaviorTreeTrait,
   EmotionTrait,
@@ -163,7 +183,6 @@ import {
   asASTNode,
   asModelExt,
   getModelName,
-  getVec3Component,
   type DynamicMaterialProps,
   type WindowWithHoloScript,
   type WindowWithModuleExports,
@@ -206,6 +225,7 @@ interface LoadedComposition {
   objects: ParsedObject[];
   imports: ModuleImport[];
   templates: Map<string, ParsedTemplate>;
+  panels?: HoloPanel[];
 }
 
 interface ModuleImport {
@@ -250,8 +270,12 @@ interface ParsedObject {
   metadata: Record<string, unknown>;
   /** Runtime properties bag for UI components and model configuration */
   properties?: Record<string, unknown>;
+  /** All that is written on it, with what its template says, for its steps and panels to use. */
+  written?: Record<string, unknown>;
   // Animation properties
   animation?: string;
+  /** Its animations: those that start by themselves, and those a step starts. */
+  animations?: SceneAnimation[];
   animationLoop?: boolean;
   skeleton?: string;
   // Patrol/movement properties
@@ -286,6 +310,22 @@ interface DirectiveState {
   gltf: unknown;
 }
 
+/** Turns a thing. The language's angles are degrees (docs/guides/objects.md), three.js wants radians. */
+function turn(thing: THREE.Object3D, rotation: ParsedObject['rotation']): void {
+  const { x, y, z } = rotation ?? {};
+  thing.rotation.set(
+    ...([x, y, z].map((n) => THREE.MathUtils.degToRad(n || 0)) as [number, number, number])
+  );
+}
+
+/** An angle as it was written: 45, not 45.00000000000001. */
+const inDegrees = (radians: number): number => Number(THREE.MathUtils.radToDeg(radians).toFixed(9));
+
+const saysNothing = (animation: string, id: string): void =>
+  console.warn(
+    `[HoloScript] The animation "${animation}" on "${id}" says nothing HoloScript can move`
+  );
+
 /** The names that lead to what every object shares, where a change would reach the page. */
 const SHARED_NAMES = new Set(['__proto__', 'constructor', 'prototype']);
 
@@ -295,6 +335,16 @@ function readKey(value: object, key: string): unknown {
   if (shared && !Object.prototype.hasOwnProperty.call(value, key)) return undefined;
   return (value as Record<string, unknown>)[key];
 }
+
+/** One step into a value: a key of an object, an item of a list, or the length of a text. */
+function readPart(value: unknown, key: string): unknown {
+  if (typeof value === 'string' && key === 'length') return value.length;
+  return isHolder(value) ? readKey(value, key) : undefined;
+}
+
+const isPlainObject = (value: unknown) => typeof value === 'object' && !Array.isArray(value);
+
+const isNoValue = (value: unknown) => value === undefined || value === null || Number.isNaN(value);
 
 /** Whether a value has places of its own inside it, as a list or an object does. */
 function isHolder(value: unknown): value is object {
@@ -332,6 +382,33 @@ function clickHandlers(owner: {
     ({ event }) => event === 'on_click' || event === 'onClick'
   );
   return found?.length ? found : undefined;
+}
+
+/**
+ * The steps of a thing that has a `state { on: false }` of its own: there `state.on` is that thing's,
+ * and not the scene's. Any other `state.` is the scene's, as everywhere.
+ */
+function withItsState<T>(steps: T, own: Record<string, unknown>): T {
+  const isOwn = (key: unknown) => typeof key === 'string' && Object.hasOwn(own, key);
+  const walk = (value: unknown): unknown => {
+    if (Array.isArray(value)) return value.map(walk);
+    if (!isHolder(value)) return value;
+    const step = Object.fromEntries(Object.entries(value).map(([key, one]) => [key, walk(one)]));
+    const { type, object, property, index, target } = step as Record<string, unknown>;
+    const from = object as { type?: string; name?: string } | undefined;
+    if (type === 'MemberExpression' && from?.type === 'Identifier' && from.name === 'state') {
+      if (!index && isOwn(property)) {
+        const self = { type: 'Identifier', name: 'this' };
+        step.object = { type, object: self, property: 'state', computed: false };
+      }
+    }
+    if (type === 'Assignment' && typeof target === 'string') {
+      const [root, key] = target.split('.');
+      if (root === 'state' && isOwn(key)) step.target = `this.${target}`;
+    }
+    return step;
+  };
+  return walk(steps) as T;
 }
 
 /**
@@ -388,6 +465,7 @@ function extractFromHoloAST(source: HoloComposition): LoadedComposition {
   // EXTRACT TEMPLATES FIRST (so objects can inherit from them)
   // ═══════════════════════════════════════════════════════════════════════════
   const templates = new Map<string, ParsedTemplate>();
+  const templateAsts = new Map<string, HoloTemplate>();
   for (const template of ast.templates || []) {
     const properties = new Map<string, unknown>();
     if (template.properties) {
@@ -413,6 +491,7 @@ function extractFromHoloAST(source: HoloComposition): LoadedComposition {
       };
     });
 
+    templateAsts.set(template.name, template);
     templates.set(template.name, {
       name: template.name,
       geometry,
@@ -427,12 +506,11 @@ function extractFromHoloAST(source: HoloComposition): LoadedComposition {
   // EXTRACT OBJECTS (inheriting from templates via "using" clause)
   // ═══════════════════════════════════════════════════════════════════════════
   const ownListeners: ActionDefinition[] = [];
-  const outermost = [
-    ...(ast.objects ?? []),
-    ...(ast.spatialGroups ?? []).flatMap(
-      (group: { objects?: HoloObjectDecl[] }) => group.objects ?? []
-    ),
+  const inGroup = (group: HoloSpatialGroup): HoloObjectDecl[] => [
+    ...(group.objects ?? []),
+    ...(group.groups ?? []).flatMap(inGroup),
   ];
+  const outermost = [...(ast.objects ?? []), ...(ast.spatialGroups ?? []).flatMap(inGroup)];
   // A name belongs to the outermost thing that has it. A thing inside another that finds its name
   // taken goes by both: `Lamp.Bulb`.
   const taken = new Set<string>(outermost.map(({ name }) => name));
@@ -461,15 +539,20 @@ function extractFromHoloAST(source: HoloComposition): LoadedComposition {
 
     const position = extractPosition(getProperty('position'));
     const scale = extractScale(getProperty('scale'));
+    const turned = getProperty('rotation');
+    const rotation = turned ? extractPosition(turned) : undefined;
 
     // Object color/geometry override template color/geometry
     const color = (getProperty('color') as string | undefined) || parentTemplate?.color;
     const geometry = (getProperty('geometry') as string | undefined) || parentTemplate?.geometry;
     const objType = getProperty('type') as string | undefined;
-    const model = getProperty('model') as string | undefined;
+    const model =
+      (getProperty('model') as string | undefined) ||
+      modelFile({ properties: [{ key: 'geometry', value: geometry }] });
 
     // Extract animation properties
-    const animation = getProperty('animation') as string | undefined;
+    const clip = getProperty('animation');
+    const animation = typeof clip === 'string' ? clip : undefined;
     const animationLoop = getProperty('animationLoop') as boolean | undefined;
     const skeleton = getProperty('skeleton') as string | undefined;
     const patrol = getProperty('patrol') as number[][] | undefined;
@@ -504,7 +587,20 @@ function extractFromHoloAST(source: HoloComposition): LoadedComposition {
         traitMap.set(t.name, t);
       }
     }
-    const allTraits = withSceneMotion(Array.from(traitMap.values()), getProperty);
+    const ownTraits = Array.from(traitMap.values());
+    // `@animated(animation: "pulse")` is `animate: "pulse"` written on the trait.
+    const word =
+      getProperty('animate') === undefined && animatedWord(traitMap.get('animated')?.config);
+    const allTraits = withSceneMotion(ownTraits, word ? (key) => word[key] : getProperty);
+    const animations = readSceneAnimations(obj, templateAsts.get(templateRef ?? ''), (name) =>
+      saysNothing(name, id)
+    );
+
+    const stateOf = (one: unknown) =>
+      (one as Pick<HoloObjectDecl, 'state'> | undefined)?.state?.properties ?? [];
+    const ownState = Object.fromEntries(
+      [...stateOf(parentTemplate), ...stateOf(obj)].map(({ key, value }) => [key, value])
+    );
 
     // `on_click() { ... }` inside the thing, or else inside what it is made with
     for (const handler of clickHandlers(obj as Parameters<typeof clickHandlers>[0]) ??
@@ -518,23 +614,41 @@ function extractFromHoloAST(source: HoloComposition): LoadedComposition {
         params: handler.parameters.length
           ? handler.parameters.map((parameter: { name: string }) => parameter.name)
           : ['event'],
-        body: handler.body,
+        body: withItsState(handler.body, ownState),
         self: id,
       });
     }
+
+    const written = structuredClone({
+      ...(Object.keys(ownState).length > 0 && { state: ownState }),
+      ...Object.fromEntries(parentTemplate?.properties ?? []),
+      ...Object.fromEntries((obj.properties ?? []).map(({ key, value }) => [key, value])),
+    }) as Record<string, unknown>;
+    const nothing = drawsNothing({
+      properties: Object.entries(written).map(([key, value]) => ({ key, value })),
+      children: obj.children,
+      notMadeFrom: parentTemplate ? undefined : templateRef,
+    });
 
     objects.push({
       id,
       name: obj.name,
       parent,
-      type: geometry || objType || 'box',
+      type: nothing
+        ? 'nothing'
+        : geometry ||
+          (typeof written.mesh === 'string' ? written.mesh : undefined) ||
+          objType ||
+          'box',
       position,
+      rotation,
       scale,
       color,
       model,
       traits: allTraits,
       metadata: {},
       animation,
+      animations,
       animationLoop,
       skeleton,
       patrol,
@@ -544,13 +658,44 @@ function extractFromHoloAST(source: HoloComposition): LoadedComposition {
       directiveLoop,
       reps,
       restTime,
+      written,
     });
 
     for (const child of obj.children ?? []) {
       addObject(child, freeName(child.name, id), id);
     }
   };
-  for (const obj of outermost) addObject(obj, obj.name);
+  for (const obj of ast.objects ?? []) addObject(obj, obj.name);
+
+  // A group shows nothing itself. It moves, turns and sizes what is in it.
+  const addGroup = (group: HoloSpatialGroup, parent?: string): void => {
+    const written = Object.fromEntries(
+      (group.properties ?? []).map(({ key, value }: { key: string; value: unknown }) => [
+        key,
+        value,
+      ])
+    );
+    const id = taken.has(group.name) ? freeName(group.name, parent ?? 'group') : group.name;
+    taken.add(id);
+    objects.push({
+      id,
+      name: group.name,
+      parent,
+      type: 'group',
+      position: extractPosition(written.position),
+      rotation: extractPosition(written.rotation),
+      scale: extractScale(written.scale),
+      traits: withSceneMotion([], (key) => written[key]),
+      animations: readSceneAnimations({ properties: group.properties }, null, (name) =>
+        saysNothing(name, group.name)
+      ),
+      metadata: {},
+      written: structuredClone(written),
+    });
+    for (const obj of group.objects ?? []) addObject(obj, obj.name, id);
+    for (const inner of group.groups ?? []) addGroup(inner, id);
+  };
+  for (const group of ast.spatialGroups ?? []) addGroup(group);
 
   // Extract imports
   const imports: ModuleImport[] = [];
@@ -573,6 +718,7 @@ function extractFromHoloAST(source: HoloComposition): LoadedComposition {
     logic: extractLogicFromAST(ast, ownListeners),
     imports,
     templates,
+    panels: ast.panels,
   };
 }
 
@@ -995,6 +1141,9 @@ class BrowserRuntime implements HoloScriptRuntime {
   /** How many calls run in one another at this moment. */
   private callsDeep = 0;
   private answersStopped = false;
+  private panels: ScenePanels | null = null;
+  /** Set while a panel's text is worked out: whether a value it needs was not there. */
+  private readout: { missing: boolean } | null = null;
   // Forwards core-bus traffic (where traits emit) onto this runtime's bus (where declared
   // hooks listen). Held so dispose can detach it.
   private unbridgeCoreBus: (() => void) | null = null;
@@ -1016,6 +1165,10 @@ class BrowserRuntime implements HoloScriptRuntime {
   private actionContext: ActionContext;
   private physicsWorld: PhysicsWorld;
   private traitSystem: TraitSystem;
+  private animations = new SceneAnimationPlayer(
+    (id) => this.objectMap.get(id),
+    (object, look, value) => this.updateObjectProperty(object, look, value)
+  );
   private traitCompositor: TraitCompositor;
   private inputManager: InputManager;
 
@@ -1269,6 +1422,7 @@ class BrowserRuntime implements HoloScriptRuntime {
 
       // Load the composition
       this.composition = loadComposition(source, fileType);
+      this.animations.clear();
       // Wire the declared lifecycle hooks to the bus. extractLogicFromAST collects them into
       // logic.eventHandlers; without this subscription an author's `on_memory_recalled { ... }`
       // parses and never runs. Detach first so a reload does not leave the old composition
@@ -1321,6 +1475,7 @@ class BrowserRuntime implements HoloScriptRuntime {
 
       // Build scene from world
       this.buildScene();
+      this.buildPanels();
 
       emit('runtime:loaded', { composition: this.composition });
     } catch (error) {
@@ -1474,6 +1629,9 @@ class BrowserRuntime implements HoloScriptRuntime {
     // Remove from DOM
     this.renderer.domElement.remove();
 
+    this.panels?.dispose();
+    this.panels = null;
+
     // Cleanup UI components
     this.uiComponents.forEach((component) => component.dispose());
     this.uiComponents.clear();
@@ -1605,6 +1763,35 @@ class BrowserRuntime implements HoloScriptRuntime {
     }
   }
 
+  /** Puts the scene's panels on the page, in place of those of the scene before. */
+  private buildPanels(): void {
+    this.panels?.dispose();
+    this.panels = null;
+    const panels = this.composition?.panels;
+    if (!panels?.length || typeof document === 'undefined') return;
+    const start = ({ event, parameters, body }: HoloEventHandler, value?: unknown) =>
+      this.runAction(
+        { name: event, params: parameters.map(({ name }: { name: string }) => name), body },
+        [value]
+      );
+    this.panels = new ScenePanels(this.config.container || document.body, panels, {
+      run: (steps, value) => void start(steps, value),
+      read: (steps) => {
+        const readout = (this.readout = { missing: false });
+        try {
+          const value = start(steps);
+          return readout.missing || isNoValue(value) || isPlainObject(value)
+            ? undefined
+            : String(value);
+        } catch {
+          return undefined;
+        } finally {
+          this.readout = null;
+        }
+      },
+    });
+  }
+
   /**
    * What a thing is put into: the thing it is inside, or the scene. While that one is still loading,
    * a stand-in with its place, turn and size.
@@ -1612,21 +1799,52 @@ class BrowserRuntime implements HoloScriptRuntime {
   private holderOf(obj: ParsedObject): THREE.Object3D {
     if (!obj.parent) return this.scene;
     const made = this.objectMap.get(obj.parent) ?? this.standIns.get(obj.parent);
-    if (made) return made;
+    if (made) return this.partsOf(made);
     const standIn = new THREE.Group();
     this.standIns.set(obj.parent, standIn);
     const parent = this.composition?.objects.find(({ id }) => id === obj.parent);
     if (parent) {
       const { position, rotation, scale } = parent;
       standIn.position.set(position?.x || 0, position?.y || 0, position?.z || 0);
-      standIn.rotation.set(rotation?.x || 0, rotation?.y || 0, rotation?.z || 0);
+      turn(standIn, rotation);
       standIn.scale.set(scale?.x || 1, scale?.y || 1, scale?.z || 1);
       standIn.userData = { holoObject: parent };
       this.holderOf(parent).add(standIn);
     } else {
       this.scene.add(standIn);
     }
-    return standIn;
+    return this.partsOf(standIn);
+  }
+
+  /**
+   * What the parts of a thing are put into. A part keeps its own size, so it is a holder in the thing
+   * that takes back the size the thing has at rest (core's SceneParts.ts). A group, and a thing that
+   * says `scale_parts: true`, holds them itself.
+   */
+  private partsOf(made: THREE.Object3D): THREE.Object3D {
+    const thing = made.userData.holoObject as ParsedObject | undefined;
+    if (!thing || thing.type === 'group' || sizesItsParts(thing.written?.scale_parts)) return made;
+    const own = made.children.find((child) => child.userData.holdsParts);
+    if (own) return own;
+    const holder = new THREE.Group();
+    holder.userData = { holdsParts: true };
+    this.takeBackSize(holder, thing.scale);
+    made.add(holder);
+    return holder;
+  }
+
+  private takeBackSize(
+    holder: THREE.Object3D,
+    { x, y, z }: { x: number; y: number; z: number }
+  ): void {
+    holder.scale.set(...takenBack([x || 1, y || 1, z || 1]));
+  }
+
+  /** A size that is set, and not grown into, is of the thing alone. */
+  private setProperty(thing: THREE.Object3D, look: string, value: unknown): void {
+    this.updateObjectProperty(thing, look, value);
+    const holder = thing.children.find((child) => child.userData.holdsParts);
+    if (look.startsWith('scale') && holder) this.takeBackSize(holder, thing.scale);
   }
 
   /** What waited in the stand-in goes into the thing itself, and from then on moves with it. */
@@ -1653,7 +1871,19 @@ class BrowserRuntime implements HoloScriptRuntime {
     for (const { id } of things) emit(`${id}.click`, event);
   };
 
+  /** As large as its `width` and `height` say, lying or standing (docs/guides/objects.md). */
+  private planeOf(written: Record<string, unknown>): THREE.BufferGeometry {
+    const [wide, high] = [written.width, written.height].map((n) =>
+      typeof n === 'number' ? n : 1
+    );
+    const plane = new THREE.PlaneGeometry(wide, high);
+    return planeLiesFlat(written) ? plane.rotateX(-Math.PI / 2) : plane;
+  }
+
   private createSceneObject(obj: ParsedObject): void {
+    for (const animation of obj.animations ?? []) {
+      if (animation.starts) this.animations.play(obj.id, animation);
+    }
     const type = obj.type;
 
     // Check for UI components
@@ -1668,19 +1898,52 @@ class BrowserRuntime implements HoloScriptRuntime {
       return;
     }
 
+    if (type === 'group') {
+      const group = new THREE.Group();
+      group.position.set(obj.position.x, obj.position.y, obj.position.z);
+      turn(group, obj.rotation);
+      group.scale.set(obj.scale.x, obj.scale.y, obj.scale.z);
+      group.name = obj.id;
+      group.userData = { holoObject: obj };
+      this.holderOf(obj).add(group);
+      this.objectMap.set(obj.id, group);
+      for (const { name, config } of obj.traits) this.traitSystem.apply(group, name, config);
+      return;
+    }
+
     // Create 3D object
     let geometry: THREE.BufferGeometry;
-    switch (type) {
+    const radius = typeof obj.written?.radius === 'number' ? obj.written.radius : 0.5;
+    switch (shapeName(type)) {
+      case 'nothing': // only what is in it is seen
+        geometry = new THREE.BufferGeometry();
+        break;
+      case 'tetrahedron':
+        geometry = new THREE.TetrahedronGeometry(radius);
+        break;
+      case 'octahedron':
+        geometry = new THREE.OctahedronGeometry(radius);
+        break;
+      case 'dodecahedron':
+        geometry = new THREE.DodecahedronGeometry(radius);
+        break;
+      case 'icosahedron':
+        geometry = new THREE.IcosahedronGeometry(radius);
+        break;
+      case 'circle':
+        geometry = new THREE.CircleGeometry(radius, 32);
+        break;
+      case 'ring':
+        geometry = new THREE.RingGeometry(0.3, 0.5, 32);
+        break;
       case 'sphere':
-      case 'orb':
         geometry = new THREE.SphereGeometry(0.5, 32, 32);
         break;
-      case 'box':
       case 'cube':
         geometry = new THREE.BoxGeometry(1, 1, 1);
         break;
       case 'plane':
-        geometry = new THREE.PlaneGeometry(1, 1);
+        geometry = this.planeOf(obj.written ?? {});
         break;
       case 'cylinder':
         geometry = new THREE.CylinderGeometry(0.5, 0.5, 1, 32);
@@ -1796,11 +2059,12 @@ class BrowserRuntime implements HoloScriptRuntime {
 
     // Position, rotation, scale
     mesh.position.set(obj.position.x, obj.position.y, obj.position.z);
-    mesh.rotation.set(obj.rotation?.x || 0, obj.rotation?.y || 0, obj.rotation?.z || 0);
+    turn(mesh, obj.rotation);
     mesh.scale.set(obj.scale?.x || 1, obj.scale?.y || 1, obj.scale?.z || 1);
 
     mesh.name = obj.id;
     mesh.userData = { holoObject: obj };
+    mesh.visible = obj.written?.visible !== false;
 
     this.holderOf(obj).add(mesh);
     this.objectMap.set(obj.id, mesh);
@@ -1847,14 +2111,10 @@ class BrowserRuntime implements HoloScriptRuntime {
 
         // Position, rotation, scale
         model.position.set(obj.position?.x || 0, obj.position?.y || 0, obj.position?.z || 0);
-        model.rotation.set(obj.rotation?.x || 0, obj.rotation?.y || 0, obj.rotation?.z || 0);
+        turn(model, obj.rotation);
 
-        const scale = obj.scale?.x || obj.scale || 1;
-        if (typeof scale === 'number') {
-          model.scale.set(scale, scale, scale);
-        } else {
-          model.scale.set(obj.scale?.x || 1, obj.scale?.y || 1, obj.scale?.z || 1);
-        }
+        model.scale.set(obj.scale?.x || 1, obj.scale?.y || 1, obj.scale?.z || 1);
+        model.visible = obj.written?.visible !== false;
 
         model.name = obj.id;
         model.userData = { holoObject: obj };
@@ -2786,7 +3046,7 @@ class BrowserRuntime implements HoloScriptRuntime {
     return (
       thing && {
         read: () => this.readObjectProperty(thing, inner),
-        write: (value) => this.updateObjectProperty(thing, inner, value),
+        write: (value) => this.setProperty(thing, inner, value),
       }
     );
   }
@@ -2849,7 +3109,7 @@ class BrowserRuntime implements HoloScriptRuntime {
     const name = this.nameOf(callee) ?? '';
     const dot = name.lastIndexOf('.');
     if (dot < 0 && !this.composition?.logic.actions.has(name)) {
-      const given = Object.hasOwn(context, name) ? context[name] : undefined;
+      const given = Object.hasOwn(context, name) ? context[name] : everyday(name);
       if (typeof given === 'function') {
         return given(
           ...((expr.arguments as unknown[]) ?? []).map((arg) =>
@@ -2892,6 +3152,10 @@ class BrowserRuntime implements HoloScriptRuntime {
       return run();
     } catch (error) {
       if (this.callsDeep > 1) throw error;
+      if (this.readout) {
+        this.readout.missing = true;
+        return undefined;
+      }
       const why = error instanceof Error ? error.message : String(error);
       console.error(`[HoloScript] '${name}' could not be done: ${why}`);
       return undefined;
@@ -3001,7 +3265,8 @@ class BrowserRuntime implements HoloScriptRuntime {
       return console[method](...args);
     }
 
-    console.warn('[HoloScript] Unknown method call:', obj, method);
+    if (this.readout) this.readout.missing = true;
+    else console.warn('[HoloScript] Unknown method call:', obj, method);
     return undefined;
   }
 
@@ -3059,7 +3324,7 @@ class BrowserRuntime implements HoloScriptRuntime {
         // Check context first, then state
         if (Object.hasOwn(context, name)) return context[name];
         if (Object.hasOwn(this.state, name)) return this.state[name];
-        return undefined;
+        return this.thingCalled(name, context) ? undefined : everyday(name);
 
       case 'MemberExpression':
         // `door.position.x`, where the scene has a door and nothing nearer has its name
@@ -3133,6 +3398,10 @@ class BrowserRuntime implements HoloScriptRuntime {
   }
 
   private evaluateBinaryOp(op: string, left: unknown, right: unknown): unknown {
+    // A panel that says "undefined m", or picks a word on a value that is not there, says too much.
+    if (this.readout && NEEDS_BOTH.has(op) && [left, right].some(isNoValue)) {
+      this.readout.missing = true;
+    }
     switch (op) {
       case '+':
         return (left as number) + (right as number);
@@ -3176,9 +3445,18 @@ class BrowserRuntime implements HoloScriptRuntime {
     if (part === 'visible') return obj.visible;
     if (LOOKS.has(propPath)) return this.readLook(obj, propPath);
     if ((part === 'position' || part === 'rotation') && /^[xyz]$/.test(axis ?? '')) {
-      return obj[part][axis as 'x' | 'y' | 'z'];
+      const now = obj[part][axis as 'x' | 'y' | 'z'];
+      return part === 'rotation' ? inDegrees(now) : now;
     }
-    return readKey(obj.userData, propPath);
+    if (propPath === 'position' || propPath === 'rotation') {
+      const { x, y, z } = obj[propPath];
+      return propPath === 'rotation' ? [x, y, z].map(inDegrees) : [x, y, z];
+    }
+    const changed = readKey(obj.userData, propPath);
+    if (changed !== undefined) return changed;
+    return propPath
+      .split('.')
+      .reduce(readPart, (obj.userData.holoObject as ParsedObject | undefined)?.written);
   }
 
   /** A colour reads as it was written, so `this.color == "#cc3333"` can ask for it. */
@@ -3187,6 +3465,10 @@ class BrowserRuntime implements HoloScriptRuntime {
     if (said !== undefined) return said;
     const written = look === 'color' ? (obj.userData.holoObject as ParsedObject)?.color : undefined;
     if (written !== undefined) return written;
+    return this.lookNow(obj, look);
+  }
+
+  private lookNow(obj: THREE.Object3D, look: string): unknown {
     const now = this.materialOf(obj)?.[look];
     return now instanceof THREE.Color ? `#${now.getHexString()}` : now;
   }
@@ -3211,14 +3493,23 @@ class BrowserRuntime implements HoloScriptRuntime {
     // Handle common 3D object properties
     const parts = propPath.split('.');
 
-    if (parts[0] === 'position') {
+    if (propPath === 'position' && isHolder(value)) {
+      const { x, y, z } = extractPosition(value);
+      obj.position.set(x, y, z);
+    } else if (propPath === 'rotation' && isHolder(value)) {
+      turn(obj, extractPosition(value));
+    } else if (propPath === 'scale' && isHolder(value)) {
+      const { x, y, z } = extractScale(value);
+      obj.scale.set(x, y, z);
+    } else if (parts[0] === 'position') {
       if (parts[1] === 'x') obj.position.x = value as number;
       else if (parts[1] === 'y') obj.position.y = value as number;
       else if (parts[1] === 'z') obj.position.z = value as number;
     } else if (parts[0] === 'rotation') {
-      if (parts[1] === 'x') obj.rotation.x = value as number;
-      else if (parts[1] === 'y') obj.rotation.y = value as number;
-      else if (parts[1] === 'z') obj.rotation.z = value as number;
+      const radians = THREE.MathUtils.degToRad(value as number);
+      if (parts[1] === 'x') obj.rotation.x = radians;
+      else if (parts[1] === 'y') obj.rotation.y = radians;
+      else if (parts[1] === 'z') obj.rotation.z = radians;
     } else if (parts[0] === 'scale') {
       const s = value as number;
       obj.scale.set(s, s, s);
@@ -3226,6 +3517,18 @@ class BrowserRuntime implements HoloScriptRuntime {
       obj.visible = Boolean(value);
     } else if (LOOKS.has(propPath)) {
       this.changeLook(obj, propPath, value);
+    }
+
+    // What is written on it in a block, `knob: { angle: 90 }`, changes in that block.
+    if (parts.length > 1) {
+      const last = parts.at(-1)!;
+      const block = parts
+        .slice(0, -1)
+        .reduce(readPart, (obj.userData.holoObject as ParsedObject | undefined)?.written);
+      if (isHolder(block)) {
+        (block as Record<string, unknown>)[last] = value;
+        return;
+      }
     }
 
     // Handle userData properties (like health, etc.)
@@ -3241,29 +3544,30 @@ class BrowserRuntime implements HoloScriptRuntime {
       return;
     }
 
-    // Simple linear animation - in production would use a tween library
-    const duration = (properties.duration as number) || 1000;
-    const property = properties.property as string;
-    const toValue = properties.to as number;
-
-    // Store animation on the object for the render loop to process
-    obj.userData.activeAnimations = obj.userData.activeAnimations || [];
-    obj.userData.activeAnimations.push({
-      property,
-      from: this.getPropertyValue(obj, property),
-      to: toValue,
-      duration,
-      startTime: performance.now(),
-      easing: properties.easing || 'linear',
-    });
+    const parsed = obj.userData.holoObject as ParsedObject | undefined;
+    // `animate "Door" { animation: "open" }` starts the block the door has.
+    const animation =
+      typeof properties.animation === 'string'
+        ? parsed?.animations?.find(({ name }) => name === properties.animation)
+        : readSceneAnimation(properties, (place) => this.nowAt(obj, place));
+    if (!animation) {
+      console.warn(`[HoloScript] The animation of "${targetId}" moves nothing HoloScript can move`);
+      return;
+    }
+    const still = parsed?.traits.some(({ name }) => name === 'motion_reduced');
+    // Someone who asked for less motion gets the end of it at once.
+    this.animations.play(
+      targetId,
+      still ? { ...animation, seconds: 0.001, delay: 0, runs: 1 } : animation
+    );
   }
 
-  private getPropertyValue(obj: THREE.Object3D, property: string): number {
-    const parts = property.split('.');
-    if (parts[0] === 'position') return getVec3Component(obj.position, parts[1]);
-    if (parts[0] === 'rotation') return getVec3Component(obj.rotation, parts[1]);
-    if (parts[0] === 'scale') return obj.scale.x;
-    return 0;
+  /** Where a thing is, or how it looks, at this moment, as a scene would write it. */
+  private nowAt(obj: THREE.Object3D, place: string): unknown {
+    if (place === 'position' || place === 'scale') return obj[place].toArray();
+    if (place === 'rotation')
+      return [obj.rotation.x, obj.rotation.y, obj.rotation.z].map(inDegrees);
+    return this.lookNow(obj, place);
   }
 
   private updateReactiveBindings(changedKey: string): void {
@@ -3589,6 +3893,7 @@ class BrowserRuntime implements HoloScriptRuntime {
   }
 
   public update(delta: number): void {
+    this.panels?.tick(performance.now());
     if (this.isPaused) return;
 
     // Update physics
@@ -3596,6 +3901,7 @@ class BrowserRuntime implements HoloScriptRuntime {
 
     // Update traits
     this.traitSystem.update(delta);
+    this.animations.update(delta);
 
     // Update input
     this.inputManager.update();
@@ -3756,6 +4062,9 @@ const MAX_LOOP_TURNS = 10000;
  * several of the page's own calls, and the page runs out of those before 1000.
  */
 const MAX_CALLS_DEEP = 250;
+
+/** What gives nothing true when one side of it is not there. */
+const NEEDS_BOTH = new Set('+ - * / % < > <= >='.split(' '));
 
 /** What a list does with a function. */
 const LIST_CALLS_WITH_FUNCTION = new Set(

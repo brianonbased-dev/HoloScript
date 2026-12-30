@@ -96,7 +96,11 @@ export function checkSameMeaning(
     for (const target of ['webgpu', 'godot'] as const) {
       const before = JSON.stringify([...shown[target]]);
       for (const written of still.values) {
-        const follows = besides(written).every((other) => {
+        const sides = shown[target].get(written.thing)?.placed.axes;
+        const follows = besides(written).every((other, i) => {
+          // The height of a plane is nothing, however it is scaled. Only a child would show it.
+          const isSize = Array.isArray(other) && ['scale', 'size'].includes(written.word);
+          if (isSize && !written.holds && sides && !Math.hypot(...sides[i])) return true;
           written.change(other);
           return JSON.stringify([...read(target)]) !== before;
         });

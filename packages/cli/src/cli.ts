@@ -32,6 +32,7 @@ import {
   holoCompositionToHeadlessAst,
   normalizeHeadlessSceneProperties,
 } from './holo-headless-world-projection';
+import { loadModels } from './scene-models';
 
 /**
  * Minimal structural shape for parse errors emitted by the various parsers
@@ -905,6 +906,7 @@ async function main(): Promise<void> {
               message: diagnostic.message,
               code: diagnostic.code,
               severity: diagnostic.severity,
+              suggestion: diagnostic.suggestion,
             })
           );
 
@@ -968,10 +970,11 @@ async function main(): Promise<void> {
           // `.hs` is what the Rust/WASM reader says it is (docs/FORMATS.md), so parse and
           // validate give one answer.
           const { validate_detailed: validateHsDetailed } = await import('@holoscript/wasm/node');
-          const result = JSON.parse(validateHsDetailed(content)) as {
-            valid: boolean;
-            errors: CliParseError[];
-          };
+          const { validateCanonicalSource } = await import('@holoscript/core');
+          const result = validateCanonicalSource(
+            { source: content, surface: 'hs' },
+            { validateHsDetailed }
+          );
           success = result.valid;
           errorList = result.errors;
         }
@@ -1050,6 +1053,7 @@ async function main(): Promise<void> {
             console.log(`\x1b[33m✓ Validation passed with ${errorList.length} warnings:\x1b[0m`);
             errorList.forEach((err) => {
               console.log(`  Line ${err.line}:${err.column}: ${err.message}`);
+              if (err.suggestion) console.log(`    ${err.suggestion}`);
             });
           } else {
             console.log(`\x1b[32m✓ Validation successful!\x1b[0m\n`);
@@ -1059,6 +1063,7 @@ async function main(): Promise<void> {
           console.error(`\x1b[31mValidation failed with ${errorList.length} errors:\x1b[0m`);
           errorList.forEach((err) => {
             console.error(`  Line ${err.line}:${err.column}: ${err.message}`);
+            if (err.suggestion) console.error(`    ${err.suggestion}`);
           });
           process.exit(1);
         }
@@ -1964,6 +1969,8 @@ async function main(): Promise<void> {
         'r3f',
         'playcanvas',
         'usd',
+        'glb',
+        'gltf',
         'usdz',
         '3dgs',
         'vrr',
@@ -2041,7 +2048,7 @@ async function main(): Promise<void> {
         const { compilePipelineSourceToNode } = await import('@holoscript/core/compiler/index');
         if (!isPipelineSource(content)) {
           console.error(
-            '\x1b[31mError: --target node currently expects a pipeline .hs source (pipeline "Name" { ... }).\x1b[0m'
+            '\x1b[31mError: --target node currently expects a pipeline (pipeline "Name" { ... }).\x1b[0m'
           );
           process.exit(1);
         }
@@ -2119,7 +2126,8 @@ async function main(): Promise<void> {
           const { parseHolo } = await import('@holoscript/core');
           const { lostCuts } = await import('@holoscript/core/compiler/index');
           const { ast: scene } = parseHolo(content);
-          for (const lost of scene ? lostCuts(scene, target) : []) process.stderr.write(`\x1b[33m⚠ ${lost}\x1b[0m\n`);
+          for (const lost of scene ? lostCuts(scene, target) : [])
+            process.stderr.write(`\x1b[33m⚠ ${lost}\x1b[0m\n`);
         }
 
         if (isHolo) {
@@ -2497,7 +2505,7 @@ async function main(): Promise<void> {
           }
 
           const { HoloCompositionParser } = await import('@holoscript/core');
-          const { USDZPipeline } = await import('@holoscript/core/compiler');
+          const { USDZPipeline, modelFiles } = await import('@holoscript/core/compiler');
           const compositionParser = new HoloCompositionParser();
           const parseResult = compositionParser.parse(content);
 
@@ -2508,7 +2516,11 @@ async function main(): Promise<void> {
           }
 
           console.log(`\x1b[2m[DEBUG] Compiling to USDZ package...\x1b[0m`);
-          const output = new USDZPipeline().generateUSDZ(parseResult.ast);
+          const modelData = loadModels(modelFiles(parseResult.ast), filePath, options.assets);
+          const pipeline = new USDZPipeline({ modelData });
+          const output = pipeline.generateUSDZ(parseResult.ast);
+          for (const warning of pipeline.warnings as string[])
+            console.error(`\x1b[33m⚠ ${warning}\x1b[0m`);
 
           console.log(`\x1b[32m✓ USDZ compilation successful!\x1b[0m`);
           console.log(`\x1b[2m  Objects: ${parseResult.ast.objects?.length || 0}\x1b[0m`);
@@ -2520,6 +2532,51 @@ async function main(): Promise<void> {
             console.log(`\x1b[32m✓ USDZ written to ${usdzPath}\x1b[0m`);
           } else {
             console.log(Buffer.from(output).toString('base64'));
+          }
+
+          process.exit(0);
+        }
+
+        // A glTF file, whole (.glb) or as text with its data beside it (.gltf)
+        if (target === 'glb' || target === 'gltf') {
+          if (!isHolo) {
+            console.error(`\x1b[31mError: glTF compilation requires .holo files.\x1b[0m`);
+            process.exit(1);
+          }
+
+          const { GLTFPipeline, HoloCompositionParser } = await import('@holoscript/core');
+          const { modelFiles } = await import('@holoscript/core/compiler');
+          const parseResult = new HoloCompositionParser().parse(content);
+
+          if (!parseResult.success || !parseResult.ast) {
+            console.error(`\x1b[31mError parsing for glTF:\x1b[0m`);
+            parseResult.errors.forEach((e: { message: string }) => console.error(`  ${e.message}`));
+            process.exit(1);
+          }
+
+          const asText = options.output ? /\.gltf$/i.test(options.output) : target === 'gltf';
+          const modelData = loadModels(modelFiles(parseResult.ast), filePath, options.assets);
+          const pipeline = new GLTFPipeline({ format: asText ? 'gltf' : 'glb', modelData });
+          const result = pipeline.compile(parseResult.ast, '');
+          for (const warning of result.warnings ?? []) console.error(`\x1b[33m⚠ ${warning}\x1b[0m`);
+
+          if (options.output && asText) {
+            const outputPath = path.resolve(options.output);
+            const binPath = outputPath.replace(/\.gltf$/i, '.bin');
+            const json = result.json as { buffers: { uri?: string }[] };
+            json.buffers[0].uri = encodeURIComponent(path.basename(binPath));
+            writeCompileOutputFile(outputPath, JSON.stringify(json, null, 2));
+            writeCompileOutputFile(binPath, result.buffer ?? new Uint8Array());
+            console.log(`\x1b[32m✓ glTF written to ${outputPath}\x1b[0m`);
+          } else if (options.output) {
+            const outputPath = path.resolve(options.output);
+            const glbPath = /\.glb$/i.test(outputPath) ? outputPath : outputPath + '.glb';
+            writeCompileOutputFile(glbPath, result.binary ?? new Uint8Array());
+            console.log(`\x1b[32m✓ GLB written to ${glbPath}\x1b[0m`);
+          } else if (result.binary) {
+            console.log(Buffer.from(result.binary).toString('base64'));
+          } else {
+            console.log(JSON.stringify(result.json ?? {}, null, 2));
           }
 
           process.exit(0);
@@ -3346,9 +3403,8 @@ ${browserJs}
           }
 
           const { HoloCompositionParser } = await import('@holoscript/core');
-          const { SceneIRCompiler, emitSceneIRTsx, emitSceneWindowTsx } = await import(
-            '@holoscript/core/compiler'
-          );
+          const { SceneIRCompiler, emitSceneIRTsx, emitSceneWindowTsx } =
+            await import('@holoscript/core/compiler');
           const compositionParser = new HoloCompositionParser();
           const parseResult = compositionParser.parse(content);
 
@@ -3385,7 +3441,8 @@ ${browserJs}
             const tsx = emitSceneWindowTsx(output, {
               sourcePath,
               componentName: parseResult.ast.name ?? 'SceneWindow',
-              background: typeof backgroundProp?.value === 'string' ? backgroundProp.value : undefined,
+              background:
+                typeof backgroundProp?.value === 'string' ? backgroundProp.value : undefined,
             });
             if (options.output) {
               const outputPath = path.resolve(options.output);
@@ -5954,6 +6011,7 @@ async function watchFile(options: ReturnType<typeof parseArgs>): Promise<void> {
         console.log('\x1b[31mParse errors:\x1b[0m');
         parseResult.errors.forEach((err) => {
           console.log(`  Line ${err.line}:${err.column}: ${err.message}`);
+          if (err.suggestion) console.log(`    ${err.suggestion}`);
         });
         return;
       }

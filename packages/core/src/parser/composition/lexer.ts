@@ -7,6 +7,7 @@
  * @version 1.0.0
  */
 
+import { lostAfter } from '../lostAfterNumber';
 import { type EmbeddedSource, type Token, type TokenType, KEYWORDS } from './tokens';
 
 export { HoloLexer };
@@ -334,8 +335,10 @@ class HoloLexer {
           default:
             value += escaped;
         }
+        this.countLine();
         this.advance();
       } else {
+        this.countLine();
         value += this.advance();
       }
     }
@@ -398,6 +401,13 @@ class HoloLexer {
     this.tokens.push({ type: 'STRING', value, line, column, unended: true });
   }
 
+  /** Counts the line that the character here ends, in a text that keeps it. */
+  private countLine(): void {
+    if (this.current() !== '\n') return;
+    this.line++;
+    this.column = 0;
+  }
+
   /** Advances over one character, and counts the line it may end, which is `\n` on Windows too. */
   private advanceLine(): string {
     if (this.current() === '\r' && this.peek(1) === '\n') this.advance();
@@ -451,6 +461,8 @@ class HoloLexer {
 
   private readNumber(): void {
     const startCol = this.column;
+    // The digits of a colour (#00e5ff) or of a trait's name (@2d_canvas) are no number.
+    const inWord = this.pos > 0 && '#@'.includes(this.source[this.pos - 1]);
     let value = '';
     if (this.current() === '-') {
       value += this.advance();
@@ -464,12 +476,29 @@ class HoloLexer {
         value += this.advance();
       }
     }
+    if (!inWord && /[eE]/.test(this.current())) {
+      const signed = /[+-]/.test(this.peek(1)) ? 2 : 1;
+      if (this.isDigit(this.peek(signed))) {
+        for (let i = 0; i < signed; i++) value += this.advance();
+        while (this.isDigit(this.current())) value += this.advance();
+      }
+    }
+    const refused = inWord ? undefined : this.refuseAfter(value);
     this.tokens.push({
       type: 'NUMBER',
       value,
       line: this.line,
       column: startCol,
+      ...(refused && { refused }),
     });
+  }
+
+  /** Reads over what stands after a number and would be lost, and says so. */
+  private refuseAfter(number: string): Token['refused'] {
+    const lost = lostAfter(this.source, this.pos, number);
+    if (!lost) return undefined;
+    for (let i = 0; i < lost.after.length; i++) this.advance();
+    return lost;
   }
 
   private readIdentifier(): void {

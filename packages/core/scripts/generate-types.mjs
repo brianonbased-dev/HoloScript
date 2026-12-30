@@ -671,6 +671,7 @@ export interface HoloComposition extends ASTNode {
   state?: any;
   templates: any[];
   objects: any[];
+  panels?: HoloPanel[];
   spatialGroups: any[];
   lights: any[];
   effects?: any;
@@ -701,6 +702,15 @@ export interface HoloTemplate extends ASTNode {
   type: 'Template';
   name: string;
   properties: any[];
+}
+
+export interface HoloPanel extends ASTNode {
+  type: 'Panel';
+  kind: string;
+  label: string;
+  properties: Array<{ key: string; value: any }>;
+  handlers: HoloEventHandler[];
+  parts: HoloPanel[];
 }
 
 export interface HoloObjectDecl extends ASTNode {
@@ -1070,6 +1080,9 @@ export interface GLTFPipelineOptions {
   embedTextures?: boolean;
   generator?: string;
   copyright?: string;
+  textureData?: Record<string, Uint8Array>;
+  /** The 3D models the scene names, by the name it gives them. */
+  modelData?: Record<string, Uint8Array>;
 }
 
 export interface GLTFExportResult {
@@ -1077,6 +1090,7 @@ export interface GLTFExportResult {
   json?: object;
   buffer?: Uint8Array;
   stats: GLTFExportStats;
+  warnings?: string[];
 }
 
 export interface GLTFExportStats {
@@ -1139,6 +1153,8 @@ export interface USDZPipelineOptions {
   exportMaterials?: boolean;
   defaultMaterial?: string;
   textureData?: Record<string, Uint8Array>;
+  /** The 3D models the scene names, by the name it gives them. */
+  modelData?: Record<string, Uint8Array>;
 }
 
 export interface USDMaterial {
@@ -1197,6 +1213,7 @@ export class USDZPipeline {
   constructor(options?: USDZPipelineOptions);
   generateUSDA(composition: HoloComposition): string;
   generateUSDZ(composition: HoloComposition): Uint8Array;
+  warnings: string[];
 }
 
 export function generateUSDA(composition: HoloComposition, options?: USDZPipelineOptions): string;
@@ -4766,10 +4783,20 @@ export class HoloScriptRuntime {
   execute(ast: any, context?: any): Promise<any>;
   executeProgram(nodes: ASTNode[], depth?: number): Promise<ExecutionResult[]>;
   getContext(): RuntimeContext;
+  executeHoloProgram(statements: any[], scope?: any): Promise<ExecutionResult[]>;
+  registerFunction(name: string, handler: (args: any[]) => any): void;
   registerTrait(name: string, handler: unknown): void;
+  setKeyLender(lender: KeyLender | null): void;
   startVisualizationServer(port?: number): void;
   reset(): void;
 }
+
+// --- key-loan: what a host gives setKeyLender, so a \`borrow\` can run ---
+export function takesKey<Host extends Function>(host: Host): Host;
+export type LoanEnd = 'finished' | 'returned' | 'failed' | 'revoked';
+export interface KeyLoan { use(operation: string): string; end(how: LoanEnd): void | Promise<void>; }
+export interface KeyLoanRequest { readonly ref: string; readonly operations: readonly string[]; readonly seconds: number; }
+export interface KeyLender { lend(request: KeyLoanRequest): Promise<KeyLoan>; revoke?(ref: string): void | Promise<void>; }
 
 export interface RuntimeContext { [key: string]: any; }
 export interface RuntimeOptions { [key: string]: any; }
@@ -6651,8 +6678,10 @@ export function filterCompositionForPlatform(composition: any, platform: string)
 export function matchesPlatformConstraint(constraint: any, target: CompilePlatformTarget): boolean;
 export function normalizePlatformName(name: string): string;
 
-export class USDZPipeline { [key: string]: any; }
+export class USDZPipeline { constructor(options?: USDZPipelineOptions); [key: string]: any; }
 export interface USDZPipelineOptions { [key: string]: any; }
+export function modelFile(thing: { properties?: unknown }): string | undefined;
+export function modelFiles(scene: object): string[];
 
 export interface QuantumAtom {
   symbol: string;
@@ -7786,6 +7815,8 @@ export declare function ownCall(
   value: unknown,
   key: string
 ): ((...args: unknown[]) => unknown) | undefined;
+/** \`Math.floor\`, \`Date.now\`, \`round\`: the helper a program may use by that name, or undefined. */
+export declare function everyday(name: string): unknown;
 `;
 
 const finalMainDTS =

@@ -91,6 +91,8 @@ export interface HoloComposition extends HoloNode {
   audio: HoloAudio[];
   zones: HoloZone[];
   ui?: HoloUI;
+  /** The panels of every `ui Name { panel "..." { ... } }`, inside the composition or after it. */
+  panels?: HoloPanel[];
   transitions: HoloTransition[];
   conditionals: HoloConditionalBlock[];
   iterators: HoloForEachBlock[];
@@ -268,6 +270,18 @@ export interface HoloUIProperty extends HoloNode {
   type: 'UIProperty';
   key: string;
   value: HoloValue;
+}
+
+/** One panel on the screen, or a part of one: `slider "Speed" { min: 0  onChange: (v) => { ... } }`. */
+export interface HoloPanel extends HoloNode {
+  type: 'Panel';
+  /** `panel`, `section`, `text`, `button`, `slider`, `checkbox`, `dropdown` or `color_picker`. */
+  kind: string;
+  label: string;
+  properties: HoloUIProperty[];
+  /** What it runs, under its own word: `onChange`, `onClick`, or `value` for a text that is worked out. */
+  handlers: HoloEventHandler[];
+  parts: HoloPanel[];
 }
 
 // =============================================================================
@@ -535,6 +549,7 @@ export type HoloStatement =
   | HoloAnimateStatement
   | HoloOnErrorStatement
   | HoloBorrowStatement
+  | HoloRevokeStatement
   | HoloExpressionStatement;
 
 export interface HoloWhileStatement extends HoloNode {
@@ -556,6 +571,16 @@ export interface HoloBorrowStatement extends HoloNode {
   operations: string[];
   until?: HoloExpression;
   body: HoloStatement[];
+}
+
+/**
+ * `revoke key` gives a borrowed key back before its block ends. `revoke "vault:NAME"` takes that key back
+ * from every loan of it. validation/RevokeCheck.ts (HS1019) says what it has to mean.
+ */
+export interface HoloRevokeStatement extends HoloNode {
+  type: 'RevokeStatement';
+  /** The name of a borrowed key, or a pointer to a key. */
+  target: HoloExpression;
 }
 
 export interface HoloOnErrorStatement extends HoloNode {

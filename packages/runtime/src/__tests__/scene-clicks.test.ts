@@ -195,6 +195,42 @@ it('on_click inside a thing changes that thing, and back', async () => {
   expect([colour(), thing('Ball').scale.x]).toEqual(['cc3333', 4]);
 });
 
+it('a thing remembers for itself, from its own state', async () => {
+  const lamp = (name: string, x: number, steps: string, state = 'state { on: false }') =>
+    `object "${name}" { geometry: "cube"\nposition: [${x}, 0, 0]\n${state}\non_click() { ${steps} } }`;
+  const flip = 'state.on = !state.on\nif (state.on) { this.scale = 2 } else { this.scale = 1 }';
+  await world(`${lamp('A', -3, flip)}\n${lamp('B', 0, flip)}
+    ${lamp('C', 3, 'A.state.on = true\nstate.n = 7\nthis.scale = A.state.on ? 3 : 4', '')}`);
+  const sizes = () => ['A', 'B', 'C'].map((name) => thing(name).scale.x);
+  click(-3, 0);
+  expect(sizes()).toEqual([2, 1, 1]);
+  click(0, 0);
+  expect(sizes()).toEqual([2, 2, 1]);
+  click(-3, 0);
+  expect(sizes()).toEqual([1, 2, 1]);
+  click(3, 0);
+  expect(sizes()).toEqual([1, 2, 3]);
+  // Its own state is on now, so the next click is off.
+  click(-3, 0);
+  expect(sizes()).toEqual([1, 2, 3]);
+  // `n` is no thing's, so it is the scene's.
+  expect(runtime.getState()).toMatchObject({ n: 7 });
+  expect(runtime.getState()).not.toHaveProperty('on');
+});
+
+it('two made with one template each remember for themselves, from where they say', async () => {
+  await world(`template "Lamp" { geometry: "cube"\nstate { on: true }
+      on_click() { this.state.on = !this.state.on\nthis.scale = this.state.on ? 2 : 3 } }
+    object "A" using "Lamp" { position: [-2, 0, 0] }
+    object "B" using "Lamp" { position: [2, 0, 0]\nstate { on: false } }`);
+  click(-2, 0);
+  expect([thing('A').scale.x, thing('B').scale.x]).toEqual([3, 1]);
+  click(2, 0);
+  expect([thing('A').scale.x, thing('B').scale.x]).toEqual([3, 2]);
+  click(2, 0);
+  expect([thing('A').scale.x, thing('B').scale.x]).toEqual([3, 3]);
+});
+
 it('on_click can change another thing, and its shine and how much it lets through', async () => {
   await world(`${BALL}\nobject "Button" { geometry: "cube"
     onClick() { Ball.emissive = "#ffee88"
@@ -230,17 +266,24 @@ it('this is no thing in steps that belong to none', async () => {
   expect(said).toHaveBeenCalledTimes(1);
 });
 
-it('a thing inside another moves, turns and grows with it, however deep', async () => {
+/** Right inside it: in the holder its parts are in. */
+const isIn = (part: string, whole: string) => thing(part).parent?.parent === thing(whole);
+
+it.each([
+  ['', [2, 1, 0]],
+  ['scale_parts: true', [3, 2, 0]],
+])('a thing inside another moves and turns with it, however deep. %s', async (words, where) => {
   await world(`object "A" { geometry: "cube"
     position: [1, 0, 0]
     scale: 2
+    ${words}
     object "B" { geometry: "cube"
       position: [1, 0, 0]
       object "C" { geometry: "cube"
         position: [0, 1, 0] } } }`);
   const at = thing('C').getWorldPosition(new THREE.Vector3());
-  expect(at.toArray()).toEqual([3, 2, 0]);
-  expect(thing('C').parent).toBe(thing('B'));
+  expect(at.toArray()).toEqual(where);
+  expect(isIn('C', 'B')).toBe(true);
 });
 
 it('two parts with one name are two things, and each does its own steps', async () => {
@@ -263,8 +306,8 @@ it('two parts with one name are two things, and each does its own steps', async 
 it('a name belongs to the outermost thing that has it', async () => {
   await world(`object "Box" { geometry: "cube"
     object "Ball" { geometry: "cube" } }\n${BALL}`);
-  expect(thing('Ball').parent).not.toBe(thing('Box'));
-  expect(thing('Box.Ball').parent).toBe(thing('Box'));
+  expect(isIn('Ball', 'Box')).toBe(false);
+  expect(isIn('Box.Ball', 'Box')).toBe(true);
 });
 
 it('what is inside a model waits in its place while the model loads', async () => {

@@ -15,8 +15,9 @@ import type { AssetMaturity } from '../traits/DraftTrait';
 import type { SceneControlsSaid } from './SceneControlWords';
 import type { SceneWay } from './SceneWays';
 import type { ScenePlaceWord } from './ScenePlaces';
-import type { SceneMoment, SceneReaction } from './SceneReactions';
 import type { SceneBehavior, SceneStateValues } from './SceneState';
+import type { SceneAnimation } from './SceneAnimation';
+import type { SceneMoment, ScenePlay, SceneReaction } from './SceneReactions';
 
 export type { AssetMaturity } from '../traits/DraftTrait';
 
@@ -52,6 +53,14 @@ export interface SceneIRNode {
   state?: SceneStateValues;
   /** On a whole scene: what its `.hsplus` and `.hs` files say (SceneFiles.ts). Absent without any. */
   behavior?: SceneBehavior;
+  /** What its reactions remember from one to the next, as it is at first: its `state { … }`. Absent when nothing. */
+  remembers?: Record<string, string | number | boolean | number[]>;
+  /** The animations it has: those that play, and those that wait for a click (SceneAnimation.ts). Absent when none. */
+  animations?: SceneAnimation[];
+  /** The names of those that cannot play, or that nothing starts. Absent when none. */
+  animationsLeftOut?: string[];
+  /** In a window: the animations clicks have started, oldest first (SceneReactions.ts). */
+  plays?: readonly ScenePlay[];
   /** Words for where it stands that were not followed (ScenePlaces.ts). Absent when none. */
   placeLeftOut?: ScenePlaceWord[];
   /** How many of its cuts could not be made (CutShape.ts). Absent when none. */

@@ -11,7 +11,7 @@
 // SOURCE LOCATION
 // =============================================================================
 
-import type { ProvenanceContext } from '../compiler/traits/ProvenanceSemiring';
+import type { ProvenanceContext } from '../types/base';
 
 export interface SourceLocation {
   line: number;
@@ -107,6 +107,8 @@ export interface HoloComposition extends HoloNode {
   /** Declarative world blocks (environment / physics container). */
   worlds?: HoloWorld[];
   ui?: HoloUI;
+  /** The panels of every `ui Name { panel "..." { ... } }`, inside the composition or after it. */
+  panels?: HoloPanel[];
   transitions: HoloTransition[];
   conditionals: HoloConditionalBlock[];
   iterators: HoloForEachBlock[];
@@ -712,6 +714,18 @@ export interface HoloUIProperty extends HoloNode {
   value: HoloValue;
 }
 
+/** One panel on the screen, or a part of one: `slider "Speed" { min: 0  onChange: (v) => { ... } }`. */
+export interface HoloPanel extends HoloNode {
+  type: 'Panel';
+  /** `panel`, `section`, `text`, `button`, `slider`, `checkbox`, `dropdown` or `color_picker`. */
+  kind: string;
+  label: string;
+  properties: HoloUIProperty[];
+  /** What it runs, under its own word: `onChange`, `onClick`, or `value` for a text that is worked out. */
+  handlers: HoloEventHandler[];
+  parts: HoloPanel[];
+}
+
 // =============================================================================
 // TRANSITION (scene-to-scene navigation effects)
 // =============================================================================
@@ -830,6 +844,8 @@ export interface HoloObjectDecl extends HoloNode {
   template?: string; // "using" clause
   /** It changes a part this template does not have, so there is nothing of it to see. */
   notAPartOf?: string;
+  /** The template it is made with is not in the scene. Written by fillTemplates. */
+  notMadeFrom?: string;
   properties: HoloObjectProperty[];
   state?: HoloState;
   traits: HoloObjectTrait[];
@@ -1011,6 +1027,7 @@ export type HoloStatement =
   | HoloAnimateStatement
   | HoloOnErrorStatement
   | HoloBorrowStatement
+  | HoloRevokeStatement
   | HoloExpressionStatement;
 
 export interface HoloWhileStatement extends HoloNode {
@@ -1032,6 +1049,16 @@ export interface HoloBorrowStatement extends HoloNode {
   operations: string[];
   until?: HoloExpression;
   body: HoloStatement[];
+}
+
+/**
+ * `revoke key` gives a borrowed key back before its block ends. `revoke "vault:NAME"` takes that key back
+ * from every loan of it. validation/RevokeCheck.ts (HS1019) says what it has to mean.
+ */
+export interface HoloRevokeStatement extends HoloNode {
+  type: 'RevokeStatement';
+  /** The name of a borrowed key, or a pointer to a key. */
+  target: HoloExpression;
 }
 
 export interface HoloOnErrorStatement extends HoloNode {

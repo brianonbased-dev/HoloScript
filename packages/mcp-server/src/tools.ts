@@ -128,7 +128,7 @@ export const coreTools: Tool[] = [
   {
     name: 'parse_pipeline',
     description:
-      'Parse a .hs pipeline definition into a structured pipeline AST (sources, transforms, filters, sinks).',
+      'Parse a pipeline definition (.hsplus or .holo) into a structured pipeline AST (sources, transforms, filters, sinks).',
     inputSchema: {
       type: 'object',
       properties: {
@@ -142,7 +142,8 @@ export const coreTools: Tool[] = [
   },
   {
     name: 'compile_pipeline',
-    description: 'Compile a .hs pipeline into a runnable Node.js ESM module (index.mjs).',
+    description:
+      'Compile a pipeline (.hsplus or .holo) into a runnable Node.js ESM module (index.mjs).',
     inputSchema: {
       type: 'object',
       properties: {

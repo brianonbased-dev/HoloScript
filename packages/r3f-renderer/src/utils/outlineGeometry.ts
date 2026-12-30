@@ -63,7 +63,7 @@ extend({ HoloOutlineGeometry, HoloCrystalGeometry });
 
 /** How a gear's own words are drawn. Without any it is the plain gear it always was. */
 export function gearGeometry(size: number, { teeth, toothList, height }: Record<string, unknown>): ReactElement {
-  const said = toothList ?? (typeof teeth === 'number' && teeth > 4 ? teeth : 0);
+  const said = toothList ?? (Number.isInteger(teeth) && (teeth as number) > 4 && (teeth as number) <= 1000 ? teeth : 0);
   return createElement('holoOutlineGeometry', { args: said || height ? ['gear', size, said, height] : ['gear', size] });
 }
 

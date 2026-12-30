@@ -18,12 +18,15 @@
  * is written inside a wheel) move as one piece, so neither drives the other.
  *
  * `teeth` is a number of equal teeth, or a list: each tooth's length compared with the others, never a size.
+ * A wheel that drives, is driven or is caught needs from 5 to 1,000 of them. Any other wheel is only looked at:
+ * its teeth stop no scene, and if they can't be drawn it is the plain gear it always was.
  * `beats_done` and `beats_remaining` are how many times a part has gone, and still can.
  *
  * Everything is worked out from the one count of beats, so no part can keep a time of its own. Turns
  * are kept as whole numbers, so nothing is lost in a week. Teeth are counted, not pressed on.
  * Browser-safe and pure.
  */
+import { everyStep } from './SceneReactions';
 import { SHOWS } from './SceneState';
 import type { SceneIRNode as AnyNode } from './scene-ir-types';
 
@@ -88,12 +91,12 @@ const isWheel = ({ props }: SceneIRNode): boolean => props?.hsType === 'gear' &&
 const teethOf = (node: SceneIRNode): number => (isWheel(node) && !Array.isArray(node.props.teeth) ? node.props.teeth : 0);
 /** Its teeth one by one, equal or not. */
 const listOf = (node: SceneIRNode): number[] => (teethOf(node) ? Array(teethOf(node)).fill(1) : node.props.teeth);
-/** Reads what a wheel says of its teeth. */
-function settleTeeth(node: SceneIRNode): void {
+/** Reads what a wheel says of its teeth, and whether that can work. */
+function settleTeeth(node: SceneIRNode): boolean {
   const { teeth } = node.props;
   const fine = Array.isArray(teeth) ? teeth.length > 1 && teeth.length <= 1000 && teeth.every((one) => one > 0 && Number.isFinite(one)) : Number.isInteger(teeth) && teeth > 4 && teeth <= 1000;
-  if (!fine) throw new Unworkable(node.id!, `"${node.id}" needs from 5 to 1,000 teeth, or a list of how long each is`);
-  if (Array.isArray(teeth)) node.props.toothList = toothList(teeth);
+  if (fine && Array.isArray(teeth)) node.props.toothList = toothList(teeth);
+  return fine;
 }
 const roundOf = ({ props }: SceneIRNode): number => (props.hsType === 'cylinder' ? (props.radius ?? props.size / 2) : 0);
 const massOf = (node: SceneIRNode): number =>
@@ -110,9 +113,12 @@ export function settleWorks(root: SceneIRNode): void {
     }
   };
   meet(root);
-  all.filter(isWheel).forEach(settleTeeth);
+  const odd = all.filter((node) => isWheel(node) && !settleTeeth(node));
   const drivers = all.filter(({ props }) => typeof props?.drives === 'string');
   if (!drivers.length) return;
+  const named = new Set(all.flatMap(({ props }) => [props?.drives, props?.catches]));
+  const unfit = odd.find(({ id, props }) => props.drives !== undefined || named.has(id));
+  if (unfit) throw new Unworkable(unfit.id!, `"${unfit.id}" needs from 5 to 1,000 teeth, or a list of how long each is`);
 
   /** The thing that a part names after `word`. */
   const other = (node: SceneIRNode, word: 'drives' | 'catches' | 'strikes'): SceneIRNode | undefined => {
@@ -245,10 +251,10 @@ export function settleWorks(root: SceneIRNode): void {
  * that can come to look or stand different by itself: one that follows the state, moves, or that a click changes.
  */
 function settlePieces(all: SceneIRNode[], around: Map<SceneIRNode, SceneIRNode>): void {
-  const changed = new Set(all.flatMap(({ id, whenThen = [] }) => whenThen.flatMap(({ then }) => then.map(({ of }) => (of === 'this' ? id : of)))));
+  const changed = new Set(all.flatMap(({ id, whenThen = [] }) => whenThen.flatMap(({ then }) => [...everyStep(then)].map((step) => ('of' in step && step.of !== 'this' ? step.of : id)))));
   for (const node of all) {
-    const { id, props = {}, bound = {} } = node;
-    const still = !changed.has(id) && !props.animate && !props.keyframes && props.visible !== false && !SHOWS.some((word) => bound[word]);
+    const { id, props = {}, bound = {}, animations } = node;
+    const still = !changed.has(id) && !animations && !props.animate && !props.keyframes && props.visible !== false && !SHOWS.some((word) => bound[word]);
     if (still && (props.works || around.get(node)?.props?.onePiece)) props.onePiece = true;
   }
 }

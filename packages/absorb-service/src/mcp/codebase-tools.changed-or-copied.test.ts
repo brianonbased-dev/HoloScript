@@ -9,11 +9,13 @@ import * as path from 'path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { handleCodebaseTool, resetCodebaseToolStateForTests } from './codebase-tools';
 import { describeGraphUnavailable } from './graph-rag-prerequisite';
+import { runAsCaller } from './upload-owner';
 import { handleGraphRagTool } from './graph-rag-tools';
 
 type Reply = {
   error?: string;
   hint?: string;
+  verdict?: string;
   localProblem?: string;
   graphUnavailableReceipt?: { reason: string };
   results: Array<{ file: string; alsoIn?: string[]; alsoInOmitted?: number }>;
@@ -160,15 +162,17 @@ it.each([{}, { rootDir: true }])('never names files that a caller sent in (%o)',
     outputFormat: 'graph',
     ...('rootDir' in where && { rootDir: repo }),
   });
-  // The first reply judges the graph in memory, and drops it; the rest judge the saved one.
+  // The first round has the files in memory, the second has not. Their sender may see them.
+  const somebodyElse = { principal: 'somebody else', mayNameFolders: false };
   for (let round = 0; round < 2; round++) {
-    for (const reply of [
+    const replies = await runAsCaller(somebodyElse, async () => [
       (await handleCodebaseTool('holo_query_codebase', {
         queryType: 'find',
         symbolName: 'secretPlan',
       })) as Reply,
       await search('what is the secret plan'),
-    ]) {
+    ]);
+    for (const reply of replies) {
       expect(reply.error).toContain('holo_absorb_repo');
       expect(reply.error).not.toMatch(/plan\.ts|gone|no longer matches/);
     }
@@ -222,6 +226,62 @@ it('says which name of the question the project never uses, and shows the rest o
   expect((await search(question, { includeWeak: true })).results[0].file).toBe('src/retry.ts');
   const known = await search('what delay does wait_before_retry use after a failed attempt');
   expect(known.results[0].file).toBe('src/retry.ts');
+});
+
+it('tells "not here" from "not found" when nothing is shown', async () => {
+  write('src/queue.ts', "import { Client } from 'aiozebra';\nexport const client = Client;\n");
+  commit();
+  await absorb();
+  const no = await search('How does it send items to Kafka?');
+  expect(no).toMatchObject({ results: [], verdict: 'not here' });
+  expect(no.hint).toContain('uses the name Kafka (files over 1 MB');
+  // Everyday words are no names: the project may say it another way.
+  const miss = await search('how does it send items to kafka');
+  expect(miss).toMatchObject({ results: [], verdict: 'not found' });
+  expect(miss.hint).toContain('not a no');
+  expect(miss.hint).toContain('items or kafka (files over 1 MB');
+  // A capital that only starts the sentence, or a tool any project may use, is no name.
+  for (const question of ['Bicycles go where in summer?', 'does this work on Github or not'])
+    expect((await search(question)).verdict, question).toBe('not found');
+  // Part of another word is not "nowhere".
+  const part = await search('How are Zebra stripes painted at night?');
+  expect(part.verdict).toBe('not found');
+  expect(part.hint).not.toContain('Zebra');
+});
+
+it('never says "not here" of a name that stands inside a longer one', async () => {
+  write('src/bridge.ts', 'export function useKafkaBridge() { return 1; }\n');
+  write('src/handler.ts', 'export class PulsarStreamHandler {}\n');
+  write('src/glued.ts', 'export const aiorabbit_bridge = 1;\nexport const mynatsqueue = 2;\n');
+  commit();
+  await absorb();
+  const asked = {
+    KafkaBridge: 'use',
+    PulsarStream: 'Handler',
+    kafka_bridge: 'use',
+    rabbit_bridge: 'aio',
+    NatsQueue: 'my',
+  };
+  for (const name of Object.keys(asked)) {
+    const reply = await search(`How does ${name} retry at night?`);
+    expect(reply.verdict, name).not.toBe('not here');
+    expect(reply.hint ?? '', name).not.toContain('No indexed file uses the name');
+  }
+  // All its words are here, but never side by side: that is another name.
+  const no = await search('How does KafkaHandler retry at night?');
+  expect(no).toMatchObject({ results: [], verdict: 'not here' });
+});
+
+it('adds the missing name to results that may be about something else', async () => {
+  commit();
+  await absorb();
+  const plain = await search(QUESTION);
+  expect(plain.results.length).toBeGreaterThan(0);
+  expect(plain).not.toHaveProperty('verdict');
+  expect(plain.hint ?? '').not.toContain('name');
+  const named = await search(`${QUESTION.replace(/\?$/, '')} in Kafka?`);
+  expect(named.results[0].file).toBe('src/retry.ts');
+  expect(named.hint).toContain('uses the name Kafka');
 });
 
 it('notices a new commit however git keeps its branches', async () => {

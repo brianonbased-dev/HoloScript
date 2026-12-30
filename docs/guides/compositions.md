@@ -187,7 +187,7 @@ object "ObjectName" {
 
   // Transform
   position: [x, y, z]
-  rotation: [x, y, z]       // Euler degrees
+  rotation: [x, y, z]       // Degrees: about z first, then y, then x
   scale: 1.0                // Uniform
   scale: [x, y, z]          // Non-uniform
 

@@ -17,8 +17,8 @@ The simplest mental model:
 | Extension | Purpose                    | Parser                | Best For                                                          |
 | --------- | -------------------------- | --------------------- | ----------------------------------------------------------------- |
 | `.holo`   | Whole-system composition   | HoloCompositionParser | Programs spanning environments, targets, services, and embodiment |
-| `.hsplus` | Typed behavior and effects | HoloScriptPlusParser  | Agent logic, traits, reactive state, resource policies            |
-| `.hs`     | Logic and processes        | PipelineParser        | Headless logic; pipelines are the strongest current lane          |
+| `.hsplus` | Typed behavior and effects | HoloScriptPlusParser  | Agent logic, traits, reactive state, data pipelines               |
+| `.hs`     | Deterministic typed logic  | Rust/WASM reader      | Policy and decisions that must come out the same every run        |
 
 ## Story-First Examples
 
@@ -26,7 +26,7 @@ These examples are useful when explaining HoloScript to someone who has not lear
 
 | If the user says...                                   | Show this file                                                                                                                                                                                           | Why it lands                                                                                                                                   |
 | ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| "I need to keep two business systems in sync."        | [`examples/pipelines/inventory-sync.hs`](https://github.com/brianonbased-dev/HoloScript/blob/main/examples/pipelines/inventory-sync.hs)                                                                  | The file reads like a scheduled job: source, transform, filter, validate, sink.                                                                |
+| "I need to keep two business systems in sync."        | [`examples/pipelines/inventory-sync.hsplus`](https://github.com/brianonbased-dev/HoloScript/blob/main/examples/pipelines/inventory-sync.hsplus)                                                          | The file reads like a scheduled job: source, transform, filter, validate, sink.                                                                |
 | "I want a scene that becomes interactive over time."  | [`examples/three-format-showcase/smart-gallery.hsplus`](https://github.com/brianonbased-dev/HoloScript/blob/main/examples/three-format-showcase/smart-gallery.hsplus)                                    | The same gallery gains templates, state, tap behavior, grabbable sculptures, and audio.                                                        |
 | "I have sensors and want a live operational display." | [`examples/iot/holotwin-smart-farm.holo`](https://github.com/brianonbased-dev/HoloScript/blob/main/examples/iot/holotwin-smart-farm.holo)                                                                | MQTT sensors drive visible 3D state in a digital twin.                                                                                         |
 | "I need simulation, agents, and robotics together."   | [`examples/novel-use-cases/05-robot-training-metaverse.holo`](https://github.com/brianonbased-dev/HoloScript/blob/main/examples/novel-use-cases/05-robot-training-metaverse.holo) (aspirational grammar) | One composition ties training, feedback, agents, and robotics targets into a product story; track parser status in the examples health matrix. |
@@ -41,10 +41,10 @@ Start with the use case, then show the format. The syntax makes more sense after
 | Complete game levels            | `.holo`   | Templates, spatial groups, environment     |
 | VR interactions, reactive state | `.hsplus` | @trait decorators, event handlers          |
 | Agent behaviors, behavior trees | `.hsplus` | State machines, networking                 |
-| Inventory sync from POS         | `.hs`     | source → transform → sink                  |
-| Social media monitoring         | `.hs`     | Multi-source merge, LLM classify, branch   |
-| Deploy health monitoring        | `.hs`     | HTTP checks → alert routing                |
-| Knowledge compression           | `.hs`     | Filesystem source → LLM extract → MCP sink |
+| Inventory sync from POS         | `.hsplus` | source → transform → sink                  |
+| Social media monitoring         | `.hsplus` | Multi-source merge, LLM classify, branch   |
+| Deploy health monitoring        | `.hsplus` | HTTP checks → alert routing                |
+| Knowledge compression           | `.hsplus` | Filesystem source → LLM extract → MCP sink |
 
 ## Format Boundaries (Enforced)
 
@@ -60,8 +60,8 @@ Use .holo for spatial compositions or .hsplus for behaviors.
 
 | Concept          | .hs | .hsplus | .holo       |
 | ---------------- | --- | ------- | ----------- |
-| pipeline         | ✅  | ❌      | ✅ (inline) |
-| source/sink      | ✅  | ❌      | ✅ (inline) |
+| pipeline         | ❌  | ✅      | ✅ (inline) |
+| source/sink      | ❌  | ✅      | ✅ (inline) |
 | @trait           | ❌  | ✅      | ✅          |
 | environment      | ❌  | ❌      | ✅          |
 | spatial_group    | ❌  | ❌      | ✅          |
@@ -72,11 +72,11 @@ Use .holo for spatial compositions or .hsplus for behaviors.
 
 ---
 
-## .hs — Data Pipelines
+## Data Pipelines (in .hsplus and .holo)
 
-Declarative data flow definitions. Describe **what** data goes where — the compiler decides **how** (Node.js, Python, Lambda, etc.).
+A pipeline is a construct, not a format of its own: it goes in a `.hsplus` or `.holo` file, and `holoscript validate` refuses it in a `.hs` one ([FORMATS.md](https://github.com/brianonbased-dev/HoloScript/blob/main/docs/FORMATS.md)). Declarative data flow definitions. Describe **what** data goes where — the compiler decides **how** (Node.js, Python, Lambda, etc.).
 
-```hs
+```hsplus
 pipeline "InventorySync" {
   schedule: "*/5 * * * *"
   timeout: 30s
@@ -135,7 +135,7 @@ pipeline "InventorySync" {
 | `docker`     | Dockerfile + entrypoint with crond   |
 | `kubernetes` | CronJob YAML manifest                |
 
-### When to Use .hs
+### When to Use a Pipeline
 
 - API sync jobs (POS → storefront)
 - Social media monitoring and triage
@@ -309,19 +309,19 @@ composition "Dispensary" {
 
 ## Format Comparison
 
-| Feature          | .hs (Pipelines)      | .hsplus (Behaviors)        | .holo (Worlds)             |
-| ---------------- | -------------------- | -------------------------- | -------------------------- |
-| Mental model     | Logic and processes  | Typed behavior and effects | Whole-system composition   |
-| Root block       | `pipeline "Name" {}` | (none)                     | `composition "Name" {}`    |
-| Objects          | `object Cube {}`     | `composition name {}`      | `object "name" {}`         |
-| Data source/sink | ✅                   | ❌                         | ✅ (inline pipeline)       |
-| VR Traits        | ❌                   | `@grabbable`               | `@grabbable`               |
-| Reactive State   | ❌                   | `@state {}`                | `state {}`                 |
-| Templates        | ❌                   | ❌                         | `template "Name" {}`       |
-| Environment      | ❌                   | ❌                         | `environment {}`           |
-| Spatial Groups   | ❌                   | ❌                         | `spatial_group {}`         |
-| Logic Block      | ❌                   | ❌                         | `logic {}`                 |
-| Compiles to      | Node, Python, Lambda | Registered spatial targets | Registered spatial targets |
+| Feature          | .hs (Logic)         | .hsplus (Behaviors)                                          | .holo (Worlds)             |
+| ---------------- | ------------------- | ------------------------------------------------------------ | -------------------------- |
+| Mental model     | Deterministic logic | Typed behavior and effects                                   | Whole-system composition   |
+| Root block       | (none)              | (none), or `pipeline "Name" {}`                              | `composition "Name" {}`    |
+| Objects          | `object Cube {}`    | `composition name {}`                                        | `object "name" {}`         |
+| Data source/sink | ❌                  | ✅ (pipeline)                                                | ✅ (inline pipeline)       |
+| VR Traits        | ❌                  | `@grabbable`                                                 | `@grabbable`               |
+| Reactive State   | ❌                  | `@state {}`                                                  | `state {}`                 |
+| Templates        | ❌                  | ❌                                                           | `template "Name" {}`       |
+| Environment      | ❌                  | ❌                                                           | `environment {}`           |
+| Spatial Groups   | ❌                  | ❌                                                           | `spatial_group {}`         |
+| Logic Block      | ❌                  | ❌                                                           | `logic {}`                 |
+| Compiles to      | Native, VM          | Registered spatial targets; a pipeline: Node, Python, Lambda | Registered spatial targets |
 
 ---
 
@@ -336,7 +336,7 @@ Client: "I need a dispensary with real-time inventory"
 Brittney generates:
   storefront.holo    → 3D storefront scene + inline inventory pipeline
   agent-greeter.hsplus → NPC greeter with behavior tree
-  analytics-sync.hs  → Nightly sales data → analytics dashboard
+  analytics-sync.hsplus → Nightly sales data → analytics dashboard
 
 All compile from HoloScript to whatever runtime the target needs.
 
@@ -359,7 +359,7 @@ The core parser APIs are built using Tree-Sitter and are available under `@holos
   - Returns `ParseResult` holding the AST for compositions and an array of `errors`. If `options.tolerant` is true, parses partial trees gracefully.
 - **HoloScriptPlusParser** (for `.hsplus`)
   - `parse(source: string): ParseResult`
-- **PipelineParser** (for `.hs`)
+- **PipelineParser** (for a `pipeline` in `.hsplus` and `.holo`)
   - `parse(source: string): ParseResult`
 
 For full typing, consult the JSDoc references in `packages/core/src/parser/` module.
@@ -373,7 +373,7 @@ When `parser.parse()` returns an AST it may also include an `errors[]` array con
 | Error                                              | Common Cause                                                                | Resolution                                    |
 | -------------------------------------------------- | --------------------------------------------------------------------------- | --------------------------------------------- |
 | `SyntaxError: Unexpected '{'`                      | Missing keyword like `object` or property value assignments lacking quotes. | Check line for missing directives.            |
-| `SyntaxError: 'environment' not valid in pipeline` | Using `.holo` elements inside `.hs` files.                                  | File type mismatch; switch to `.holo`.        |
+| `SyntaxError: 'environment' not valid in pipeline` | Using scene words inside a pipeline.                                        | Put the scene in a `.holo` file.              |
 | `Error: Unknown trait '@behavior_tree'`            | Missing imports or unregistered extension trait.                            | Import library providing trait via `@import`. |
 
 ---
@@ -395,6 +395,6 @@ When `parser.parse()` returns an AST it may also include an `errors[]` array con
 | -------------------- | ---------------- | ------------------ |
 | `generate_scene`     | Natural language | `.holo`            |
 | `generate_object`    | Natural language | `.hsplus`          |
-| `parse_pipeline`     | `.hs` source     | Pipeline AST       |
-| `compile_pipeline`   | `.hs` source     | Node.js / Python   |
+| `parse_pipeline`     | Pipeline source  | Pipeline AST       |
+| `compile_pipeline`   | Pipeline source  | Node.js / Python   |
 | `compile_holoscript` | Any format       | Registered targets |

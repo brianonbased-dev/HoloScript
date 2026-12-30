@@ -24,6 +24,7 @@ async function askOllama(
 }
 
 connectOnlineParts({
+  embeddingWorker: 'embedding-worker-online',
   writeAnswer: askOllama,
   embeddingProviders: {
     xenova: async (opts) => {

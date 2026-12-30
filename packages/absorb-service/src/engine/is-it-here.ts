@@ -13,8 +13,10 @@ import { splitCase } from './HybridRetrieval';
 export interface ProjectWords {
   files: number;
   holding(word: string): number;
-  /** The files that may use a name: they hold all its words, or the name run together as one. */
+  /** The files that may use a name: words of theirs hold all its words, or the name as one. */
   filesNaming?(name: string): string[];
+  /** Whether any word of the project holds this part: `kafka` is in `aiokafka`. */
+  hasPart?(part: string): boolean;
 }
 
 export interface Passage {
@@ -42,14 +44,29 @@ export function exactNames(query: string): string[] {
   );
 }
 
-/** Finds a name however it is written: `last_failed`, `last-failed` and `lastFailed` are one. */
+/** The words of a question that carry it, as written; a capital inside the sentence makes a name. */
+export function askedWords(query: string): Array<{ word: string; root: string; isName: boolean }> {
+  return [...query.matchAll(/(?<![\p{L}\d_./-])[a-z][a-z\d]{2,}(?![\p{L}\d_-]|[./]\w)/giu)].flatMap(
+    ({ 0: word, index }) => {
+      const [root, ...others] = subjectWords(word);
+      if (!root || others.length > 0) return [];
+      const isFirst = /(?:^|[.?!:]\s)\W*$/.test(query.slice(0, index));
+      const isName = (/^[A-Z][a-z]/.test(word) && !isFirst) || /^[A-Z][A-Z\d]+$/.test(word);
+      return [{ word, root, isName: isName && !EVERYDAY.test(word) }];
+    }
+  );
+}
+
+/**
+ * Finds a name however it is written: `last_failed`, `last-failed` and `lastFailed` are one.
+ * Inside a longer name counts too: a project with `useKafkaBridge` does speak of KafkaBridge.
+ */
 export function nameFinder(name: string): (text: string) => boolean {
   const parts = splitCase(name)
     .split(/[^a-z\d]+/)
     .filter(Boolean);
-  const written = new RegExp(`(?<![a-z\\d])${parts.join('[^a-z\\d]{0,3}')}(?![a-z\\d])`, 'i');
-  const joined = new RegExp(`(?<![a-z\\d])${parts.join('')}(?![a-z\\d])`, 'i');
-  return (text) => written.test(text) || joined.test(text);
+  const written = new RegExp(parts.join('[^a-z\\d]{0,3}'), 'i');
+  return (text) => written.test(text);
 }
 
 /** What each sign adds; a perfect match reaches 2.7. Set on practice questions about 13 projects. */

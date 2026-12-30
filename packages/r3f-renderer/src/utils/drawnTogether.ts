@@ -32,10 +32,10 @@ function looksText(surface: Material, but = ''): string {
   return JSON.stringify(looks.map(([word, value]) => [word, value?.isTexture ? value.uuid : value])); // a picture by its name: written out it is all of its dots
 }
 
-/** One solid surface, not see-through (those are drawn from far to near) and not turned inside out by its size. */
-function canShare({ isMesh, userData, material, geometry, matrixWorld }: Mesh): boolean {
+/** One solid surface, not see-through (those are drawn from far to near), not so hot it glows, and not turned inside out by its size. */
+function canShare({ isMesh, userData, material, geometry, matrixWorld, visible: shown }: Mesh): boolean {
   const { type, transparent, visible } = (material ?? {}) as Material;
-  return isMesh && !!userData.body && type === 'MeshPhysicalMaterial' && visible && !transparent && !!geometry.getAttribute('position') && matrixWorld.determinant() > 0;
+  return isMesh && shown && !!userData.body && !userData.changesLook && type === 'MeshPhysicalMaterial' && visible && !transparent && !(material as Material).userData.glows && !!geometry.getAttribute('position') && matrixWorld.determinant() > 0;
 }
 
 interface Alike {
@@ -48,7 +48,7 @@ interface Alike {
 /** How a part of one piece looks but for its colour. Null for one with a picture on it, which a joined shape has no place for. */
 function finish(part: Mesh): string | null {
   const pictured = Object.entries(part.material).some(([word, value]) => value?.isTexture && word !== 'envMap');
-  if (pictured || !canShare(part) || !part.geometry.getAttribute('normal')) return null;
+  if (pictured || part.userData.left !== undefined || !canShare(part) || !part.geometry.getAttribute('normal')) return null;
   return [part.castShadow, part.receiveShadow, looksText(part.material as Material, 'color')].join();
 }
 
@@ -99,7 +99,7 @@ export class DrawnTogether {
 
   /** Before every picture: each is where its thing is. One that began to look different is drawn by itself again. */
   private follow(): void {
-    if (this.all.some(({ things }) => things.some(({ thing, surface }) => thing.material !== surface || surface.transparent))) this.gather();
+    if (this.all.some(({ things, holder }) => things.some(({ thing, surface }) => (holder && thing.userData.left !== undefined) || thing.material !== surface || !thing.visible || surface.transparent || surface.userData.glows || thing.userData.changesLook))) this.gather();
     else this.place();
   }
 

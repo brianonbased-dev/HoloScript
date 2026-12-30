@@ -12,19 +12,27 @@
 import { Tool } from '@modelcontextprotocol/sdk/types.js';
 import type { SearchResult } from '../engine/EmbeddingIndex';
 import { matchingLines } from '../engine/code-lines';
-import { placesByHouse, tooLittleToJudge, unknownName } from '../engine/house-search';
+import {
+  type FittingFunction,
+  missingWords,
+  placesByHouse,
+  tooLittleToJudge,
+  unknownName,
+} from '../engine/house-search';
 import type { ProjectWords } from '../engine/is-it-here';
 import type { Place } from '../engine/telling-lines';
 import { languageModelFolder, placesByMeaning } from '../engine/meaning';
 import type { TextChunk } from '../engine/types';
 import type { HybridSearchOptions, SymbolSearchIndex } from '../engine/SearchIndex';
 import type { GraphRAGEngine } from '../engine/GraphRAGEngine';
+import { uploadBelongsToCaller } from './upload-owner';
 import { GraphSelectionManager } from '../engine/visualization/GraphSelectionManager';
 import {
   createHoloGraphHoloEmbedSearchIndexFromManifest,
   DEFAULT_HOLOGRAPH_HOLOEMBED_STUDENT_SHA256,
   resolveDefaultHoloGraphHoloEmbedManifestPath,
 } from '../engine/HoloGraphHoloEmbedManifest';
+import { functionsIn } from '../engine/functions';
 import {
   ABSORB_EMBEDDING_INDEX_ERROR,
   ABSORB_GRAPH_RAG_ENGINE_ERROR,
@@ -71,7 +79,7 @@ export const graphSearchTools: Tool[] = [
         includeWeak: {
           type: 'boolean',
           description:
-            'Also return results that share few of the words in the question. By default they are held back and counted in weakResultsHeldBack, and an empty list means the project does not seem to hold the answer.',
+            "Also return results that share few of the words in the question. By default they are held back and counted in weakResultsHeldBack, and an empty list comes with a verdict: 'not here' when the project never uses a name you asked about, 'not found' when it may still be here in other words.",
         },
         whole: {
           type: 'boolean',
@@ -160,11 +168,49 @@ export function setGraphRAGState(
   setVisualGraphState(ragEngine.graph, provenance);
 }
 
+/** What one call may answer from. */
+export interface SearchState {
+  index: SymbolSearchIndex | null;
+  engine: GraphRAGEngine | null;
+  rootDir: string | null;
+  timestamp: number;
+}
+
 /**
- * Get whether Graph RAG is initialized.
+ * What the last absorb left ready, as the current caller may see it: files another caller
+ * sent in read as nothing at all. This process has one such slot, and another call can fill
+ * it during any await, so take this once and answer only from what it returned.
+ */
+export function graphRAGState(): SearchState {
+  if (cachedGraphRAGEngine && !uploadBelongsToCaller(cachedGraphRAGEngine.graph))
+    return { index: null, engine: null, rootDir: null, timestamp: 0 };
+  return {
+    index: cachedEmbeddingIndex,
+    engine: cachedGraphRAGEngine,
+    rootDir: cachedGraphRAGRootDir,
+    timestamp: cachedGraphRAGTimestamp,
+  };
+}
+
+/** The same for the structural graph that visual tools use. */
+function visualGraphState(): Omit<SearchState, 'index' | 'engine'> & {
+  graph: GraphRAGEngine['graph'] | null;
+} {
+  if (!uploadBelongsToCaller(cachedVisualGraph))
+    return { graph: null, rootDir: null, timestamp: 0 };
+  return {
+    graph: cachedVisualGraph,
+    rootDir: cachedVisualGraphRootDir,
+    timestamp: cachedVisualGraphTimestamp,
+  };
+}
+
+/**
+ * Get whether Graph RAG is ready for the current caller.
  */
 export function isGraphRAGReady(): boolean {
-  return cachedEmbeddingIndex !== null && cachedGraphRAGEngine !== null;
+  const { index, engine } = graphRAGState();
+  return index !== null && engine !== null;
 }
 
 export function getGraphRAGStateStatus(): {
@@ -173,11 +219,12 @@ export function getGraphRAGStateStatus(): {
   timestamp: number | null;
   ageMs: number | null;
 } {
+  const { rootDir, timestamp } = graphRAGState();
   return {
     ready: isGraphRAGReady(),
-    rootDir: cachedGraphRAGRootDir,
-    timestamp: cachedGraphRAGTimestamp || null,
-    ageMs: cachedGraphRAGTimestamp ? Date.now() - cachedGraphRAGTimestamp : null,
+    rootDir,
+    timestamp: timestamp || null,
+    ageMs: timestamp ? Date.now() - timestamp : null,
   };
 }
 
@@ -192,14 +239,6 @@ export function resetGraphRAGState(): void {
 }
 
 export const resetGraphRAGStateForTests = resetGraphRAGState;
-
-/** What the last absorb left ready, for the answer tool in `graph-rag-tools`. */
-export function graphRAGState(): {
-  index: SymbolSearchIndex | null;
-  engine: GraphRAGEngine | null;
-} {
-  return { index: cachedEmbeddingIndex, engine: cachedGraphRAGEngine };
-}
 
 /**
  * Load the saved index when this process has none. Returns a refusal, or null to go on.
@@ -233,7 +272,7 @@ export async function handleGraphSearchTool(
       const { refuseNestedWorkspaceSliceForSemanticTools } = await import('./codebase-tools');
       const nestedSliceRefuse = await refuseNestedWorkspaceSliceForSemanticTools();
       if (nestedSliceRefuse) return nestedSliceRefuse;
-      if (!cachedVisualGraph) await hydrateCachedVisualGraphStateFromCodebaseTools();
+      if (!visualGraphState().graph) await hydrateCachedVisualGraphStateFromCodebaseTools();
       return handleVisualGraphContext(args);
     }
     default:
@@ -256,7 +295,7 @@ async function hydrateCachedGraphRAGStateFromCodebaseTools(): Promise<unknown | 
 }
 
 async function hydrateCachedVisualGraphStateFromCodebaseTools(): Promise<void> {
-  if (cachedVisualGraph) return;
+  if (visualGraphState().graph) return;
 
   try {
     const { getAuthoritativeGraphForVisualContext } = await import('./codebase-tools');
@@ -272,7 +311,8 @@ async function hydrateCachedVisualGraphStateFromCodebaseTools(): Promise<void> {
 }
 
 async function handleSemanticSearch(args: Record<string, unknown>): Promise<unknown> {
-  const resolvedIndex = await resolveSemanticSearchIndex(args);
+  const own = graphRAGState();
+  const resolvedIndex = await resolveSemanticSearchIndex(args, own.index);
   if ('error' in resolvedIndex) {
     return resolvedIndex;
   }
@@ -299,7 +339,7 @@ async function handleSemanticSearch(args: Record<string, unknown>): Promise<unkn
     let weak = 0;
     const { index } = resolvedIndex;
     // Read with the project, so only true of the project's own index.
-    const read = index === cachedEmbeddingIndex ? cachedGraphRAGEngine?.graph?.fileHashes : null;
+    const read = index === own.index ? own.engine?.graph?.fileHashes : null;
     const fingerprint = (file: string): string | undefined => read?.[file];
     const options = { includeWeak, fingerprint, onWeak: (count: number) => (weak = count) };
     const find = async (count: number, how: HybridSearchOptions): Promise<SearchResult[]> =>
@@ -310,9 +350,11 @@ async function handleSemanticSearch(args: Record<string, unknown>): Promise<unkn
           : index.searchHybrid
             ? index.searchHybrid(query, count)
             : index.search(query, count);
+    const project = index.projectWords?.();
     const byPlaces = filters.type
       ? {}
       : await searchByPlaces(
+          own,
           async () => {
             const picked = index.pickFiles?.(query, PLACE_FILES, filters, fingerprint) ?? [];
             if (picked.length >= ENOUGH_FILES) return picked;
@@ -324,12 +366,12 @@ async function handleSemanticSearch(args: Record<string, unknown>): Promise<unkn
           query,
           topK,
           includeWeak,
-          index.projectWords?.(),
+          project,
           args.whole === true
         );
     const byWords = async (how: HybridSearchOptions): Promise<SearchResult[]> => {
       const hits = await find(topK, how);
-      await addMatchingLines(hits, query);
+      await addMatchingLines(own.rootDir, hits, query);
       // A code file as a whole is only worth a place for the lines it can show.
       return hits.filter((hit) => !hit.symbol.words || hit.excerpt || hit.exactMatch);
     };
@@ -339,7 +381,7 @@ async function handleSemanticSearch(args: Record<string, unknown>): Promise<unkn
 
     return {
       // Lines name their file, so where the index came from only matters when it is not this one.
-      ...(!(byPlaces.results && index === cachedEmbeddingIndex) && {
+      ...(!(byPlaces.results && index === own.index) && {
         indexSource: resolvedIndex.source,
       }),
       ...(resolvedIndex.manifestPath
@@ -348,14 +390,17 @@ async function handleSemanticSearch(args: Record<string, unknown>): Promise<unkn
       ...(resolvedIndex.warning ? { warning: resolvedIndex.warning } : {}),
       ...(byPlaces.problem && { languageModel: byPlaces.problem }),
       results: results.map((r) => (byPlaces.results ? describePlace : describeHit)(r, scores)),
+      ...(byPlaces.functions?.length && { functions: functionList(byPlaces.functions) }),
       count: results.length,
-      ...(byPlaces.unknown && {
-        hint: `No indexed file uses the name ${byPlaces.unknown} (files over 1 MB are not indexed). Pass includeWeak: true to see what comes closest.`,
-      }),
-      ...(weak > 0 && {
-        weakResultsHeldBack: weak,
-        hint: `${results.length === 0 ? 'Nothing here shares enough of the question. ' : ''}Try the project's own words, or pass includeWeak: true to see the rest.`,
-      }),
+      ...(weak > 0 && { weakResultsHeldBack: weak }),
+      ...(await sayWhatIsMissing(
+        own.rootDir,
+        query,
+        results.length,
+        weak,
+        byPlaces.unknown,
+        index === own.index ? project : undefined
+      )),
       filters: hasFilters ? filters : undefined,
     };
   } catch (err: unknown) {
@@ -366,17 +411,54 @@ async function handleSemanticSearch(args: Record<string, unknown>): Promise<unkn
   }
 }
 
+/** Tells "it is not here" from "I did not find it": an empty list alone reads as the first. */
+async function sayWhatIsMissing(
+  rootDir: string | null,
+  query: string,
+  found: number,
+  weak: number,
+  unknown: string | undefined,
+  project: ProjectWords | undefined
+): Promise<{ verdict?: 'not here' | 'not found'; hint?: string }> {
+  const { names, words } =
+    unknown || !project || !rootDir
+      ? { names: unknown ? [unknown] : [], words: [] }
+      : await missingWords(rootDir, query, project);
+  const nowhere = (what: string, list: string[]): string =>
+    `No indexed file ${what} ${list.join(' or ')} (files over 1 MB are not indexed).`;
+  if (found > 0) {
+    if (names.length > 0)
+      return { hint: `${nowhere('uses the name', names)} Check that these are about it.` };
+    const rest = "Try the project's own words, or pass includeWeak: true to see the rest.";
+    return weak > 0 ? { hint: rest } : {};
+  }
+  const closest = 'Pass includeWeak: true to see what comes closest.';
+  if (names.length > 0)
+    return { verdict: 'not here', hint: `${nowhere('uses the name', names)} ${closest}` };
+  const why = words.length > 0 ? ` ${nowhere('holds the word', words)}` : '';
+  return {
+    verdict: 'not found',
+    hint: `This is not a no: it may be here in other words.${why} ${closest}`,
+  };
+}
+
 /** Words find the files; the house search, or a language model when one is set up, picks the places in them. */
 async function searchByPlaces(
+  { rootDir, engine }: SearchState,
   pick: () => Promise<SearchResult[]>,
   query: string,
   topK: number,
   includeWeak: boolean,
   project?: ProjectWords,
   whole = false
-): Promise<{ results?: SearchResult[]; problem?: string; held?: number; unknown?: string }> {
+): Promise<{
+  results?: SearchResult[];
+  problem?: string;
+  held?: number;
+  unknown?: string;
+  functions?: FittingFunction[];
+}> {
   const folder = languageModelFolder();
-  const rootDir = cachedGraphRAGRootDir;
   // One or two words are a name to look up, not a question.
   if (!rootDir || query.trim().split(/\s+/).length < 3) return {};
   if (project && !includeWeak) {
@@ -390,7 +472,13 @@ async function searchByPlaces(
   // Counted as the same question shows them with includeWeak.
   let held = 0;
   const count = (weak: Place[]): void => void (held = new Set(weak.map(({ file }) => file)).size);
-  const more = [includeWeak, project, count, whole] as const;
+  const graph = engine?.graph;
+  let functions: FittingFunction[] = [];
+  const fitting = graph && {
+    of: (file: string, lines: readonly string[]) => functionsIn(graph, file, lines),
+    onFound: (found: FittingFunction[]) => void (functions = found),
+  };
+  const more = [includeWeak, project, count, whole, fitting] as const;
   let places = await placesByHouse(rootDir, files, query, topK, ...more);
   // A model finds something close to every question, so whether it is here at all stays with
   // the house, unless there is too little text to tell "not here" from "in other words".
@@ -417,7 +505,7 @@ async function searchByPlaces(
       score: Math.round(value * 10_000) / 10_000,
     });
   }
-  return { results: [...shown.values()], problem };
+  return { results: [...shown.values()], problem, functions };
 }
 
 /** How many files, found by words, are read for places. */
@@ -426,8 +514,11 @@ const PLACE_FILES = 40;
 const ENOUGH_FILES = 10;
 
 /** Adds the best lines: most for the first result, fewer for the rest, to keep replies short. */
-async function addMatchingLines(results: SearchResult[], query: string): Promise<void> {
-  const rootDir = cachedGraphRAGRootDir;
+async function addMatchingLines(
+  rootDir: string | null,
+  results: SearchResult[],
+  query: string
+): Promise<void> {
   if (!rootDir) return;
   const seen = new Set<string>();
   await Promise.all(
@@ -496,6 +587,13 @@ function describePlace(r: SearchResult, includeScores: boolean): Record<string, 
   };
 }
 
+/** Per file, the lines a function takes up and its name. */
+function functionList(functions: FittingFunction[]): Record<string, Record<string, string>> {
+  const list: Record<string, Record<string, string>> = {};
+  for (const { file, name, from, to } of functions) (list[file] ??= {})[`${from}-${to}`] = name;
+  return list;
+}
+
 /** Other places in the same file: line number to text. */
 function moreLines({ moreLines: more }: SearchResult): Record<string, unknown> {
   return more ? { moreLines: Object.fromEntries(more.map(({ line, text }) => [line, text])) } : {};
@@ -518,14 +616,15 @@ function scoresOf(r: SearchResult): Record<string, unknown> {
 }
 
 async function resolveSemanticSearchIndex(
-  args: Record<string, unknown>
+  args: Record<string, unknown>,
+  ownIndex: SymbolSearchIndex | null
 ): Promise<
   | { index: SymbolSearchIndex; source: string; manifestPath?: string; warning?: string }
   | { error: string; hint: string }
 > {
   if (args.useCachedAbsorbIndex === true) {
-    return cachedEmbeddingIndex
-      ? { index: cachedEmbeddingIndex, source: 'cached-embedding-index' }
+    return ownIndex
+      ? { index: ownIndex, source: 'cached-embedding-index' }
       : {
           error: ABSORB_EMBEDDING_INDEX_ERROR,
           hint: ABSORB_HOLO_ABSORB_REPO_HINT,
@@ -553,8 +652,8 @@ async function resolveSemanticSearchIndex(
   // working tree — silently serving it returned confident wrong-repo results. Prefer the
   // cached index; the default manifest is a last-resort fallback for sessions with no
   // in-session absorb. An explicit manifest (arg or env) still wins over both.
-  if (!explicitManifestPath && cachedEmbeddingIndex) {
-    return { index: cachedEmbeddingIndex, source: 'cached-embedding-index' };
+  if (!explicitManifestPath && ownIndex) {
+    return { index: ownIndex, source: 'cached-embedding-index' };
   }
 
   const defaultManifestPath = explicitManifestPath
@@ -562,8 +661,8 @@ async function resolveSemanticSearchIndex(
     : resolveDefaultHoloGraphHoloEmbedManifestPath();
   const manifestPath = explicitManifestPath ?? defaultManifestPath;
   if (!manifestPath) {
-    return cachedEmbeddingIndex
-      ? { index: cachedEmbeddingIndex, source: 'cached-embedding-index' }
+    return ownIndex
+      ? { index: ownIndex, source: 'cached-embedding-index' }
       : {
           error: ABSORB_EMBEDDING_INDEX_ERROR,
           hint: ABSORB_HOLO_ABSORB_REPO_HINT,
@@ -636,7 +735,8 @@ export function readStringArray(value: unknown): string[] {
 }
 
 function handleVisualGraphContext(args: Record<string, unknown>): Record<string, unknown> {
-  if (!cachedVisualGraph) {
+  const own = visualGraphState();
+  if (!own.graph) {
     return {
       error: ABSORB_GRAPH_RAG_ENGINE_ERROR,
       hint: ABSORB_HOLO_ABSORB_REPO_HINT,
@@ -648,7 +748,7 @@ function handleVisualGraphContext(args: Record<string, unknown>): Record<string,
     typeof args.maxNeighbors === 'number' && Number.isFinite(args.maxNeighbors)
       ? Math.max(0, Math.floor(args.maxNeighbors))
       : 100;
-  const manager = new GraphSelectionManager(cachedVisualGraph);
+  const manager = new GraphSelectionManager(own.graph);
   for (const nodeId of selectedNodeIds) manager.select(nodeId);
   const context = manager.getSelectionContext();
   const visualFocus = manager.getVisualFocus(undefined, maxNeighbors);
@@ -668,9 +768,9 @@ function handleVisualGraphContext(args: Record<string, unknown>): Record<string,
       selectedEdgeCount: visualFocus.selectedEdgeCount,
     },
     graphState: {
-      rootDir: cachedVisualGraphRootDir,
-      timestamp: cachedVisualGraphTimestamp || null,
-      ageMs: cachedVisualGraphTimestamp ? Date.now() - cachedVisualGraphTimestamp : null,
+      rootDir: own.rootDir,
+      timestamp: own.timestamp || null,
+      ageMs: own.timestamp ? Date.now() - own.timestamp : null,
       semanticIndexReady: isGraphRAGReady(),
     },
   };

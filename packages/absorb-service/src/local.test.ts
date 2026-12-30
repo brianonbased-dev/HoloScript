@@ -13,6 +13,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createEmbeddingProvider } from './engine/providers/EmbeddingProviderFactory';
 import { HoloDistillStudentProvider } from './engine/providers/HoloDistillStudentProvider';
 import { GraphRAGEngine } from './engine/local';
+import { onlineParts } from './engine/online-port';
 import { handleLocalTool, localTools } from './local';
 import {
   resetCodebaseToolStateForTests,
@@ -63,6 +64,15 @@ const ONLINE_PACKAGES =
   /^(@holoscript\/(config|llm-provider|holollama)|openai|https?|http2|net|tls|dgram|undici|ws)$/;
 
 describe('what the local door reaches', () => {
+  // Background workers are started by file name, so no import leads to them.
+  it.each(['embedding-worker', 'parse-worker'])('is nothing online from its %s either', (name) => {
+    const { files, packages, callsFetch } = reach(`engine/workers/${name}.ts`);
+    expect(files.length).toBeGreaterThan(1);
+    expect(files.filter((file) => /online\.ts$/.test(file))).toEqual([]);
+    expect(packages.filter((one) => ONLINE_PACKAGES.test(one))).toEqual([]);
+    expect(callsFetch).toEqual([]);
+  });
+
   it('is no online file, no package that calls out and no fetch', () => {
     const { files, packages, callsFetch } = reach('local.ts');
     for (const part of ['mcp/codebase-tools', 'engine/house-search', 'engine/CodebaseScanner'])
@@ -88,6 +98,7 @@ describe('what the local door reaches', () => {
     ['engine/index.ts', 'engine/online.ts'],
     ['ingest/index.ts', 'ingest/online.ts'],
     ['mcp/codebase-tools-online.ts', 'mcp/online.ts'],
+    ['engine/workers/embedding-worker-online.ts', 'engine/online.ts'],
   ])('%s, an older door, still connects %s', (door, part) => {
     expect(reach(door).files).toContain(part);
   });
@@ -199,8 +210,21 @@ describe('the local door with a shared server and keys set up', () => {
     expect(await workerDoor()).toBe('local');
   });
 
+  it('finds that door when the program that started it cannot see this package', async () => {
+    const started = process.argv[1];
+    process.argv[1] = path.join(repo, 'elsewhere.mjs');
+    try {
+      expect(await workerDoor()).toBe('local');
+    } finally {
+      process.argv[1] = started;
+    }
+  });
+
   it('calls out for each of these once the online parts are connected', async () => {
+    expect(onlineParts().embeddingWorker).toBeUndefined();
     await import('./mcp/online');
+    const worker = path.join(src, `engine/workers/${onlineParts().embeddingWorker}.ts`);
+    expect(fs.existsSync(worker), worker).toBe(true);
     const called = async (what: () => Promise<unknown>): Promise<string[]> => {
       fetchMock.mockClear();
       await what().catch(() => undefined);

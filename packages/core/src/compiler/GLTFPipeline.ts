@@ -59,6 +59,23 @@ import {
   declareExtensions,
 } from './gltf/extensions';
 import { ASTNodePool } from './ObjectPool';
+import { lightNumbers } from './colorNumbers';
+import {
+  changes,
+  joinTracks,
+  quaternionOf,
+  readMoves,
+  sceneClips,
+  turnTrack,
+  type ClipTrack,
+  type Moves,
+  type MovingThing,
+  type Rest,
+} from './SceneClips';
+import { planeLiesFlat } from './ScenePlaces';
+import { PlacedModel, readModelFile, type ModelTables } from './gltf/model-files';
+import { drawsNothing, isHidden, modelFile, shapeName } from './SceneShapes';
+import { otherShape, planeShape, ROUND_SHAPES, scaledShape } from './unitShapes';
 
 // OOM fix: Pre-allocation reduced from 10K to 0 (demand-allocated).
 // Pool IS used (acquire in processObject) but 10K × ~80 bytes = ~800KB
@@ -101,14 +118,22 @@ export interface GLTFPipelineOptions {
   embedTextures?: boolean;
   /** Pre-loaded texture image data keyed by path/name (PNG or JPEG bytes) */
   textureData?: Record<string, Uint8Array>;
+  /**
+   * The 3D models the scene names, by the name it gives them (`modelFiles`): the bytes of a .glb, or
+   * of a .gltf that holds its own data. One that is not here is left out, and `warnings` says so.
+   */
+  modelData?: Record<string, Uint8Array>;
   /** Generator string for metadata */
   generator?: string;
   /** Copyright string */
   copyright?: string;
+  /** Add the joints of a winged creature, and tie every shape to the nearest. Off unless asked for. */
+  creatureJoints?: boolean;
 }
 
 import type { GLTFExportResult, GLTFExportStats } from './CompilerTypes';
 import { generateScaleTexture, generateScaleNormalMap } from './ScaleTexture';
+import { sizeToTakeBack, sizesItsParts, takenBack } from './SceneParts';
 export type { GLTFExportResult, GLTFExportStats } from './CompilerTypes';
 
 export interface GLTFNode {
@@ -122,6 +147,11 @@ export interface GLTFNode {
   camera?: number;
   extras?: Record<string, unknown>; // glTF spec allows custom data in extras
   extensions?: Record<string, unknown>;
+}
+
+interface GLTFChannel {
+  sampler: number;
+  target: { node?: number; path: string; extensions?: Record<string, unknown> };
 }
 
 export interface GLTFMesh {
@@ -181,13 +211,13 @@ export interface GLTFBufferView {
 const PRIMITIVE_GENERATORS: Record<string, (scale: [number, number, number]) => GeometryData> = {
   cube: generateCubeGeometry,
   box: generateCubeGeometry,
-  sphere: generateSphereGeometry,
-  orb: generateSphereGeometry,
-  cylinder: generateCylinderGeometry,
-  cone: generateConeGeometry,
-  pyramid: generateConeGeometry,
-  plane: generatePlaneGeometry,
-  ground: generatePlaneGeometry,
+  sphere: (scale) => round('sphere', scale),
+  orb: (scale) => round('sphere', scale),
+  cylinder: (scale) => round('cylinder', scale),
+  cone: (scale) => round('cone', scale),
+  pyramid: (scale) => round('cone', scale),
+  torus: (scale) => round('torus', scale),
+  capsule: (scale) => round('capsule', scale),
 };
 
 // =============================================================================
@@ -506,175 +536,8 @@ function generateCubeGeometry(scale: [number, number, number]): GeometryData {
   return { positions, normals, uvs, indices };
 }
 
-function generateSphereGeometry(scale: [number, number, number]): GeometryData {
-  const sx = scale[0] * 0.5;
-  const sy = scale[1] * 0.5;
-  const sz = scale[2] * 0.5;
-  const segments = 32;
-  const rings = 24;
-
-  const positions: number[] = [];
-  const normals: number[] = [];
-  const uvs: number[] = [];
-  const indices: number[] = [];
-
-  // Generate vertices — anisotropic scaling for organic shapes
-  for (let y = 0; y <= rings; y++) {
-    const v = y / rings;
-    const theta = v * Math.PI;
-
-    for (let x = 0; x <= segments; x++) {
-      const u = x / segments;
-      const phi = u * Math.PI * 2;
-
-      const nx = Math.sin(theta) * Math.cos(phi);
-      const ny = Math.cos(theta);
-      const nz = Math.sin(theta) * Math.sin(phi);
-
-      positions.push(nx * sx);
-      positions.push(ny * sy);
-      positions.push(nz * sz);
-
-      normals.push(nx, ny, nz);
-      uvs.push(u, 1 - v);
-    }
-  }
-
-  // Generate indices
-  for (let y = 0; y < rings; y++) {
-    for (let x = 0; x < segments; x++) {
-      const a = y * (segments + 1) + x;
-      const b = a + segments + 1;
-
-      indices.push(a, b, a + 1);
-      indices.push(b, b + 1, a + 1);
-    }
-  }
-
-  return {
-    positions: new Float32Array(positions),
-    normals: new Float32Array(normals),
-    uvs: new Float32Array(uvs),
-    indices: new Uint16Array(indices),
-  };
-}
-
-function generateCylinderGeometry(scale: [number, number, number]): GeometryData {
-  const radiusTop = scale[0] * 0.5;
-  const radiusBottom = scale[2] * 0.5;
-  const height = scale[1];
-  const segments = 32;
-
-  const positions: number[] = [];
-  const normals: number[] = [];
-  const uvs: number[] = [];
-  const indices: number[] = [];
-
-  const halfHeight = height / 2;
-
-  // Body
-  for (let y = 0; y <= 1; y++) {
-    const radius = y === 0 ? radiusBottom : radiusTop;
-    const posY = y === 0 ? -halfHeight : halfHeight;
-
-    for (let x = 0; x <= segments; x++) {
-      const u = x / segments;
-      const theta = u * Math.PI * 2;
-      const cosTheta = Math.cos(theta);
-      const sinTheta = Math.sin(theta);
-
-      positions.push(radius * cosTheta, posY, radius * sinTheta);
-      normals.push(cosTheta, 0, sinTheta);
-      uvs.push(u, y);
-    }
-  }
-
-  // Body indices
-  for (let x = 0; x < segments; x++) {
-    const a = x;
-    const b = x + segments + 1;
-    indices.push(a, b, a + 1);
-    indices.push(b, b + 1, a + 1);
-  }
-
-  // Top cap
-  const topCenterIndex = positions.length / 3;
-  positions.push(0, halfHeight, 0);
-  normals.push(0, 1, 0);
-  uvs.push(0.5, 0.5);
-
-  for (let x = 0; x <= segments; x++) {
-    const u = x / segments;
-    const theta = u * Math.PI * 2;
-    positions.push(radiusTop * Math.cos(theta), halfHeight, radiusTop * Math.sin(theta));
-    normals.push(0, 1, 0);
-    uvs.push(Math.cos(theta) * 0.5 + 0.5, Math.sin(theta) * 0.5 + 0.5);
-  }
-
-  for (let x = 0; x < segments; x++) {
-    indices.push(topCenterIndex, topCenterIndex + x + 1, topCenterIndex + x + 2);
-  }
-
-  // Bottom cap
-  const bottomCenterIndex = positions.length / 3;
-  positions.push(0, -halfHeight, 0);
-  normals.push(0, -1, 0);
-  uvs.push(0.5, 0.5);
-
-  for (let x = 0; x <= segments; x++) {
-    const u = x / segments;
-    const theta = u * Math.PI * 2;
-    positions.push(radiusBottom * Math.cos(theta), -halfHeight, radiusBottom * Math.sin(theta));
-    normals.push(0, -1, 0);
-    uvs.push(Math.cos(theta) * 0.5 + 0.5, Math.sin(theta) * 0.5 + 0.5);
-  }
-
-  for (let x = 0; x < segments; x++) {
-    indices.push(bottomCenterIndex, bottomCenterIndex + x + 2, bottomCenterIndex + x + 1);
-  }
-
-  return {
-    positions: new Float32Array(positions),
-    normals: new Float32Array(normals),
-    uvs: new Float32Array(uvs),
-    indices: new Uint16Array(indices),
-  };
-}
-
-function generateConeGeometry(scale: [number, number, number]): GeometryData {
-  return generateCylinderGeometry([0.001, scale[1], scale[2]]);
-}
-
-function generatePlaneGeometry(scale: [number, number, number]): GeometryData {
-  const [sx, _, sz] = scale.map((s) => s * 0.5);
-
-  // prettier-ignore
-  const positions = new Float32Array([
-    -sx, 0, -sz,
-     sx, 0, -sz,
-     sx, 0,  sz,
-    -sx, 0,  sz,
-  ]);
-
-  // prettier-ignore
-  const normals = new Float32Array([
-    0, 1, 0,
-    0, 1, 0,
-    0, 1, 0,
-    0, 1, 0,
-  ]);
-
-  // prettier-ignore
-  const uvs = new Float32Array([
-    0, 0,
-    1, 0,
-    1, 1,
-    0, 1,
-  ]);
-
-  const indices = new Uint16Array([0, 1, 2, 0, 2, 3]);
-
-  return { positions, normals, uvs, indices };
+function round(shape: string, scale: [number, number, number]): GeometryData {
+  return scaledShape(ROUND_SHAPES[shape](scale), scale);
 }
 
 // =============================================================================
@@ -736,9 +599,11 @@ export class GLTFPipeline extends CompilerBase {
   private materials: GLTFMaterial[] = [];
   private nodes: GLTFNode[] = [];
   private scenes: Array<{ name: string; nodes: number[] }> = [];
+  /** What moves, and how the scene has it. */
+  private moving: MovingThing<{ node: number; material?: number }>[] = [];
   private animations: Array<{
     name: string;
-    channels: Array<{ sampler: number; target: { node: number; path: string } }>;
+    channels: GLTFChannel[];
     samplers: Array<{ input: number; interpolation: string; output: number }>;
   }> = [];
   private materialMap: Map<string, number> = new Map();
@@ -772,8 +637,10 @@ export class GLTFPipeline extends CompilerBase {
       dedupe: options.dedupe ?? true,
       embedTextures: options.embedTextures ?? true,
       textureData: options.textureData ?? {},
+      modelData: options.modelData ?? {},
       generator: options.generator ?? 'HoloScript GLTFPipeline v1.0.0',
       copyright: options.copyright ?? '',
+      creatureJoints: options.creatureJoints ?? false,
     };
     this.compositor = new TraitCompositor();
   }
@@ -885,10 +752,13 @@ export class GLTFPipeline extends CompilerBase {
     const originalCount = this.meshes.length;
     const originalNodes = [...this.nodes];
 
+    // The simpler shapes are things of their own, which would stay behind.
+    const moving = new Set(this.moving.map(({ of }) => of.node));
     for (let mi = 0; mi < originalCount; mi++) {
       const mesh = this.meshes[mi];
       const highestLodNodes = originalNodes.filter(
-        (node) => node.mesh === mi && (!node.children || node.children.length === 0)
+        (node, i) =>
+          node.mesh === mi && !moving.has(i) && (!node.children || node.children.length === 0)
       );
       if (highestLodNodes.length === 0) continue;
 
@@ -1209,11 +1079,16 @@ export class GLTFPipeline extends CompilerBase {
     // Generate LOD meshes
     this.generateLODs();
 
-    // Build skeleton/armature
-    this.buildSkeleton();
+    this.addClips(composition.name);
 
-    // Skin meshes to skeleton (bind vertices to nearest bones)
-    this.skinMeshes(sourceNodeCount);
+    if (this.options.creatureJoints) {
+      this.buildSkeleton();
+      // Skin meshes to skeleton (bind vertices to nearest bones)
+      this.skinMeshes(sourceNodeCount);
+    }
+
+    // Last, so that a model stays as its maker made it.
+    this.placeModels();
 
     // Create buffer
     const buffer = this.bufferData.slice(0, this.bufferByteLength);
@@ -1235,6 +1110,7 @@ export class GLTFPipeline extends CompilerBase {
       return {
         binary,
         stats: { ...this.stats },
+        ...(this.warnings.length > 0 && { warnings: this.warnings }),
       };
     } else {
       this.stats.fileSizeBytes = JSON.stringify(gltf).length + buffer.byteLength;
@@ -1243,6 +1119,7 @@ export class GLTFPipeline extends CompilerBase {
         json: gltf,
         buffer,
         stats: { ...this.stats },
+        ...(this.warnings.length > 0 && { warnings: this.warnings }),
       };
     }
   }
@@ -1259,6 +1136,11 @@ export class GLTFPipeline extends CompilerBase {
     this.nodes = [];
     this.scenes = [];
     this.animations = [];
+    this.moving = [];
+    this._skins = [];
+    this.toPlace = [];
+    this.placed.clear();
+    this.warnings = [];
     this.materialMap.clear();
     this.images = [];
     this.textures = [];
@@ -1349,33 +1231,143 @@ export class GLTFPipeline extends CompilerBase {
   /**
    * Process a single object
    */
+  /** The things whose shape is in a file of its own. */
+  private toPlace: { node: number; name: string; file: string }[] = [];
+  private placed = new Map<string, PlacedModel | undefined>();
+  private warnings: string[] = [];
+
+  private placeModels(): void {
+    const [nodes, animations] = [this.nodes.length, this.animations.length];
+    for (const { node, name, file } of this.toPlace) {
+      const model = this.modelOf(file);
+      if (!model) continue;
+      const parts = model.place(
+        name,
+        this.nodes as unknown as Record<string, unknown>[],
+        this._skins as unknown as Record<string, unknown>[],
+        this.animations as unknown as Record<string, unknown>[]
+      );
+      const holder = this.nodes[node];
+      if (parts.length > 0) holder.children = [...(holder.children ?? []), ...parts];
+    }
+    this.stats.nodeCount += this.nodes.length - nodes;
+    this.stats.animationCount += this.animations.length - animations;
+  }
+
+  private modelOf(file: string): PlacedModel | undefined {
+    if (this.placed.has(file)) return this.placed.get(file);
+    let model: PlacedModel | undefined;
+    try {
+      const data = this.options.modelData[file];
+      if (!data) throw new Error('it was not found');
+      const lights = [...this.placed.values()].reduce((n, one) => n + (one?.lights.length ?? 0), 0);
+      const [meshes, materials, textures] = [this.meshes, this.materials, this.textures].map(
+        (all) => all.length
+      );
+      const tables = {
+        accessors: this.accessors,
+        bufferViews: this.bufferViews,
+        images: this.images,
+        samplers: this.samplers,
+        textures: this.textures,
+        materials: this.materials,
+        meshes: this.meshes,
+      };
+      model = new PlacedModel(
+        readModelFile(data),
+        tables as unknown as ModelTables,
+        lights,
+        (bytes) => {
+          this.padBuffer(4);
+          const start = this.bufferByteLength;
+          this.appendToBuffer(bytes);
+          this.padBuffer(4);
+          return start;
+        }
+      );
+      for (const { primitives } of this.meshes.slice(meshes)) {
+        for (const { attributes, indices } of primitives) {
+          const corners = this.accessors[attributes.POSITION]?.count ?? 0;
+          this.stats.totalVertices += corners;
+          this.stats.totalTriangles += Math.floor(
+            (indices === undefined ? corners : this.accessors[indices].count) / 3
+          );
+        }
+      }
+      this.stats.meshCount += this.meshes.length - meshes;
+      this.stats.materialCount += this.materials.length - materials;
+      this.stats.textureCount += this.textures.length - textures;
+    } catch (error) {
+      this.warnings.push(
+        `The 3D model "${file}" is not in the exported file: ${(error as Error).message}.`
+      );
+    }
+    this.placed.set(file, model);
+    return model;
+  }
+
+  /** Whether what is being written is in a thing that is hidden. */
+  private hidden = false;
+
   private processObject(object: HoloObjectDecl): number {
     // Extract basic properties via findProp (properties is HoloObjectProperty[])
     const position = this.extractVec3Prop(object, 'position', [0, 0, 0]);
     const rotation = this.extractVec3Prop(object, 'rotation', [0, 0, 0]);
-    const scale = this.extractVec3Prop(object, 'scale', [1, 1, 1]);
+    const scale = this.sizeOf(this.findProp(object, 'scale') || this.findProp(object, 'size'));
+    // The size is in the shape, but on the node when it changes or its parts are to have it too.
+    const scaleParts = this.findProp(object, 'scale_parts');
+    const moves = readMoves(object);
+    const file = modelFile(object);
+    const sizeOnNode =
+      !!file || (!!object.children?.length && sizesItsParts(scaleParts)) || changes(moves, 'scale');
+    const own: [number, number, number] = sizeOnNode ? [1, 1, 1] : scale;
 
     // Determine geometry type from properties
     const geometryProp =
       this.findProp(object, 'geometry') ||
       this.findProp(object, 'mesh') ||
       this.findProp(object, 'type');
-    const shapeType = (typeof geometryProp === 'string' ? geometryProp : 'box').toLowerCase();
+    const shapeType = shapeName(typeof geometryProp === 'string' ? geometryProp : 'cube');
 
     // Create mesh if geometry type is recognized
     let meshIndex: number | undefined;
-    if (PRIMITIVE_GENERATORS[shapeType]) {
-      meshIndex = this.createPrimitiveMesh(object.name, shapeType, scale, object);
+    const other = otherShape(shapeType, this.findProp(object, 'radius'));
+    // glTF has no word for hidden, so a hidden thing is there without its shape, and so are its parts.
+    const inHidden = this.hidden;
+    this.hidden ||= isHidden(object);
+    if (this.hidden || drawsNothing(object)) {
+      // Only what is in it is seen, if that.
+    } else if (file) {
+      // Its shape is put in when all else is made (placeModels).
+    } else if (other) {
+      const shape = scaledShape(other, own);
+      meshIndex = this.createPrimitiveMesh(object.name, shapeType, shape, object);
+    } else if (shapeType === 'plane' || shapeType === 'ground') {
+      const [width, height] = ['width', 'height'].map((word) => this.findProp(object, word));
+      const liesFlat = planeLiesFlat({
+        rotation: this.findProp(object, 'rotation'),
+        height,
+        scale: this.findProp(object, 'scale') || this.findProp(object, 'size'),
+      });
+      const [wide, high] = [width, height].map((n) => (typeof n === 'number' ? n : 1));
+      const shape = scaledShape(planeShape(wide, high, liesFlat), own);
+      meshIndex = this.createPrimitiveMesh(object.name, shapeType, shape, object);
+    } else if (shapeType === 'capsule' && sizeOnNode) {
+      const shape = ROUND_SHAPES.capsule(scale);
+      meshIndex = this.createPrimitiveMesh(object.name, shapeType, shape, object);
+    } else if (PRIMITIVE_GENERATORS[shapeType]) {
+      const shape = PRIMITIVE_GENERATORS[shapeType](own);
+      meshIndex = this.createPrimitiveMesh(object.name, shapeType, shape, object);
     } else if (ADVANCED_GEOMETRY_TYPES.has(shapeType)) {
-      meshIndex = this.createAdvancedMesh(object.name, shapeType, scale, object);
+      meshIndex = this.createAdvancedMesh(object.name, shapeType, own, object);
     }
 
     // Create node from pool
     const node = gltfNodePool.acquire();
     node.name = object.name || `node_${this.nodes.length}`;
     node.translation = position;
-    node.rotation = this.eulerToQuaternion(rotation);
-    node.scale = [1, 1, 1]; // Scale is baked into geometry
+    node.rotation = quaternionOf(rotation);
+    node.scale = sizeOnNode ? scale : [1, 1, 1]; // Otherwise it is baked into geometry
 
     if (meshIndex !== undefined) {
       node.mesh = meshIndex;
@@ -1388,14 +1380,110 @@ export class GLTFPipeline extends CompilerBase {
         const childIdx = this.processObject(child);
         if (childIdx !== -1) childIndices.push(childIdx);
       }
+      // A part keeps its own size, and grows as much as the thing grows (SceneParts.ts).
+      const own = sizeOnNode && sizeToTakeBack(scale, scaleParts);
+      if (own && childIndices.length > 0) {
+        const holder = gltfNodePool.acquire();
+        holder.name = `${node.name} parts`;
+        holder.scale = takenBack(own);
+        holder.children = [...childIndices];
+        childIndices.splice(0, Infinity, this.nodes.length);
+        this.nodes.push(holder);
+        this.stats.nodeCount++;
+      }
       if (childIndices.length > 0) node.children = childIndices;
     }
+    const shown = !this.hidden;
+    this.hidden = inHidden;
 
     const nodeIndex = this.nodes.length;
+    if (file && shown) this.toPlace.push({ node: nodeIndex, name: object.name, file });
     this.nodes.push(node);
     this.stats.nodeCount++;
+    if (moves) {
+      const material = this.meshes[meshIndex ?? -1]?.primitives[0].material;
+      this.addMoving(nodeIndex, moves, { position, rotation, scale }, material);
+    }
 
     return nodeIndex;
+  }
+
+  private addMoving(node: number, moves: Moves, place: Rest, material?: number): void {
+    const look = material === undefined ? undefined : this.materials[material];
+    const color = look?.pbrMetallicRoughness?.baseColorFactor;
+    const { emissiveStrength } = (look?.extensions?.KHR_materials_emissive_strength ?? {}) as {
+      emissiveStrength?: number;
+    };
+    this.moving.push({
+      of: { node, material },
+      name: this.nodes[node].name as string,
+      moves,
+      rest: {
+        ...place,
+        ...(color && { color: color.slice(0, 3), opacity: [color[3]] }),
+        ...(look?.emissiveFactor && { emissive: look.emissiveFactor }),
+        ...(emissiveStrength !== undefined && { emissiveIntensity: [emissiveStrength] }),
+      },
+    });
+  }
+
+  /** What `animation` and `animate` say (SceneClips.ts), as clips of the file. */
+  private addClips(name: string): void {
+    for (const clip of sceneClips(name, this.moving)) {
+      const channels: GLTFChannel[] = [];
+      const samplers: Array<{ input: number; interpolation: string; output: number }> = [];
+      const add = ({ times, values }: ClipTrack, target: GLTFChannel['target']) => {
+        const type = ({ 1: 'SCALAR', 3: 'VEC3', 4: 'VEC4' } as const)[
+          values[0].length as 1 | 3 | 4
+        ];
+        const input = this.createAccessorRaw(new Float32Array(times), 'SCALAR', 5126);
+        Object.assign(this.accessors[input], {
+          min: [Math.fround(times[0])],
+          max: [Math.fround(times[times.length - 1])],
+        });
+        const output = this.createAccessorRaw(new Float32Array(values.flat()), type, 5126);
+        channels.push({ sampler: samplers.length, target });
+        samplers.push({ input, interpolation: 'LINEAR', output });
+      };
+      for (const { of, tracks } of clip.things) {
+        const { rest } = this.moving.find((thing) => thing.of === of)!;
+        const move = (track: ClipTrack | undefined, path: string) => {
+          if (track) add(track, { node: of.node, path });
+        };
+        move(tracks.position, 'translation');
+        const { rotation, turn, lean } = tracks;
+        if (rotation || turn || lean)
+          move(turnTrack(rotation ?? rest.rotation, turn ?? [0], lean ?? [0]), 'rotation');
+        move(tracks.scale, 'scale');
+
+        if (of.material === undefined) continue;
+        const paint = (track: ClipTrack | undefined, what: string) => {
+          const pointer = `/materials/${of.material}/${what}`;
+          const extensions = { KHR_animation_pointer: { pointer } };
+          if (track) add(track, { path: 'pointer', extensions });
+        };
+        const { color, opacity, dim } = tracks;
+        if (color || opacity || dim) {
+          const base = [
+            color ?? rest.color ?? [1, 1, 1],
+            opacity ?? rest.opacity ?? [1],
+            dim ?? [1],
+          ] as [number[], number[], number[]];
+          const track = joinTracks(base, (rgb, [seen], [left]) => [...rgb, seen * left]);
+          paint(track, 'pbrMetallicRoughness/baseColorFactor');
+          if (track.values.some(([, , , seen]) => seen < 1))
+            this.materials[of.material].alphaMode = 'BLEND';
+        }
+        paint(tracks.emissive, 'emissiveFactor');
+        paint(
+          tracks.emissiveIntensity,
+          'extensions/KHR_materials_emissive_strength/emissiveStrength'
+        );
+      }
+      if (!channels.length) continue;
+      this.animations.push({ name: clip.name, channels, samplers });
+      this.stats.animationCount++;
+    }
   }
 
   /**
@@ -1420,20 +1508,17 @@ export class GLTFPipeline extends CompilerBase {
       }
     }
 
-    // Extract position from properties array
-    const posProp = (group.properties || []).find((p) => p.key === 'position');
-    const position =
-      posProp && Array.isArray(posProp.value)
-        ? ([
-            Number(posProp.value[0]) || 0,
-            Number(posProp.value[1]) || 0,
-            Number(posProp.value[2]) || 0,
-          ] as [number, number, number])
-        : ([0, 0, 0] as [number, number, number]);
+    const prop = (key: string) => (group.properties || []).find((p) => p.key === key)?.value;
+    const three = (value: unknown): [number, number, number] =>
+      Array.isArray(value)
+        ? [Number(value[0]) || 0, Number(value[1]) || 0, Number(value[2]) || 0]
+        : [0, 0, 0];
 
     const node = gltfNodePool.acquire();
     node.name = group.name || `group_${this.nodes.length}`;
-    node.translation = position;
+    node.translation = three(prop('position'));
+    if (prop('rotation')) node.rotation = quaternionOf(three(prop('rotation')));
+    if (prop('scale')) node.scale = this.sizeOf(prop('scale'));
     if (childIndices.length > 0) {
       node.children = childIndices;
     }
@@ -1441,6 +1526,12 @@ export class GLTFPipeline extends CompilerBase {
     const nodeIndex = this.nodes.length;
     this.nodes.push(node);
     this.stats.nodeCount++;
+    const moves = readMoves({ properties: group.properties });
+    if (moves) {
+      const position = three(prop('position'));
+      const rotation = three(prop('rotation'));
+      this.addMoving(nodeIndex, moves, { position, rotation, scale: this.sizeOf(prop('scale')) });
+    }
 
     return nodeIndex;
   }
@@ -1502,7 +1593,7 @@ export class GLTFPipeline extends CompilerBase {
       for (const kf of keyframes) {
         if (Array.isArray(kf.value)) {
           if (gltfPath === 'rotation') {
-            const quat = this.eulerToQuaternion(kf.value as [number, number, number]);
+            const quat = quaternionOf(kf.value as [number, number, number]);
             values.push(...quat);
           } else {
             values.push(...(kf.value as number[]));
@@ -1534,14 +1625,9 @@ export class GLTFPipeline extends CompilerBase {
   private createPrimitiveMesh(
     name: string,
     shapeType: string,
-    scale: [number, number, number],
+    geometry: GeometryData,
     object: HoloObjectDecl
   ): number {
-    const generator = PRIMITIVE_GENERATORS[shapeType];
-    if (!generator) return -1;
-
-    const geometry = generator(scale);
-
     // Create accessors
     const positionAccessor = this.createAccessor(geometry.positions, 'VEC3', true);
     const normalAccessor = this.createAccessor(geometry.normals, 'VEC3');
@@ -1813,37 +1899,46 @@ export class GLTFPipeline extends CompilerBase {
     }
 
     // 3. Direct property overrides
-    const colorProp = this.findProp(object, 'color');
+    // A look of the thing itself wins over the same in its `material { }`.
+    const block = (namedMat && typeof namedMat === 'object' ? namedMat : {}) as Record<
+      string,
+      HoloValue | undefined
+    >;
+    const look = (...words: string[]): HoloValue | undefined =>
+      words.map((word) => this.findProp(object, word)).find((value) => value !== undefined) ??
+      words.map((word) => block[word]).find((value) => value !== undefined);
+
+    const colorProp = look('color', 'baseColor');
     if (typeof colorProp === 'string') {
       color = this.parseColorString(colorProp);
     } else if (Array.isArray(colorProp) && colorProp.length >= 3) {
       color = [Number(colorProp[0]), Number(colorProp[1]), Number(colorProp[2])];
     }
 
-    const opacityProp = this.findProp(object, 'opacity');
+    const opacityProp = look('opacity');
     if (typeof opacityProp === 'number') opacity = opacityProp;
 
-    const metallicProp = this.findProp(object, 'metallic') ?? this.findProp(object, 'metalness');
+    const metallicProp = look('metallic', 'metalness');
     if (typeof metallicProp === 'number') metallic = metallicProp;
 
-    const roughnessProp = this.findProp(object, 'roughness');
+    const roughnessProp = look('roughness');
     if (typeof roughnessProp === 'number') roughness = roughnessProp;
 
-    const emissiveIntensityProp = this.findProp(object, 'emissiveIntensity');
+    const emissiveIntensityProp = look('emissiveIntensity');
     const emissiveIntensity =
       typeof emissiveIntensityProp === 'number' ? emissiveIntensityProp : 1.0;
 
-    const emissiveProp = this.findProp(object, 'emissive');
+    const emissiveProp = look('emissive');
     if (typeof emissiveProp === 'string') emissive = this.parseColorString(emissiveProp);
 
     // Direct overrides for advanced PBR
-    const transmissionProp = this.findProp(object, 'transmission');
+    const transmissionProp = look('transmission');
     if (typeof transmissionProp === 'number') transmission = transmissionProp;
 
-    const iorProp = this.findProp(object, 'ior');
+    const iorProp = look('ior');
     if (typeof iorProp === 'number') ior = iorProp;
 
-    const clearcoatProp = this.findProp(object, 'clearcoat');
+    const clearcoatProp = look('clearcoat');
     if (typeof clearcoatProp === 'number') clearcoat = clearcoatProp;
 
     // 4. Extract texture map references from object properties
@@ -1875,7 +1970,11 @@ export class GLTFPipeline extends CompilerBase {
     }
 
     // Create material key for caching (includes advanced PBR props + texture paths)
+    const moves = readMoves(object);
+    const changing = changes(moves, 'color', 'opacity', 'emissive', 'emissiveIntensity');
     const key = JSON.stringify({
+      // One that changes is not shared with things that stay as they are.
+      ...(changing && { of: this.materials.length }),
       color,
       metallic,
       roughness,
@@ -1915,14 +2014,12 @@ export class GLTFPipeline extends CompilerBase {
       material.alphaMode = 'BLEND';
     }
 
+    const strengthApart = emissiveIntensity > 1 || changes(moves, 'emissive', 'emissiveIntensity');
     const emissiveSum = emissive[0] + emissive[1] + emissive[2];
     if (emissiveSum > 0) {
-      // Apply emissiveIntensity scaling — allow >1.0 for HDR bloom in Three.js
-      material.emissiveFactor = emissive.map((c) => c * emissiveIntensity) as [
-        number,
-        number,
-        number,
-      ];
+      // Brighter than 1 is said by KHR_materials_emissive_strength, below.
+      const strength = strengthApart ? 1 : emissiveIntensity;
+      material.emissiveFactor = emissive.map((c) => c * strength) as [number, number, number];
     }
 
     // Build KHR material extensions from advanced PBR properties
@@ -1968,7 +2065,7 @@ export class GLTFPipeline extends CompilerBase {
         })
       );
     }
-    if (emissiveIntensity > 1) {
+    if (strengthApart) {
       Object.assign(extensions, createEmissiveStrengthExtension(emissiveIntensity));
     }
 
@@ -2533,7 +2630,21 @@ export class GLTFPipeline extends CompilerBase {
     };
 
     // Auto-collect all extensions (KHR material extensions + MSFT_lod + etc.)
+    const models = [...this.placed.values()].filter((model) => model !== undefined);
+    const lights = models.flatMap((model) => model.lights);
+    if (lights.length > 0) gltf.extensions = { KHR_lights_punctual: { lights } };
     declareExtensions(gltf as Record<string, unknown>);
+    for (const [key, theirs] of [
+      ['extensionsUsed', models.flatMap(({ used }) => used)],
+      ['extensionsRequired', models.flatMap(({ required }) => required)],
+    ] as const) {
+      const all = new Set([...((gltf[key] as string[]) ?? []), ...theirs]);
+      if (all.size > 0) gltf[key] = [...all];
+    }
+    const makers = new Set([this.options.copyright, ...models.map((model) => model.copyright)]);
+    makers.delete('');
+    makers.delete(undefined);
+    if (makers.size > 0) (gltf.asset as Record<string, unknown>).copyright = [...makers].join('; ');
 
     // For gltf format, add URI to buffer
     if (this.options.format === 'gltf') {
@@ -2676,50 +2787,16 @@ export class GLTFPipeline extends CompilerBase {
     return defaultValue;
   }
 
-  private parseColorString(color: string): [number, number, number] {
-    if (color.startsWith('#')) {
-      const hex = color.slice(1);
-      if (hex.length >= 6) {
-        const r = parseInt(hex.slice(0, 2), 16) / 255;
-        const g = parseInt(hex.slice(2, 4), 16) / 255;
-        const b = parseInt(hex.slice(4, 6), 16) / 255;
-        return [r, g, b];
-      }
-    }
-    const colors: Record<string, [number, number, number]> = {
-      red: [1, 0, 0],
-      green: [0, 1, 0],
-      blue: [0, 0, 1],
-      white: [1, 1, 1],
-      black: [0, 0, 0],
-      yellow: [1, 1, 0],
-      cyan: [0, 1, 1],
-      magenta: [1, 0, 1],
-      orange: [1, 0.5, 0],
-      purple: [0.5, 0, 0.5],
-    };
-    return colors[color.toLowerCase()] || [1, 1, 1];
+  /** One number is a size in all three directions. */
+  private sizeOf(value: unknown): [number, number, number] {
+    if (typeof value === 'number') return [value, value, value];
+    return Array.isArray(value) && value.length >= 3
+      ? [Number(value[0]) || 0, Number(value[1]) || 0, Number(value[2]) || 0]
+      : [1, 1, 1];
   }
 
-  private eulerToQuaternion(euler: [number, number, number]): [number, number, number, number] {
-    const toRad = Math.PI / 180;
-    const x = (euler[0] * toRad) / 2;
-    const y = (euler[1] * toRad) / 2;
-    const z = (euler[2] * toRad) / 2;
-
-    const cx = Math.cos(x);
-    const sx = Math.sin(x);
-    const cy = Math.cos(y);
-    const sy = Math.sin(y);
-    const cz = Math.cos(z);
-    const sz = Math.sin(z);
-
-    return [
-      sx * cy * cz - cx * sy * sz,
-      cx * sy * cz + sx * cy * sz,
-      cx * cy * sz - sx * sy * cz,
-      cx * cy * cz + sx * sy * sz,
-    ];
+  private parseColorString(color: string): [number, number, number] {
+    return lightNumbers(color) ?? [1, 1, 1];
   }
 
   private mapPropertyToGLTFPath(property: string): string | null {

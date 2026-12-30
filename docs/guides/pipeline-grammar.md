@@ -1,10 +1,10 @@
 > Superseded by HoloScript Spec v0.1 (docs/spec/holoscript-spec-v0.1.md) where they disagree.
 
-# HoloScript Pipeline Grammar (.hs)
+# HoloScript Pipeline Grammar (.hsplus, .holo)
 
 ## Overview
 
-The `.hs` pipeline grammar extends HoloScript's core format for declarative data pipelines. A pipeline describes **what** data flows where — the compiler decides **how** (Node.js, Python, serverless, etc.).
+The pipeline grammar extends HoloScript's core format for declarative data pipelines. A pipeline describes **what** data flows where — the compiler decides **how** (Node.js, Python, serverless, etc.).
 
 ## Pipeline Structure
 
@@ -179,7 +179,7 @@ All string values support `${...}` interpolation:
 
 ## Compilation Targets
 
-A `.hs` pipeline compiles to:
+A pipeline compiles to:
 
 | Target           | Output                                     |
 | ---------------- | ------------------------------------------ |
@@ -194,7 +194,7 @@ A `.hs` pipeline compiles to:
 ## Design Principles
 
 1. **Declarative, not imperative** — describe the flow, not the loop
-2. **Environment-agnostic** — same `.hs` runs anywhere via compilation
+2. **Environment-agnostic** — same pipeline runs anywhere via compilation
 3. **Observable by default** — every pipeline emits structured logs
 4. **Idempotent** — re-running produces the same result (delta detection via `previous`)
 5. **Composable** — pipelines can source from other pipelines (future)

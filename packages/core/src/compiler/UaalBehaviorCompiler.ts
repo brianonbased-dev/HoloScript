@@ -399,6 +399,7 @@ export class UaalBehaviorCompiler {
         case 'ExpressionStatement':
         case 'ReturnStatement':
         case 'AnimateStatement':
+        case 'RevokeStatement':
           break;
         default: {
           const _exhaustive: never = statement;
@@ -523,6 +524,7 @@ export class UaalBehaviorCompiler {
         case 'ExpressionStatement':
         case 'ReturnStatement':
         case 'AnimateStatement':
+        case 'RevokeStatement':
           break;
         default: {
           const _exhaustive: never = statement;
@@ -773,7 +775,8 @@ export class UaalBehaviorCompiler {
       // pass has no lowering for yet, and a borrow needs a lender. Recorded honestly rather than faked.
       case 'AnimateStatement':
       case 'OnErrorStatement':
-      case 'BorrowStatement': {
+      case 'BorrowStatement':
+      case 'RevokeStatement': {
         this.stats.unhandled[stmt.type] = (this.stats.unhandled[stmt.type] ?? 0) + 1;
         return;
       }

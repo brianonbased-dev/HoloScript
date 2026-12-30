@@ -15,7 +15,7 @@
  */
 import { Box3, MathUtils, Matrix4, Quaternion, Vector3, type BufferGeometry, type Mesh, type Object3D } from 'three';
 import { PhysicsWorldImpl, type CollisionShape, type IVector3 } from '@holoscript/engine/physics';
-import { cornersOf, drawnBodies, placed, unseenGround, type DrawnBody } from './sceneBodies';
+import { cornersOf, drawnBodies, placed, unseenGround, volumeOf, type DrawnBody, type SceneBody } from './sceneBodies';
 
 const STEP = 1 / 180;
 /** A tab that slept, or a slow frame, moves on by at most this much. */
@@ -42,6 +42,8 @@ interface Thing {
   /** When either changes, the scene moved, reshaped or reset the thing: it starts again from there. */
   key: string;
   where: number[];
+  /** How much of it, and of each part, has not melted (heat.ts). */
+  left: string;
   ids: string[];
   body: DrawnBody;
   /** For what falls: the group that holds it, where it began, and how it has turned since. */
@@ -120,13 +122,13 @@ function asOne(drawn: DrawnBody[]): DrawnBody[] {
     if (!one.whole) return true;
     const first = wholes.get(one.whole);
     if (first) return void first.parts!.push(one.mesh);
-    Object.assign(one, { parts: [], bounce: 0 });
+    Object.assign(one, { parts: [], bounce: 0, stiffness: 0 });
     return wholes.set(one.whole, one);
   });
 }
 
 function movesItself(mesh: Object3D): boolean {
-  for (let one: Object3D | null = mesh; one; one = one.parent) if (one.userData.moves || one.userData.bounces) return true;
+  for (let one: Object3D | null = mesh; one; one = one.parent) if (one.userData.moves || one.userData.bounces || one.userData.rest) return true;
   return false;
 }
 
@@ -225,12 +227,19 @@ export class Falling {
       // What falls is known by its place in the scene, not by where it has got to.
       const home = holder ? holder.matrixWorld.clone().invert() : new Matrix4();
       const where = all.flatMap((each) => (each !== mesh && movesItself(each) ? [] : home.clone().multiply(each.matrixWorld).elements));
-      const key = [...all.map(({ geometry }) => geometry.uuid), falls, one.mass, one.friction, one.bounce].join();
+      const key = [...all.map(({ geometry }) => geometry.uuid), falls, one.mass, one.friction, one.bounce, one.density].join();
+      const left = all.map(({ userData }) => userData.left ?? 1).join();
       const had = this.things.get(mesh);
-      if (had?.key === key && had.where.every((n, i) => Math.abs(n - where[i]) < 1e-5)) continue;
-      if (had) this.forget(had);
-      if (!had || !movesItself(mesh)) same = false;
-      this.things.set(mesh, this.make(one, holder, key, where));
+      // It got smaller where it is, and goes on from there.
+      const melted = had?.key === key && had.left !== left;
+      if (!melted && had?.key === key && had.where.every((n, i) => Math.abs(n - where[i]) < 1e-5)) continue;
+      const speed = melted && !had.gone && this.world.getBody(had.ids[0])!.linearVelocity;
+      if (melted) had.ids.forEach((id) => this.world.removeBody(id));
+      else if (had) this.forget(had);
+      if (!melted && (!had || !movesItself(mesh))) same = false;
+      const now = { ...this.make(one, holder, key, where), left };
+      this.things.set(mesh, now);
+      if (speed && holder) this.world.setLinearVelocity(now.ids[0], speed as IVector3);
       changed = true;
     }
     for (const [mesh, thing] of this.things) {
@@ -241,6 +250,9 @@ export class Falling {
       same = false;
     }
     if (!changed) return;
+    // A floor of something answers before a plain ground that is level with it, however late it was made.
+    const says = [...this.things.values()].filter(({ body, holder }) => !holder && body.bounce !== null);
+    this.world.askFirst(new Set(says.flatMap(({ ids }) => ids)));
     const ground = unseenGround([...this.things.values()].map(({ box, body }) => ({ box, falls: body.falls })));
     // The ground does not bob up and down with a thing that does.
     this.lay(same && ground !== null && this.ground !== null ? Math.min(ground, this.ground) : ground);
@@ -268,10 +280,14 @@ export class Falling {
     });
   }
 
-  private make(one: DrawnBody, holder: Object3D | null, key: string, where: number[]): Thing {
+  private make(one: DrawnBody, holder: Object3D | null, key: string, where: number[]): Omit<Thing, 'left'> {
     one.mesh.updateWorldMatrix(true, false);
     const shapes = shapesOf(one, one.mesh.matrixWorld);
     const all = cornersOf(one.mesh.geometry, one.mesh.matrixWorld, false)[0];
+    if (holder && (one.whole || one.density !== null)) {
+      const kilos = [one.mesh, ...(one.parts ?? [])].map((mesh) => ((mesh.userData.body as SceneBody).density ?? 0) * volumeOf(mesh));
+      one.mass = MathUtils.clamp(kilos.reduce((sum, each) => sum + each), 0, 100_000) || one.mass;
+    }
     const ids = shapes.map(({ shape, middle, turn }) =>
       this.world.createBody({
         id: `thing ${++this.count}`,
@@ -279,8 +295,7 @@ export class Falling {
         mass: one.mass,
         shape,
         transform: { position: middle, rotation: turn },
-        // The physics takes the smaller bounce of the two, so what does not say leaves it to the other.
-        material: { friction: one.friction, restitution: one.bounce ?? (holder ? 0.1 : 1) },
+        material: { friction: one.friction, restitution: one.bounce ?? (holder ? 0.1 : 1), stiffness: one.stiffness },
         linearDamping: 0,
       })
     );

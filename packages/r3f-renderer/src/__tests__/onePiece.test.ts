@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { BoxGeometry, Color, CylinderGeometry, Group, Mesh, MeshPhysicalMaterial, Raycaster, Scene, Texture, Vector3 } from 'three';
 import { DrawnTogether } from '../utils/drawnTogether';
-import { HoloOutlineGeometry } from '../utils/outlineGeometry';
+import { gearGeometry, HoloOutlineGeometry } from '../utils/outlineGeometry';
 
 function part(color: string, looks: object = {}) {
   const mesh = new Mesh(new BoxGeometry(1, 1, 1), new MeshPhysicalMaterial({ color, ...looks }));
@@ -62,6 +62,15 @@ describe('one piece', () => {
     expect(drawn()).toHaveLength(1);
     expect([rough, pictured, own].map(hidden)).toEqual([false, false, false]);
   });
+  it('a part that begins to melt is drawn by itself, and the rest still as one', () => {
+    const parts = [part('gold'), part('silver'), part('red')];
+    const { scene, together, drawn } = wheel(...parts);
+    parts[2].userData.left = 0.5;
+    scene.updateMatrixWorld();
+    together.group.updateMatrixWorld();
+    expect(parts.map(hidden)).toEqual([true, true, false]);
+    expect(drawn()).toHaveLength(1);
+  });
   it('is still tapped part by part, and each draws itself again when the scene goes away', () => {
     const parts = [part('gold'), part('silver')];
     parts[1].position.x = 5;
@@ -79,6 +88,11 @@ describe('a gear', () => {
     shape.computeBoundingBox();
     return shape.boundingBox!.max.z - shape.boundingBox!.min.z;
   };
+  it.each([3, 2000, 5.5, 'many'])('with teeth that cannot be drawn (%s) is the plain gear it always was', (teeth) => {
+    const args = (words: Record<string, unknown>) => (gearGeometry(2, words).props as { args: unknown[] }).args;
+    expect(args({ teeth })).toEqual(['gear', 2]);
+    expect(args({ teeth: 1000 })).toEqual(['gear', 2, 1000, undefined]);
+  });
   it('is as thick as its height, and as it always was without one', () => {
     expect(thick('gear', 0.05, 30, 0.002)).toBeCloseTo(0.002, 6);
     expect(thick('gear', 2, 0, 0.1)).toBeCloseTo(0.1, 6);
