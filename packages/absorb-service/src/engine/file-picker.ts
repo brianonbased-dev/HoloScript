@@ -110,6 +110,7 @@ export class FilePicker {
       files: this.files.length,
       holding: (word) => this.holding(word),
       filesNaming: (name) => this.naming(name),
+      hasPart: (part) => [...this.holders.keys()].some((word) => word.includes(part)),
     };
   }
 

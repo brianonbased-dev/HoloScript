@@ -12,7 +12,7 @@
 import { Tool } from '@modelcontextprotocol/sdk/types.js';
 import type { SearchResult } from '../engine/EmbeddingIndex';
 import { matchingLines } from '../engine/code-lines';
-import { placesByHouse, tooLittleToJudge, unknownName } from '../engine/house-search';
+import { missingWords, placesByHouse, tooLittleToJudge, unknownName } from '../engine/house-search';
 import type { ProjectWords } from '../engine/is-it-here';
 import type { Place } from '../engine/telling-lines';
 import { languageModelFolder, placesByMeaning } from '../engine/meaning';
@@ -71,7 +71,7 @@ export const graphSearchTools: Tool[] = [
         includeWeak: {
           type: 'boolean',
           description:
-            'Also return results that share few of the words in the question. By default they are held back and counted in weakResultsHeldBack, and an empty list means the project does not seem to hold the answer.',
+            "Also return results that share few of the words in the question. By default they are held back and counted in weakResultsHeldBack, and an empty list comes with a verdict: 'not here' when the project never uses a name you asked about, 'not found' when it may still be here in other words.",
         },
         whole: {
           type: 'boolean',
@@ -310,6 +310,7 @@ async function handleSemanticSearch(args: Record<string, unknown>): Promise<unkn
           : index.searchHybrid
             ? index.searchHybrid(query, count)
             : index.search(query, count);
+    const project = index.projectWords?.();
     const byPlaces = filters.type
       ? {}
       : await searchByPlaces(
@@ -324,7 +325,7 @@ async function handleSemanticSearch(args: Record<string, unknown>): Promise<unkn
           query,
           topK,
           includeWeak,
-          index.projectWords?.(),
+          project,
           args.whole === true
         );
     const byWords = async (how: HybridSearchOptions): Promise<SearchResult[]> => {
@@ -349,13 +350,14 @@ async function handleSemanticSearch(args: Record<string, unknown>): Promise<unkn
       ...(byPlaces.problem && { languageModel: byPlaces.problem }),
       results: results.map((r) => (byPlaces.results ? describePlace : describeHit)(r, scores)),
       count: results.length,
-      ...(byPlaces.unknown && {
-        hint: `No indexed file uses the name ${byPlaces.unknown} (files over 1 MB are not indexed). Pass includeWeak: true to see what comes closest.`,
-      }),
-      ...(weak > 0 && {
-        weakResultsHeldBack: weak,
-        hint: `${results.length === 0 ? 'Nothing here shares enough of the question. ' : ''}Try the project's own words, or pass includeWeak: true to see the rest.`,
-      }),
+      ...(weak > 0 && { weakResultsHeldBack: weak }),
+      ...(await sayWhatIsMissing(
+        query,
+        results.length,
+        weak,
+        byPlaces.unknown,
+        index === cachedEmbeddingIndex ? project : undefined
+      )),
       filters: hasFilters ? filters : undefined,
     };
   } catch (err: unknown) {
@@ -364,6 +366,36 @@ async function handleSemanticSearch(args: Record<string, unknown>): Promise<unkn
       hint: 'Embedding search failed. Shared GraphRAG uses HoloEmbed (structural is a legacy alias) with no API key. For exact structural code intelligence prefer HoloGraph (holo_query_codebase). OpenAI/Ollama/Xenova providers are low-level experiments only and are not valid shared GraphRAG embedding providers.',
     };
   }
+}
+
+/** Tells "it is not here" from "I did not find it": an empty list alone reads as the first. */
+async function sayWhatIsMissing(
+  query: string,
+  found: number,
+  weak: number,
+  unknown: string | undefined,
+  project: ProjectWords | undefined
+): Promise<{ verdict?: 'not here' | 'not found'; hint?: string }> {
+  const { names, words } =
+    unknown || !project || !cachedGraphRAGRootDir
+      ? { names: unknown ? [unknown] : [], words: [] }
+      : await missingWords(cachedGraphRAGRootDir, query, project);
+  const nowhere = (what: string, list: string[]): string =>
+    `No indexed file ${what} ${list.join(' or ')} (files over 1 MB are not indexed).`;
+  if (found > 0) {
+    if (names.length > 0)
+      return { hint: `${nowhere('uses the name', names)} Check that these are about it.` };
+    const rest = "Try the project's own words, or pass includeWeak: true to see the rest.";
+    return weak > 0 ? { hint: rest } : {};
+  }
+  const closest = 'Pass includeWeak: true to see what comes closest.';
+  if (names.length > 0)
+    return { verdict: 'not here', hint: `${nowhere('uses the name', names)} ${closest}` };
+  const why = words.length > 0 ? ` ${nowhere('holds the word', words)}` : '';
+  return {
+    verdict: 'not found',
+    hint: `This is not a no: it may be here in other words.${why} ${closest}`,
+  };
 }
 
 /** Words find the files; the house search, or a language model when one is set up, picks the places in them. */
