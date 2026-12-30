@@ -199,6 +199,16 @@ describe('the local door with a shared server and keys set up', () => {
     expect(await workerDoor()).toBe('local');
   });
 
+  it('finds that door when the program that started it cannot see this package', async () => {
+    const started = process.argv[1];
+    process.argv[1] = path.join(repo, 'elsewhere.mjs');
+    try {
+      expect(await workerDoor()).toBe('local');
+    } finally {
+      process.argv[1] = started;
+    }
+  });
+
   it('calls out for each of these once the online parts are connected', async () => {
     await import('./mcp/online');
     const called = async (what: () => Promise<unknown>): Promise<string[]> => {

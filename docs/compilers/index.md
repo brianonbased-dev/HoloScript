@@ -194,11 +194,11 @@ Each compiler reads shapes, places and looks for itself. `checkSameMeaning` hold
 import { checkSameMeaning } from '@holoscript/core';
 
 const { verdict, says } = checkSameMeaning(`composition "Table" {
-  object "Ball" { mesh: "sphere"  rotation: [0, 90, 0] }
+  object "Ball" { mesh: "sphere" size: 2 }
 }`);
 // verdict: 'different'
-// says: ['The turn of "Ball" differs. WebGPU: ... Godot: ...',
-//        'WebGPU does not follow "rotation" of "Ball".']
+// says: ['The size of "Ball" differs. WebGPU: 2, 2, 2. Godot: 1, 1, 1.',
+//        'Godot does not follow "size" of "Ball".']
 ```
 
 | Verdict      | What it means                                                                    |
@@ -212,6 +212,7 @@ const { verdict, says } = checkSameMeaning(`composition "Table" {
 - It reads what each compiler wrote. Neither output was run: that Godot draws it so rests on Godot's documentation.
 - A scene may have objects, one inside another, with a shape, `position`, `rotation`, `scale` or `size`, `color`, and a `material` with a colour, `roughness` and `metalness`. Lights, traits, states, templates, groups and handlers are refused.
 - A look that the scene does not give is listed under `open` and not compared.
+- Every shape is one unit wide, high and deep in both, except a torus, which is 1.3 wide and 0.3 high. `scale` multiplies that. `size` is followed by both only for boxes with three numbers and planes with one, so prefer `scale`.
 - A mistake that both compilers make in the same way stays unseen.
 
 ## See Also

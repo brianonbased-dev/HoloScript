@@ -5,6 +5,7 @@
  * never heard of can not slip through as "the same".
  */
 import type { HoloComposition, HoloObjectDecl, HoloValue } from '../../parser/HoloCompositionTypes';
+import { sizesItsParts } from '../SceneParts';
 import type { Look } from './facts';
 
 /** One value of the scene: whose it is, its word, and where it is written. */
@@ -12,6 +13,8 @@ export interface WrittenValue {
   thing: string;
   word: string;
   value: HoloValue;
+  /** Whether its thing has others inside it that have its size too. */
+  holds: boolean;
   /** Puts another value in its place. */
   change(value: HoloValue): void;
 }
@@ -44,6 +47,7 @@ const shape: Word = { fits: isShape, wants: `one of ${SHAPES.join(', ')}` };
 const three: Word = { fits: isThree, wants: 'three numbers' };
 const size: Word = { fits: isSize, wants: 'one number or three, all above 0' };
 const colour: Word = { fits: isColour, wants: 'a colour such as #3366cc', look: 'colour' };
+const yesNo: Word = { fits: (value) => typeof value === 'boolean', wants: 'true or false' };
 const share = (look: Look): Word => ({ fits: isShare, wants: 'a number from 0 to 1', look });
 
 const WORDS = new Map<string, Word>([
@@ -55,6 +59,7 @@ const WORDS = new Map<string, Word>([
   ['scale', size],
   ['size', size],
   ['color', colour],
+  ['scale_parts', yesNo],
 ]);
 const MATERIAL_WORDS = new Map<string, Word>([
   ['color', colour],
@@ -64,6 +69,9 @@ const MATERIAL_WORDS = new Map<string, Word>([
   ['metallic', share('metalness')],
 ]);
 
+/** What a thing says that is of its place alone. */
+const PLACE = new Set(['position', 'rotation', 'scale', 'scale_parts']);
+
 /** What a scene or a thing may hold besides its values. Anything else must be empty. */
 const PLAIN = new Set(['type', 'name', 'loc', 'objects', 'properties', 'children']);
 const isEmpty = (value: unknown) =>
@@ -71,6 +79,8 @@ const isEmpty = (value: unknown) =>
 
 export function readStillScene(scene: HoloComposition): StillScene {
   const still: StillScene = { refused: [], looks: new Map(), values: [] };
+  const holding = new Set<string>();
+  const named = new Set<string>();
 
   const onlyPlain = (node: object, where: string) => {
     for (const [key, value] of Object.entries(node)) {
@@ -96,17 +106,23 @@ export function readStillScene(scene: HoloComposition): StillScene {
       still.refused.push(`"${whole}" of "${thing}" is not ${word.wants}`);
     } else {
       if (word.look) still.looks.get(thing)!.add(word.look);
-      still.values.push({ thing, word: whole, value, change: (other) => (holder[key] = other) });
+      const change = (other: HoloValue) => (holder[key] = other);
+      still.values.push({ thing, word: whole, value, holds: holding.has(thing), change });
     }
   };
 
   const visit = (thing: HoloObjectDecl) => {
     const { name } = thing;
-    if (still.looks.has(name)) {
+    const said = thing.properties.find(({ key }) => key === 'scale_parts');
+    if (thing.children?.length && sizesItsParts(said?.value)) holding.add(name);
+    if (named.has(name)) {
       still.refused.push(`two things are called "${name}", so they can not be told apart`);
       return;
     }
-    still.looks.set(name, new Set());
+    named.add(name);
+    // A name for its parts together: nothing of it is there to be seen, and no target may show it.
+    const names = !!thing.children?.length && thing.properties.every(({ key }) => PLACE.has(key));
+    if (!names) still.looks.set(name, new Set());
     onlyPlain(thing, `"${name}"`);
     const seen = new Set<string>();
     for (const property of thing.properties) {
@@ -118,6 +134,9 @@ export function readStillScene(scene: HoloComposition): StillScene {
         for (const word of Object.keys(material)) read(material, word, MATERIAL_WORDS, name, word);
       } else {
         read(property as unknown as Record<string, HoloValue>, 'value', WORDS, name, key);
+        // The size of a name shows nowhere, unless it is that of its parts too.
+        if (names && key === 'scale' && !holding.has(name))
+          still.values = still.values.filter((one) => one.thing !== name || one.word !== key);
       }
     }
     thing.children?.forEach(visit);
@@ -133,6 +152,7 @@ export function readStillScene(scene: HoloComposition): StillScene {
 export function besides({ value }: WrittenValue): HoloValue[] {
   const beside = (n: number) => (n >= 0.5 && n <= 1 ? n - 0.25 : n + 0.25);
   if (typeof value === 'number') return [beside(value)];
+  if (typeof value === 'boolean') return [!value];
   if (Array.isArray(value)) {
     return value.map((n, i) => value.map((m, j) => (i === j ? beside(n as number) : m)));
   }

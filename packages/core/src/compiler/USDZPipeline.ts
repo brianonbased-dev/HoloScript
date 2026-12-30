@@ -59,6 +59,23 @@ import {
   inputToUSDA,
 } from './DomainBlockCompilerMixin';
 import { MATERIAL_PRESETS } from './scene-presets';
+import { lightNumbers } from './colorNumbers';
+import {
+  changes,
+  joinTracks,
+  readMoves,
+  sceneClips,
+  type ClipTrack,
+  type ClipTracks,
+  type Moves,
+  type MovingThing,
+} from './SceneClips';
+import { planeLiesFlat } from './ScenePlaces';
+import { usdShape, usdTurn } from './usdShapes';
+import { holderName, sizeToTakeBack, takenBack } from './SceneParts';
+import { readModelFile } from './gltf/model-files';
+import { usdModel } from './usdModels';
+import { drawsNothing, isHidden, modelFile } from './SceneShapes';
 
 function presetString(p: Record<string, unknown>, k: string): string | undefined {
   const v = p[k];
@@ -92,6 +109,11 @@ export interface USDZPipelineOptions {
   defaultMaterial?: string;
   /** Pre-loaded texture image data keyed by path/name (PNG or JPEG bytes) */
   textureData?: Record<string, Uint8Array>;
+  /**
+   * The 3D models the scene names, by the name it gives them (`modelFiles`): the bytes of a .glb, or
+   * of a .gltf that holds its own data. One that is not here is left out, and `warnings` says so.
+   */
+  modelData?: Record<string, Uint8Array>;
 }
 
 export interface USDMaterial {
@@ -119,6 +141,8 @@ export interface USDMaterial {
   anisotropyRotation?: number;
   // Texture references
   textureMaps?: Record<string, string>;
+  /** What changes as time goes on, by the name of the shader's input. */
+  moves?: Record<string, ClipTrack>;
 }
 
 export interface USDGeometry {
@@ -142,6 +166,9 @@ export interface USDXform {
   children?: USDXform[];
 }
 
+/** Moments in a second. A moment can also be between two. */
+const TIME_CODES = 24;
+
 export interface USDADocument {
   header: string;
   stage: string;
@@ -157,15 +184,25 @@ export class USDZPipeline {
   private options: Required<USDZPipelineOptions>;
   private materials: Map<string, USDMaterial> = new Map();
   private indentLevel: number = 0;
+  /** What moves by itself, and how long until it all is where it began. */
+  private moving: MovingThing<object>[] = [];
+  private tracks = new Map<object, ClipTracks>();
+  private seconds = 0;
+  /** Each model is written once, and referred to wherever it stands. */
+  private models = new Map<string, { path: string; lines: string[] } | undefined>();
+  private pictures = new Map<string, Uint8Array>();
+  /** What of the scene last written is not in the file. */
+  warnings: string[] = [];
 
   constructor(options: USDZPipelineOptions = {}) {
     this.options = {
       upAxis: options.upAxis ?? 'Y',
       metersPerUnit: options.metersPerUnit ?? 1.0,
-      includeAnimations: options.includeAnimations ?? false,
+      includeAnimations: options.includeAnimations ?? true,
       exportMaterials: options.exportMaterials ?? true,
       defaultMaterial: options.defaultMaterial ?? 'DefaultMaterial',
       textureData: options.textureData ?? {},
+      modelData: options.modelData ?? {},
     };
   }
 
@@ -174,6 +211,9 @@ export class USDZPipeline {
    */
   generateUSDA(composition: HoloComposition): string {
     this.materials.clear();
+    this.models.clear();
+    this.pictures.clear();
+    this.warnings = [];
     this.indentLevel = 0;
 
     const doc = this.buildDocument(composition);
@@ -201,6 +241,8 @@ export class USDZPipeline {
         }
       }
     }
+
+    for (const [name, data] of this.pictures) files.push({ name, data });
 
     return USDZPipeline.createUncompressedZip(files);
   }
@@ -382,6 +424,7 @@ export class USDZPipeline {
   private buildDocument(composition: HoloComposition): USDADocument {
     // Collect materials from objects
     this.collectMaterials(composition);
+    this.collectMoves(composition);
 
     const header = this.generateHeader(composition.name);
     const stage = this.generateStageMetadata();
@@ -397,6 +440,89 @@ export class USDZPipeline {
     };
   }
 
+  /** A USD stage has one stretch of time, so what waits for a click has no place in it. */
+  private collectMoves(composition: HoloComposition): void {
+    this.moving = [];
+    this.tracks.clear();
+    this.seconds = 0;
+    if (!this.options.includeAnimations) return;
+    const add = (of: object, name: string, moves: Moves | null, word: (key: string) => unknown) => {
+      if (!moves) return;
+      const three = (value: unknown, unsaid: number) =>
+        (typeof value === 'number'
+          ? [value, value, value]
+          : [0, 1, 2].map((i) => (Array.isArray(value) ? Number(value[i]) : NaN))
+        ).map((n) => (Number.isFinite(n) ? n : unsaid)) as [number, number, number];
+      const look = this.materials.get(`Material_${this.sanitizeName(name)}`);
+      this.moving.push({
+        of,
+        name,
+        moves: { ...moves, animations: moves.animations.filter(({ starts }) => starts) },
+        rest: {
+          position: three(word('position'), 0),
+          rotation: three(word('rotation'), 0),
+          scale: three(word('scale') || word('size'), 1),
+          ...(look?.baseColor && { color: look.baseColor }),
+          ...(look?.opacity !== undefined && { opacity: [look.opacity] }),
+          ...(look?.emissiveColor && { emissive: look.emissiveColor }),
+          ...(look?.emissiveIntensity !== undefined && {
+            emissiveIntensity: [look.emissiveIntensity],
+          }),
+        },
+      });
+    };
+    const things = (all: HoloObjectDecl[] | undefined) => {
+      for (const one of all ?? []) {
+        add(one, one.name, readMoves(one), (key) => this.findProp(one, key));
+        things(one.children);
+      }
+    };
+    const groups = (all: HoloSpatialGroup[] | undefined) => {
+      for (const one of all ?? []) {
+        const properties = one.properties;
+        const word = (key: string) => properties?.find((said) => said.key === key)?.value;
+        add(one, one.name, readMoves({ properties }), word);
+        things(one.objects);
+        groups(one.groups);
+      }
+    };
+    things(composition.objects);
+    groups(composition.spatialGroups);
+    const [clip] = sceneClips(composition.name, this.moving);
+    if (!clip) return;
+    this.seconds = clip.seconds;
+    for (const { of, tracks } of clip.things) this.tracks.set(of, tracks);
+    for (const { of, name, rest } of this.moving) {
+      const { color, opacity, dim, emissive, emissiveIntensity } = this.tracks.get(of) ?? {};
+      const look = this.materials.get(`Material_${this.sanitizeName(name)}`);
+      if (!look) continue;
+      const seen = [opacity ?? rest.opacity ?? [1], dim ?? [1]] as [number[], number[]];
+      const glow = [
+        emissive ?? rest.emissive ?? [0, 0, 0],
+        emissiveIntensity ?? rest.emissiveIntensity ?? [1],
+      ] as [number[], number[]];
+      look.moves = {
+        ...(color && { diffuseColor: color }),
+        ...((opacity || dim) && { opacity: joinTracks(seen, ([a], [b]) => [a * b]) }),
+        ...((emissive || emissiveIntensity) && {
+          emissiveColor: joinTracks(glow, (rgb, [n]) => rgb.map((part) => Math.min(1, part * n))),
+        }),
+      };
+    }
+  }
+
+  /** `name` at each moment, after the line that says how it is when nothing moves. */
+  private momentLines(name: string, track: ClipTrack | undefined): string[] {
+    if (!track) return [];
+    const plain = (n: number) => String(Math.round(n * 1e6) / 1e6 || 0);
+    const says = track.times.map((time, i) => {
+      const value = track.values[i].map(plain);
+      const code = plain(time * TIME_CODES);
+      return `${code}: ${value.length > 1 ? `(${value.join(', ')})` : value[0]}`;
+    });
+    return [`${name}.timeSamples = { ${says.join(', ')} }`];
+  }
+
   /**
    * Generate USDA header
    */
@@ -406,8 +532,16 @@ export class USDZPipeline {
     defaultPrim = "${this.sanitizeName(name)}"
     doc = "Generated by HoloScript USDZPipeline"
     metersPerUnit = ${this.options.metersPerUnit}
-    upAxis = "${this.options.upAxis}"
+    upAxis = "${this.options.upAxis}"${this.seconds ? this.timeLines() : ''}
 )`;
+  }
+
+  private timeLines(): string {
+    return `
+    startTimeCode = 0
+    endTimeCode = ${Math.round(this.seconds * TIME_CODES * 1e6) / 1e6}
+    timeCodesPerSecond = ${TIME_CODES}
+    framesPerSecond = ${TIME_CODES}`;
   }
 
   /**
@@ -457,7 +591,13 @@ export class USDZPipeline {
     const materialPreset = this.findProp(obj, 'materialPreset');
     const surface = this.findProp(obj, 'surface');
 
-    if (color || material || materialPreset || surface) {
+    const changing =
+      this.options.includeAnimations &&
+      changes(readMoves(obj), 'color', 'opacity', 'emissive', 'emissiveIntensity');
+    const looks = ['emissive', 'opacity', 'metalness', 'metallic', 'roughness'];
+    const says = looks.some((look) => this.findProp(obj, look) !== undefined);
+
+    if (color || material || materialPreset || surface || says || changing) {
       const matName = `Material_${this.sanitizeName(obj.name)}`;
       const mat: USDMaterial = { name: matName };
 
@@ -523,8 +663,11 @@ export class USDZPipeline {
       // 3. Material object (inline material definition)
       if (typeof material === 'object' && material !== null) {
         const m = material as Record<string, unknown>;
-        if (m.color) mat.baseColor = this.parseColor(m.color);
-        if (typeof m.metalness === 'number') mat.metallic = m.metalness;
+        // A colour of the thing itself wins over that of its material.
+        const own = m.color ?? m.baseColor;
+        if (own && !color) mat.baseColor = this.parseColor(own);
+        const metal = m.metalness ?? m.metallic;
+        if (typeof metal === 'number') mat.metallic = metal;
         if (typeof m.roughness === 'number') mat.roughness = m.roughness;
         if (m.emissive) mat.emissiveColor = this.parseColor(m.emissive);
         if (typeof m.opacity === 'number') mat.opacity = m.opacity;
@@ -534,6 +677,21 @@ export class USDZPipeline {
         if (typeof m.ior === 'number') mat.ior = m.ior;
         if (typeof m.thickness === 'number') mat.thickness = m.thickness;
       }
+
+      // What the thing says of itself wins over its material.
+      const word = (key: string) => this.findProp(obj, key);
+      const number = (key: string) => {
+        const value = word(key);
+        return typeof value === 'number' ? value : undefined;
+      };
+      mat.metallic = number('metalness') ?? number('metallic') ?? mat.metallic;
+      mat.roughness = number('roughness') ?? mat.roughness;
+      mat.opacity = number('opacity') ?? mat.opacity;
+      mat.emissiveIntensity = number('emissiveIntensity') ?? mat.emissiveIntensity;
+      if (typeof word('emissive') === 'string')
+        mat.emissiveColor = this.parseColor(word('emissive'));
+
+      if (says || changing) mat.baseColor ??= [0.8, 0.8, 0.8];
 
       // 4. Legacy surface presets (backward compatibility)
       if (surface === 'metal') {
@@ -650,6 +808,14 @@ export class USDZPipeline {
         );
       }
 
+      // What changes has its moments after how it is at rest.
+      const moves = (input: string, type: string) => {
+        if (textureConnections.has(input)) return;
+        const lined = this.momentLines(`${type} inputs:${input}`, mat.moves?.[input]);
+        lines.push(...lined.map((line) => `        ${line}`));
+      };
+      moves('diffuseColor', 'color3f');
+
       // metallic — may be connected to texture
       if (textureConnections.has('metallic')) {
         lines.push(
@@ -685,10 +851,13 @@ export class USDZPipeline {
         );
       }
 
+      moves('emissiveColor', 'color3f');
+
       // opacity
       if (mat.opacity !== undefined && mat.opacity < 1) {
         lines.push(`        float inputs:opacity = ${mat.opacity}`);
       }
+      moves('opacity', 'float');
       if (mat.transmission && mat.transmission > 0) {
         lines.push(`        float inputs:opacityThreshold = 0`);
       }
@@ -869,7 +1038,38 @@ export class USDZPipeline {
 
     lines.push('}');
 
+    // A class is not drawn itself, only where something refers to it.
+    const models = [...this.models.values()].filter((model) => model !== undefined);
+    if (models.length > 0) {
+      lines.push('', 'class "Models"', '{');
+      for (const { path, lines: own } of models) {
+        lines.push(`    def Xform "${path.slice('/Models/'.length)}"`, '    {');
+        for (const line of own) lines.push(`        ${line}`);
+        lines.push('    }');
+      }
+      lines.push('}');
+    }
+
     return lines.join('\n');
+  }
+
+  private modelOf(file: string): string | undefined {
+    if (!this.models.has(file)) {
+      const path = `/Models/M${this.models.size}_${this.sanitizeName(file)}`;
+      try {
+        const data = this.options.modelData[file];
+        if (!data) throw new Error('it was not found');
+        const { lines, pictures } = usdModel(path, readModelFile(data));
+        this.models.set(file, { path, lines });
+        for (const [name, picture] of pictures) this.pictures.set(name, picture);
+      } catch (error) {
+        this.models.set(file, undefined);
+        this.warnings.push(
+          `The 3D model "${file}" is not in the exported file: ${(error as Error).message}.`
+        );
+      }
+    }
+    return this.models.get(file)?.path;
   }
 
   /**
@@ -881,53 +1081,27 @@ export class USDZPipeline {
     const indent = '    '.repeat(this.indentLevel);
     const primPath = `${parentPath}/${name}`;
 
-    const mesh = this.findProp(obj, 'mesh') || this.findProp(obj, 'type') || 'cube';
-    const position = this.findProp(obj, 'position') as number[] | undefined;
-    const rotation = this.findProp(obj, 'rotation') as number[] | undefined;
-    const scale = this.findProp(obj, 'scale');
-    const model = this.findProp(obj, 'model') || this.findProp(obj, 'src');
+    const word = (key: string) => this.findProp(obj, key);
+    const mesh = word('geometry') || word('mesh') || word('type') || 'cube';
+    const scale = word('scale') || word('size');
+    const file = modelFile(obj);
 
     lines.push('');
     lines.push(`${indent}def Xform "${name}"`);
     lines.push(`${indent}{`);
+    if (isHidden(obj)) lines.push(`${indent}    token visibility = "invisible"`);
+    lines.push(
+      ...this.placeLines(word('position'), word('rotation'), scale, indent, this.tracks.get(obj))
+    );
 
-    // Transform
-    if (position) {
-      lines.push(
-        `${indent}    double3 xformOp:translate = (${position[0]}, ${position[1]}, ${position[2]})`
-      );
-    }
-
-    if (rotation) {
-      // Convert degrees to radians for USD
-      lines.push(
-        `${indent}    float3 xformOp:rotateXYZ = (${rotation[0]}, ${rotation[1]}, ${rotation[2]})`
-      );
-    }
-
-    if (scale) {
-      if (Array.isArray(scale)) {
-        lines.push(`${indent}    float3 xformOp:scale = (${scale[0]}, ${scale[1]}, ${scale[2]})`);
-      } else {
-        lines.push(`${indent}    float3 xformOp:scale = (${scale}, ${scale}, ${scale})`);
-      }
-    }
-
-    const ops: string[] = [];
-    if (position) ops.push('"xformOp:translate"');
-    if (rotation) ops.push('"xformOp:rotateXYZ"');
-    if (scale) ops.push('"xformOp:scale"');
-    if (ops.length > 0) {
-      lines.push(`${indent}    uniform token[] xformOpOrder = [${ops.join(', ')}]`);
-    }
-
-    // Reference external model
-    if (model) {
-      lines.push(`${indent}    # External model reference: ${model}`);
-      lines.push(
-        `${indent}    # prepend references = @${model}@</DefaultPrim> (requires asset bundling)`
-      );
-    } else {
+    if (file) {
+      const model = isHidden(obj) ? undefined : this.modelOf(file);
+      if (model) {
+        lines.push(`${indent}    def Xform "Model_of_${name}" (`);
+        lines.push(`${indent}        prepend references = <${model}>`);
+        lines.push(`${indent}    )`, `${indent}    {`, `${indent}    }`);
+      } else lines.push(`${indent}    # External model reference: ${file}`);
+    } else if (!drawsNothing(obj)) {
       // Generate geometry
       lines.push(...this.generateGeometry(mesh as string, obj, indent + '    '));
     }
@@ -942,11 +1116,25 @@ export class USDZPipeline {
 
     // Children
     if (obj.children) {
+      // A part keeps its own size (SceneParts.ts).
+      const own = obj.children.length > 0 && sizeToTakeBack(scale, word('scale_parts'));
+      const holder = holderName(
+        obj.children.map((part) => ({ name: this.sanitizeName(part.name) }))
+      );
+      if (own) {
+        this.indentLevel++;
+        lines.push('', `${indent}    def Xform "${holder}"`, `${indent}    {`);
+        lines.push(...this.placeLines(undefined, undefined, takenBack(own), `${indent}    `));
+      }
       this.indentLevel++;
       for (const child of obj.children) {
-        lines.push(...this.generateObjectPrim(child, primPath));
+        lines.push(...this.generateObjectPrim(child, own ? `${primPath}/${holder}` : primPath));
       }
       this.indentLevel--;
+      if (own) {
+        lines.push(`${indent}    }`);
+        this.indentLevel--;
+      }
     }
 
     lines.push(`${indent}}`);
@@ -954,80 +1142,75 @@ export class USDZPipeline {
     return lines;
   }
 
-  /**
-   * Generate geometry prim
-   */
-  private generateGeometry(meshType: string, obj: HoloObjectDecl, indent: string): string[] {
+  /** Where a thing or a group is, how it is turned, and how large it is. */
+  private placeLines(
+    position: HoloValue | undefined,
+    rotation: HoloValue | undefined,
+    scale: HoloValue | undefined,
+    indent: string,
+    tracks: ClipTracks = {}
+  ): string[] {
     const lines: string[] = [];
-    const size = this.findProp(obj, 'size');
-    const radius = (this.findProp(obj, 'radius') as number) ?? 0.5;
-
-    switch (meshType) {
-      case 'sphere':
-        lines.push(`${indent}def Sphere "Geometry"`);
-        lines.push(`${indent}{`);
-        lines.push(`${indent}    double radius = ${radius}`);
-        lines.push(`${indent}}`);
-        break;
-
-      case 'cube':
-      case 'box':
-        const boxSize = Array.isArray(size) ? size : [1, 1, 1];
-        lines.push(`${indent}def Cube "Geometry"`);
-        lines.push(`${indent}{`);
-        lines.push(`${indent}    double size = ${Math.max(...(boxSize as number[]))}`);
-        lines.push(`${indent}}`);
-        break;
-
-      case 'cylinder':
-        const cylRadius = radius;
-        const cylHeight = Array.isArray(size) ? (size as number[])[1] : 1;
-        lines.push(`${indent}def Cylinder "Geometry"`);
-        lines.push(`${indent}{`);
-        lines.push(`${indent}    double height = ${cylHeight}`);
-        lines.push(`${indent}    double radius = ${cylRadius}`);
-        lines.push(`${indent}}`);
-        break;
-
-      case 'cone':
-        const coneRadius = radius;
-        const coneHeight = Array.isArray(size) ? (size as number[])[1] : 1;
-        lines.push(`${indent}def Cone "Geometry"`);
-        lines.push(`${indent}{`);
-        lines.push(`${indent}    double height = ${coneHeight}`);
-        lines.push(`${indent}    double radius = ${coneRadius}`);
-        lines.push(`${indent}}`);
-        break;
-
-      case 'plane':
-        const planeSize = typeof size === 'number' ? size : 1;
-        lines.push(`${indent}def Mesh "Geometry"`);
-        lines.push(`${indent}{`);
-        lines.push(`${indent}    int[] faceVertexCounts = [4]`);
-        lines.push(`${indent}    int[] faceVertexIndices = [0, 1, 2, 3]`);
-        const half = planeSize / 2;
-        lines.push(
-          `${indent}    point3f[] points = [(${-half}, 0, ${-half}), (${half}, 0, ${-half}), (${half}, 0, ${half}), (${-half}, 0, ${half})]`
-        );
-        lines.push(`${indent}}`);
-        break;
-
-      case 'text':
-        // Text requires mesh generation or font support
-        const text = this.findProp(obj, 'text') || 'Text';
-        lines.push(`${indent}# Text: "${text}" — requires font rasterization`);
-        lines.push(`${indent}# Use MeshResource.generateText in RealityKit`);
-        break;
-
-      default:
-        lines.push(`${indent}# Unsupported geometry type: ${meshType}`);
-        lines.push(`${indent}def Cube "Geometry"`);
-        lines.push(`${indent}{`);
-        lines.push(`${indent}    double size = 1.0`);
-        lines.push(`${indent}}`);
+    const ops: string[] = [];
+    const moves = (type: string, op: string, track?: ClipTrack) => {
+      if (track && !ops.includes(op)) ops.push(op);
+      lines.push(...this.momentLines(`${type} ${op}`, track));
+    };
+    if (Array.isArray(position)) {
+      ops.push('xformOp:translate');
+      lines.push(`double3 xformOp:translate = (${position[0]}, ${position[1]}, ${position[2]})`);
     }
+    moves('double3', 'xformOp:translate', tracks.position);
+    // From the outside in: these come on top of its own turn.
+    moves('float', 'xformOp:rotateZ:lean', tracks.lean);
+    moves('float', 'xformOp:rotateY:turn', tracks.turn);
+    if (Array.isArray(rotation) && !tracks.rotation) {
+      const [op, line] = usdTurn(rotation as number[]);
+      ops.push(op);
+      lines.push(line);
+    }
+    moves('float3', 'xformOp:rotateZYX', tracks.rotation);
+    if (Array.isArray(scale) || typeof scale === 'number') {
+      const [x, y, z = 1] = Array.isArray(scale) ? scale : [scale, scale, scale];
+      ops.push('xformOp:scale');
+      lines.push(`float3 xformOp:scale = (${x}, ${y}, ${z})`);
+    }
+    moves('float3', 'xformOp:scale', tracks.scale);
+    if (ops.length > 0) {
+      lines.push(`uniform token[] xformOpOrder = [${ops.map((op) => `"${op}"`).join(', ')}]`);
+    }
+    return lines.map((line) => `${indent}    ${line}`);
+  }
 
-    return lines;
+  /** The shape of a thing, one unit large: its `scale` or `size` is on what holds it. */
+  private generateGeometry(meshType: string, obj: HoloObjectDecl, indent: string): string[] {
+    if (meshType === 'text') {
+      // Text requires mesh generation or font support
+      const text = this.findProp(obj, 'text') || 'Text';
+      return [
+        `${indent}# Text: "${text}" — requires font rasterization`,
+        `${indent}# Use MeshResource.generateText in RealityKit`,
+      ];
+    }
+    const word = (key: string) => this.findProp(obj, key);
+    const [scale, height] = [word('scale') || word('size'), word('height')];
+    const words = {
+      // A `size` says how wide it is too.
+      radius: word('size') ? undefined : word('radius'),
+      width: word('width'),
+      height,
+      liesFlat: planeLiesFlat({ rotation: word('rotation'), height, scale }),
+    };
+    const three = (Array.isArray(scale) ? scale : [1, 1, 1]) as [number, number, number];
+    const shape = usdShape(meshType, three, words);
+    const [type, lines] = shape ?? usdShape('cube', three, words)!;
+    return [
+      ...(shape ? [] : [`${indent}# Unsupported geometry type: ${meshType}`]),
+      `${indent}def ${type} "Geometry"`,
+      `${indent}{`,
+      ...lines.map((line) => `${indent}    ${line}`),
+      `${indent}}`,
+    ];
   }
 
   /**
@@ -1043,14 +1226,16 @@ export class USDZPipeline {
     lines.push(`${indent}def Xform "${name}"`);
     lines.push(`${indent}{`);
 
-    const position = group.properties.find((p) => p.key === 'position')?.value as
-      number[] | undefined;
-    if (position) {
-      lines.push(
-        `${indent}    double3 xformOp:translate = (${position[0]}, ${position[1]}, ${position[2]})`
-      );
-      lines.push(`${indent}    uniform token[] xformOpOrder = ["xformOp:translate"]`);
-    }
+    const word = (key: string) => group.properties.find((p) => p.key === key)?.value;
+    lines.push(
+      ...this.placeLines(
+        word('position'),
+        word('rotation'),
+        word('scale'),
+        indent,
+        this.tracks.get(group)
+      )
+    );
 
     this.indentLevel++;
     for (const obj of group.objects) {
@@ -1082,21 +1267,11 @@ export class USDZPipeline {
   }
 
   private hexToRGB(hex: string): [number, number, number] {
-    const h = hex.startsWith('#') ? hex.slice(1) : hex;
-    const r = parseInt(h.substring(0, 2), 16) / 255;
-    const g = parseInt(h.substring(2, 4), 16) / 255;
-    const b = parseInt(h.substring(4, 6), 16) / 255;
-    return [r, g, b];
+    return lightNumbers(hex) ?? [1, 1, 1];
   }
 
   private parseColor(value: unknown): [number, number, number] {
-    if (typeof value === 'string') {
-      return this.hexToRGB(value);
-    }
-    if (Array.isArray(value) && value.length >= 3) {
-      return [value[0], value[1], value[2]];
-    }
-    return [1, 1, 1];
+    return lightNumbers(value) ?? [1, 1, 1];
   }
 
   /**

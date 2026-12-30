@@ -45,7 +45,7 @@ describe('a handler that stands on its own is kept', () => {
 
 it.each([
   ['steps it does not know', 'on(Door, "open") { const x = new Map() }'],
-  ['an amount where a name belongs', 'on timer(5s) { log("a") }'],
+  ['an amount where a name belongs', 'on timer(5) { log("a") }'],
   ['steps in brackets it does not know', "on('open', (e) => { const x = new Map() })"],
 ])('one with %s is skipped, a warning says so, and what comes after is read', (_, text) => {
   for (const result of [inComposition(text), inScene(text)]) {
@@ -56,6 +56,19 @@ it.each([
     const part = result.ast?.scenes?.[0] ?? result.ast;
     expect(part?.eventHandlers).toBeUndefined();
     expect(part?.objects.map(({ name }) => name)).toEqual(['After']);
+  }
+});
+
+it('one with a unit where a name belongs is skipped too, and the unit is refused', () => {
+  for (const { ast, errors, warnings } of [inComposition, inScene].map((read) =>
+    read('on timer(5s) { log("a") }')
+  )) {
+    expect(errors.map(({ message, loc }) => [message, loc?.line])).toEqual([
+      ['"5s" is not a number: "s" would be lost', 2],
+    ]);
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0].message).toMatch(/^The steps of this "on" are skipped, .*: \S/s);
+    expect((ast?.scenes?.[0] ?? ast)?.objects.map(({ name }) => name)).toEqual(['After']);
   }
 });
 

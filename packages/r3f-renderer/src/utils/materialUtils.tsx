@@ -90,6 +90,7 @@ export function getGeometry(
       return walls ? hollowBox(s, walls) : <boxGeometry args={[s, s, s]} />;
     }
     case 'cylinder':
+    case 'tube':
       return <cylinderGeometry args={[radiusTop, radiusBottom, height, radialSegments]} />;
     case 'pyramid':
       // A 4-sided pyramid is a distinct shape — never smoothed.
@@ -114,6 +115,15 @@ export function getGeometry(
       if (dsp) return <planeGeometry args={[planeW, planeH, dsp[0], dsp[1]]} />;
       return <planeGeometry args={[planeW, planeH]} />;
     }
+    // Solids with flat faces, their corners on a ball.
+    case 'tetrahedron':
+      return <tetrahedronGeometry args={[radius, 0]} />;
+    case 'octahedron':
+      return <octahedronGeometry args={[radius, 0]} />;
+    case 'dodecahedron':
+      return <dodecahedronGeometry args={[radius, 0]} />;
+    case 'icosahedron':
+      return <icosahedronGeometry args={[radius, 0]} />;
     case 'torus':
       return <torusGeometry args={[s * 0.5, s * 0.15, torusTube, seg]} />;
     case 'ring':

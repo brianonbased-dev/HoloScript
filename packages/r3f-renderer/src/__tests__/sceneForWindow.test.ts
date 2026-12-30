@@ -4,7 +4,7 @@ import { parseHolo, SceneIRCompiler, toPlainSceneIR } from '@holoscript/core/com
 import type { R3FNode } from '@holoscript/core';
 import { findNode, sceneForWindow } from '../utils/sceneForWindow';
 import { SKY_WORDS, skyNamed, skyPixels } from '../utils/skies';
-import { Group, Material, Mesh } from 'three';
+import { Euler, Group, Material, Mesh, Vector3 } from 'three';
 import { remakeSurfaces } from '../components/SceneSurroundings';
 import { signLines, MAX_SIGN_CHARS } from '../components/TextSign';
 
@@ -63,6 +63,22 @@ describe('planes', () => {
     expect(get('Wall').rotation).toEqual([0, 0, 0]);
     expect(get('Floor').rotation[0]).toBeCloseTo(-Math.PI / 2, 10);
     expect(get('Floor').scale).toEqual([20, 10, 1]);
+  });
+  it('is a sign when it is wide, low and has no thickness, however it is turned', () => {
+    const get = read(`${thing('A', 'plane', 'scale: [2, 0.5, 1]')}\n${thing('B', 'plane', 'scale: [1, 0.5, 1]\n  rotation: [0, 90, 0]')}`);
+    expect(get('A').rotation ?? [0, 0, 0]).toEqual([0, 0, 0]);
+    expect(get('A').scale).toEqual([2, 0.5, 1]);
+    expect(get('B').rotation).toEqual([0, Math.PI / 2, 0]);
+    expect(get('B').scale).toEqual([1, 0.5, 1]);
+  });
+  it('is a floor that is then turned, when it is written as a floor', () => {
+    const get = read(`${thing('Ceiling', 'plane', 'scale: [20, 1, 10]\n  rotation: [180, 0, 0]')}\n${thing('Tilted', 'plane', 'scale: [20, 1, 10]\n  rotation: [10, 45, 20]')}`);
+    const faces = (id: string) => new Vector3(0, 0, 1).applyEuler(new Euler(...(get(id).rotation as [number, number, number])));
+    const up = (...degrees: number[]) =>
+      new Vector3(0, 1, 0).applyEuler(new Euler(...(degrees.map((n) => (n * Math.PI) / 180) as [number, number, number])));
+    expect(get('Ceiling').scale).toEqual([20, 10, 1]);
+    expect(faces('Ceiling').distanceTo(new Vector3(0, -1, 0))).toBeLessThan(1e-9);
+    expect(faces('Tilted').distanceTo(up(10, 45, 20))).toBeLessThan(1e-9);
   });
 });
 

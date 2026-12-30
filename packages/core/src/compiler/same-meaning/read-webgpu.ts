@@ -6,7 +6,9 @@ const SHAPE_OF: Record<string, (...sizes: number[]) => [string, Vec3]> = {
   generateCubeVertices: (side) => ['box', [side, side, side]],
   generateSphereVertices: (r) => ['sphere', [2 * r, 2 * r, 2 * r]],
   generateCylinderVertices: (r, high) => ['cylinder', [2 * r, high, 2 * r]],
+  generateCapsuleVertices: (r, high) => ['capsule', [2 * r, high, 2 * r]],
   generateConeVertices: (r, high) => ['cone', [2 * r, high, 2 * r]],
+  generateStandingPlaneVertices: (wide, high) => ['plane', [wide, high, 0]],
   generatePlaneVertices: (wide, deep) => ['plane', [wide, 0, deep]],
   generateTorusVertices: (r, tube) => ['torus', [2 * (r + tube), 2 * tube, 2 * (r + tube)]],
 };

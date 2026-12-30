@@ -10,6 +10,7 @@ import { readProjectLines } from './code-lines';
 import { askedNames, FILLER, isCodeName, spelledOut, subjectWords } from './file-picker';
 import { wordRoots } from './HybridRetrieval';
 import {
+  askedWords,
   ENOUGH_PASSAGES,
   exactNames,
   isItHere,
@@ -397,6 +398,31 @@ export async function unknownName(
     if (!found) return name;
   }
   return undefined;
+}
+
+/** The words of the question that stand in no file at all, not even inside another word. */
+export async function missingWords(
+  rootDir: string,
+  query: string,
+  project: ProjectWords
+): Promise<{ names: string[]; words: string[] }> {
+  const missing = { names: [] as string[], words: [] as string[] };
+  for (const { word, root, isName } of askedWords(query)) {
+    const part = word.toLowerCase();
+    if (!project.hasPart || project.holding(root) > 0) continue;
+    if (project.hasPart(root) || project.hasPart(part)) continue;
+    // What is left are files whose words are not all known.
+    const files = project.filesNaming?.(word);
+    if (!files || files.length > MAX_NAME_FILES) continue;
+    const holds = async (file: string): Promise<boolean> => {
+      const lines = await readProjectLines(rootDir, file);
+      return lines.length === 0 || lines.some((line) => line.toLowerCase().includes(part));
+    };
+    if ((await Promise.all(files.map(holds))).includes(true)) continue;
+    const list = isName ? missing.names : missing.words;
+    if (!list.includes(word)) list.push(word);
+  }
+  return missing;
 }
 
 /** Whether these files hold too little text for missing words to mean anything. */

@@ -196,6 +196,7 @@ export type {
   HoloUI,
   HoloUIElement,
   HoloUIProperty,
+  HoloPanel,
   HoloTransition,
   HoloTransitionProperty,
   HoloConditionalBlock,

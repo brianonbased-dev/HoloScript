@@ -91,7 +91,7 @@ object "central_canopy_bole_ridge_west" @earth_layer @earth_vegetation {
   scale: [0.07, 3.0, 0.08]
   color: "#3b291f"
   geometry: "cube"
-  rotation: [0, 0.16, 0.05]
+  rotation: [0, 9, 3]
   material: { baseColor: "#3b291f", roughness: 0.96 }
 }
 
@@ -100,7 +100,7 @@ object "central_canopy_bole_ridge_east" @earth_layer @earth_vegetation {
   scale: [0.06, 2.7, 0.08]
   color: "#7a563c"
   geometry: "cube"
-  rotation: [0, -0.12, -0.04]
+  rotation: [0, -7, -2]
   material: { baseColor: "#7a563c", roughness: 0.94 }
 }
 
@@ -109,7 +109,7 @@ object "central_canopy_bough_left" @earth_layer @earth_vegetation {
   scale: [0.1, 1.28, 0.1]
   color: "#5a3a28"
   geometry: "cylinder"
-  rotation: [0.0, 0.0, 0.48]
+  rotation: [0, 0, 28]
   material: { baseColor: "#5a3a28", roughness: 0.95, ridgeContrast: 0.18 }
 }
 
@@ -118,7 +118,7 @@ object "central_canopy_bough_right" @earth_layer @earth_vegetation {
   scale: [0.09, 1.18, 0.09]
   color: "#6b4a32"
   geometry: "cylinder"
-  rotation: [0.0, 0.0, -0.42]
+  rotation: [0, 0, -24]
   material: { baseColor: "#6b4a32", roughness: 0.94, ridgeContrast: 0.16 }
 }
 
@@ -127,7 +127,7 @@ object "central_canopy_bough_rear" @earth_layer @earth_vegetation {
   scale: [0.08, 1.05, 0.08]
   color: "#4f3324"
   geometry: "cylinder"
-  rotation: [0.38, 0.18, 0.06]
+  rotation: [22, 10, 3]
   material: { baseColor: "#4f3324", roughness: 0.96, ridgeContrast: 0.2 }
 }
 

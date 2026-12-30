@@ -159,7 +159,7 @@ describe('USDZPipeline — Production', () => {
       ],
     });
     const usda = generateUSDA(comp);
-    expect(usda).toContain('xformOp:rotateXYZ');
+    expect(usda).toContain('xformOp:rotateZYX = (45, 0, 90)');
     expect(usda).toContain('xformOp:scale');
   });
 
