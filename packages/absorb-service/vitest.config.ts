@@ -61,6 +61,8 @@ export default defineConfig({
     // EMBEDDING_PROVIDER=openai — tests always run against the native provider.
     env: {
       EMBEDDING_PROVIDER: 'holoembed',
+      // No model answers here: whatever server this machine runs, a test that wants one brings it.
+      HOLOLLAMA_ENDPOINT: 'http://127.0.0.1:9',
       // Tests absorb throwaway repos under the OS temp dir and this checkout;
       // absorb-root-policy.test.ts exercises the default and refusal paths.
       ABSORB_ALLOWED_ROOTS: [os.tmpdir(), path.resolve(__dirname, '../..')].join(path.delimiter),
