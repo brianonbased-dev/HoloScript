@@ -69,6 +69,9 @@ const MATERIAL_WORDS = new Map<string, Word>([
   ['metallic', share('metalness')],
 ]);
 
+/** What a thing says that is of its place alone. */
+const PLACE = new Set(['position', 'rotation', 'scale', 'scale_parts']);
+
 /** What a scene or a thing may hold besides its values. Anything else must be empty. */
 const PLAIN = new Set(['type', 'name', 'loc', 'objects', 'properties', 'children']);
 const isEmpty = (value: unknown) =>
@@ -77,6 +80,7 @@ const isEmpty = (value: unknown) =>
 export function readStillScene(scene: HoloComposition): StillScene {
   const still: StillScene = { refused: [], looks: new Map(), values: [] };
   const holding = new Set<string>();
+  const named = new Set<string>();
 
   const onlyPlain = (node: object, where: string) => {
     for (const [key, value] of Object.entries(node)) {
@@ -111,11 +115,14 @@ export function readStillScene(scene: HoloComposition): StillScene {
     const { name } = thing;
     const said = thing.properties.find(({ key }) => key === 'scale_parts');
     if (thing.children?.length && sizesItsParts(said?.value)) holding.add(name);
-    if (still.looks.has(name)) {
+    if (named.has(name)) {
       still.refused.push(`two things are called "${name}", so they can not be told apart`);
       return;
     }
-    still.looks.set(name, new Set());
+    named.add(name);
+    // A name for its parts together: nothing of it is there to be seen, and no target may show it.
+    const names = !!thing.children?.length && thing.properties.every(({ key }) => PLACE.has(key));
+    if (!names) still.looks.set(name, new Set());
     onlyPlain(thing, `"${name}"`);
     const seen = new Set<string>();
     for (const property of thing.properties) {
@@ -127,6 +134,9 @@ export function readStillScene(scene: HoloComposition): StillScene {
         for (const word of Object.keys(material)) read(material, word, MATERIAL_WORDS, name, word);
       } else {
         read(property as unknown as Record<string, HoloValue>, 'value', WORDS, name, key);
+        // The size of a name shows nowhere, unless it is that of its parts too.
+        if (names && key === 'scale' && !holding.has(name))
+          still.values = still.values.filter((one) => one.thing !== name || one.word !== key);
       }
     }
     thing.children?.forEach(visit);

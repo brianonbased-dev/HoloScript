@@ -85,6 +85,9 @@ import {
   type CompilePlatformTarget,
 } from './PlatformConditionalCompilerMixin';
 import { sizeToTakeBack } from './SceneParts';
+import { drawsNothing, shapeName } from './SceneShapes';
+import type { GeometryData } from './ProceduralGeometry';
+import { otherShape, ROUND_SHAPES } from './unitShapes';
 
 export interface UnityCompilerOptions {
   namespace?: string;
@@ -513,6 +516,7 @@ export class UnityCompiler extends CompilerBase {
 
     this.emit(`// Object: ${this.escapeStringValue(obj.name as string, 'CSharp')}`);
     let drawn = `${varName}GO`;
+    const nothing = drawsNothing(obj);
 
     if (isText) {
       this.emit(
@@ -548,17 +552,26 @@ export class UnityCompiler extends CompilerBase {
       );
       this.emit(`${varName}GO.transform.SetParent(${parentVar}, false);`);
       this.emit(`${varName}GO.AddComponent<ParticleSystem>();`);
+    } else if (nothing) {
+      this.emit(
+        `var ${varName}GO = new GameObject("${this.escapeStringValue(obj.name as string, 'CSharp')}");`
+      );
+      this.emit(`${varName}GO.transform.SetParent(${parentVar}, false);`);
     } else {
       const primitiveMap: Record<string, string> = {
         cube: 'PrimitiveType.Cube',
-        box: 'PrimitiveType.Cube',
         sphere: 'PrimitiveType.Sphere',
         cylinder: 'PrimitiveType.Cylinder',
         plane: 'PrimitiveType.Plane',
         capsule: 'PrimitiveType.Capsule',
       };
-      const primitive = primitiveMap[meshType as string] || 'PrimitiveType.Cube';
-      if (typeof meshType === 'string' && !primitiveMap[meshType]) {
+      const shape = shapeName(meshType);
+      const primitive = primitiveMap[shape] || 'PrimitiveType.Cube';
+      // Unity has no word for these, so it is given their triangles.
+      const triangles = ['cone', 'torus'].includes(shape)
+        ? ROUND_SHAPES[shape]([1, 1, 1])
+        : otherShape(shape, this.findObjProp(obj, 'radius'));
+      if (typeof meshType === 'string' && !primitiveMap[shape] && !triangles) {
         this.emit(
           `// WARNING: Unity has no "${this.escapeStringValue(meshType, 'CSharp')}" of its own — placeholder cube`
         );
@@ -577,6 +590,7 @@ export class UnityCompiler extends CompilerBase {
         drawn = `${varName}Shape`;
         for (const line of fitted) this.emit(`${varName}Shape.transform.${line};`);
       }
+      if (triangles) this.emitTriangles(varName, triangles);
     }
 
     // Position, rotation, scale
@@ -599,7 +613,7 @@ export class UnityCompiler extends CompilerBase {
     const material = this.findObjProp(obj, 'material');
     const ownColor = this.findObjProp(obj, 'color');
     const hasBlock = material && typeof material === 'object';
-    if ((hasBlock || ownColor) && !isText && !isModel && !isSparkles) {
+    if ((hasBlock || ownColor) && !nothing && !isText && !isModel && !isSparkles) {
       this.emit(`var ${varName}Mat = ${drawn}.GetComponent<Renderer>().material;`);
       const mat = (hasBlock ? material : {}) as Record<string, any>;
       // A colour of the object itself wins over that of its material.
@@ -619,7 +633,7 @@ export class UnityCompiler extends CompilerBase {
     if (obj.traits) {
       for (const trait of obj.traits) {
         if (trait.name === 'collidable') {
-          this.emit(`// Collider already present from primitive`);
+          if (!nothing) this.emit(`// Collider already present from primitive`);
         } else if (trait.name === 'physics' || trait.name === 'grabbable') {
           this.emit(`var ${varName}RB = ${varName}GO.AddComponent<Rigidbody>();`);
           if (trait.config?.mass) this.emit(`${varName}RB.mass = ${trait.config.mass}f;`);
@@ -1005,6 +1019,24 @@ export class UnityCompiler extends CompilerBase {
 
   private sanitizeName(name: string): string {
     return name.replace(/[^a-zA-Z0-9_]/g, '_');
+  }
+
+  /** Puts a shape of these triangles where the cube was. The cube's collider stays around it. */
+  private emitTriangles(varName: string, { positions, normals, indices }: GeometryData): void {
+    const threes = (numbers: Float32Array) =>
+      Array.from({ length: numbers.length / 3 }, (_, i) => {
+        const three = Array.from(
+          numbers.subarray(i * 3, i * 3 + 3),
+          (n) => `${Number(n.toFixed(5)) + 0}f`
+        );
+        return `new Vector3(${three.join(', ')})`;
+      }).join(', ');
+    this.emit(`var ${varName}Mesh = new Mesh();`);
+    this.emit(`${varName}Mesh.vertices = new Vector3[] { ${threes(positions)} };`);
+    this.emit(`${varName}Mesh.normals = new Vector3[] { ${threes(normals)} };`);
+    this.emit(`${varName}Mesh.triangles = new int[] { ${indices.join(', ')} };`);
+    this.emit(`${varName}Mesh.RecalculateBounds();`);
+    this.emit(`${varName}GO.GetComponent<MeshFilter>().mesh = ${varName}Mesh;`);
   }
 
   /** Unity's own angles turn about Z, then X, then Y, and HoloScript's about Z, then Y, then X. */

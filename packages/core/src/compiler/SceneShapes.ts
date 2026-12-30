@@ -1,0 +1,112 @@
+/**
+ * What of a scene is there to be seen, and which shape words mean the same shape. Every target asks
+ * here, so none draws a box for a thing that has no shape at all.
+ */
+interface Thing {
+  properties?: unknown;
+  children?: unknown;
+  template?: unknown;
+  /** What it is made with is not in the scene (fillTemplates.ts). */
+  notMadeFrom?: unknown;
+  /** It changes a part its template does not have. */
+  notAPartOf?: unknown;
+}
+
+const said = (thing: Thing) =>
+  Array.isArray(thing.properties) ? (thing.properties as { key: string; value: unknown }[]) : [];
+
+/** Said of a thing itself, any of these means it is there to be seen. */
+const SEEN_WORDS = new Set([
+  'geometry',
+  'mesh',
+  'shape',
+  'type',
+  'model',
+  'src',
+  'source',
+  'text',
+  'size',
+  'radius',
+  'color',
+  'colour',
+  'material',
+  'opacity',
+  'emissive',
+  'texture',
+  'wireframe',
+]);
+
+/** What a thing can be that has no shape: a place, or something that looks or is heard. */
+const NO_SHAPE = new Set([
+  'behavior',
+  'empty',
+  'group',
+  'camera',
+  'perspective_camera',
+  'orthographic_camera',
+  'camera_target',
+  'audio_emitter',
+  'audio_volume',
+  'scene_lifecycle',
+]);
+
+/** `behavior "ProductInfo" { price: 899 }` in a sofa is something about the sofa, and not a thing beside it. */
+export function isBehaviour(thing: Thing): boolean {
+  return said(thing).some(({ key, value }) => key === 'type' && value === 'behavior');
+}
+
+export function saysItsLook(thing: Thing): boolean {
+  return said(thing).some(({ key }) => SEEN_WORDS.has(key));
+}
+
+const partsOf = (thing: Thing): Thing[] =>
+  Array.isArray(thing.children)
+    ? (thing.children as Thing[]).filter((part) => !isBehaviour(part))
+    : [];
+
+/** Whether its last word for a shape is one that has none, and it is no text or model either. */
+function hasNoShape(thing: Thing): boolean {
+  const words = new Map(said(thing).map(({ key, value }) => [key, value]));
+  const word = (key: string) => words.get(key);
+  if (word('model') || word('src') || word('source') || word('text')) return false;
+  const shape = word('geometry') || word('mesh') || word('type');
+  return typeof shape === 'string' && NO_SHAPE.has(shape.toLowerCase());
+}
+
+/**
+ * A name for its parts together, like "street lamp": it has parts, and nothing is said of a look of
+ * its own, or it is said to have none.
+ */
+export function onlyHolds(thing: Thing): boolean {
+  return (
+    partsOf(thing).length > 0 && (!saysItsLook(thing) || (hasNoShape(thing) && !isBehaviour(thing)))
+  );
+}
+
+/** Whether nothing of the thing itself is to be drawn. Its parts are drawn all the same. */
+export function drawsNothing(thing: Thing): boolean {
+  return (
+    hasNoShape(thing) ||
+    onlyHolds(thing) ||
+    !!thing.notAPartOf ||
+    (!!thing.notMadeFrom && !saysItsLook(thing))
+  );
+}
+
+const SAME_SHAPE = new Map([
+  ['box', 'cube'],
+  ['rounded_box', 'cube'],
+  ['roundedbox', 'cube'],
+  ['rounded_panel', 'cube'],
+  ['orb', 'sphere'],
+  ['tube', 'cylinder'],
+  ['disc', 'circle'],
+]);
+
+/** One word for each shape: a disc is a circle, and a tube is a cylinder. */
+export function shapeName(word: unknown): string {
+  const name = String(word ?? '')
+    .trim()
+    .toLowerCase();
+  return SAME_SHAPE.get(name) ?? name;
+}

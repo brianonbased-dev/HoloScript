@@ -71,7 +71,8 @@ import {
   type Rest,
 } from './SceneClips';
 import { planeLiesFlat } from './ScenePlaces';
-import { planeShape, ROUND_SHAPES, scaledShape } from './unitShapes';
+import { drawsNothing, shapeName } from './SceneShapes';
+import { otherShape, planeShape, ROUND_SHAPES, scaledShape } from './unitShapes';
 
 // OOM fix: Pre-allocation reduced from 10K to 0 (demand-allocated).
 // Pool IS used (acquire in processObject) but 10K × ~80 bytes = ~800KB
@@ -1239,11 +1240,17 @@ export class GLTFPipeline extends CompilerBase {
       this.findProp(object, 'geometry') ||
       this.findProp(object, 'mesh') ||
       this.findProp(object, 'type');
-    const shapeType = (typeof geometryProp === 'string' ? geometryProp : 'box').toLowerCase();
+    const shapeType = shapeName(typeof geometryProp === 'string' ? geometryProp : 'cube');
 
     // Create mesh if geometry type is recognized
     let meshIndex: number | undefined;
-    if (shapeType === 'plane' || shapeType === 'ground') {
+    const other = otherShape(shapeType, this.findProp(object, 'radius'));
+    if (drawsNothing(object)) {
+      // Only what is in it is seen.
+    } else if (other) {
+      const shape = scaledShape(other, own);
+      meshIndex = this.createPrimitiveMesh(object.name, shapeType, shape, object);
+    } else if (shapeType === 'plane' || shapeType === 'ground') {
       const [width, height] = ['width', 'height'].map((word) => this.findProp(object, word));
       const liesFlat = planeLiesFlat({
         rotation: this.findProp(object, 'rotation'),

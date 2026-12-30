@@ -844,6 +844,8 @@ export interface HoloObjectDecl extends HoloNode {
   template?: string; // "using" clause
   /** It changes a part this template does not have, so there is nothing of it to see. */
   notAPartOf?: string;
+  /** The template it is made with is not in the scene. Written by fillTemplates. */
+  notMadeFrom?: string;
   properties: HoloObjectProperty[];
   state?: HoloState;
   traits: HoloObjectTrait[];

@@ -77,6 +77,8 @@ import {
   inputToGodot,
 } from './DomainBlockCompilerMixin';
 import { sizeToTakeBack, sizesItsParts } from './SceneParts';
+import { drawsNothing, shapeName } from './SceneShapes';
+import { eachCorner, otherShape } from './unitShapes';
 
 export interface GodotCompilerOptions {
   className?: string;
@@ -443,6 +445,8 @@ export class GodotCompiler extends CompilerBase {
     const isText = meshType === 'text' || geometry === 'text';
     const isModel = !!this.findObjProp(obj, 'model') || !!this.findObjProp(obj, 'src');
     const isSparkles = meshType === 'sparkles';
+    const nothing = drawsNothing(obj);
+    const hasPhysics = obj.traits?.some((t) => t.name === 'physics' || t.name === 'grabbable');
     const isLight = ['directional', 'point', 'spot', 'hemisphere', 'ambient', 'area'].includes(
       meshType as string
     );
@@ -470,9 +474,17 @@ export class GodotCompiler extends CompilerBase {
       this.emit(`var ${varName} = load("res://models/${src}.glb").instantiate()`);
     } else if (isSparkles) {
       this.emit(`var ${varName} = GPUParticles3D.new()`);
+    } else if (nothing) {
+      if (hasPhysics) {
+        this.emit(`var ${varName}_body = RigidBody3D.new()`);
+        this.emit(
+          `${varName}_body.name = "${this.escapeStringValue(obj.name as string, 'GDScript')}"`
+        );
+      }
+      this.emit(`var ${varName} = Node3D.new()`);
+      if (hasPhysics) this.emit(`${varName}_body.add_child(${varName})`);
     } else {
       // Physics body wrapper if needed
-      const hasPhysics = obj.traits?.some((t) => t.name === 'physics' || t.name === 'grabbable');
       if (hasPhysics) {
         this.emit(`var ${varName}_body = RigidBody3D.new()`);
         this.emit(
@@ -484,7 +496,6 @@ export class GodotCompiler extends CompilerBase {
 
       const meshMap: Record<string, string> = {
         sphere: 'SphereMesh',
-        box: 'BoxMesh',
         cube: 'BoxMesh',
         cylinder: 'CylinderMesh',
         cone: 'CylinderMesh',
@@ -492,8 +503,23 @@ export class GodotCompiler extends CompilerBase {
         torus: 'TorusMesh',
         capsule: 'CapsuleMesh',
       };
-      const gdMesh = meshMap[(geometry || meshType) as string] || 'BoxMesh';
+      const shape = shapeName(geometry || meshType);
+      const triangles = otherShape(shape, this.findObjProp(obj, 'radius'));
+      const gdMesh = triangles ? 'ArrayMesh' : meshMap[shape] || 'BoxMesh';
       this.emit(`${varName}.mesh = ${gdMesh}.new()`);
+      if (triangles) {
+        // Godot has no word for it. A triangle there is seen from the side it runs clockwise on.
+        const corners = eachCorner(triangles).reverse();
+        const list = (what: 'at' | 'looks') =>
+          `PackedVector3Array([${corners.map((one) => `Vector3(${one[what].join(', ')})`).join(', ')}])`;
+        this.emit(`var ${varName}_faces = []`);
+        this.emit(`${varName}_faces.resize(Mesh.ARRAY_MAX)`);
+        this.emit(`${varName}_faces[Mesh.ARRAY_VERTEX] = ${list('at')}`);
+        this.emit(`${varName}_faces[Mesh.ARRAY_NORMAL] = ${list('looks')}`);
+        this.emit(
+          `${varName}.mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, ${varName}_faces)`
+        );
+      }
 
       // Size. These are the sizes of the WebGPU export: one unit wide, high and deep.
       // Godot's own cylinders, planes, tori and capsules are larger.
@@ -573,7 +599,6 @@ export class GodotCompiler extends CompilerBase {
     if (scale && !roundCapsule) this.emit(`${varName}.scale = ${this.toVector3(scale)}`);
 
     // Add to parent
-    const hasPhysics = obj.traits?.some((t) => t.name === 'physics' || t.name === 'grabbable');
     if (hasPhysics) {
       this.emit(`${parentVar}.add_child(${varName}_body)`);
     } else {

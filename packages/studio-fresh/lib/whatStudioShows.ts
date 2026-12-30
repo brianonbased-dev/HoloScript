@@ -21,6 +21,7 @@
 /** Shapes the renderer has its own drawing for (r3f-renderer materialUtils getGeometry). Anything else draws a box. */
 export const SHAPES = [
   'cube', 'box', 'sphere', 'orb', 'cylinder', 'pyramid', 'cone', 'torus', 'ring', 'capsule',
+  'tetrahedron', 'octahedron', 'dodecahedron', 'icosahedron', 'tube',
   'circle', 'disc', 'lilypad', 'plane', 'star', 'heart', 'gear', 'lightning', 'crystal', 'gem', 'diamond',
   'hull', 'metaball', 'blob', 'spline', 'membrane',
 ];

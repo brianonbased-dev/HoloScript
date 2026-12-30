@@ -1,6 +1,7 @@
 /** How both USD exports write a turn and a shape. */
 import type { GeometryData } from './ProceduralGeometry';
-import { planeShape, ROUND_SHAPES } from './unitShapes';
+import { shapeName } from './SceneShapes';
+import { otherShape, planeShape, ROUND_SHAPES } from './unitShapes';
 
 type Vec3 = [number, number, number];
 const tuple = (numbers: ArrayLike<number>) =>
@@ -45,26 +46,27 @@ export function usdShape(
 ): [type: string, lines: string[]] | undefined {
   const long = (side: unknown, unsaid: number) => (typeof side === 'number' ? side : unsaid);
   const round = `double radius = ${long(radius, 0.5)}`;
-  switch (shape) {
+  const name = shapeName(shape);
+  switch (name) {
     case 'cube':
-    case 'box':
       return ['Cube', ['double size = 1']];
     case 'sphere':
-    case 'orb':
       return ['Sphere', [round]];
     case 'cylinder':
     case 'cone':
       return [
-        shape === 'cone' ? 'Cone' : 'Cylinder',
+        name === 'cone' ? 'Cone' : 'Cylinder',
         ['uniform token axis = "Y"', `double height = ${long(height, 1)}`, round],
       ];
     case 'plane':
       return ['Mesh', usdMesh(planeShape(long(width, 1), long(height, 1), liesFlat))];
     case 'torus':
     case 'capsule':
-      return ['Mesh', usdMesh(ROUND_SHAPES[shape](scale))];
-    default:
-      return undefined;
+      return ['Mesh', usdMesh(ROUND_SHAPES[name](scale))];
+    default: {
+      const other = otherShape(name, radius);
+      return other && ['Mesh', usdMesh(other)];
+    }
   }
 }
 

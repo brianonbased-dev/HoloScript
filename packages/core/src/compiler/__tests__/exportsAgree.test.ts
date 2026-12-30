@@ -507,6 +507,7 @@ describe('Unity', () => {
   });
 
   it('says so when it has no such shape', () => {
-    expect(one('geometry: "torus"')).toContain('Unity has no "torus" of its own');
+    expect(one('geometry: "helix"')).toContain('Unity has no "helix" of its own');
+    expect(one('geometry: "torus"')).not.toContain('placeholder cube');
   });
 });

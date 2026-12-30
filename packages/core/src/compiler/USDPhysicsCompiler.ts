@@ -39,6 +39,7 @@ import {
   weatherToUSD,
 } from './DomainBlockCompilerMixin';
 import { sizesItsParts } from './SceneParts';
+import { drawsNothing } from './SceneShapes';
 import type {
   HoloComposition,
   HoloObjectDecl,
@@ -460,6 +461,7 @@ export class USDPhysicsCompiler extends CompilerBase {
 
   /** What shape a thing asks for. `mesh` and `type` have other uses, so there only a shape counts. */
   private shapeWord(obj: HoloObjectDecl): string | undefined {
+    if (drawsNothing(obj)) return undefined;
     const geometry = this.getPropertyValue(obj, 'geometry');
     if (geometry) return String(geometry);
     return ['mesh', 'type']

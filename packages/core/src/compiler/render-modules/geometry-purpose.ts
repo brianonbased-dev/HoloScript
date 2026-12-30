@@ -12,6 +12,8 @@
 // This module owns ONLY the classification (pure, testable, no emission). Each target
 // compiler consumes it its own way; the WebGPU (render) target skips non-visible roles.
 
+import type { HoloObjectDecl } from '../../parser/HoloCompositionTypes';
+
 export type GeometryPurpose =
   | 'render' // a visible surface (the default)
   | 'collision' // a physics collider
@@ -108,4 +110,34 @@ export function resolveGeometryRole(opts: {
 /** All purposes the classifier understands (for diagnostics/tests). */
 export function knownGeometryPurposes(): GeometryPurpose[] {
   return Array.from(ALL_PURPOSES);
+}
+
+/** What an object may be that has no surface: a place, a camera, a sound, or something said of another. */
+const NEVER_A_SURFACE =
+  /^(?:behavior|empty|group|scene_lifecycle|camera_target|audio_(?:emitter|volume)|(?:\w+_)?camera)$/i;
+
+/** What an object says that gives it no surface: where it is, how it moves, what it is for. */
+const GIVES_A_SURFACE =
+  /^(?:geometry|mesh|shape|type|model|src|source|text|size|radius|colou?r|material|opacity|emissive|texture|wireframe)$/;
+
+/**
+ * Whether there is no surface to draw for an object: it is only a name for its parts, it is no
+ * shape at all, or what it is made with is missing. The parts are drawn all the same.
+ *
+ * Kept apart from SceneShapes.ts on purpose. The same-meaning check holds this target against
+ * Godot, and could not see a mistake that both read from one place.
+ */
+export function hasNoLook(obj: HoloObjectDecl): boolean {
+  const given = new Map((obj.properties ?? []).map(({ key, value }) => [key, value]));
+  const kind = (one: unknown) => typeof one === 'string' && NEVER_A_SURFACE.test(one);
+  if (!['model', 'src', 'source', 'text'].some((key) => given.get(key))) {
+    if (kind(given.get('geometry') || given.get('mesh') || given.get('type'))) return true;
+  }
+  if (obj.notAPartOf) return true;
+  if ([...given.keys()].some((key) => GIVES_A_SURFACE.test(key))) return false;
+  const hasParts = (obj.children ?? []).some(
+    (part) =>
+      !(part.properties ?? []).some(({ key, value }) => key === 'type' && value === 'behavior')
+  );
+  return hasParts || !!obj.notMadeFrom;
 }

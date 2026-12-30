@@ -71,6 +71,28 @@ Studio, the browser runtime and the WebGPU, glTF, USDZ, USD, Unity, Godot and Vi
 In the Unreal and Lens Studio exports a part is still placed from the middle of the scene, and
 `scale_parts` is not read.
 
+### Shapes
+
+| Word                                                       | What it is                                       |
+| ---------------------------------------------------------- | ------------------------------------------------ |
+| `cube`, `box`                                              | a box                                            |
+| `sphere`, `orb`                                            | a ball                                           |
+| `cylinder`, `tube`                                         | a round post                                     |
+| `cone`, `torus`, `capsule`                                 | a cone, a lying doughnut, a post with round ends |
+| `plane`                                                    | a floor or a sign, see below                     |
+| `circle`, `disc`, `ring`                                   | flat and round. They stand and face +z           |
+| `tetrahedron`, `octahedron`, `dodecahedron`, `icosahedron` | solids with 4, 8, 12 and 20 flat faces           |
+
+Each is one unit large before `scale`. A `radius` makes a solid, a circle or a disc that large.
+
+These draw nothing, in every target. What is in them is drawn all the same:
+
+- a name for its parts: an object that has parts, and says nothing of how it looks itself
+- `type: "empty"`, `"group"`, `"behavior"`, a camera, or an `"audio_emitter"`
+- an object made `using` a template that is not in the scene, if it says nothing of how it looks
+
+A shape word a target does not know comes out as a box. Studio tells you when it does that.
+
 ### Planes
 
 A `plane` has no thickness. Its own numbers say whether it lies like a floor or stands like a wall:

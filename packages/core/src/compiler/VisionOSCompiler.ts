@@ -50,6 +50,8 @@ import {
 } from './DomainBlockCompilerMixin';
 import type { CompiledPostProcessing, CompiledWeather } from './DomainBlockCompilerMixin';
 import { sizeToTakeBack } from './SceneParts';
+import { drawsNothing, shapeName } from './SceneShapes';
+import { eachCorner, otherShape, ROUND_SHAPES } from './unitShapes';
 
 export interface VisionOSCompilerOptions {
   structName?: string;
@@ -531,19 +533,24 @@ export class VisionOSCompiler extends CompilerBase {
       this.emit(`let ${varName}Mesh = MeshResource.generateBox(size: 0.1) // interaction proxy`);
       this.emit(`let ${varName} = Entity()`);
       this.emit(`${varName}.name = "${this.escapeStringValue(obj.name as string, 'Swift')}"`);
+    } else if (drawsNothing(obj)) {
+      if (obj.traits?.length) {
+        this.emit(`let ${varName}Mesh = MeshResource.generateBox(size: 0.1) // interaction proxy`);
+      }
+      this.emit(`let ${varName} = Entity()`);
+      this.emit(`${varName}.name = "${this.escapeStringValue(obj.name as string, 'Swift')}"`);
     } else {
       // Mesh entity
       const meshMap: Record<string, string> = {
         sphere: '.generateSphere(radius: 0.5)',
-        box: '.generateBox(size: 1.0)',
         cube: '.generateBox(size: 1.0)',
         plane: '.generatePlane(width: 1.0, depth: 1.0)',
-        cylinder: '.generateBox(size: 1.0)', // No cylinder in RealityKit, use box
-        cone: '.generateBox(size: 1.0)',
-        torus: '.generateBox(size: 1.0)',
+        cylinder: '.generateCylinder(height: 1.0, radius: 0.5)',
+        cone: '.generateCone(height: 1.0, radius: 0.5)',
       };
 
-      const meshGen = meshMap[meshType as string] || '.generateBox(size: 1.0)';
+      const shape = shapeName(meshType);
+      const meshGen = meshMap[shape] || '.generateBox(size: 1.0)';
       const size = this.findObjProp(obj, 'size');
       const radius = this.findObjProp(obj, 'radius');
 
@@ -560,7 +567,22 @@ export class VisionOSCompiler extends CompilerBase {
         meshCall = `.generatePlane(width: ${size}, depth: ${size})`;
       }
 
-      this.emit(`let ${varName}Mesh = MeshResource${meshCall}`);
+      // RealityKit has no word for these, so it is given their triangles.
+      const triangles = ['torus', 'capsule'].includes(shape)
+        ? ROUND_SHAPES[shape](this.three(this.findObjProp(obj, 'scale')))
+        : otherShape(shape, radius);
+      if (triangles) {
+        const corners = eachCorner(triangles);
+        const list = (what: 'at' | 'looks') =>
+          corners.map((one) => `SIMD3<Float>(${one[what].join(', ')})`).join(', ');
+        this.emit(`var ${varName}Shape = MeshDescriptor(name: "${shape}")`);
+        this.emit(`${varName}Shape.positions = MeshBuffer([${list('at')}])`);
+        this.emit(`${varName}Shape.normals = MeshBuffer([${list('looks')}])`);
+        this.emit(`${varName}Shape.primitives = .triangles(Array(0..<${corners.length}))`);
+        this.emit(`let ${varName}Mesh = try! MeshResource.generate(from: [${varName}Shape])`);
+      } else {
+        this.emit(`let ${varName}Mesh = MeshResource${meshCall}`);
+      }
 
       // Material
       const material = this.findObjProp(obj, 'material');
@@ -630,6 +652,15 @@ export class VisionOSCompiler extends CompilerBase {
       }
       for (const child of obj.children) this.compileObject(child, holder);
     }
+  }
+
+  private three(size: HoloValue | undefined): [number, number, number] {
+    const all = Array.isArray(size) ? size : [size, size, size];
+    return [0, 1, 2].map((i) => (typeof all[i] === 'number' ? all[i] : 1)) as [
+      number,
+      number,
+      number,
+    ];
   }
 
   private compileSpatialGroup(group: HoloSpatialGroup, parentVar: string): void {

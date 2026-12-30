@@ -25,7 +25,9 @@ import {
   type R3FMaterialProps,
 } from '@holoscript/core';
 import {
+  drawsNothing,
   planeLiesFlat,
+  shapeName,
   sizesItsParts,
   takenBack,
 } from '@holoscript/core/compiler/scene-render-helpers';
@@ -581,11 +583,26 @@ function extractFromHoloAST(source: HoloComposition): LoadedComposition {
       });
     }
 
+    const written = structuredClone({
+      ...Object.fromEntries(parentTemplate?.properties ?? []),
+      ...Object.fromEntries((obj.properties ?? []).map(({ key, value }) => [key, value])),
+    }) as Record<string, unknown>;
+    const nothing = drawsNothing({
+      properties: Object.entries(written).map(([key, value]) => ({ key, value })),
+      children: obj.children,
+      notMadeFrom: parentTemplate ? undefined : templateRef,
+    });
+
     objects.push({
       id,
       name: obj.name,
       parent,
-      type: geometry || objType || 'box',
+      type: nothing
+        ? 'nothing'
+        : geometry ||
+          (typeof written.mesh === 'string' ? written.mesh : undefined) ||
+          objType ||
+          'box',
       position,
       rotation,
       scale,
@@ -604,10 +621,7 @@ function extractFromHoloAST(source: HoloComposition): LoadedComposition {
       directiveLoop,
       reps,
       restTime,
-      written: structuredClone({
-        ...Object.fromEntries(parentTemplate?.properties ?? []),
-        ...Object.fromEntries((obj.properties ?? []).map(({ key, value }) => [key, value])),
-      }),
+      written,
     });
 
     for (const child of obj.children ?? []) {
@@ -1862,12 +1876,32 @@ class BrowserRuntime implements HoloScriptRuntime {
 
     // Create 3D object
     let geometry: THREE.BufferGeometry;
-    switch (type) {
+    const radius = typeof obj.written?.radius === 'number' ? obj.written.radius : 0.5;
+    switch (shapeName(type)) {
+      case 'nothing': // only what is in it is seen
+        geometry = new THREE.BufferGeometry();
+        break;
+      case 'tetrahedron':
+        geometry = new THREE.TetrahedronGeometry(radius);
+        break;
+      case 'octahedron':
+        geometry = new THREE.OctahedronGeometry(radius);
+        break;
+      case 'dodecahedron':
+        geometry = new THREE.DodecahedronGeometry(radius);
+        break;
+      case 'icosahedron':
+        geometry = new THREE.IcosahedronGeometry(radius);
+        break;
+      case 'circle':
+        geometry = new THREE.CircleGeometry(radius, 32);
+        break;
+      case 'ring':
+        geometry = new THREE.RingGeometry(0.3, 0.5, 32);
+        break;
       case 'sphere':
-      case 'orb':
         geometry = new THREE.SphereGeometry(0.5, 32, 32);
         break;
-      case 'box':
       case 'cube':
         geometry = new THREE.BoxGeometry(1, 1, 1);
         break;

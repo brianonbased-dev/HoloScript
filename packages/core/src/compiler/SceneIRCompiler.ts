@@ -2,6 +2,7 @@ import { HSPlusAST, ASTNode, HSPlusDirective, VRTraitName } from '../types';
 import type { HoloComposition, CompositionChild } from '../types/index';
 import type { HoloDomainBlock, HoloEffect, HoloEventHandler, HoloValue } from '../parser/HoloCompositionTypes';
 import { fillTemplates } from './fillTemplates';
+import { drawsNothing, onlyHolds, saysItsLook } from './SceneShapes';
 import { animatedWord, canAnimate, readSceneAnimations, type SceneAnimation } from './SceneAnimation';
 import { readSceneReactions, settleSceneReactions, type SceneMoment, type SceneReaction } from './SceneReactions';
 import { settleScenePlaces, type ScenePlaceWord } from './ScenePlaces';
@@ -2130,29 +2131,6 @@ const LAMP_SHADOW = ['castShadow', 'cast_shadow', 'castShadows', 'cast_shadows']
 /** Named ways of smoothing a shadow's edge. All of them ask for shadows. */
 const SHADOW_STYLES = new Set<unknown>(['pcf', 'pcf_soft', 'soft']);
 
-/** Said of a thing itself, any of these means it is there to be seen. */
-const SEEN_WORDS = new Set([
-  'geometry', 'mesh', 'shape', 'type', 'model', 'src', 'source', 'text', 'size', 'radius', 'color', 'colour',
-  'material', 'opacity', 'emissive', 'texture', 'wireframe',
-]);
-
-/** `behavior "ProductInfo" { price: 899 }` in a sofa is something about the sofa, and not a thing beside it. */
-function isBehaviour(obj: Record<string, unknown>): boolean {
-  const said = Array.isArray(obj.properties) ? (obj.properties as { key: string; value: unknown }[]) : [];
-  return said.some(({ key, value }) => key === 'type' && value === 'behavior');
-}
-
-/** A name for its parts together, like "street lamp": it has parts, and nothing is said of a look of its own. */
-function onlyHolds(obj: Record<string, unknown>): boolean {
-  const parts = Array.isArray(obj.children) ? obj.children.filter((part) => !isBehaviour(part)) : [];
-  return parts.length > 0 && !saysItsLook(obj);
-}
-
-function saysItsLook(obj: Record<string, unknown>): boolean {
-  const said = Array.isArray(obj.properties) ? (obj.properties as { key: string }[]) : [];
-  return said.some(({ key }) => SEEN_WORDS.has(key));
-}
-
 export class SceneIRCompiler {
   // ─── Options & Quality Tier ────────────────────────────────────────────
 
@@ -4093,11 +4071,11 @@ export class SceneIRCompiler {
     } else {
       type = 'mesh';
       props.hsType = geometryType;
-      if (isBehaviour(obj)) props.visible = false;
-      else if (geometryType === 'cube' && onlyHolds(obj)) props.holds = true;
+      if (onlyHolds(obj)) props.holds = true;
       // What it is made with is not here: a gap, which the reader names, and not a box.
       else if (obj.template && !templateMap?.has(obj.template as string) && !saysItsLook(obj)) props.visible = false;
       else if (obj.notAPartOf) Object.assign(props, { visible: false, notAPartOf: obj.notAPartOf });
+      else if (drawsNothing(obj)) props.visible = false;
       if (!props.args) {
         const size = typeof props.size === 'number' ? props.size : 1;
         props.args = this.getGeometryArgs(geometryType, { size });
@@ -5165,6 +5143,11 @@ export class SceneIRCompiler {
         return [size * 0.3, size * 0.5, 32];
       case 'capsule':
         return [size * 0.3, size * 0.5, 4, 16];
+      case 'tetrahedron':
+      case 'octahedron':
+      case 'dodecahedron':
+      case 'icosahedron':
+        return [size * 0.5, 0];
       default:
         return [size, size, size];
     }

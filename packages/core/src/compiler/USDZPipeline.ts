@@ -73,6 +73,7 @@ import {
 import { planeLiesFlat } from './ScenePlaces';
 import { usdShape, usdTurn } from './usdShapes';
 import { holderName, sizeToTakeBack, takenBack } from './SceneParts';
+import { drawsNothing } from './SceneShapes';
 
 function presetString(p: Record<string, unknown>, k: string): string | undefined {
   const v = p[k];
@@ -1049,7 +1050,7 @@ export class USDZPipeline {
       lines.push(
         `${indent}    # prepend references = @${model}@</DefaultPrim> (requires asset bundling)`
       );
-    } else {
+    } else if (!drawsNothing(obj)) {
       // Generate geometry
       lines.push(...this.generateGeometry(mesh as string, obj, indent + '    '));
     }
