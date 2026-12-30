@@ -64,12 +64,17 @@ const DEFAULT_TYPE_WEIGHTS: Record<KnowledgeInsight['type'], number> = {
 // ── Marketplace ──
 
 export class KnowledgeMarketplace {
-  private listings: Map<string, KnowledgeListing> = new Map();
-  private purchases: Map<string, PurchaseResult[]> = new Map(); // buyer -> purchases
-  private nextId = 1;
   private pricingFactors: PricingFactors;
 
-  constructor(pricingFactors?: PricingFactors) {
+  /**
+   * `listings` and `purchases` are the lists to work on. The marketplace keeps
+   * no other state, so whoever stores those two has stored everything.
+   */
+  constructor(
+    pricingFactors?: PricingFactors,
+    private readonly listings: KnowledgeListing[] = [],
+    private readonly purchases: PurchaseResult[] = []
+  ) {
     this.pricingFactors = pricingFactors ?? {};
   }
 
@@ -107,13 +112,16 @@ export class KnowledgeMarketplace {
     if (price <= 0) return { success: false, listingId: '', error: 'Price must be positive' };
 
     // Prevent duplicate listings for same entry
-    for (const listing of this.listings.values()) {
+    for (const listing of this.listings) {
       if (listing.entryId === entry.id && listing.status === 'active') {
         return { success: false, listingId: listing.id, error: 'Entry already listed' };
       }
     }
 
-    const id = `listing_${String(this.nextId++).padStart(4, '0')}`;
+    // Not a running number: it would start over after a restart or on another server.
+    let id: string;
+    do id = `listing_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+    while (this.getListing(id));
 
     const listing: KnowledgeListing = {
       id,
@@ -130,13 +138,13 @@ export class KnowledgeMarketplace {
       },
     };
 
-    this.listings.set(id, listing);
+    this.listings.push(listing);
     return { success: true, listingId: id };
   }
 
   /** Buy a listed knowledge entry. */
   buyKnowledge(listingId: string, buyer: string): PurchaseResult {
-    const listing = this.listings.get(listingId);
+    const listing = this.getListing(listingId);
     if (!listing) return { success: false, listingId, buyer, price: 0, error: 'Listing not found' };
     if (listing.status !== 'active')
       return {
@@ -165,32 +173,29 @@ export class KnowledgeMarketplace {
       price: listing.price,
     };
 
-    // Track purchases per buyer
-    const buyerPurchases = this.purchases.get(buyer) ?? [];
-    buyerPurchases.push(result);
-    this.purchases.set(buyer, buyerPurchases);
+    this.purchases.push(result);
 
     return result;
   }
 
   /** Get a listing by ID. */
   getListing(listingId: string): KnowledgeListing | undefined {
-    return this.listings.get(listingId);
+    return this.listings.find((l) => l.id === listingId);
   }
 
   /** List all active listings. */
   activeListings(): KnowledgeListing[] {
-    return Array.from(this.listings.values()).filter((l) => l.status === 'active');
+    return this.listings.filter((l) => l.status === 'active');
   }
 
   /** Get purchase history for a buyer. */
   purchaseHistory(buyer: string): PurchaseResult[] {
-    return this.purchases.get(buyer) ?? [];
+    return this.purchases.filter((p) => p.buyer === buyer);
   }
 
   /** Delist an entry (only the seller can delist). */
   delist(listingId: string, seller: string): boolean {
-    const listing = this.listings.get(listingId);
+    const listing = this.getListing(listingId);
     if (!listing || listing.seller !== seller || listing.status !== 'active') return false;
     listing.status = 'delisted';
     return true;
@@ -198,15 +203,13 @@ export class KnowledgeMarketplace {
 
   /** Total revenue for a seller across all sold listings. */
   sellerRevenue(seller: string): number {
-    return Array.from(this.listings.values())
+    return this.listings
       .filter((l) => l.seller === seller && l.status === 'sold')
       .reduce((sum, l) => sum + l.price, 0);
   }
 
   /** Total marketplace volume (all completed sales). */
   totalVolume(): number {
-    return Array.from(this.listings.values())
-      .filter((l) => l.status === 'sold')
-      .reduce((sum, l) => sum + l.price, 0);
+    return this.listings.filter((l) => l.status === 'sold').reduce((sum, l) => sum + l.price, 0);
   }
 }

@@ -3,7 +3,7 @@
  *
  * Pure executors for HoloStatement AST nodes + the iterative driver.
  * Covers: Assignment (with += -= *= /= operators), IfStatement,
- * WhileStatement, ClassicForStatement, VariableDeclaration, EmitStatement,
+ * WhileStatement, ClassicForStatement, ForStatement, VariableDeclaration, EmitStatement,
  * AwaitStatement, ReturnStatement, ExpressionStatement.
  *
  * **Pattern**: multi-callback context (pattern 5 variant — same shape
@@ -33,8 +33,23 @@
  *         LOC 1541-1659, ~119 LOC total)
  */
 
-import type { HoloStatement } from '../parser/HoloCompositionTypes';
+import type {
+  HoloBorrowStatement,
+  HoloRevokeStatement,
+  HoloStatement,
+} from '../parser/HoloCompositionTypes';
 import type { HoloScriptValue, ExecutionResult } from '../types';
+import { loanTerms } from '../validation/BorrowCheck';
+import { POINTER } from '../validation/CustodyCheck';
+import {
+  faultOf,
+  giveBack,
+  openStandIn,
+  type KeyLender,
+  type KeyLoan,
+  type LoanEnd,
+} from './key-loan';
+import { addValues, placeToWrite } from './holo-expression';
 
 /**
  * Structural mirror of HoloScriptRuntime's `Scope`; see holo-expression.ts.
@@ -77,34 +92,129 @@ export interface HoloStatementContext {
   evaluateHoloExpression(expr: unknown, scopeOverride?: Scope): Promise<HoloScriptValue>;
   /** Telemetry seam — module delegates timing to the runtime's harness. */
   readonly telemetry: StatementTelemetry;
+  /** Who lends the keys a `borrow` asks for. Without one, no `borrow` block runs. */
+  readonly keyLender?: KeyLender | null;
 }
 
 /** Bound after which While / ClassicFor loops self-abort. Mirrors HSR original. */
 export const MAX_ITERATIONS = 1000;
 
 /**
- * Execute a sequence of HoloStatements in order. Short-circuits on the
- * first ReturnStatement with a defined output — mirrors HSR behavior.
+ * Execute a sequence of HoloStatements in order. A ReturnStatement ends the
+ * sequence, wherever it stands: also inside an if or a loop, and also when what
+ * it returns is nothing. The last result then has what was returned.
  */
 export async function executeHoloProgram(
   statements: HoloStatement[],
   scopeOverride: Scope | undefined,
   ctx: HoloStatementContext
 ): Promise<ExecutionResult[]> {
+  return (await runSteps(statements, scopeOverride, ctx)).results;
+}
+
+/** What a step did, and whether it ends the steps around it. */
+interface Step {
+  result: ExecutionResult;
+  returned?: boolean;
+}
+
+async function runSteps(
+  statements: HoloStatement[],
+  scopeOverride: Scope | undefined,
+  ctx: HoloStatementContext
+): Promise<{ results: ExecutionResult[]; returned?: Step }> {
   const results: ExecutionResult[] = [];
   ctx.telemetry.setGauge('execution_depth', ctx.telemetry.executionDepth());
   for (const stmt of statements) {
     ctx.telemetry.incrementCounter('statements_executed', 1, { type: stmt.type });
-    const res = await ctx.telemetry.measureLatency(`execute_stmt_${stmt.type}`, () =>
-      executeHoloStatement(stmt, scopeOverride, ctx)
+    const step = await ctx.telemetry.measureLatency(`execute_stmt_${stmt.type}`, () =>
+      runStep(stmt, scopeOverride, ctx)
     );
-    results.push(res);
-    const last = results[results.length - 1];
-    if (last.success && last.output !== undefined && stmt.type === 'ReturnStatement') {
-      break;
+    results.push(step.result);
+    if (step.returned) return { results, returned: step };
+  }
+  return { results };
+}
+
+/** `revoke key` gives back what this block borrowed; `revoke "vault:NAME"` ends every loan of it. */
+async function runRevoke(
+  { target }: HoloRevokeStatement,
+  scopeOverride: Scope | undefined,
+  ctx: HoloStatementContext
+): Promise<ExecutionResult> {
+  const notDone = (why: string) => ({ success: false, error: `${why}, so no key was taken back` });
+  const notSaid = 'The lender did not say it took the key back';
+  if (target.type === 'Identifier') {
+    const standIn = ctx.getVariable(target.name, scopeOverride);
+    try {
+      if (await giveBack(standIn, 'revoked')) return { success: true };
+    } catch {
+      return { success: false, error: notSaid };
+    }
+    return notDone('This is not a key borrowed here, or it was given back before');
+  }
+  const ref = target.type === 'Literal' ? target.value : undefined;
+  if (typeof ref !== 'string' || !POINTER.test(ref)) return notDone('This does not say which key');
+  if (!ctx.keyLender?.revoke) return notDone('Nothing here can take a key back');
+  try {
+    await ctx.keyLender.revoke(ref);
+    return { success: true };
+  } catch {
+    return { success: false, error: notSaid };
+  }
+}
+
+/** Runs a `borrow` block with a stand-in for the key, and gives the key back however it ends. */
+async function runBorrow(
+  stmt: HoloBorrowStatement,
+  scopeOverride: Scope | undefined,
+  ctx: HoloStatementContext
+): Promise<Step> {
+  const notRun = (why: string): Step => ({
+    result: { success: false, error: `${why}, so its block was not run` },
+  });
+  const terms = loanTerms(stmt);
+  if (!terms) return notRun('This borrow does not say what it lends, for what and for how long');
+  if (!ctx.keyLender) return notRun('Nothing here can lend a borrow its key');
+  let loan: KeyLoan;
+  try {
+    loan = await ctx.keyLender.lend(terms);
+  } catch {
+    return notRun('The lender refused this borrow');
+  }
+
+  const outer = scopeOverride ?? ctx.currentScope;
+  const standIn = openStandIn(loan);
+  const inner: Scope = {
+    variables: new Map([[stmt.name, standIn as HoloScriptValue]]),
+    parent: outer,
+  };
+  let how: LoanEnd = 'failed';
+  let fault: string | undefined;
+  let results: ExecutionResult[] = [];
+  let returned: Step | undefined;
+  try {
+    ({ results, returned } = await runSteps(stmt.body, inner, ctx));
+    how = returned ? 'returned' : 'finished';
+  } catch {
+    fault = 'A borrow block stopped partway';
+  } finally {
+    fault = faultOf(standIn) ?? fault;
+    if (fault || results.some((result) => !result.success)) how = 'failed';
+    // What the block named stays, as it does after an `if`. The key's name does not.
+    for (const [name, value] of inner.variables) {
+      if (name !== stmt.name) outer.variables.set(name, value);
     }
   }
-  return results;
+  try {
+    await giveBack(standIn, how);
+  } catch {
+    fault ??= 'The lender could not record that a borrowed key was given back';
+  }
+  const error = fault ?? results.find((result) => !result.success)?.error;
+  if (!error) return returned ?? { result: { success: true } };
+  // A `return` ends the action all the same, as one in an `if` does.
+  return { result: { success: false, error }, returned: returned?.returned };
 }
 
 /**
@@ -118,15 +228,45 @@ export async function executeHoloStatement(
   scopeOverride: Scope | undefined,
   ctx: HoloStatementContext
 ): Promise<ExecutionResult> {
+  return (await runStep(stmt, scopeOverride, ctx)).result;
+}
+
+async function runStep(
+  stmt: HoloStatement,
+  scopeOverride: Scope | undefined,
+  ctx: HoloStatementContext
+): Promise<Step> {
+  const done: Step = { result: { success: true } };
+  const failed = (error: string): Step => ({ result: { success: false, error } });
+  // The first failure among the steps inside this one. They go on after it, as the
+  // steps of an action do, and it is told at the end, also when they return.
+  let trouble: ExecutionResult | undefined;
+  const note = (results: ExecutionResult[]): void => {
+    trouble ??= results.find((result) => !result.success);
+  };
+  const runInside = async (steps: HoloStatement[]): Promise<Step | undefined> => {
+    const { results, returned } = await runSteps(steps, scopeOverride, ctx);
+    note(results);
+    return returned && ended(returned);
+  };
+  const ended = (step: Step): Step =>
+    trouble ? { ...step, result: { ...step.result, success: false, error: trouble.error } } : step;
   try {
     switch (stmt.type) {
       case 'Assignment': {
         const value = await ctx.evaluateHoloExpression(stmt.value, scopeOverride);
+        const target = stmt.place
+          ? await placeToWrite(stmt.place, (e) => ctx.evaluateHoloExpression(e, scopeOverride))
+          : stmt.target;
+        if (target === null) {
+          return {
+            result: { success: false, error: 'This is not a place a value can be kept in' },
+          };
+        }
         let finalValue = value;
         if (stmt.operator !== '=') {
-          const current = ctx.getVariable(stmt.target, scopeOverride);
-          if (stmt.operator === '+=')
-            finalValue = (Number(current) + Number(value)) as HoloScriptValue;
+          const current = ctx.getVariable(target, scopeOverride);
+          if (stmt.operator === '+=') finalValue = addValues(current, value);
           else if (stmt.operator === '-=')
             finalValue = (Number(current) - Number(value)) as HoloScriptValue;
           else if (stmt.operator === '*=')
@@ -134,35 +274,45 @@ export async function executeHoloStatement(
           else if (stmt.operator === '/=')
             finalValue = (Number(current) / Number(value)) as HoloScriptValue;
         }
-        ctx.setVariable(stmt.target, finalValue, scopeOverride);
-        return { success: true };
+        ctx.setVariable(target, finalValue, scopeOverride);
+        return done;
       }
       case 'IfStatement': {
         const condition = await ctx.evaluateHoloExpression(stmt.condition, scopeOverride);
-        if (condition) {
-          await executeHoloProgram(stmt.consequent, scopeOverride, ctx);
-        } else if (stmt.alternate) {
-          await executeHoloProgram(stmt.alternate, scopeOverride, ctx);
-        }
-        return { success: true };
+        const branch = condition ? stmt.consequent : (stmt.alternate ?? []);
+        return (await runInside(branch)) ?? ended(done);
       }
       case 'WhileStatement': {
         let iter = 0;
         while (await ctx.evaluateHoloExpression(stmt.condition, scopeOverride)) {
-          if (iter++ > MAX_ITERATIONS) return { success: false, error: 'Infinite loop' };
-          await executeHoloProgram(stmt.body, scopeOverride, ctx);
+          if (iter++ > MAX_ITERATIONS) return failed('Infinite loop');
+          const returned = await runInside(stmt.body);
+          if (returned) return returned;
         }
-        return { success: true };
+        return ended(done);
       }
       case 'ClassicForStatement': {
-        if (stmt.init) await executeHoloStatement(stmt.init, scopeOverride, ctx);
+        if (stmt.init) note([await executeHoloStatement(stmt.init, scopeOverride, ctx)]);
         let iter = 0;
         while (!stmt.test || (await ctx.evaluateHoloExpression(stmt.test, scopeOverride))) {
-          if (iter++ > MAX_ITERATIONS) return { success: false, error: 'Infinite loop' };
-          await executeHoloProgram(stmt.body, scopeOverride, ctx);
-          if (stmt.update) await executeHoloStatement(stmt.update, scopeOverride, ctx);
+          if (iter++ > MAX_ITERATIONS) return failed('Infinite loop');
+          const returned = await runInside(stmt.body);
+          if (returned) return returned;
+          if (stmt.update) note([await executeHoloStatement(stmt.update, scopeOverride, ctx)]);
         }
-        return { success: true };
+        return ended(done);
+      }
+      case 'ForStatement': {
+        const list = await ctx.evaluateHoloExpression(stmt.iterable, scopeOverride);
+        if (!Array.isArray(list)) return failed('A for loop needs a list to go through');
+        const scope = scopeOverride || ctx.currentScope;
+        // A copy, so a body that adds to the list cannot keep the loop going.
+        for (const item of [...list]) {
+          scope.variables.set(stmt.variable, item as HoloScriptValue);
+          const returned = await runInside(stmt.body);
+          if (returned) return returned;
+        }
+        return ended(done);
       }
       case 'VariableDeclaration': {
         const value = stmt.value
@@ -170,40 +320,42 @@ export async function executeHoloStatement(
           : undefined;
         const scope = scopeOverride || ctx.currentScope;
         scope.variables.set(stmt.name, value as HoloScriptValue);
-        return { success: true };
+        return done;
       }
       case 'EmitStatement': {
         const data = stmt.data
           ? await ctx.evaluateHoloExpression(stmt.data, scopeOverride)
           : undefined;
         ctx.emit(stmt.event, data);
-        return { success: true };
+        return done;
       }
       case 'AwaitStatement': {
         const value = await ctx.evaluateHoloExpression(stmt.expression, scopeOverride);
         if (value instanceof Promise) await value;
-        return { success: true };
+        return done;
       }
       case 'ReturnStatement': {
         const value = stmt.value
           ? await ctx.evaluateHoloExpression(stmt.value, scopeOverride)
           : null;
-        return { success: true, output: value };
+        return { result: { success: true, output: value }, returned: true };
       }
       case 'ExpressionStatement': {
         const val = await ctx.evaluateHoloExpression(stmt.expression, scopeOverride);
-        return { success: true, output: val };
+        return { result: { success: true, output: val } };
       }
+      case 'BorrowStatement':
+        return await runBorrow(stmt, scopeOverride, ctx);
+      case 'RevokeStatement':
+        return { result: await runRevoke(stmt, scopeOverride, ctx) };
       default:
-        return {
-          success: false,
-          error: `Unknown stmt type: ${(stmt as { type?: string }).type}`,
-        };
+        return failed(`Unknown stmt type: ${(stmt as { type?: string }).type}`);
     }
   } catch (err: unknown) {
     const errMsg = err instanceof Error ? err.message : String(err);
     // eslint-disable-next-line no-console
     console.error(`[EXEC_ERROR] Statement ${stmt.type} failed:`, errMsg);
-    return { success: false, error: errMsg };
+    // A return that fails still ends the steps around it.
+    return { ...failed(errMsg), returned: stmt.type === 'ReturnStatement' };
   }
 }

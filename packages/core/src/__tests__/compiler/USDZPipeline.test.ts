@@ -126,8 +126,10 @@ describe('USDZPipeline', () => {
       const usda = generateUSDA(composition);
 
       expect(usda).toContain('def Cylinder "Geometry"');
-      expect(usda).toContain('double height = 2');
-      expect(usda).toContain('double radius = 0.3');
+      // One unit large, and 0.6 wide and 2 high by its size.
+      expect(usda).toContain('double height = 1');
+      expect(usda).toContain('double radius = 0.5');
+      expect(usda).toContain('xformOp:scale = (0.6, 2, 0.6)');
     });
 
     it('should generate plane geometry', () => {
@@ -146,7 +148,7 @@ describe('USDZPipeline', () => {
       const usda = generateUSDA(composition);
 
       expect(usda).toContain('def Mesh "Geometry"');
-      expect(usda).toContain('faceVertexCounts = [4]');
+      expect(usda).toContain('faceVertexCounts = [3, 3]');
       expect(usda).toContain('point3f[] points');
     });
 
@@ -258,7 +260,7 @@ describe('USDZPipeline', () => {
       };
       const usda = generateUSDA(composition);
 
-      expect(usda).toContain('xformOp:rotateXYZ = (45, 0, 90)');
+      expect(usda).toContain('xformOp:rotateZYX = (45, 0, 90)');
     });
 
     it('should handle scale transform', () => {

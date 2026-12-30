@@ -49,6 +49,9 @@ import {
   audioSourceToVisionOS,
 } from './DomainBlockCompilerMixin';
 import type { CompiledPostProcessing, CompiledWeather } from './DomainBlockCompilerMixin';
+import { sizeToTakeBack } from './SceneParts';
+import { drawsNothing, isHidden, modelFile, shapeName } from './SceneShapes';
+import { eachCorner, otherShape, ROUND_SHAPES } from './unitShapes';
 
 export interface VisionOSCompilerOptions {
   structName?: string;
@@ -482,7 +485,7 @@ export class VisionOSCompiler extends CompilerBase {
 
     const varName = this.sanitizeName(obj.name);
     const geometry = this.findObjProp(obj, 'geometry');
-    const modelSource = this.getModelSource(obj, geometry);
+    const modelSource = this.getModelSource(obj);
     const meshType =
       this.findObjProp(obj, 'mesh') || this.findObjProp(obj, 'type') || geometry || 'cube';
     const isText = meshType === 'text';
@@ -522,7 +525,7 @@ export class VisionOSCompiler extends CompilerBase {
       const src = modelSource ?? 'MissingModel';
       this.emit(`let ${varName}Mesh = MeshResource.generateBox(size: 0.1) // collision proxy`);
       this.emit(
-        `let ${varName} = try! await ModelEntity(named: "${this.escapeStringValue(String(src), 'Swift')}", in: realityKitContentBundle)`
+        `let ${varName} = (try? await ModelEntity(named: "${this.escapeStringValue(String(src), 'Swift')}", in: realityKitContentBundle)) ?? ModelEntity() // empty when it is not in the bundle`
       );
       this.emit(`${varName}.name = "${this.escapeStringValue(obj.name as string, 'Swift')}"`);
     } else if (isSparkles) {
@@ -530,19 +533,24 @@ export class VisionOSCompiler extends CompilerBase {
       this.emit(`let ${varName}Mesh = MeshResource.generateBox(size: 0.1) // interaction proxy`);
       this.emit(`let ${varName} = Entity()`);
       this.emit(`${varName}.name = "${this.escapeStringValue(obj.name as string, 'Swift')}"`);
+    } else if (drawsNothing(obj)) {
+      if (obj.traits?.length) {
+        this.emit(`let ${varName}Mesh = MeshResource.generateBox(size: 0.1) // interaction proxy`);
+      }
+      this.emit(`let ${varName} = Entity()`);
+      this.emit(`${varName}.name = "${this.escapeStringValue(obj.name as string, 'Swift')}"`);
     } else {
       // Mesh entity
       const meshMap: Record<string, string> = {
         sphere: '.generateSphere(radius: 0.5)',
-        box: '.generateBox(size: 1.0)',
         cube: '.generateBox(size: 1.0)',
         plane: '.generatePlane(width: 1.0, depth: 1.0)',
-        cylinder: '.generateBox(size: 1.0)', // No cylinder in RealityKit, use box
-        cone: '.generateBox(size: 1.0)',
-        torus: '.generateBox(size: 1.0)',
+        cylinder: '.generateCylinder(height: 1.0, radius: 0.5)',
+        cone: '.generateCone(height: 1.0, radius: 0.5)',
       };
 
-      const meshGen = meshMap[meshType as string] || '.generateBox(size: 1.0)';
+      const shape = shapeName(meshType);
+      const meshGen = meshMap[shape] || '.generateBox(size: 1.0)';
       const size = this.findObjProp(obj, 'size');
       const radius = this.findObjProp(obj, 'radius');
 
@@ -559,7 +567,22 @@ export class VisionOSCompiler extends CompilerBase {
         meshCall = `.generatePlane(width: ${size}, depth: ${size})`;
       }
 
-      this.emit(`let ${varName}Mesh = MeshResource${meshCall}`);
+      // RealityKit has no word for these, so it is given their triangles.
+      const triangles = ['torus', 'capsule'].includes(shape)
+        ? ROUND_SHAPES[shape](this.three(this.findObjProp(obj, 'scale')))
+        : otherShape(shape, radius);
+      if (triangles) {
+        const corners = eachCorner(triangles);
+        const list = (what: 'at' | 'looks') =>
+          corners.map((one) => `SIMD3<Float>(${one[what].join(', ')})`).join(', ');
+        this.emit(`var ${varName}Shape = MeshDescriptor(name: "${shape}")`);
+        this.emit(`${varName}Shape.positions = MeshBuffer([${list('at')}])`);
+        this.emit(`${varName}Shape.normals = MeshBuffer([${list('looks')}])`);
+        this.emit(`${varName}Shape.primitives = .triangles(Array(0..<${corners.length}))`);
+        this.emit(`let ${varName}Mesh = try! MeshResource.generate(from: [${varName}Shape])`);
+      } else {
+        this.emit(`let ${varName}Mesh = MeshResource${meshCall}`);
+      }
 
       // Material
       const material = this.findObjProp(obj, 'material');
@@ -597,6 +620,7 @@ export class VisionOSCompiler extends CompilerBase {
 
     // Position, rotation, scale
     const pos = this.findObjProp(obj, 'position');
+    if (isHidden(obj)) this.emit(`${varName}.isEnabled = false`);
     if (pos) this.emit(`${varName}.position = ${this.toSIMD3(pos)}`);
     const rot = this.findObjProp(obj, 'rotation');
     if (rot && Array.isArray(rot)) {
@@ -614,11 +638,30 @@ export class VisionOSCompiler extends CompilerBase {
     this.emit(`${parentVar}.addChild(${varName})`);
 
     // Children
-    if (obj.children) {
-      for (const child of obj.children) {
-        this.compileObject(child, varName);
+    if (obj.children?.length) {
+      let holder = varName;
+      const own = sizeToTakeBack(scale, this.findObjProp(obj, 'scale_parts'));
+      if (own) {
+        // A part keeps its own size (SceneParts.ts).
+        holder = `${varName}Parts`;
+        this.emit(`let ${holder} = Entity()`);
+        this.emit(
+          `${holder}.name = "${this.escapeStringValue(obj.name as string, 'Swift')} parts"`
+        );
+        this.emit(`${holder}.scale = SIMD3<Float>(${own.map((n) => `1.0 / ${n}`).join(', ')})`);
+        this.emit(`${varName}.addChild(${holder})`);
       }
+      for (const child of obj.children) this.compileObject(child, holder);
     }
+  }
+
+  private three(size: HoloValue | undefined): [number, number, number] {
+    const all = Array.isArray(size) ? size : [size, size, size];
+    return [0, 1, 2].map((i) => (typeof all[i] === 'number' ? all[i] : 1)) as [
+      number,
+      number,
+      number,
+    ];
   }
 
   private compileSpatialGroup(group: HoloSpatialGroup, parentVar: string): void {
@@ -1334,16 +1377,9 @@ export class VisionOSCompiler extends CompilerBase {
     return this.asRecord(composition.metadata?.shareplay);
   }
 
-  private getModelSource(
-    obj: HoloObjectDecl,
-    geometry: HoloValue | undefined
-  ): HoloValue | undefined {
+  private getModelSource(obj: HoloObjectDecl): HoloValue | undefined {
     const explicit = this.findObjProp(obj, 'model') || this.findObjProp(obj, 'src');
-    if (explicit) return explicit;
-    if (typeof geometry === 'string' && /\.(usd|usdz|reality)$/i.test(geometry)) {
-      return geometry;
-    }
-    return undefined;
+    return explicit || modelFile(obj);
   }
 
   private getObjectDirectives(

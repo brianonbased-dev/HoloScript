@@ -1,0 +1,50 @@
+// Studio, started over: the page a Google Drive share link opens (/d#<file id>).
+// The same look-only page as holo/share.holo; the scene comes from the creator's own Drive,
+// through Studio's server (lib/useDriveScene.ts). The compiler turns this into pages/d.tsx.
+composition "DriveSceneScreen" {
+  object "Root" {
+    @hook { name: "useDriveScene", import: "../lib/useDriveScene", returns: "message, scene, view, walk, standing, startWalking, stopWalking" }
+    @layout { flex: "column", gap: "16px" }
+    @theme { className: "fresh-root" }
+
+    // Every size and colour is a token (lib/screenTokens.ts), so none is typed here.
+    object "Tokens" {
+      @slot { name: "ScreenTokens", import: "../lib/screenTokens" }
+    }
+    object "Styles" {
+      @theme { tag: "style" }
+      @text { content: "[data-holo-slot=ScreenTokens]{display:contents} body{margin:0;background:var(--color-surface)} .fresh-root button,.fresh-root input{font-family:inherit} .fresh-root{max-width:var(--page);margin:var(--space-48) auto;padding:0 var(--space-16);font-family:system-ui,-apple-system,Segoe UI,sans-serif;font-size:var(--size-body);line-height:var(--line);color:var(--color-text)} .fresh-root :focus-visible{outline:3px solid var(--color-focus);outline-offset:2px} .fresh-root h1{margin:0;font-size:var(--size-title);line-height:var(--line)} .fresh-status{min-height:calc(var(--line)*1em);margin:0} .fresh-look{font-size:var(--size-caption);color:var(--color-text-muted);margin:0} [data-holo-slot=SceneWindow]{height:var(--window-least);border-radius:var(--corner-panel);overflow:hidden;background:var(--color-surface-raised)} [data-holo-slot=SceneWindow]:has([data-scene-controls]){height:max(var(--window-least),var(--window-walking))} @media (max-width:600px),(max-height:500px){[data-holo-slot=SceneWindow]:has([data-scene-controls]){height:var(--window-walking);margin:0 calc(50% - 50vw);border-radius:0}} @media (max-height:500px){[data-holo-slot=SceneWindow]:has([data-scene-controls]){height:var(--window-walking-low)}} .fresh-small{align-self:flex-start;min-height:var(--touch);font-size:var(--size-body);line-height:var(--line);padding:var(--space-8) var(--space-16);border:1px solid var(--color-border);border-radius:var(--corner-control);background:var(--color-surface);color:var(--color-text);cursor:pointer} .fresh-link{display:inline-flex;align-items:center;align-self:flex-start;min-height:var(--touch);color:var(--color-accent)}" }
+    }
+    object "NoIndex" {
+      @slot { name: "NoIndex", import: "../lib/NoIndex" }
+    }
+    object "Title" {
+      @text { variant: "h1", content: "A shared scene" }
+    }
+    object "Status" {
+      @text { variant: "body" }
+      @bind { state: "message", fallback: "" }
+      @theme { className: "fresh-status", attributes: "{\"role\":\"status\",\"aria-live\":\"polite\"}" }
+    }
+    object "SceneWindow" {
+      @when { state: "view", eq: "scene" }
+      @slot { name: "SceneWindow", import: "../lib/SceneWindow", bind: "scene, walk" }
+    }
+    object "WalkButton" {
+      @when { state: "standing", eq: "looking" }
+      @button { content: "Walk around in it", type: "button" }
+      @event { on: "click", handler: "startWalking()" }
+      @theme { id: "start-walking", className: "fresh-small" }
+    }
+    object "StopWalkButton" {
+      @when { state: "standing", eq: "walking" }
+      @button { content: "Stop walking", type: "button" }
+      @event { on: "click", handler: "stopWalking()" }
+      @theme { className: "fresh-small" }
+    }
+    object "Home" {
+      @link { href: "/", content: "Go to Studio" }
+      @theme { className: "fresh-link" }
+    }
+  }
+}

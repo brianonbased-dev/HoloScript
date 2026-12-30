@@ -169,8 +169,80 @@ scene PhotorealisticGarden {
   // DEMO CONTROLS
   // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
+  // A click on a button is told to DemoControls, with the button's name in event.target
   entity DemoControls {
     traits: [interactive];
+    position: [0, 1, 0.3]
+    object "load_splat_button" {
+      @ui_panel(text: "Load splat", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [-1.02, 0.63, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
+    object "quality_high_button" {
+      @ui_panel(text: "Quality high", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [0, 0.63, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
+    object "quality_medium_button" {
+      @ui_panel(text: "Quality medium", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [1.02, 0.63, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
+    object "sh_degree_3_button" {
+      @ui_panel(text: "Sh degree 3", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [-1.02, 0.21, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
+    object "sh_degree_0_button" {
+      @ui_panel(text: "Sh degree 0", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [0, 0.21, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
+    object "scale_larger_button" {
+      @ui_panel(text: "Scale larger", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [1.02, 0.21, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
+    object "scale_smaller_button" {
+      @ui_panel(text: "Scale smaller", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [-1.02, -0.21, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
+    object "toggle_culling_button" {
+      @ui_panel(text: "Toggle culling", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [0, -0.21, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
+    object "force_resort_button" {
+      @ui_panel(text: "Force resort", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [1.02, -0.21, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
+    object "get_stats_button" {
+      @ui_panel(text: "Get stats", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [0, -0.63, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
   }
 
   // Demo 1: Load Gaussian splat scene

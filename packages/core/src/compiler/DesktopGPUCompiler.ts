@@ -20,8 +20,8 @@ import type {
   HoloObjectDecl,
   HoloSpatialGroup,
   HoloValue,
-  HoloTemplate,
 } from '../parser/HoloCompositionTypes';
+import { fillTemplates } from './fillTemplates';
 import { resolveGeometry, type GeometryPrimitiveKind } from './render-modules/geometry-registry';
 import { resolveGeometryRole } from './render-modules/geometry-purpose';
 import { resolveSkyboxColor } from './render-modules/skybox-registry';
@@ -37,7 +37,6 @@ const RENDER_W = 900;
 const RENDER_H = 600;
 
 export class DesktopGPUCompiler {
-  private templatesByName: Map<string, HoloTemplate> = new Map();
 
   /** Emit the full Cargo project as a { 'Cargo.toml', 'src/main.rs' } map. */
   compileProject(composition: HoloComposition): Record<string, string> {
@@ -68,9 +67,7 @@ export class DesktopGPUCompiler {
   }
 
   compile(composition: HoloComposition): string {
-    this.templatesByName = new Map(
-      (composition.templates ?? []).map((t) => [t.name, t] as [string, HoloTemplate])
-    );
+    composition = fillTemplates(composition);
     const items = this.collectDrawItems(composition);
     const clear = this.clearColor(composition);
     const vp = this.viewProjection(items);
@@ -424,14 +421,7 @@ fn mat(m: &[f32; 16]) -> [[f32; 4]; 4] {
 
   // ── small helpers ────────────────────────────────────────────────────────────
   private findProp(obj: HoloObjectDecl, key: string): HoloValue | undefined {
-    const own = obj.properties?.find((p) => p.key === key)?.value;
-    if (own !== undefined) return own as HoloValue;
-    if (obj.template) {
-      const tpl = this.templatesByName.get(obj.template);
-      const fromT = tpl?.properties?.find((p) => p.key === key)?.value;
-      if (fromT !== undefined) return fromT as HoloValue;
-    }
-    return undefined;
+    return obj.properties?.find((p) => p.key === key)?.value as HoloValue | undefined;
   }
   private vec3(v: unknown, fb: [number, number, number]): [number, number, number] {
     return Array.isArray(v) && v.length >= 3 ? [Number(v[0]), Number(v[1]), Number(v[2])] : fb;

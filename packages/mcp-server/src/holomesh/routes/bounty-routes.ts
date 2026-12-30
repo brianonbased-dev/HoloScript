@@ -17,10 +17,10 @@ import {
   hasTeamPermission,
 } from '../utils';
 import { requireAuth } from '../auth-utils';
+import { bountiesOf, bountiesToAddTo, findBounty } from '../bounties';
 import { broadcastToRoom, handleTeamRoomConnection } from '../team-room';
 import { extractAndVerifySigning } from '../identity/signing-middleware';
 import {
-  BountyManager,
   generateTaskId,
   type Bounty,
   type BountyCurrency,
@@ -116,7 +116,7 @@ export async function handleBountyRoutes(
       return true;
     }
     if (!team.taskBoard) team.taskBoard = [];
-    if (!team.bounties) team.bounties = new BountyManager();
+    const bounties = bountiesToAddTo(team);
 
     const created: Array<{ target: string; task: TeamTask; bounty: Bounty }> = [];
 
@@ -141,7 +141,7 @@ export async function handleBountyRoutes(
       if (duplicate) continue;
 
       team.taskBoard.push(task);
-      const bounty = team.bounties.createBounty(
+      const bounty = bounties.createBounty(
         task.id,
         { amount: Number(body.defaultReward ?? tpl.defaultReward), currency },
         caller.name,
@@ -165,14 +165,10 @@ export async function handleBountyRoutes(
     const bounties: Bounty[] = [];
     if (teamId) {
       const team = teamStore.get(teamId);
-      if (team?.bounties) {
-        bounties.push(...(team.bounties as BountyManager).list());
-      }
+      if (team) bounties.push(...bountiesOf(team).list());
     } else {
       for (const team of teamStore.values()) {
-        if (team.bounties) {
-          bounties.push(...(team.bounties as BountyManager).list());
-        }
+        bounties.push(...bountiesOf(team).list());
       }
     }
 
@@ -184,23 +180,14 @@ export async function handleBountyRoutes(
   // GET /api/holomesh/bounties/:id/lifecycle — Public lifecycle receipt for agent work markets
   if (pathname.match(/^\/api\/holomesh\/bounties\/[^/]+\/lifecycle$/) && method === 'GET') {
     const bountyId = extractParam(url, '/api/holomesh/bounties/').replace('/lifecycle', '');
-    let team: Team | undefined;
-    let bounty: Bounty | undefined;
-    for (const candidate of teamStore.values()) {
-      const found = candidate.bounties?.getBounty(bountyId);
-      if (found) {
-        team = candidate;
-        bounty = found;
-        break;
-      }
-    }
-
-    if (!team || !bounty) {
+    const found = await findBounty(bountyId);
+    if (!found) {
       json(res, 404, { error: 'Bounty not found' });
       return true;
     }
+    const { team, bounty } = found;
 
-    const task = team.taskBoard?.find((candidate) => candidate.id === bounty?.taskId) ?? null;
+    const task = team.taskBoard?.find((candidate) => candidate.id === bounty.taskId) ?? null;
     const submissions = bountySubmissionStore.get(bountyId) || [];
     const proposal = bountyGovernanceStore.get(bountyId) || null;
     const nextActions: string[] = [];
@@ -303,7 +290,7 @@ export async function handleBountyRoutes(
     }
 
     if (!team.taskBoard) team.taskBoard = [];
-    if (!team.bounties) team.bounties = new BountyManager();
+    const bounties = bountiesToAddTo(team);
 
     let taskId = (body.taskId as string | undefined)?.trim();
     let createdTask: TeamTask | undefined;
@@ -340,7 +327,7 @@ export async function handleBountyRoutes(
       return true;
     }
 
-    const bounty = team.bounties.createBounty(
+    const bounty = bounties.createBounty(
       task.id,
       { amount, currency },
       caller.name,
@@ -366,26 +353,19 @@ export async function handleBountyRoutes(
 
     const bountyId = extractParam(url, '/api/holomesh/bounties/').replace('/claim', '');
 
-    // Locate bounty across teams
-    let team: Team | undefined;
-    for (const t of teamStore.values()) {
-      if (t.bounties?.getBounty(bountyId)) {
-        team = t;
-        break;
-      }
-    }
-
-    if (!team || !team.bounties) {
+    const found = await findBounty(bountyId, caller.id);
+    if (!found) {
       json(res, 404, { error: 'Bounty not found' });
       return true;
     }
+    const { team } = found;
 
     if (!getTeamMember(team, caller.id)) {
       json(res, 403, { error: 'Not a member of this bounty team' });
       return true;
     }
 
-    const result = team.bounties.claimBounty(bountyId, caller.id);
+    const result = bountiesOf(team).claimBounty(bountyId, caller.id);
     if (!result.success) {
       json(res, 400, { error: result.error || 'Claim failed' });
       return true;
@@ -418,21 +398,12 @@ export async function handleBountyRoutes(
       return true;
     }
 
-    let team: Team | undefined;
-    let bounty: Bounty | undefined;
-    for (const t of teamStore.values()) {
-      const found = t.bounties?.getBounty(bountyId);
-      if (found) {
-        team = t;
-        bounty = found;
-        break;
-      }
-    }
-
-    if (!team || !team.bounties || !bounty) {
+    const found = await findBounty(bountyId, caller.id);
+    if (!found) {
       json(res, 404, { error: 'Bounty not found' });
       return true;
     }
+    const { team, bounty } = found;
 
     if (!getTeamMember(team, caller.id)) {
       json(res, 403, { error: 'Not a member of this team' });
@@ -441,7 +412,7 @@ export async function handleBountyRoutes(
 
     // Auto-claim if open
     if (bounty.status === 'open') {
-      team.bounties.claimBounty(bountyId, caller.id);
+      bountiesOf(team).claimBounty(bountyId, caller.id);
     } else if (bounty.claimedBy && bounty.claimedBy !== caller.id) {
       json(res, 409, { error: `Bounty already claimed by another agent` });
       return true;
@@ -459,10 +430,11 @@ export async function handleBountyRoutes(
       status: 'submitted',
     };
 
+    // The claim first: when it is refused, there is no submission either.
+    await persistTeamDurable(team.id);
     const list = bountySubmissionStore.get(bountyId) || [];
     list.push(submission);
     bountySubmissionStore.set(bountyId, list);
-    await persistTeamDurable(team.id);
     persistSocialStore();
 
     broadcastToRoom(team.id, {
@@ -492,21 +464,12 @@ export async function handleBountyRoutes(
     const body: any = effectiveBody;
     const submissionId = (body.submissionId as string | undefined)?.trim();
 
-    let team: Team | undefined;
-    let bounty: Bounty | undefined;
-    for (const t of teamStore.values()) {
-      const found = t.bounties?.getBounty(bountyId);
-      if (found) {
-        team = t;
-        bounty = found;
-        break;
-      }
-    }
-
-    if (!team || !team.bounties || !bounty) {
+    const found = await findBounty(bountyId, caller.id);
+    if (!found) {
       json(res, 404, { error: 'Bounty not found' });
       return true;
     }
+    const { team, bounty } = found;
 
     // For USDC bounties, require governance approval before payout.
     if (bounty.reward?.currency === 'USDC') {
@@ -542,11 +505,14 @@ export async function handleBountyRoutes(
       evidence: selected.proof ? [selected.proof] : undefined,
     };
 
-    const payout = team.bounties.completeBounty(bountyId, proof);
+    const payout = bountiesOf(team).completeBounty(bountyId, proof);
     if (!payout.success) {
       json(res, 400, { error: payout.error || 'Payout failed' });
       return true;
     }
+
+    // Saved before anything says it is paid: another server may have paid it first.
+    await persistTeamDurable(team.id);
 
     selected.status = 'paid';
     selected.resolvedAt = new Date().toISOString();
@@ -564,7 +530,6 @@ export async function handleBountyRoutes(
       }
     }
 
-    await persistTeamDurable(team.id);
     persistSocialStore();
 
     broadcastToRoom(team.id, {
@@ -604,21 +569,12 @@ export async function handleBountyRoutes(
     }
     const body: any = effectiveBody;
 
-    let team: Team | undefined;
-    let bounty: Bounty | undefined;
-    for (const t of teamStore.values()) {
-      const found = t.bounties?.getBounty(bountyId);
-      if (found) {
-        team = t;
-        bounty = found;
-        break;
-      }
-    }
-
-    if (!team || !bounty) {
+    const found = await findBounty(bountyId, caller.id);
+    if (!found) {
       json(res, 404, { error: 'Bounty not found' });
       return true;
     }
+    const { team, bounty } = found;
     if (!getTeamMember(team, caller.id)) {
       json(res, 403, { error: 'Not a member of this bounty team' });
       return true;

@@ -130,7 +130,7 @@ export interface UaalBehaviorCompileStats {
   instructions: number;
   executeCalls: number;
   branches: number;
-  /** Statement kinds intentionally not yet lowered (animate, on-error). */
+  /** What is intentionally not yet lowered (animate, on-error, a handler that is given its event). */
   unhandled: Record<string, number>;
   compilationMs: number;
 }
@@ -193,10 +193,13 @@ export class UaalBehaviorCompiler {
       ...(composition.actions ?? []),
       ...(composition.logic?.actions ?? []),
     ];
-    const handlers: HoloEventHandler[] = [
-      ...(composition.eventHandlers ?? []),
-      ...(composition.logic?.handlers ?? []),
-    ];
+    // One that is given what came with its event cannot start a program, and nothing here hands it
+    // that yet: it is counted, not run with the event missing.
+    const [waiting, standing] = [true, false].map((given) =>
+      (composition.eventHandlers ?? []).filter(({ parameters }) => parameters.length > 0 === given)
+    );
+    if (waiting.length) this.stats.unhandled.EventHandler = waiting.length;
+    const handlers: HoloEventHandler[] = [...standing, ...(composition.logic?.handlers ?? [])];
 
     this.collectActionSymbols(actions);
 
@@ -383,6 +386,7 @@ export class UaalBehaviorCompiler {
           }
           break;
         case 'OnErrorStatement':
+        case 'BorrowStatement':
           expected.push(
             ...this.collectExpectedStatementConstructs(statement.body, `${constructId}/body`)
           );
@@ -395,6 +399,7 @@ export class UaalBehaviorCompiler {
         case 'ExpressionStatement':
         case 'ReturnStatement':
         case 'AnimateStatement':
+        case 'RevokeStatement':
           break;
         default: {
           const _exhaustive: never = statement;
@@ -500,6 +505,7 @@ export class UaalBehaviorCompiler {
           }
           break;
         case 'OnErrorStatement':
+        case 'BorrowStatement':
           entries.push(
             ...this.collectStatementClosureEntries(
               statement.body,
@@ -518,6 +524,7 @@ export class UaalBehaviorCompiler {
         case 'ExpressionStatement':
         case 'ReturnStatement':
         case 'AnimateStatement':
+        case 'RevokeStatement':
           break;
         default: {
           const _exhaustive: never = statement;
@@ -711,7 +718,12 @@ export class UaalBehaviorCompiler {
         return;
       }
       case 'Assignment': {
-        this.emit(OP.EXECUTE, [`assign:${stmt.target}`, stmt.operator, this.lowerExpr(stmt.value)]);
+        this.emit(OP.EXECUTE, [
+          `assign:${stmt.target}`,
+          stmt.operator,
+          this.lowerExpr(stmt.value),
+          ...(stmt.place ? [this.lowerExpr(stmt.place)] : []),
+        ]);
         this.stats.executeCalls++;
         return;
       }
@@ -760,9 +772,11 @@ export class UaalBehaviorCompiler {
         return;
       }
       // Deferred to a later G3 slice: animate/on-error need domain ops this
-      // pass has no lowering for yet. Recorded honestly rather than faked.
+      // pass has no lowering for yet, and a borrow needs a lender. Recorded honestly rather than faked.
       case 'AnimateStatement':
-      case 'OnErrorStatement': {
+      case 'OnErrorStatement':
+      case 'BorrowStatement':
+      case 'RevokeStatement': {
         this.stats.unhandled[stmt.type] = (this.stats.unhandled[stmt.type] ?? 0) + 1;
         return;
       }
@@ -915,6 +929,7 @@ export class UaalBehaviorCompiler {
           member: this.lowerExpr(expr.object),
           prop: expr.property,
           computed: expr.computed,
+          ...(expr.index ? { index: this.lowerExpr(expr.index) } : {}),
         };
       case 'CallExpression':
         return {
@@ -936,6 +951,8 @@ export class UaalBehaviorCompiler {
         };
       case 'UpdateExpression':
         return { op: expr.operator, arg: this.lowerExpr(expr.argument), prefix: expr.prefix };
+      case 'FunctionExpression':
+        throw new Error('A small function, such as x => x + 1, has no UAAL form yet');
       case 'BindExpression':
         return { bind: expr.source, transform: expr.transform ?? null };
       default: {

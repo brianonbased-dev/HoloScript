@@ -5,6 +5,18 @@ export default defineConfig({
   resolve: {
     alias: [
       { find: /^@holoscript\/core$/, replacement: resolve(__dirname, '../core/src/index.ts') },
+      {
+        find: /^@holoscript\/core\/compiler\/scene-render-helpers$/,
+        replacement: resolve(__dirname, '../core/src/compiler/SceneRenderHelpers.ts'),
+      },
+      {
+        find: /^@holoscript\/core\/compiler\/scene-ir$/,
+        replacement: resolve(__dirname, '../core/src/compiler/SceneIREntry.ts'),
+      },
+      {
+        find: /^@holoscript\/engine\/physics$/,
+        replacement: resolve(__dirname, '../engine/src/physics/index.ts'),
+      },
     ],
   },
   test: {

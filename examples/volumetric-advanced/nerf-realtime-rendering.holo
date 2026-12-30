@@ -52,7 +52,7 @@ scene NeuralRadianceField {
       architecture: {
         // Multi-resolution hash encoding
         encoding: "hash",
-        hash_table_size: 2^19,     // 524,288 entries per level
+        hash_table_size: 524288,    // 524,288 entries per level
         n_levels: 16,              // 16 resolution levels
         n_features_per_level: 2,   // 2 features per hash entry
         log2_hashmap_size: 19,     // 2^19 hash table
@@ -79,7 +79,7 @@ scene NeuralRadianceField {
         enabled: false,            // Inference-only mode
         optimizer: "adam",
         learning_rate: 1e-2,       // High LR for hash encoding
-        batch_size: 2^18,          // 262K rays per batch
+        batch_size: 262144,          // 262K rays per batch
         n_training_steps: 35000,
       },
     };
@@ -334,8 +334,80 @@ scene NeuralRadianceField {
   // DEMO CONTROLS
   // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
+  // A click on a button is told to DemoControls, with the button's name in event.target
   entity DemoControls {
     traits: [interactive];
+    position: [0, 1, 0.3]
+    object "quality_ultra_button" {
+      @ui_panel(text: "Quality ultra", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [-1.02, 0.63, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
+    object "quality_high_button" {
+      @ui_panel(text: "Quality high", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [0, 0.63, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
+    object "quality_medium_button" {
+      @ui_panel(text: "Quality medium", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [1.02, 0.63, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
+    object "quality_low_button" {
+      @ui_panel(text: "Quality low", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [-1.02, 0.21, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
+    object "toggle_autoscale_button" {
+      @ui_panel(text: "Toggle autoscale", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [0, 0.21, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
+    object "exposure_slider" {
+      @ui_panel(text: "Exposure slider", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [1.02, 0.21, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
+    object "gamma_slider" {
+      @ui_panel(text: "Gamma slider", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [-1.02, -0.21, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
+    object "tonemap_aces_button" {
+      @ui_panel(text: "Tonemap aces", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [0, -0.21, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
+    object "tonemap_filmic_button" {
+      @ui_panel(text: "Tonemap filmic", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [1.02, -0.21, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
+    object "toggle_occupancy_button" {
+      @ui_panel(text: "Toggle occupancy", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [0, -0.63, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
   }
 
   // Adjust quality preset

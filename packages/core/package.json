@@ -9,7 +9,8 @@
   "sideEffects": [
     "./src/traits/visual/index.ts",
     "./dist/traits/index.js",
-    "./dist/index.js"
+    "./dist/index.js",
+    "./dist/compiler/scene-ir.js"
   ],
   "files": [
     "bin",
@@ -47,6 +48,11 @@
       "types": "./dist/parser.d.ts",
       "import": "./dist/parser.js",
       "require": "./dist/parser.cjs"
+    },
+    "./parser/read": {
+      "types": "./dist/parser/read.d.ts",
+      "import": "./dist/parser/read.js",
+      "require": "./dist/parser/read.cjs"
     },
     "./parser/*": {
       "types": "./dist/parser/*.d.ts",

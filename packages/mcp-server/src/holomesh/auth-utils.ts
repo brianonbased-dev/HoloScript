@@ -153,8 +153,7 @@ export function resolveFromSignedManifest(
     ) {
       return null;
     }
-    const issuedAt: number | undefined =
-      typeof rawIssuedAt === 'number' ? rawIssuedAt : undefined;
+    const issuedAt: number | undefined = typeof rawIssuedAt === 'number' ? rawIssuedAt : undefined;
 
     const payload = JSON.stringify({
       id: manifest.id,
@@ -304,6 +303,52 @@ export function resolveRequestingAgent(
   }
 
   return { authenticated: false, id: 'anonymous', name: 'anonymous', isFounder: false };
+}
+
+export type ToolCaller =
+  | { ok: true; agent: RegisteredAgent }
+  | { ok: false; error: 'agent_identity_required' | 'capability_denied' };
+
+/**
+ * Who a tool call comes from. A tool call carries a verified signer (an agent id
+ * or a wallet address) but not the key behind it, so this reads every working key
+ * of that agent the way a web request with that key is read.
+ *
+ * All of them must hold the capability. A phone key shares its owner's agent id
+ * and is never allowed to sign; it must not gain that by calling through a tool.
+ * An agent whose keys have all expired, or disagree on id or wallet, is nobody.
+ */
+export function resolveToolCaller(
+  signer: string | null | undefined,
+  capability: HoloMeshBearerCapability
+): ToolCaller {
+  const wanted = signer?.trim();
+  if (!wanted) return { ok: false, error: 'agent_identity_required' };
+  const isSigner = (id: string, wallet?: string): boolean =>
+    id === wanted || (wallet !== undefined && wallet.toLowerCase() === wanted.toLowerCase());
+
+  const tokens = new Set<string>();
+  for (const [token, record] of keyRegistry) {
+    if (isSigner(record.agentId, record.walletAddress)) tokens.add(token);
+  }
+  for (const [token, agent] of agentKeyStore) {
+    if (isSigner(agent.id, agent.walletAddress)) tokens.add(token);
+  }
+  const agents = [...tokens].flatMap((token) => {
+    const caller = resolveRequestingAgent({
+      headers: { authorization: `Bearer ${token}` },
+    } as http.IncomingMessage);
+    return caller.agent ? [caller.agent] : [];
+  });
+
+  const [agent] = agents;
+  const wallet = (item: RegisteredAgent) => item.walletAddress?.toLowerCase();
+  if (!agent || agents.some((item) => item.id !== agent.id || wallet(item) !== wallet(agent))) {
+    return { ok: false, error: 'agent_identity_required' };
+  }
+  return agents.every((item) => hasBearerCapability(item, capability))
+    ? { ok: true, agent }
+    : { ok: false, error: 'capability_denied' };
 }
 
 /**

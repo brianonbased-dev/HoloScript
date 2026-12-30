@@ -4,12 +4,12 @@
 // scene and can't drift. Turns the .holo's objects into path-traceable analytic
 // primitives via the shared geometry-registry + geometry-purpose vocabulary.
 
+import { fillTemplates } from '../fillTemplates';
 import type {
   HoloComposition,
   HoloObjectDecl,
   HoloSpatialGroup,
   HoloValue,
-  HoloTemplate,
 } from '../../parser/HoloCompositionTypes';
 import { resolveGeometry } from './geometry-registry';
 import { resolveGeometryRole } from './geometry-purpose';
@@ -43,19 +43,9 @@ export function extractRaytraceScene(
   composition: HoloComposition,
   opts: { width: number; height: number }
 ): RayScene {
-  const templates = new Map<string, HoloTemplate>(
-    (composition.templates ?? []).map((t) => [t.name, t] as [string, HoloTemplate])
-  );
-  const findProp = (obj: HoloObjectDecl, key: string): HoloValue | undefined => {
-    const own = obj.properties?.find((p) => p.key === key)?.value;
-    if (own !== undefined) return own as HoloValue;
-    if (obj.template) {
-      const tpl = templates.get(obj.template);
-      const fromT = tpl?.properties?.find((p) => p.key === key)?.value;
-      if (fromT !== undefined) return fromT as HoloValue;
-    }
-    return undefined;
-  };
+  composition = fillTemplates(composition);
+  const findProp = (obj: HoloObjectDecl, key: string): HoloValue | undefined =>
+    obj.properties?.find((p) => p.key === key)?.value as HoloValue | undefined;
   const vec3 = (v: unknown, fb: [number, number, number]): [number, number, number] =>
     Array.isArray(v) && v.length >= 3 ? [Number(v[0]), Number(v[1]), Number(v[2])] : fb;
   const scaleOf = (obj: HoloObjectDecl): [number, number, number] => {

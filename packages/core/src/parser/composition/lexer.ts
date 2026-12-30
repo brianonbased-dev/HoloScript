@@ -7,9 +7,13 @@
  * @version 1.0.0
  */
 
-import { type Token, type TokenType, KEYWORDS } from './tokens';
+import { lostAfter } from '../lostAfterNumber';
+import { type EmbeddedSource, type Token, type TokenType, KEYWORDS } from './tokens';
 
 export { HoloLexer };
+
+/** What a `\` and a letter are in a text in backticks. One at the end of a line joins the next to it. */
+const TEMPLATE_ESCAPES: Record<string, string> = { n: '\n', t: '\t', r: '\r', '\n': '' };
 
 /**
  * Lexer for .holo composition syntax.
@@ -71,6 +75,13 @@ class HoloLexer {
       // Strings
       if (char === '"' || char === "'") {
         this.readString(char);
+        continue;
+      }
+
+      // Texts in backticks
+      if (char === '`') {
+        if (this.endOfTemplate(this.pos) >= 0) this.readTemplate();
+        else this.readUnendedTemplate();
         continue;
       }
 
@@ -324,8 +335,10 @@ class HoloLexer {
           default:
             value += escaped;
         }
+        this.countLine();
         this.advance();
       } else {
+        this.countLine();
         value += this.advance();
       }
     }
@@ -338,8 +351,118 @@ class HoloLexer {
     });
   }
 
+  /** Reads `text ${value}` in backticks: one STRING, which keeps its values apart in `parts`. */
+  private readTemplate(): void {
+    const { line, column } = this;
+    const end = this.endOfTemplate(this.pos);
+    const parts: (string | EmbeddedSource)[] = [''];
+    const add = (text: string) => {
+      if (typeof parts[parts.length - 1] === 'string') parts[parts.length - 1] += text;
+      else parts.push(text);
+    };
+    this.advance(); // opening backtick
+    const start = this.pos;
+    while (this.pos < end) {
+      if (this.current() === '$' && this.peek(1) === '{') {
+        const close = this.endOfValue(this.pos + 2);
+        this.advance();
+        this.advance();
+        const at = { line: this.line, column: this.column };
+        const source = this.source.slice(this.pos, close);
+        while (this.pos <= close) this.advanceLine();
+        parts.push({ source, ...at });
+      } else if (this.current() === '\\') {
+        this.advance();
+        const escaped = this.advanceLine();
+        add(TEMPLATE_ESCAPES[escaped] ?? escaped);
+      } else {
+        add(this.advanceLine());
+      }
+    }
+    this.advance(); // closing backtick
+    const hasValues = parts.some((part) => typeof part !== 'string');
+    this.tokens.push({
+      type: 'STRING',
+      value: hasValues ? this.source.slice(start, end) : (parts[0] as string),
+      line,
+      column,
+      ...(hasValues ? { parts } : {}),
+    });
+  }
+
+  /** One that never ends is read to the end of its line, and marked for the parser to refuse. */
+  private readUnendedTemplate(): void {
+    const { line, column } = this;
+    this.advance(); // opening backtick
+    let value = '';
+    while (this.pos < this.source.length && !'\r\n'.includes(this.current())) {
+      value += this.advance();
+    }
+    this.tokens.push({ type: 'STRING', value, line, column, unended: true });
+  }
+
+  /** Counts the line that the character here ends, in a text that keeps it. */
+  private countLine(): void {
+    if (this.current() !== '\n') return;
+    this.line++;
+    this.column = 0;
+  }
+
+  /** Advances over one character, and counts the line it may end, which is `\n` on Windows too. */
+  private advanceLine(): string {
+    if (this.current() === '\r' && this.peek(1) === '\n') this.advance();
+    const char = this.advance();
+    if (char === '\n') {
+      this.line++;
+      this.column = 1;
+    }
+    return char;
+  }
+
+  /** Where the text that opens with the backtick at `at` closes, or -1. */
+  private endOfTemplate(at: number): number {
+    for (let i = at + 1; i < this.source.length; i++) {
+      if (this.source[i] === '\\') i++;
+      else if (this.source[i] === '`') return i;
+      else if (this.source[i] === '$' && this.source[i + 1] === '{') {
+        i = this.endOfValue(i + 2);
+        if (i < 0) return -1;
+      }
+    }
+    return -1;
+  }
+
+  /** Where the `}` stands that closes the value starting at `at`, or -1. */
+  private endOfValue(at: number): number {
+    let open = 0;
+    for (let i = at; i < this.source.length; i++) {
+      const char = this.source[i];
+      const comment = char === '/' && { '/': '\n', '*': '*/' }[this.source[i + 1]];
+      if (comment) {
+        const end = this.source.indexOf(comment, i + 2);
+        if (end < 0) return -1;
+        i = end + comment.length - 1;
+        continue;
+      }
+      if (char === '}' && open-- === 0) return i;
+      if (char === '{') open++;
+      if (char === '`') {
+        i = this.endOfTemplate(i);
+        if (i < 0) return -1;
+      }
+      if (char === '"' || char === "'") {
+        for (i++; i < this.source.length && this.source[i] !== char; i++) {
+          if (this.source[i] === '\\') i++;
+        }
+      }
+    }
+    return -1;
+  }
+
   private readNumber(): void {
     const startCol = this.column;
+    // The digits of a colour (#00e5ff) or of a trait's name (@2d_canvas) are no number.
+    const inWord = this.pos > 0 && '#@'.includes(this.source[this.pos - 1]);
     let value = '';
     if (this.current() === '-') {
       value += this.advance();
@@ -353,12 +476,29 @@ class HoloLexer {
         value += this.advance();
       }
     }
+    if (!inWord && /[eE]/.test(this.current())) {
+      const signed = /[+-]/.test(this.peek(1)) ? 2 : 1;
+      if (this.isDigit(this.peek(signed))) {
+        for (let i = 0; i < signed; i++) value += this.advance();
+        while (this.isDigit(this.current())) value += this.advance();
+      }
+    }
+    const refused = inWord ? undefined : this.refuseAfter(value);
     this.tokens.push({
       type: 'NUMBER',
       value,
       line: this.line,
       column: startCol,
+      ...(refused && { refused }),
     });
+  }
+
+  /** Reads over what stands after a number and would be lost, and says so. */
+  private refuseAfter(number: string): Token['refused'] {
+    const lost = lostAfter(this.source, this.pos, number);
+    if (!lost) return undefined;
+    for (let i = 0; i < lost.after.length; i++) this.advance();
+    return { message: lost.message, suggestion: lost.suggestion };
   }
 
   private readIdentifier(): void {

@@ -188,8 +188,73 @@ scene ComputeEconomy {
   // DEMO SCENARIO: Task Delegation with Bounties
   // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
+  // A click on a button is told to DemoControls, with the button's name in event.target
   entity DemoControls {
     traits: [interactive];
+    position: [0, 1, 0.3]
+    object "post_bounty_button" {
+      @ui_panel(text: "Post bounty", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [-1.02, 0.42, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
+    object "claim_bounty_button" {
+      @ui_panel(text: "Claim bounty", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [0, 0.42, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
+    object "complete_bounty_button" {
+      @ui_panel(text: "Complete bounty", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [1.02, 0.42, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
+    object "inference_button" {
+      @ui_panel(text: "Inference", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [-1.02, 0, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
+    object "render_button" {
+      @ui_panel(text: "Render", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [0, 0, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
+    object "task_complete_button" {
+      @ui_panel(text: "Task complete", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [1.02, 0, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
+    object "transfer_button" {
+      @ui_panel(text: "Transfer", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [-1.02, -0.42, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
+    object "balance_button" {
+      @ui_panel(text: "Balance", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [0, -0.42, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
+    object "exceed_limit_button" {
+      @ui_panel(text: "Exceed limit", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [1.02, -0.42, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
   }
 
   // Scenario 1: Post a bounty for 3D model optimization

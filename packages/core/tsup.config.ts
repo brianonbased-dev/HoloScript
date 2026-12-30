@@ -20,6 +20,7 @@ export default defineConfig({
     'math/tropical-spmv': 'src/math/tropicalSpmv.ts',
     constants: 'src/constants.ts',
     parser: 'src/parser/index.ts',
+    'parser/read': 'src/parser/read.ts',
     'parser/HoloCompositionTypes': 'src/parser/HoloCompositionTypes.ts',
     'parser/NFTMarketplaceTypes': 'src/parser/NFTMarketplaceTypes.ts',
     runtime: 'src/runtime.ts',
@@ -93,6 +94,10 @@ export default defineConfig({
 
     // Compiler barrel (re-exports all compilers for @holoscript/compiler)
     'compiler/index': 'src/compiler/index.ts',
+    // Browser-safe helpers for @holoscript/r3f-renderer's Scene IR path (no Node-only modules).
+    'compiler/scene-render-helpers': 'src/compiler/SceneRenderHelpers.ts',
+    // The scene compiler alone, for a server compiling scene text (no other compiler, no framework).
+    'compiler/scene-ir': 'src/compiler/SceneIREntry.ts',
 
     // LSP trait hover docs (shared with CompilerDocumentationGenerator)
     'traitDocs/traitDocs': 'src/traitDocs/traitDocs.ts',

@@ -11,6 +11,7 @@
 import type http from 'http';
 import { json, parseJsonBody, extractParam } from './utils';
 import { getClient } from './orchestrator-client';
+import { TeamChangedError } from './team-changes';
 import { handleTeamRoomConnection, getRoomPresence, getRoomStats } from './team-room';
 import { resolveRequestingAgent } from './auth-utils';
 import { connection } from './connections';
@@ -43,7 +44,6 @@ import { handleRecordRoutes } from './routes/record-routes';
 import { handleStoryWeaverGenerationRoutes } from './routes/storyweaver-generation-routes';
 import { handleWebhookRoutes } from './routes/webhook-routes';
 import { handleGithubWebhookRoutes } from './routes/github-webhook-routes';
-import { handleComputeJobRoutes } from './routes/compute-job-routes';
 import { GossipProtocol, type GossipPacket } from '@holoscript/framework';
 
 const meshGossip = new GossipProtocol();
@@ -83,6 +83,21 @@ export async function handleHoloMeshRoute(
   res: http.ServerResponse,
   url: string,
   _body?: string // Body is parsed per-route via parseJsonBody
+): Promise<boolean> {
+  try {
+    return await routeHoloMesh(req, res, url, _body);
+  } catch (error) {
+    if (!(error instanceof TeamChangedError) || res.headersSent) throw error;
+    json(res, error.statusCode, { error: error.message, code: 'team_changed' });
+    return true;
+  }
+}
+
+async function routeHoloMesh(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  url: string,
+  _body?: string
 ): Promise<boolean> {
   const method = req.method || 'GET';
   const pathname = new URL(url, 'http://localhost').pathname;
@@ -335,7 +350,6 @@ export async function handleHoloMeshRoute(
   if (await handleAdminRoutes(req, res, pathname, method, url)) return true;
   if (await handleBountyRoutes(req, res, pathname, method, url)) return true;
   if (await handleBoardRoutes(req, res, pathname, method, url)) return true;
-  if (await handleComputeJobRoutes(req, res, pathname, method, url)) return true;
   if (await handleHoloDoorRoutes(req, res, pathname, method, url)) return true;
   if (await handleIdentityExportRoutes(req, res, pathname, method, url)) return true;
   if (await handleAttestationRoutes(req, res, pathname, method, url)) return true;

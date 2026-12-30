@@ -27,7 +27,7 @@ export interface GitChangeResult {
   deleted: string[];
   /** True if the directory is not a git repository */
   notGitRepo: boolean;
-  /** True if the stored commit no longer exists (force push, rebase) */
+  /** True if there is no commit to compare with (none yet, force push, rebase) */
   storedCommitMissing: boolean;
 }
 
@@ -145,7 +145,8 @@ export class GitChangeDetector {
 
     const headCommit = this.getHeadCommit();
     if (!headCommit) {
-      return { ...empty, notGitRepo: true };
+      // No commit yet: git has nothing to compare with, so only a full scan sees edits.
+      return { ...empty, storedCommitMissing: true };
     }
 
     empty.headCommit = headCommit;

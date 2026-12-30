@@ -304,8 +304,8 @@ export function generateSplineGeometry(
     for (let i = 0; i < radialSegments; i++) {
       const a = ring * ringVerts + i;
       const b = a + ringVerts;
-      indices.push(a, b, a + 1);
-      indices.push(b, b + 1, a + 1);
+      indices.push(a, a + 1, b);
+      indices.push(b, a + 1, b + 1);
     }
   }
 
@@ -832,7 +832,8 @@ export function generateHullGeometry(
               e2 = triRow[t + 2];
             if (e0 === -1) break;
             if (edgeVertices[e0] >= 0 && edgeVertices[e1] >= 0 && edgeVertices[e2] >= 0) {
-              indices.push(edgeVertices[e0], edgeVertices[e1], edgeVertices[e2]);
+              // The table lists them clockwise as seen from outside.
+              indices.push(edgeVertices[e0], edgeVertices[e2], edgeVertices[e1]);
             }
           }
         }

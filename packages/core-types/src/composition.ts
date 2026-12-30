@@ -91,6 +91,8 @@ export interface HoloComposition extends HoloNode {
   audio: HoloAudio[];
   zones: HoloZone[];
   ui?: HoloUI;
+  /** The panels of every `ui Name { panel "..." { ... } }`, inside the composition or after it. */
+  panels?: HoloPanel[];
   transitions: HoloTransition[];
   conditionals: HoloConditionalBlock[];
   iterators: HoloForEachBlock[];
@@ -268,6 +270,18 @@ export interface HoloUIProperty extends HoloNode {
   type: 'UIProperty';
   key: string;
   value: HoloValue;
+}
+
+/** One panel on the screen, or a part of one: `slider "Speed" { min: 0  onChange: (v) => { ... } }`. */
+export interface HoloPanel extends HoloNode {
+  type: 'Panel';
+  /** `panel`, `section`, `text`, `button`, `slider`, `checkbox`, `dropdown` or `color_picker`. */
+  kind: string;
+  label: string;
+  properties: HoloUIProperty[];
+  /** What it runs, under its own word: `onChange`, `onClick`, or `value` for a text that is worked out. */
+  handlers: HoloEventHandler[];
+  parts: HoloPanel[];
 }
 
 // =============================================================================
@@ -534,12 +548,39 @@ export type HoloStatement =
   | HoloEmitStatement
   | HoloAnimateStatement
   | HoloOnErrorStatement
+  | HoloBorrowStatement
+  | HoloRevokeStatement
   | HoloExpressionStatement;
 
 export interface HoloWhileStatement extends HoloNode {
   type: 'WhileStatement';
   condition: HoloExpression;
   body: HoloStatement[];
+}
+
+/**
+ * `borrow key from "vault:NAME" for ask until "5m" { ... }`: a key lent to one block. The parser keeps
+ * what was written; validation/BorrowCheck.ts (HS1018) says what it has to mean.
+ */
+export interface HoloBorrowStatement extends HoloNode {
+  type: 'BorrowStatement';
+  /** What the block calls the key. */
+  name: string;
+  from?: HoloExpression;
+  /** The operations the key may be handed to. */
+  operations: string[];
+  until?: HoloExpression;
+  body: HoloStatement[];
+}
+
+/**
+ * `revoke key` gives a borrowed key back before its block ends. `revoke "vault:NAME"` takes that key back
+ * from every loan of it. validation/RevokeCheck.ts (HS1019) says what it has to mean.
+ */
+export interface HoloRevokeStatement extends HoloNode {
+  type: 'RevokeStatement';
+  /** The name of a borrowed key, or a pointer to a key. */
+  target: HoloExpression;
 }
 
 export interface HoloOnErrorStatement extends HoloNode {
@@ -552,6 +593,8 @@ export interface HoloAssignment extends HoloNode {
   target: string; // e.g., "state.visitors", "enemy.health"
   operator: '=' | '+=' | '-=' | '*=' | '/=';
   value: HoloExpression;
+  /** The whole target, when it has a[b] in it: `target` cannot say what b is. */
+  place?: HoloExpression;
 }
 
 export interface HoloMethodCall extends HoloNode {
@@ -632,6 +675,7 @@ export type HoloExpression =
   | HoloObjectExpression
   | HoloConditionalExpression
   | HoloUpdateExpression
+  | HoloFunctionExpression
   | HoloBindExpression;
 
 export interface HoloLiteral extends HoloNode {
@@ -649,6 +693,8 @@ export interface HoloBinaryExpression extends HoloNode {
   operator: string; // +, -, *, /, ==, !=, <, >, <=, >=, &&, ||
   left: HoloExpression;
   right: HoloExpression;
+  /** Set on each `+` of a text in backticks: it joins texts, whatever its sides are. */
+  joinsText?: true;
 }
 
 export interface HoloUnaryExpression extends HoloNode {
@@ -662,6 +708,8 @@ export interface HoloMemberExpression extends HoloNode {
   object: HoloExpression;
   property: string;
   computed: boolean; // true for a[b], false for a.b
+  /** What stands between the brackets of a[b]. `property` is its text, or '' when it is worked out. */
+  index?: HoloExpression;
 }
 
 export interface HoloCallExpression extends HoloNode {
@@ -692,6 +740,13 @@ export interface HoloUpdateExpression extends HoloNode {
   operator: '++' | '--';
   argument: HoloExpression;
   prefix: boolean;
+}
+
+/** A small function, `x => x + 1` or `(a, b) => a + b`: what it gives is one expression. */
+export interface HoloFunctionExpression extends HoloNode {
+  type: 'FunctionExpression';
+  parameters: string[];
+  body: HoloExpression;
 }
 
 export interface HoloBindExpression extends HoloNode {

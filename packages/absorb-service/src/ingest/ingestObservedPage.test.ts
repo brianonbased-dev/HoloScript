@@ -1,6 +1,7 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import './online';
 import {
   OBSERVED_PAGE_HOLO_PATH,
   OBSERVED_PAGE_MARKDOWN_PATH,

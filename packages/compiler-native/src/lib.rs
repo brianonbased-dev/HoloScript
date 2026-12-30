@@ -794,6 +794,15 @@ pub fn compile_path_executable(
     }
 }
 
+/// Compile and link an already linked program, such as one HoloTest check.
+pub(crate) fn compile_ast_executable(
+    ast: Ast,
+    executable: &Path,
+    options: &NativeCompileOptions,
+) -> Result<NativeArtifact, NativeCompileError> {
+    link_compiled_object(compile_ast_unit(ast)?, executable, options)
+}
+
 fn compile_project_unit(
     entry: &Path,
     _options: &NativeCompileOptions,

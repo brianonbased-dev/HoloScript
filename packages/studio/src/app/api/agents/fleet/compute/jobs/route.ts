@@ -32,7 +32,7 @@ export async function POST(request: Request): Promise<Response> {
   return proxyUserComputeRequest({
     ownerId: auth.user.id,
     method: 'POST',
-    upstreamPath: `/api/holomesh/team/${encodeURIComponent(teamId)}/compute/jobs`,
+    upstreamPath: `/api/holomesh/team/${teamId}/compute/jobs`,
     body: { source_text: sourceText, idempotency_key: idempotencyKey },
   });
 }

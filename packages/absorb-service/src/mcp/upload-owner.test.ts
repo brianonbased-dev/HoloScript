@@ -8,6 +8,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { EmbeddingIndex } from '../engine/EmbeddingIndex';
 import { GitChangeDetector } from '../engine/GitChangeDetector';
 import { handleCodebaseTool, resetCodebaseToolStateForTests } from './codebase-tools';
 import { UPLOAD_FOLDER_PREFIX } from '../engine/project-files';
@@ -49,12 +50,12 @@ const git = (...args: string[]) =>
   execFileSync('git', ['-c', 'user.email=t@example.test', '-c', 'user.name=T', ...args], {
     cwd: repo,
   });
-const project = () => {
+const project = (gitFolder = path.join(repo, '.git')) => {
   fs.writeFileSync(
     path.join(repo, 'shop.ts'),
     '/** Opens the shop door in the morning. */\nexport function openShopDoor() {\n  return 1;\n}\n'
   );
-  git('init', '-q');
+  git('init', '-q', ...(gitFolder.startsWith(repo) ? [] : ['--separate-git-dir', gitFolder]));
   git('add', 'shop.ts');
   git('commit', '-q', '-m', 'x');
 };
@@ -238,34 +239,97 @@ it('lets only a caller who may name folders tie files to one', async () => {
   expect((await send(owner, { rootDir: repo })).error).toBeUndefined();
 }, 60_000);
 
-// A question looks at the project's commit twice. Ann's files land at each in turn.
-it.each([
-  ['the project in memory', 1],
-  ['the project on disk', 1],
-  ['the project on disk', 2],
-])(
-  'does not show files that arrive while another caller waits: %s, look %i',
-  async (from, nth) => {
-    project();
-    await read(owner);
+/** Runs `meanwhile` to its end at one wait of the next question; says whether it came to that. */
+const during = (wait: string, meanwhile: () => Promise<unknown>) => {
+  let seen = false;
+  const once = async (): Promise<void> => {
+    if (seen) return;
+    seen = true;
+    await meanwhile();
+  };
+  if (wait === 'the commit is looked up') {
     const real = GitChangeDetector.prototype.getHeadCommit;
-    let landed = 0;
-    for (const [, name, args] of everyQuestion.slice(0, 7)) {
+    vi.spyOn(GitChangeDetector.prototype, 'getHeadCommit').mockImplementation(function (
+      this: GitChangeDetector
+    ) {
+      return seen
+        ? real.call(this)
+        : (once().then(() => real.call(this)) as unknown as string | null);
+    });
+  } else if (wait === 'the saved index is loaded') {
+    const real = EmbeddingIndex.deserializeBinary;
+    vi.spyOn(EmbeddingIndex, 'deserializeBinary').mockImplementation((...args) => {
+      const index = real.apply(EmbeddingIndex, args);
+      return once().then(() => index) as unknown as EmbeddingIndex;
+    });
+  } else {
+    const real = fs.promises.realpath;
+    vi.spyOn(fs.promises, 'realpath').mockImplementation((async (file: string) => {
+      await once();
+      return real(file);
+    }) as unknown as typeof fs.promises.realpath);
+  }
+  return () => seen;
+};
+
+// Ann's files land while Bob's question waits. The project is in memory or still on disk.
+it.each([
+  ['on disk', 'the commit is looked up', everyQuestion.slice(0, 7)],
+  // Kept elsewhere, git is asked for the commit even when the project is in memory.
+  ['in memory', 'the commit is looked up', everyQuestion.slice(0, 7)],
+  ['on disk', 'a file is opened', everyQuestion.slice(0, 1)],
+  ['in memory', 'a file is opened', everyQuestion.slice(0, 1)],
+])(
+  'does not show files that arrive meanwhile: project %s, %s',
+  async (from, wait, questions) => {
+    project(wait === 'the commit is looked up' ? path.join(base, 'git') : undefined);
+    await read(owner);
+    for (const [, name, args] of questions) {
       vi.restoreAllMocks();
-      if (from.endsWith('disk')) resetCodebaseToolStateForTests();
+      if (from === 'on disk') resetCodebaseToolStateForTests();
       else await read(owner);
-      let seen = 0;
-      vi.spyOn(GitChangeDetector.prototype, 'getHeadCommit').mockImplementation(function (
-        this: GitChangeDetector
-      ) {
-        if (++seen !== nth) return real.call(this);
-        landed++;
-        return send(ann).then(() => real.call(this)) as unknown as string;
-      });
-      const reply = await tool(bob, name, args);
-      expect(reveals(reply, args), name).toBe(false);
+      const landed = during(wait, () => send(ann));
+      const query = 'where is the shop door opened in the morning?';
+      const asked = name === 'holo_semantic_search' ? { ...args, query } : args;
+      const reply = await tool(bob, name, asked);
+      expect(landed(), `${name} waits here`).toBe(true);
+      expect(reveals(reply, asked), name).toBe(false);
+      if (asked !== args) expect(JSON.stringify(reply.results), name).toContain('openShopDoor');
     }
-    expect(landed).toBeGreaterThan(0);
   },
   120_000
 );
+
+it('shows no line of a project file for a sent-in file of the same name', async () => {
+  fs.writeFileSync(path.join(repo, 'gravy.ts'), 'export const familyGravyPrivateNote = 1;\n');
+  await send(ann);
+  const query = 'where is the family gravy recipe mixed?';
+  const reply = await search(ann, query);
+  expect(JSON.stringify(reply)).not.toContain('familyGravyPrivateNote');
+  expect(JSON.stringify(reply.results)).toContain('gravy.ts');
+}, 60_000);
+
+it('keeps the files that arrive while a saved index is loaded for somebody else', async () => {
+  project();
+  await read(owner);
+  resetCodebaseToolStateForTests();
+  const landed = during('the saved index is loaded', () => send(ann));
+  expect(reveals(await search(bob), { query: 'family gravy recipe' })).toBe(false);
+  expect(landed()).toBe(true);
+  expect(JSON.stringify((await search(ann)).results)).toContain(SECRET);
+}, 60_000);
+
+it('searches the project for another caller right after files were sent in', async () => {
+  project();
+  await read(owner);
+  await send(ann);
+  expect(JSON.stringify((await search(bob, 'open the shop door')).results)).toContain('openShop');
+}, 60_000);
+
+it('searches the project again once its own sender asked about the project', async () => {
+  project();
+  await read(owner);
+  await send(owner);
+  expect((await tool(owner, 'holo_query_codebase', { query: 'stats' })).error).toBeUndefined();
+  expect(JSON.stringify((await search(owner, 'open the shop door')).results)).toContain('openShop');
+}, 60_000);
