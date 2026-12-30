@@ -71,7 +71,7 @@ import {
   type Rest,
 } from './SceneClips';
 import { planeLiesFlat } from './ScenePlaces';
-import { drawsNothing, shapeName } from './SceneShapes';
+import { drawsNothing, isHidden, shapeName } from './SceneShapes';
 import { otherShape, planeShape, ROUND_SHAPES, scaledShape } from './unitShapes';
 
 // OOM fix: Pre-allocation reduced from 10K to 0 (demand-allocated).
@@ -1223,6 +1223,9 @@ export class GLTFPipeline extends CompilerBase {
   /**
    * Process a single object
    */
+  /** Whether what is being written is in a thing that is hidden. */
+  private hidden = false;
+
   private processObject(object: HoloObjectDecl): number {
     // Extract basic properties via findProp (properties is HoloObjectProperty[])
     const position = this.extractVec3Prop(object, 'position', [0, 0, 0]);
@@ -1245,8 +1248,11 @@ export class GLTFPipeline extends CompilerBase {
     // Create mesh if geometry type is recognized
     let meshIndex: number | undefined;
     const other = otherShape(shapeType, this.findProp(object, 'radius'));
-    if (drawsNothing(object)) {
-      // Only what is in it is seen.
+    // glTF has no word for hidden, so a hidden thing is there without its shape, and so are its parts.
+    const inHidden = this.hidden;
+    this.hidden ||= isHidden(object);
+    if (this.hidden || drawsNothing(object)) {
+      // Only what is in it is seen, if that.
     } else if (other) {
       const shape = scaledShape(other, own);
       meshIndex = this.createPrimitiveMesh(object.name, shapeType, shape, object);
@@ -1301,6 +1307,7 @@ export class GLTFPipeline extends CompilerBase {
       }
       if (childIndices.length > 0) node.children = childIndices;
     }
+    this.hidden = inHidden;
 
     const nodeIndex = this.nodes.length;
     this.nodes.push(node);

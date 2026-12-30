@@ -39,7 +39,7 @@ import {
   weatherToUSD,
 } from './DomainBlockCompilerMixin';
 import { sizesItsParts } from './SceneParts';
-import { drawsNothing } from './SceneShapes';
+import { drawsNothing, isHidden } from './SceneShapes';
 import type {
   HoloComposition,
   HoloObjectDecl,
@@ -129,6 +129,8 @@ export interface USDPhysicsPrim {
   /** The lines that make its shape, one unit large. */
   shape?: string[];
   color?: [number, number, number];
+  /** Neither it nor what is in it is seen. */
+  hidden?: boolean;
 }
 
 export type USDPhysicsAPI =
@@ -869,6 +871,8 @@ export class USDPhysicsCompiler extends CompilerBase {
     this.emit(`{`);
     this.indentLevel++;
 
+    if (prim.hidden) this.emit('token visibility = "invisible"');
+
     // Transform
     if (prim.translation) {
       this.emit(
@@ -1312,7 +1316,8 @@ export class USDPhysicsCompiler extends CompilerBase {
       this.joints.push(joint);
     }
 
-    const place = { path, name, translation: position, rotation, scale: drawnScale };
+    const hidden = isHidden(obj) || undefined;
+    const place = { path, name, translation: position, rotation, scale: drawnScale, hidden };
     if (!obj.children?.length) return { ...place, typeName, shape, color, children: [], apis };
 
     // USD puts nothing inside a shape. So both the shape and what is in it are in an Xform.

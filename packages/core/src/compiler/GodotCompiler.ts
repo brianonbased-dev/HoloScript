@@ -77,7 +77,7 @@ import {
   inputToGodot,
 } from './DomainBlockCompilerMixin';
 import { sizeToTakeBack, sizesItsParts } from './SceneParts';
-import { drawsNothing, shapeName } from './SceneShapes';
+import { drawsNothing, isHidden, shapeName } from './SceneShapes';
 import { eachCorner, otherShape } from './unitShapes';
 
 export interface GodotCompilerOptions {
@@ -592,6 +592,7 @@ export class GodotCompiler extends CompilerBase {
 
     // Position, rotation, scale
     const pos = this.findObjProp(obj, 'position');
+    if (isHidden(obj)) this.emit(`${varName}.visible = false`);
     if (pos) this.emit(`${varName}.position = ${this.toVector3(pos)}`);
     const rot = this.findObjProp(obj, 'rotation');
     if (Array.isArray(rot)) this.emitTurn(varName, rot);

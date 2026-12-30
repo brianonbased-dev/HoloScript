@@ -50,7 +50,7 @@ import {
 } from './DomainBlockCompilerMixin';
 import type { CompiledPostProcessing, CompiledWeather } from './DomainBlockCompilerMixin';
 import { sizeToTakeBack } from './SceneParts';
-import { drawsNothing, shapeName } from './SceneShapes';
+import { drawsNothing, isHidden, shapeName } from './SceneShapes';
 import { eachCorner, otherShape, ROUND_SHAPES } from './unitShapes';
 
 export interface VisionOSCompilerOptions {
@@ -620,6 +620,7 @@ export class VisionOSCompiler extends CompilerBase {
 
     // Position, rotation, scale
     const pos = this.findObjProp(obj, 'position');
+    if (isHidden(obj)) this.emit(`${varName}.isEnabled = false`);
     if (pos) this.emit(`${varName}.position = ${this.toSIMD3(pos)}`);
     const rot = this.findObjProp(obj, 'rotation');
     if (rot && Array.isArray(rot)) {

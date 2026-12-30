@@ -10,3 +10,4 @@ A box is drawn only for a box (docs/guides/objects.md, "Shapes").
 - `tetrahedron`, `octahedron`, `dodecahedron`, `icosahedron`, `circle`, `disc` and `ring` are drawn as such everywhere. They were boxes, or missing from a glTF file.
 - Unity has cones and tori. Vision Pro has cylinders, cones, tori and capsules. They were boxes.
 - Browser runtime: `mesh: "sphere"` is read as `geometry: "sphere"` is.
+- `visible: false` hides a thing in the browser runtime and in the glTF, USDZ, USD, Unity, Godot and Vision Pro exports, as in Studio. They showed it.

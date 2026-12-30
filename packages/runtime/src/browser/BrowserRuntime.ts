@@ -2027,6 +2027,7 @@ class BrowserRuntime implements HoloScriptRuntime {
 
     mesh.name = obj.id;
     mesh.userData = { holoObject: obj };
+    mesh.visible = obj.written?.visible !== false;
 
     this.holderOf(obj).add(mesh);
     this.objectMap.set(obj.id, mesh);
@@ -2076,6 +2077,7 @@ class BrowserRuntime implements HoloScriptRuntime {
         turn(model, obj.rotation);
 
         model.scale.set(obj.scale?.x || 1, obj.scale?.y || 1, obj.scale?.z || 1);
+    model.visible = obj.written?.visible !== false;
 
         model.name = obj.id;
         model.userData = { holoObject: obj };

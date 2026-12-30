@@ -73,7 +73,7 @@ import {
 import { planeLiesFlat } from './ScenePlaces';
 import { usdShape, usdTurn } from './usdShapes';
 import { holderName, sizeToTakeBack, takenBack } from './SceneParts';
-import { drawsNothing } from './SceneShapes';
+import { drawsNothing, isHidden } from './SceneShapes';
 
 function presetString(p: Record<string, unknown>, k: string): string | undefined {
   const v = p[k];
@@ -1040,6 +1040,7 @@ export class USDZPipeline {
     lines.push('');
     lines.push(`${indent}def Xform "${name}"`);
     lines.push(`${indent}{`);
+    if (isHidden(obj)) lines.push(`${indent}    token visibility = "invisible"`);
     lines.push(
       ...this.placeLines(word('position'), word('rotation'), scale, indent, this.tracks.get(obj))
     );

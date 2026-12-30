@@ -85,13 +85,15 @@ In the Unreal and Lens Studio exports a part is still placed from the middle of 
 
 Each is one unit large before `scale`. A `radius` makes a solid, a circle or a disc that large.
 
-These draw nothing, in every target. What is in them is drawn all the same:
+These draw nothing, in every target. What is in them is drawn all the same, but for the last:
 
 - a name for its parts: an object that has parts, and says nothing of how it looks itself
 - `type: "empty"`, `"group"`, `"behavior"`, a camera, or an `"audio_emitter"`
 - an object made `using` a template that is not in the scene, if it says nothing of how it looks
+- `visible: false`. This hides what is in it too, but not yet in the WebGPU export
 
-A shape word a target does not know comes out as a box. Studio tells you when it does that.
+A shape word a target does not know comes out as a box, or not at all in a glTF file. Studio tells you
+when it does that.
 
 ### Planes
 

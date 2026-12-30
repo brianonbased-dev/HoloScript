@@ -129,6 +129,7 @@ const GIVES_A_SURFACE =
  */
 export function hasNoLook(obj: HoloObjectDecl): boolean {
   const given = new Map((obj.properties ?? []).map(({ key, value }) => [key, value]));
+  if (given.get('type') === 'behavior') return true;
   const kind = (one: unknown) => typeof one === 'string' && NEVER_A_SURFACE.test(one);
   if (!['model', 'src', 'source', 'text'].some((key) => given.get(key))) {
     if (kind(given.get('geometry') || given.get('mesh') || given.get('type'))) return true;

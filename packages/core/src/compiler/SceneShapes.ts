@@ -86,6 +86,7 @@ export function onlyHolds(thing: Thing): boolean {
 /** Whether nothing of the thing itself is to be drawn. Its parts are drawn all the same. */
 export function drawsNothing(thing: Thing): boolean {
   return (
+    isBehaviour(thing) ||
     hasNoShape(thing) ||
     onlyHolds(thing) ||
     !!thing.notAPartOf ||
@@ -93,8 +94,13 @@ export function drawsNothing(thing: Thing): boolean {
   );
 }
 
+/** Whether it is told to be hidden, `visible: false`. What is in it is hidden with it. */
+export const isHidden = (thing: Thing): boolean =>
+  said(thing).some(({ key, value }) => key === 'visible' && value === false);
+
 const SAME_SHAPE = new Map([
   ['box', 'cube'],
+  ['mesh', 'cube'], // it has a shape, and does not say which
   ['rounded_box', 'cube'],
   ['roundedbox', 'cube'],
   ['rounded_panel', 'cube'],

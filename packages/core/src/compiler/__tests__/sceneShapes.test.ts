@@ -68,6 +68,7 @@ const NOTHING: [what: string, text: string, parts: number][] = [
   ['a sound', 'object "Hum" { type: "audio_emitter" color: "#ff0000" }', 0],
   ['a camera', 'object "Eye" { type: "perspective_camera" }', 0],
   ['what is said of a thing', 'object "Info" { type: "behavior" price: 899 }', 0],
+  ['what is said of a thing in words', 'object "Info" { type: "behavior" text: "Oak" }', 0],
   ['one whose template is missing', 'object "Chair" using "Seat" { position: [0, 1, 0] }', 0],
   [
     'one whose template is missing beside another template',
@@ -76,6 +77,7 @@ const NOTHING: [what: string, text: string, parts: number][] = [
   ],
 ];
 const SOMETHING: [what: string, text: string, drawn: number][] = [
+  ['one that is a mesh and does not say which', 'object "M" { type: "mesh" }', 1],
   ['a thing that says nothing and has no parts', 'object "Box" { }', 1],
   ['a coloured thing with parts', `object "Body" { color: "#ff0000" ${BALL} }`, 2],
   [
@@ -100,7 +102,7 @@ describe('what draws nothing', () => {
 
   describe.each(Object.keys(WRITES))('%s', (target) => {
     // The physics USD never drew a thing that names no shape.
-    const names = target === 'USD' ? SOMETHING.slice(1, 1) : SOMETHING;
+    const names = target === 'USD' ? SOMETHING.slice(0, 1) : SOMETHING;
     it.each([...NOTHING, ...names])('%s', (_, text, count) => {
       expect(drawn(target, text)).toBe(count);
     });
@@ -108,7 +110,9 @@ describe('what draws nothing', () => {
 
   it.each([...NOTHING, ...SOMETHING])('glTF: %s', (_, text, count) => {
     // A ball has simpler ones beside it, for when it is far.
-    const seen = gltf(text).nodes.filter(({ name, mesh }) => mesh !== undefined && !/LOD/i.test(name));
+    const seen = gltf(text).nodes.filter(
+      ({ name, mesh }) => mesh !== undefined && !/LOD/i.test(name)
+    );
     expect(seen).toHaveLength(count);
   });
 
@@ -173,6 +177,33 @@ describe('what draws nothing', () => {
     ast!.objects.forEach(visit);
     expect(names).toBeGreaterThan(0);
     expect(boxes).toEqual([]);
+  });
+});
+
+describe('a hidden thing', () => {
+  const text = `object "Safe" { geometry: "cube" visible: false ${BALL} } object "Door" { geometry: "cube" visible: true }`;
+
+  it.each([
+    ['Unity', 'SafeGO.SetActive(false);', 'DoorGO.SetActive'],
+    ['Godot', 'Safe.visible = false', 'Door.visible'],
+    ['Vision Pro', 'Safe.isEnabled = false', 'Door.isEnabled'],
+  ])('%s hides it, and what is in it with it', (target, hides, other) => {
+    expect(WRITES[target](text)).toContain(hides);
+    expect(WRITES[target](text)).not.toContain(other);
+  });
+
+  it.each(['USDZ', 'USD'])('%s hides it, and what is in it with it', (target) => {
+    const lines = WRITES[target](text)
+      .split('\n')
+      .map((line) => line.trim());
+    expect(lines.filter((line) => line === 'token visibility = "invisible"')).toHaveLength(1);
+    const at = lines.indexOf('token visibility = "invisible"');
+    expect(lines.slice(0, at).findLast((line) => line.startsWith('def '))).toContain('"Safe"');
+  });
+
+  it('a glTF file has it without a shape, and what comes after it has one', () => {
+    const seen = gltf(text).nodes.filter(({ mesh }) => mesh !== undefined);
+    expect(seen.map(({ name }) => name)).toEqual(['Door']);
   });
 });
 

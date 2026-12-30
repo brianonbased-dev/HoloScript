@@ -60,6 +60,14 @@ it('a thing that shows nothing is not clicked, and draws and falls without a wor
   expect(warn).not.toHaveBeenCalled();
 });
 
+it('a hidden thing is there, and is shown again when it is told', async () => {
+  await world(
+    `object "A" { geometry: "cube" visible: false ${BALL} } object "B" { visible: true }`
+  );
+  expect([thing('A').visible, thing('B').visible]).toEqual([false, true]);
+  expect(corners('A')).toBe(24);
+});
+
 it.each([
   ['a thing that says nothing', 'object "A" { }'],
   ['a coloured thing with parts', `object "A" { color: "#ff0000" ${BALL} }`],

@@ -85,7 +85,7 @@ import {
   type CompilePlatformTarget,
 } from './PlatformConditionalCompilerMixin';
 import { sizeToTakeBack } from './SceneParts';
-import { drawsNothing, shapeName } from './SceneShapes';
+import { drawsNothing, isHidden, shapeName } from './SceneShapes';
 import type { GeometryData } from './ProceduralGeometry';
 import { otherShape, ROUND_SHAPES } from './unitShapes';
 
@@ -595,6 +595,7 @@ export class UnityCompiler extends CompilerBase {
 
     // Position, rotation, scale
     const pos = this.findObjProp(obj, 'position');
+    if (isHidden(obj)) this.emit(`${varName}GO.SetActive(false);`);
     if (pos) this.emit(`${varName}GO.transform.localPosition = ${this.toVector3(pos)};`);
     const rot = this.findObjProp(obj, 'rotation');
     if (rot) this.emitTurn(`${varName}GO`, rot);
