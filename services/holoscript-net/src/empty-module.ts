@@ -29,6 +29,12 @@ export const version = '';
 export const versions = {};
 export const cwd = () => '/';
 export const nextTick = (fn, ...args) => queueMicrotask(() => fn(...args));
+export const homedir = () => '/';
+// Node's Buffer does not exist in a browser. The page imports the name but never uses it.
+export const Buffer = globalThis.Buffer;
+// Deliberately not a function: @holoscript/core checks `typeof createRequire` and reports
+// that its optional Node-only peers are unavailable in a browser bundle.
+export const createRequire = undefined;
 
 export const existsSync = () => false;
 export const mkdirSync = () => undefined;
@@ -43,7 +49,12 @@ export const writeFile = async () => undefined;
 export const mkdir = async () => undefined;
 export const rm = async () => undefined;
 export const access = async () => undefined;
-export const promises = { readFile, writeFile, mkdir, rm, access };
+export const realpath = async (value) => value;
+export const rename = async () => undefined;
+export const unlink = async () => undefined;
+export const stat = async () => statSync();
+export const open = async () => unavailable('fs.promises.open');
+export const promises = { readFile, writeFile, mkdir, rm, access, realpath, rename, unlink, stat, open };
 
 export const join = (...parts) => parts.filter(Boolean).join('/');
 export const resolve = (...parts) => join(...parts);
@@ -53,6 +64,17 @@ export const extname = (value = '') => {
   const base = basename(value);
   const index = base.lastIndexOf('.');
   return index > 0 ? base.slice(index) : '';
+};
+export const sep = '/';
+export const isAbsolute = (value = '') => value.startsWith('/');
+export const relative = (from = '', to = '') => {
+  const fromParts = from.split('/').filter(Boolean);
+  const toParts = to.split('/').filter(Boolean);
+  let shared = 0;
+  while (shared < fromParts.length && shared < toParts.length && fromParts[shared] === toParts[shared]) {
+    shared += 1;
+  }
+  return [...fromParts.slice(shared).map(() => '..'), ...toParts.slice(shared)].join('/');
 };
 
 export const promisify = (fn) => (...args) =>
@@ -108,6 +130,9 @@ export const spawn = () => {
   return process;
 };
 
+export const execFile = () => unavailable('child_process.execFile');
+export const execFileSync = () => unavailable('child_process.execFileSync');
+
 export const inflateSync = (value) => value;
 export const deflateSync = (value) => value;
 export const pipeline = () => {};
@@ -122,6 +147,9 @@ export default {
   versions,
   cwd,
   nextTick,
+  homedir,
+  Buffer,
+  createRequire,
   existsSync,
   mkdirSync,
   readFileSync,
@@ -135,6 +163,9 @@ export default {
   dirname,
   basename,
   extname,
+  sep,
+  isAbsolute,
+  relative,
   promisify,
   createHash,
   createCipheriv,
@@ -150,6 +181,8 @@ export default {
   randomFillSync,
   randomUUID,
   spawn,
+  execFile,
+  execFileSync,
   inflateSync,
   deflateSync,
   pipeline,
