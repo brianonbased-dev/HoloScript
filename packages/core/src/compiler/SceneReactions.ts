@@ -36,6 +36,8 @@ export interface SceneChange {
 }
 export interface SceneReaction {
   on: SceneMoment;
+  /** The action of the scene's `.hsplus` file that this does (SceneFiles.ts). It then changes no look itself. */
+  does?: string;
   then: SceneChange[];
 }
 /** What has changed since the scene was opened, by the thing's place in the tree ('0', '2.1'). */
@@ -138,7 +140,7 @@ function readChange(line: HoloStatement): SceneChange | null {
  * What an object's kept handlers ask for: the reactions a window can follow, and the moments it
  * cannot. Handlers for other moments (on_grab, on_update and so on) are not looked at.
  */
-export function readSceneReactions(handlers: readonly HoloEventHandler[] | undefined): {
+export function readSceneReactions(handlers: readonly HoloEventHandler[] | undefined, actions?: readonly { name: string }[]): {
   whenThen: SceneReaction[];
   leftOut: SceneMoment[];
 } {
@@ -147,6 +149,12 @@ export function readSceneReactions(handlers: readonly HoloEventHandler[] | undef
   for (const { event, body } of handlers ?? []) {
     const on = MOMENTS.get(event);
     if (!on) continue;
+    const [only] = body.length === 1 && body[0].type === 'ExpressionStatement' && actions ? [body[0].expression] : [];
+    const does = only?.type === 'CallExpression' && only.callee.type === 'Identifier' && !only.arguments.length ? only.callee.name : '';
+    if (actions?.some(({ name }) => name === does)) {
+      whenThen.push({ on, does, then: [] });
+      continue;
+    }
     const then = body.length <= MAX_CHANGES ? body.map(readChange) : [];
     if (then.length && then.every((change) => change !== null)) whenThen.push({ on, then: then as SceneChange[] });
     else leftOut.push(on);

@@ -80,4 +80,4 @@ export {
   type DeterministicHsplusActionRuntimeOptions,
   type DeterministicHsplusTraitRuntimeOptions,
   type DeterministicHostBindings,
-} from './DeterministicHsplusActionRuntime';
+} from './DeterministicHsplusTextRuntime';

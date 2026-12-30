@@ -20,7 +20,8 @@
  */
 // The parser comes from the scene entry, not @holoscript/core/parser: once bundled, that entry's
 // parser is never set up (core's package-exports-bundled test).
-import { parseHolo, SceneIRCompiler, toPlainSceneIR } from '@holoscript/core/compiler/scene-ir';
+import { joinScene, parseHolo, SceneIRCompiler, toPlainSceneIR, type JoinedScene } from '@holoscript/core/compiler/scene-ir';
+import { compile_to_uaal, parse, validate_detailed } from '@holoscript/wasm/node';
 import { outline, sameName } from './gatherParts';
 import { MOTIONS, fromFiles, noSuchPart, notAimed, notControlled, notCut, notFalling, notFollowed, notHollow, notInWays, notNumbers, notPlaced, notShown, nowhere } from './whatStudioShows';
 
@@ -232,17 +233,20 @@ export const MAX_WORLDS = 20;
 
 export type SceneReading =
   | { ok: true; scene: unknown; missing: string[] }
-  | { ok: false; why: 'unreadable' | 'files' | 'empty'; missing?: string[]; line?: number };
+  /** `file` and `wrong` when it is about a file the scene follows (core's SceneFiles.ts). */
+  | { ok: false; why: 'unreadable' | 'files' | 'empty'; missing?: string[]; line?: number; file?: string; wrong?: string };
+
+type SceneBehavior = Extract<JoinedScene, { behavior: unknown }>['behavior'];
 
 /** One composition's text as scene data, or the line of its first mistake (0 when that is not known). */
-function readOne(code: string): { scene: SceneNode } | { line: number } {
+function readOne(code: string, behavior?: SceneBehavior): { scene: SceneNode } | { line: number } {
   try {
     const parsed = parseHolo(code);
     if (!parsed || !parsed.success || !parsed.ast || (parsed.errors && parsed.errors.length > 0)) {
       const line = parsed?.errors?.at(0)?.loc?.line;
       return { line: typeof line === 'number' ? line : 0 };
     }
-    return { scene: toPlainSceneIR(new SceneIRCompiler({}).compileComposition(parsed.ast)) as SceneNode };
+    return { scene: toPlainSceneIR(new SceneIRCompiler({ behavior }).compileComposition(parsed.ast)) as SceneNode };
   } catch {
     return { line: 0 };
   }
@@ -273,7 +277,7 @@ function doorsIn(node: unknown, depth = 0): { name: string; to: string }[] {
  * about the scene is checked about all of its worlds. A mistake in one of them refuses the whole.
  * A composition no door leads to is not looked at, and is named.
  */
-function readWorlds(code: string): { scene: unknown; missing: string[] } | { line: number } {
+function readWorlds(code: string, behavior?: SceneBehavior): { scene: unknown; missing: string[] } | { line: number } {
   const compositions = outline(code)?.compositions ?? [];
   // Each world is read on the lines it stands on, so that a mistake in it is given its own line.
   const texts = compositions.slice(0, MAX_WORLDS).map(({ name, end }, i) => {
@@ -281,8 +285,9 @@ function readWorlds(code: string): { scene: unknown; missing: string[] } | { lin
     return { name, text: code.slice(0, start).replace(/[^\n]/g, ' ') + code.slice(start, i + 1 < compositions.length ? end : undefined) };
   });
   const [first = { name: '', text: code }, ...others] = texts;
-  const missing = notShown(first.text);
-  const read = readOne(first.text);
+  // What follows the state is shown, whatever it is just now.
+  const missing = notShown(behavior ? first.text.replace(/\bbind\([\w.]+\)/g, '[0, 0, 0]').replace(/\bstate\s*\{[^{}]*\}/g, '') : first.text);
+  const read = readOne(first.text, behavior);
   if ('line' in read) return read;
   const { scene } = read;
   const worlds: SceneNode[] = [];
@@ -314,7 +319,9 @@ export function readScene(code: unknown, { standIns = false }: { standIns?: bool
   if (typeof code !== 'string' || !code.trim() || code.length > MAX_SCENE_CHARS) {
     return { ok: false, why: 'unreadable' };
   }
-  const read = readWorlds(code);
+  const joined = joinScene(code, { compile_to_uaal, parse, validate_detailed });
+  if (joined && 'wrong' in joined) return { ok: false, why: 'unreadable', ...joined };
+  const read = joined ? readWorlds(joined.holo, joined.behavior) : readWorlds(code);
   if ('line' in read) return { ok: false, why: 'unreadable', ...(read.line ? { line: read.line } : {}) };
   let { scene } = read;
   const own = standIns ? withoutFiles(scene) : { scene, said: [] };

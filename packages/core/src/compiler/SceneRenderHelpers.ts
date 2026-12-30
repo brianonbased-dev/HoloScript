@@ -34,5 +34,6 @@ export {
   type SceneChanges,
   type SceneMoment,
 } from './SceneReactions';
+export { firstState, nearerStates, sceneWithStates, stateKeeper, type SceneBehavior, type SceneStates, type SceneStateValues } from './SceneState';
 export { cutThing } from './CutShape';
 export { planeLiesFlat } from './ScenePlaces';

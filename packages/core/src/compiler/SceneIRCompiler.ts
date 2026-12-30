@@ -1,7 +1,8 @@
 import { HSPlusAST, ASTNode, HSPlusDirective, VRTraitName } from '../types';
 import type { HoloComposition, CompositionChild } from '../types/index';
-import type { HoloDomainBlock, HoloEffect, HoloEventHandler, HoloValue } from '../parser/HoloCompositionTypes';
+import type { HoloDomainBlock, HoloEffect, HoloEventHandler, HoloState, HoloValue } from '../parser/HoloCompositionTypes';
 import { fillTemplates } from './fillTemplates';
+import { bindState, type SceneBehavior, type SceneStateValues } from './SceneState';
 import { readSceneReactions, settleSceneReactions, type SceneMoment, type SceneReaction } from './SceneReactions';
 import { settleScenePlaces, type ScenePlaceWord } from './ScenePlaces';
 import { readCuts } from './CutShape';
@@ -92,6 +93,9 @@ const sceneIRNodePool = new ASTNodePool<R3FNode>(
     delete node.whenThenLeftOut;
     delete node.placeLeftOut;
     delete node.cutLeftOut;
+    delete node.bound;
+    delete node.state;
+    delete node.behavior;
     delete node.ways;
     delete node.startWay;
     delete node.waysLeftOut;
@@ -167,6 +171,10 @@ export interface R3FNode {
   placeLeftOut?: ScenePlaceWord[];
   /** How many of its cuts could not be made (CutShape.ts). Absent when none. */
   cutLeftOut?: number;
+  /** See SceneIRNode (scene-ir-types.ts): what follows the state, whose state it is, and what the scene's files say. */
+  bound?: Record<string, string>;
+  state?: SceneStateValues;
+  behavior?: SceneBehavior;
   /** On a whole scene: the Ways people may be in it, and the one they arrive in (SceneWays.ts). Absent without any. */
   ways?: SceneWay[];
   startWay?: string;
@@ -1997,6 +2005,8 @@ export interface SceneIRCompilerOptions {
   platformTarget?: CompilePlatformTarget | string;
   /** Diagnostic name for compatibility wrappers. */
   compilerName?: string;
+  /** What the scene's `.hsplus` and `.hs` files say (SceneFiles.ts). */
+  behavior?: SceneBehavior;
 }
 
 /** Scale factors per quality tier for runtime tuning. */
@@ -2158,9 +2168,11 @@ export class SceneIRCompiler {
   /** The materials the scene being compiled names itself. */
   private _sceneMaterials: ReadonlyMap<string, Record<string, unknown>> = new Map();
   private readonly compilerName: string;
+  private readonly _behavior?: SceneBehavior;
 
   constructor(options: SceneIRCompilerOptions = {}) {
     this.compilerName = options.compilerName ?? 'SceneIRCompiler';
+    this._behavior = options.behavior;
     this.qualityTier = options.qualityTier ?? 'high';
     this.tierScales = QUALITY_TIER_SCALES[this.qualityTier];
     this._defaultLighting = options.defaultLighting ?? true;
@@ -3257,6 +3269,10 @@ export class SceneIRCompiler {
     this.injectDefaultLighting(root);
     settleSceneWays(root, composition);
     settleSceneReactions(root);
+    if (this._behavior) {
+      bindState(root, composition.state, this._behavior.state);
+      root.behavior = this._behavior;
+    }
     if (isWorldMode(composition.environment)) settleWorldMode(root);
     settleScenePlaces(root);
     settleSceneCamera(root);
@@ -4100,7 +4116,8 @@ export class SceneIRCompiler {
 
     const r3fNode = this.createNode(type, props, obj.name as string | undefined);
 
-    const { whenThen, leftOut } = readSceneReactions(obj.keptHandlers as HoloEventHandler[] | undefined);
+    const { whenThen, leftOut } = readSceneReactions(obj.keptHandlers as HoloEventHandler[] | undefined, this._behavior?.actions);
+    if (this._behavior) bindState(r3fNode, obj.state as HoloState | undefined, this._behavior.state);
     if (whenThen.length) r3fNode.whenThen = whenThen;
     if (leftOut.length) r3fNode.whenThenLeftOut = [...new Set(leftOut)];
 

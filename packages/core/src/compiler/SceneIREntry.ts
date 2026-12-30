@@ -16,5 +16,6 @@
  */
 export { parseHolo } from '../parser/HoloCompositionParser';
 export { SceneIRCompiler } from './SceneIRCompiler';
+export { joinScene, type HsReader, type JoinedScene } from './SceneFiles';
 export { toPlainSceneIR } from './SceneIRTsxEmitter';
 export type { R3FNode } from './scene-ir-types';

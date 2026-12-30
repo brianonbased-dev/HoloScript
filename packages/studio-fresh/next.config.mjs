@@ -17,6 +17,11 @@ const noindex = [{ key: 'X-Robots-Tag', value: 'noindex' }];
 
 export default {
   output: 'standalone',
+  // The `.hs` reader opens its own .wasm file, which a bundle would lose. serverExternalPackages passes over workspace packages.
+  webpack: (config, { isServer }) => {
+    if (isServer) config.externals.push({ '@holoscript/wasm/node': 'commonjs @holoscript/wasm/node' });
+    return config;
+  },
   ...(process.env.NODE_ENV === 'development' ? { allowedDevOrigins: home } : {}),
   headers: async () => [
     { source: '/s/:path*', headers: noindex },

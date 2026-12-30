@@ -1,0 +1,63 @@
+/**
+ * Does what a scene's `.hsplus` file says when something in it is clicked (core's SceneFiles.ts has
+ * read it). An action runs in the engine's bounded runtime, and what it asks of a `.hs` rule is
+ * answered by the UAAL machine. Neither can open a file or an address, keep time, or run for ever.
+ *
+ * All of an action happens or none of it. A rule that gives no answer stops it: no answer is made up.
+ */
+import type { SceneBehavior, SceneStateValues } from '@holoscript/core/compiler/scene-render-helpers';
+import { DeterministicHsplusActionRuntime } from '@holoscript/engine/runtime/profiles/actions';
+import { registerHoloScriptStdUaalExecHandler } from '@holoscript/std/uaal-abi';
+import { UAALOpCode, UAALVirtualMachine } from '@holoscript/uaal';
+
+type Answer = number | boolean;
+/** The most steps a rule may take, and the most rules one action may ask. */
+const MOST_STEPS = 20_000;
+const MOST_ASKED = 100;
+
+/** What a rule decides. The machine starts past the end of its steps, where it is told what to call. */
+export async function decide({ steps, rules }: SceneBehavior, name: string, given: Answer[]): Promise<Answer> {
+  const vm = new UAALVirtualMachine({ maxInstructions: MOST_STEPS });
+  registerHoloScriptStdUaalExecHandler(vm, UAALOpCode.EXEC);
+  const { file, at } = rules[name];
+  const [, ...own] = steps[file];
+  const { taskStatus, state, error } = await vm.execute({
+    version: 1,
+    instructions: [
+      { opCode: UAALOpCode.JUMP, operands: [own.length + 1] },
+      ...own,
+      ...given.map((one) => ({ opCode: UAALOpCode.PUSH, operands: [one] })),
+      { opCode: UAALOpCode.CALL, operands: [at] },
+      { opCode: UAALOpCode.HALT },
+    ],
+  } as Parameters<UAALVirtualMachine['execute']>[0]);
+  const [answer, ...more] = state.stack;
+  if (taskStatus !== 'HALTED' || error || more.length || !['number', 'boolean'].includes(typeof answer))
+    throw new Error(`the rule "${name}" gave no answer (${error ?? taskStatus})`);
+  return answer as Answer;
+}
+
+/**
+ * The state after an action. The runtime cannot wait for the machine, and an action that stops
+ * changes nothing: so it runs until it needs an answer, gets it, and runs again from the start.
+ */
+export async function act(behavior: SceneBehavior, state: SceneStateValues, name: string): Promise<SceneStateValues> {
+  const known = new Map<string, Answer>();
+  for (let asked = 0; asked <= MOST_ASKED; asked++) {
+    let next: [string, Answer[]] | undefined;
+    const ask = (rule: string) => (...given: unknown[]) => {
+      const answer = known.get(JSON.stringify([rule, given]));
+      if (answer === undefined) next = [rule, given as Answer[]];
+      return answer;
+    };
+    const rules = Object.fromEntries(Object.keys(behavior.rules).map((rule) => [rule, ask(rule)]));
+    const runtime = new DeterministicHsplusActionRuntime({ state, actions: behavior.actions }, { numericBuiltins: true, localBindings: true, hostBindings: { rules } });
+    try {
+      return runtime.invoke({ kind: 'action', entrypoint: name, scheduleEntryId: name } as Parameters<typeof runtime.invoke>[0]).state as SceneStateValues;
+    } catch (stopped) {
+      if (!next) throw stopped;
+      known.set(JSON.stringify(next), await decide(behavior, ...next));
+    }
+  }
+  throw new Error(`"${name}" asks more than ${MOST_ASKED} things`);
+}

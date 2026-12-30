@@ -16,6 +16,7 @@ import type { SceneControlsSaid } from './SceneControlWords';
 import type { SceneWay } from './SceneWays';
 import type { ScenePlaceWord } from './ScenePlaces';
 import type { SceneMoment, SceneReaction } from './SceneReactions';
+import type { SceneBehavior, SceneStateValues } from './SceneState';
 
 export type { AssetMaturity } from '../traits/DraftTrait';
 
@@ -45,6 +46,12 @@ export interface SceneIRNode {
   whenThen?: SceneReaction[];
   /** Moments the scene asks it to react to in a way a window cannot follow. Absent when none. */
   whenThenLeftOut?: SceneMoment[];
+  /** Settings that follow the state, and the word each follows (SceneState.ts). Absent when none. */
+  bound?: Record<string, string>;
+  /** What it keeps of its own of the state. Absent when it shares what is around it. */
+  state?: SceneStateValues;
+  /** On a whole scene: what its `.hsplus` and `.hs` files say (SceneFiles.ts). Absent without any. */
+  behavior?: SceneBehavior;
   /** Words for where it stands that were not followed (ScenePlaces.ts). Absent when none. */
   placeLeftOut?: ScenePlaceWord[];
   /** How many of its cuts could not be made (CutShape.ts). Absent when none. */
