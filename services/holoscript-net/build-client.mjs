@@ -206,6 +206,7 @@ async function build() {
         "postprocessing": "https://esm.sh/postprocessing@6.39.1?deps=three@0.160.0",
         "lucide-react": "https://esm.sh/lucide-react@0.314.0?deps=react@18.2.0",
         "zustand": "https://esm.sh/zustand@4.5.0?deps=react@18.2.0",
+        "zustand/middleware": "https://esm.sh/zustand@4.5.0/middleware?deps=react@18.2.0",
         "tunnel-rat": "https://esm.sh/tunnel-rat@0.1.2?deps=react@18.2.0",
 ${shimImportMapEntries}
       }
