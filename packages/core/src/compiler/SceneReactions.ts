@@ -22,7 +22,8 @@ import type { SceneIRNode } from './scene-ir-types';
 import { canAnimate, checkSceneAnimations, readSceneAnimation, type SceneAnimation } from './SceneAnimation';
 import { SCENE_MOTIONS } from './SceneMotion';
 
-export type SceneMoment = 'click' | 'hover_enter' | 'hover_exit';
+/** A `beat` is each time a part has gone once more: a pendulum's swing, a hammer's blow (SceneWorks.ts). */
+export type SceneMoment = 'click' | 'hover_enter' | 'hover_exit' | 'beat';
 export type SceneLook =
   | 'color' | 'scale' | 'position' | 'rotation' | 'opacity' | 'emissive' | 'emissiveIntensity'
   | 'animate' | 'animSpeed' | 'visible';
@@ -82,6 +83,7 @@ const MOMENTS: ReadonlyMap<string, SceneMoment> = new Map([
   ['onHoverEnter', 'hover_enter'],
   ['on_hover_exit', 'hover_exit'],
   ['onHoverExit', 'hover_exit'],
+  ['on_beat', 'beat'],
 ]);
 const MAX_CHANGES = 50;
 const MAX_CHOICES = 12;

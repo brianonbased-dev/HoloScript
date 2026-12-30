@@ -8,6 +8,7 @@ import { animatedWord, canAnimate, readSceneAnimations, type SceneAnimation } fr
 import { readMemories, readSceneReactions, settleSceneReactions, type SceneLookValue, type SceneMoment, type SceneReaction } from './SceneReactions';
 import { settleScenePlaces, type ScenePlaceWord } from './ScenePlaces';
 import { readCuts } from './CutShape';
+import { settleWorks } from './SceneWorks';
 import { withPlacesAsLists } from './ScenePlaceSpelling';
 import { settleSceneControls, type SceneControlsSaid } from './SceneControlWords';
 import { settleSceneWays } from './SceneWayWords';
@@ -3266,6 +3267,7 @@ export class SceneIRCompiler {
       bindState(root, composition.state, this._behavior.state);
       root.behavior = this._behavior;
     }
+    settleWorks(root);
     if (isWorldMode(composition.environment)) settleWorldMode(root);
     settleScenePlaces(root);
     settleSceneCamera(root);
@@ -3621,8 +3623,8 @@ export class SceneIRCompiler {
           const currentMaterialProps = (props.materialProps || {}) as Record<string, unknown>;
           // What it is made of, for whoever draws it to work out its weight, bounce, grip and warmth.
           const { material, defaulted } = resolveMaterial((value as { preset?: unknown } | null)?.preset ?? value);
-          const { name, density, restitution, friction, youngsModulus, conductivity, specificHeat, melts } = material;
-          if (!defaulted) props.madeOf = { name, density, restitution, friction, youngsModulus, conductivity, specificHeat, ...(melts && { melts }) };
+          const { name, density, restitution, friction, youngsModulus, conductivity, specificHeat, melts, boils, burns } = material;
+          if (!defaulted) props.madeOf = { name, density, restitution, friction, youngsModulus, conductivity, specificHeat, ...(melts && { melts }), ...(boils && { boils }), ...(burns && { burns }) };
           const own = typeof value === 'string' ? this._sceneMaterials.get(value) : undefined;
           if (own) {
             props.materialProps = { ...own, ...currentMaterialProps };

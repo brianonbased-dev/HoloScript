@@ -39,7 +39,7 @@ const SCENE_SHADOWS = new Set(['true', 'false', 'pcf', 'pcf_soft', 'soft']);
  */
 export const MATERIALS = [
   'metal', 'chrome', 'gold', 'copper', 'glass', 'plastic', 'fabric', 'leather', 'stone', 'marble', 'cotton',
-  'steel', 'wood', 'rubber', 'ice', 'clay', 'foam',
+  'steel', 'wood', 'rubber', 'ice', 'clay', 'foam', 'water',
 ];
 /** Words in a sky's name the renderer has a sky for (r3f-renderer skies.ts). A colour works too. */
 export const SKIES = [
@@ -81,7 +81,9 @@ const BY_NAME = ['on_top_of', 'next_to'];
 const MOTION = ['animate', 'animSpeed', 'animAmplitude'];
 /** Movements the scene spells out itself (core's SceneAnimation.ts). sceneFromCode.ts names the ones that cannot play. */
 const ANIMATION = 'animation';
-const SIZE = ['size', 'radius', 'height', 'width', 'radiusTop', 'radiusBottom', 'radialSegments'];
+const SIZE = ['size', 'radius', 'height', 'width', 'radiusTop', 'radiusBottom', 'radialSegments', 'teeth'];
+/** How parts make each other go (core's SceneWorks.ts), in a scene where some do. */
+const WORKS = new Set(['drives', 'catches', 'strikes', 'muted', 'beats_done', 'beats_remaining', 'pendulum', 'latch', 'lockable', 'on_beat']);
 const PROCEDURAL = ['blobs', 'resolution', 'threshold', 'points', 'radii', 'anchors', 'subdivisions', 'bulge'];
 /**
  * What a thing can do when clicked or pointed at (core's SceneReactions.ts), when it is written
@@ -232,8 +234,8 @@ function tokensOf(code: string): Token[] {
 /** The AI's own notes of what it left out: `// can't show: rain, music` (asked for in studioGuide). */
 const LEFT_OUT = /^\s*can(?:'|’)?(?:no)?t show\s*:\s*(.+)$/i;
 
-/** What a scene's text asks for that the window will not show. Empty when it shows all of it. */
-export function notShown(code: string): string[] {
+/** What a scene's text asks for that the window will not show. Empty when it shows all of it. `goes` when parts of it make each other go. */
+export function notShown(code: string, goes = false): string[] {
   const found = new Set<string>();
   const all = tokensOf(code);
   for (const { kind, text } of all) {
@@ -257,6 +259,7 @@ export function notShown(code: string): string[] {
   const take = () => tokens.at(at++)!;
 
   const missing = (word: string, kind: string) => {
+    if (goes && WORKS.has(word)) return;
     const said = NOT_YET.get(word.toLowerCase()) ?? NOT_YET.get(plain(word).replace(/ /g, '_'));
     found.add(said ?? `${kind} "${tidy(plain(word))}"`);
   };
@@ -395,7 +398,7 @@ export function notShown(code: string): string[] {
         continue;
       }
       if (token.kind !== 'word' && token.kind !== 'text') continue;
-      const moment = reacts ? REACTIONS.get(token.text) : undefined;
+      const moment = reacts ? (REACTIONS.get(token.text) ?? (goes && token.text === 'on_beat' ? 'beat' : undefined)) : undefined;
       if (moment) {
         const start = at;
         if (isMark(':')) at++;
@@ -516,6 +519,10 @@ export function notPlayed(word: string, name: string): string {
 export function notHollow(name: string): string {
   return `the inside of ${tidy(name) ? `"${tidy(name)}"` : 'a hollow thing'}`;
 }
+/** What is said of teeth that are not drawn: too few, too many, or on what is not a gear. */
+export function notToothed(name: string): string {
+  return `the teeth of ${tidy(name) ? `"${tidy(name)}"` : 'a wheel'}`;
+}
 /** What is said of a cut that could not be made. */
 export function notCut(name: string): string {
   return `a cut in ${tidy(name) ? `"${tidy(name)}"` : 'a thing'}`;
@@ -597,7 +604,7 @@ export function studioGuide(): string {
     '- environment { skybox: "night" } (or sunset, dawn, overcast, day, studio), and in it fog: { color: "#cccccc", near: 5, far: 30 }',
     '- camera "perspective" { position: [0, 6, 8] look_at: [0, 1, 0] } only if asked where to look from',
     `- material: ${MATERIALS.join(', ')} (with @physics it decides the weight, how it bounces and how it slides, so leave mass, friction and restitution out unless asked; give color too)`,
-    '- only if the request is about heat: temperature: 400 on an object, in degrees Celsius, and stays_at: true with it on what keeps its heat, such as a stove or a fire. Heat goes to what it touches and into the air, and above 500 a thing with a material glows by itself. Give those things a material, but not a flame: that keeps the colour you give it. In environment, temperature: 5 is the air, and clock: 60 makes heat go 60 times faster than real life, only if asked. Ice at 0, gold and copper melt, get smaller and leave a pool; write clock: 60 if somebody wants to see it happen. Nothing else melts, and nothing burns or boils',
+    '- only if the request is about heat: temperature: 400 on an object, in degrees Celsius, and stays_at: true with it on what keeps its heat, such as a stove or a fire. Heat goes to what it touches and into the air, and above 500 a thing with a material glows by itself. Give those things a material, but not a flame: that keeps the colour you give it. In environment, temperature: 5 is the air, and clock: 60 makes heat go 60 times faster than real life, only if asked. Ice at 0, gold and copper melt, get smaller and leave a pool; material: "water" boils away at 100 and steams. Write clock: 60 if somebody wants to see it happen. Wood above 350 burns: it gets black, has flames, is used up, and heats what is in its flames or near it. One thick cold log goes out by itself, so put three close together. For a fire that lasts give it stays_at: true. Nothing else melts, boils or burns',
     `- animate: ${MOTIONS.join(', ')}, with animSpeed`,
     `- lights: ${LIGHTS.join(', ')}`,
     '- @physics on an object that should fall when the scene opens and be pushed along when someone walks into it, or @physics(mass: 2, restitution: 0.7) where restitution is how much it bounces, 0 to 1. Only spheres roll; other shapes never tip over. Put something solid under it.',
@@ -611,6 +618,7 @@ export function studioGuide(): string {
     '  animation "drift" { property: "position.x" from: -2 to: 2 duration: 4 loop: infinite }',
     '  property is position, rotation or scale (or one side of it, such as rotation.y), color, opacity, emissive or emissiveIntensity. from and to are places in the scene, not distances. duration is in seconds. With loop: infinite it goes there and back for ever. Without loop it waits until a click starts it:',
     '  animation "open" { property: "rotation.y" from: 0 to: 90 duration: 1 }',
+    '- wheels that turn each other: geometry: "gear" teeth: 60 height: 0.002 drives: "Next wheel". Their speeds come from their teeth. What is written inside a wheel turns with it. A pendulum or a hammer has to let them go, so leave drives out unless you are shown a clock.',
     '- visible: false to hide a thing until something shows it',
     '- a door people walk through to another world: portal "ToForest" { position: [2, 1.2, -3] rotation: [0, 0, 0] destination: "Forest" label: "To the forest" }',
     '  The world behind it is a second composition "Forest" { ... } after the end of this one, with its own ground, sky and things, and a portal back whose destination is the name of the first composition. A door is 2.4 high, so on the ground its position is 1.2 up. People come out on its +z side. Only make another world when asked for one.',

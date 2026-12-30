@@ -12,6 +12,24 @@
 // because resolution is target-agnostic, physics compilers, renderers and future
 // deformation/audio consumers resolve the SAME matter and translate it their own way.
 
+/** How a liquid turns to steam, in air as it is at the sea. */
+export interface Boils {
+  /** In °C. */
+  readonly at: number;
+  /** Joules that turn a kilo of it, once it is that warm. */
+  readonly takes: number;
+}
+
+/** How it burns away, in air. */
+export interface Burns {
+  /** From this many °C on its surface, with a flame near. */
+  readonly at: number;
+  /** Metres that go from every side in a second. */
+  readonly eats: number;
+  /** Joules that a kilo gives. */
+  readonly gives: number;
+}
+
 /** How a solid turns to liquid. */
 export interface Melts {
   /** In °C. */
@@ -20,6 +38,10 @@ export interface Melts {
   readonly takes: number;
   /** Of the liquid, kg/m^3. */
   readonly density: number;
+  /** Joules that warm a kilo of the liquid by a degree. As the solid when absent. */
+  readonly specificHeat?: number;
+  /** Absent for what boils hotter than anything here gets. */
+  readonly boils?: Boils;
 }
 
 export interface Material {
@@ -40,6 +62,10 @@ export interface Material {
   readonly specificHeat: number;
   /** What melts all at once, at one temperature. Absent for what does not, or where no good number is known. */
   readonly melts?: Melts;
+  /** For a liquid. */
+  readonly boils?: Boils;
+  /** Absent for what does not burn, or is not known to. */
+  readonly burns?: Burns;
   /** Relative hardness 0..1 (Mohs-ish, normalized). */
   readonly hardness: number;
   // ── render ("paint the window") ──────────────────────────────────────────────
@@ -55,7 +81,21 @@ export interface Material {
 
 // Canonical matter. Constants are real-world order-of-magnitude values (density kg/m^3,
 // restitution/friction measured against a hard surface). Adding a material is one entry.
+const WATER = { density: 1000, specificHeat: 4186, boils: { at: 100, takes: 2_256_000 } };
 const MATERIALS: Record<string, Material> = {
+  water: {
+    name: 'water',
+    ...WATER,
+    restitution: 0.0,
+    friction: 0.05,
+    youngsModulus: 1.0e4,
+    conductivity: 0.6,
+    hardness: 0.0,
+    albedo: [0.0, 0.14, 0.3],
+    roughness: 0.0,
+    metalness: 0.0,
+    subsurface: 0.1,
+  },
   rubber: {
     name: 'rubber',
     density: 1100,
@@ -106,6 +146,7 @@ const MATERIALS: Record<string, Material> = {
     youngsModulus: 1.1e10,
     conductivity: 0.15,
     specificHeat: 1700,
+    burns: { at: 350, eats: 0.65e-3 / 60, gives: 12.5e6 },
     hardness: 0.6,
     albedo: [0.42, 0.28, 0.14],
     roughness: 0.78,
@@ -148,7 +189,7 @@ const MATERIALS: Record<string, Material> = {
     youngsModulus: 9.0e9,
     conductivity: 2.2,
     specificHeat: 2050,
-    melts: { at: 0, takes: 334_000, density: 1000 },
+    melts: { at: 0, takes: 334_000, ...WATER },
     hardness: 0.4,
     albedo: [0.78, 0.86, 0.92],
     roughness: 0.14,
@@ -302,6 +343,7 @@ const ALIAS: Record<string, string> = {
   putty: 'clay',
   mud: 'clay',
   dough: 'clay',
+  water: 'water',
   ice: 'ice',
   frost: 'ice',
   foam: 'foam',

@@ -58,8 +58,8 @@ describe('melting', () => {
     const heat = run(scene(over), 7200, new Heat(), { temperature: at + 200, clock: 60 });
     expect(heat.left(over)).toBeLessThan(1);
   });
-  it('steel, wood and glass do not', () => {
-    for (const stuff of ['steel', 'wood', 'glass']) {
+  it('steel, plastic and glass do not', () => {
+    for (const stuff of ['steel', 'plastic', 'glass']) {
       const one = thing(`material: "${stuff}" temperature: 2000`, [0, 1, 0], CUBE);
       const heat = run(scene(one), 600);
       expect([heat.left(one), wide(one).toFixed(4), heat.group.children.length]).toEqual([1, '0.0300', 0]);
@@ -112,7 +112,7 @@ describe('how it looks', () => {
   });
   it('all its water lies round it, 3 mm deep', () => {
     const cube = thing(ICE, [0, 0.015, 0], CUBE);
-    const heat = run(scene(cube, STOVE()), 600);
+    const heat = run(scene(cube, STOVE(90)), 1500); // on a hotter one it would boil away
     expect(heat.left(cube)).toBe(0);
     // 27 cm³ of ice is 24.8 g, so 24.8 cm³ of water.
     expect(wide(poolOf(heat))).toBeCloseTo(2 * Math.sqrt((0.03 ** 3 * 0.917) / (Math.PI * 0.003)), 3);
@@ -120,7 +120,7 @@ describe('how it looks', () => {
   });
   it('on a small plate no more than the plate holds stays, and in the air none', () => {
     const cube = thing(ICE, [0, 0.015, 0], CUBE);
-    const heat = run(scene(cube, thing('material: "steel" temperature: 200 stays_at: true', [0, -0.05, 0], [0.05, 0.1, 0.05])), 600);
+    const heat = run(scene(cube, thing('material: "steel" temperature: 90 stays_at: true', [0, -0.05, 0], [0.05, 0.1, 0.05])), 1500);
     expect(wide(poolOf(heat))).toBeCloseTo(0.05, 2);
     const high = thing(ICE, [0, 1, 0], CUBE);
     const other = run(scene(high, FLOOR()), 40_000);

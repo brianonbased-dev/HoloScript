@@ -164,6 +164,7 @@ export class Playing3D {
       return !now.over;
     });
     for (const place of moved) this.put(mesh, parts, place);
+    if (moved.size) mesh.userData.wasMoved?.(); // some of it may have melted (heat.ts)
     this.look(mesh);
   }
 
