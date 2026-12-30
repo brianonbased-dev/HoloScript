@@ -32,7 +32,7 @@ export async function decide({ steps, rules }: SceneBehavior, name: string, give
     ],
   } as Parameters<UAALVirtualMachine['execute']>[0]);
   const [answer, ...more] = state.stack;
-  if (taskStatus !== 'HALTED' || error || more.length || !['number', 'boolean'].includes(typeof answer))
+  if (taskStatus !== 'HALTED' || error || more.length || !(typeof answer === 'boolean' || Number.isFinite(answer)))
     throw new Error(`the rule "${name}" gave no answer (${error ?? taskStatus})`);
   return answer as Answer;
 }

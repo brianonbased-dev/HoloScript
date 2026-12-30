@@ -31,6 +31,8 @@ const CORE_ALLOWED = new Set([
   'compiler/SceneReactions.ts',
   'compiler/ScenePlaces.ts',
   'compiler/CutShape.ts', // arithmetic only: it imports nothing
+  // What a scene keeps track of (2026-12-30, Estate ruling on the living jar): it only computes.
+  'compiler/SceneState.ts',
   'compiler/SceneWays.ts',
   'compiler/ScaleTexture.ts',
   'math/vec3.ts',

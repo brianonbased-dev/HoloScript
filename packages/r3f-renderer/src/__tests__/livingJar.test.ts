@@ -113,6 +113,12 @@ describe('a living jar', () => {
     expect(JSON.stringify(strange.steps)).not.toBe(JSON.stringify(behavior.steps));
     await expect(decide(strange, 'stage', [1, 8])).rejects.toThrow(/gave no answer/);
   });
+  it.each([NaN, Infinity, -Infinity])('%d is not an answer', async (odd) => {
+    const { behavior } = read();
+    expect(await decide(behavior, 'stage', [1, 24])).toBe(3);
+    const steps = behavior.steps.map((file) => file.map((step) => (step.opCode === 0x01 && step.operands?.[0] === 3 ? { ...step, operands: [odd] } : step)));
+    await expect(decide({ ...behavior, steps }, 'stage', [1, 24])).rejects.toThrow(/gave no answer/);
+  });
   it.each([
     ['a rule spelt wrong', STARTER.replace('= stage(', '= stgae('), FEED, 'starter.hsplus', 'stgae'],
     ['a rule given too little', STARTER.replace('stage(state.parts, state.hours)', 'stage(state.parts)'), FEED, 'starter.hsplus', 'takes 2'],
