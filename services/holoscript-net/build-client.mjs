@@ -123,6 +123,57 @@ const shimImportMapEntries = [...nodeShimModules, ...nodeProtocolShimModules]
   .map((moduleName) => `        "${moduleName}": "/native/assets/node-fs-shim.js"`)
   .join(',\n');
 
+// A browser links the page script before it runs any of it. Every bare name the script imports at
+// load must be in the module map, and every name it asks of a Node-only module must be exported by
+// the stand-in those modules are mapped to (src/empty-module.ts). One miss and the visitor gets a
+// blank page, while this build still reports success. So link the built script here and fail instead.
+async function assertPageLinks(html) {
+  const mapSource = html.match(/<script type="importmap"[^>]*>([\s\S]*?)<\/script>/);
+  if (!mapSource) throw new Error('[build] index.html has no module map');
+  const mapKeys = Object.keys(JSON.parse(mapSource[1]).imports ?? {});
+  const isMapped = (name) => mapKeys.includes(name) || mapKeys.some((key) => key.endsWith('/') && name.startsWith(key));
+  const standIn = _path.resolve(__dirname, 'src/empty-module.ts');
+  const standInModules = new Set([...nodeShimModules, ...nodeProtocolShimModules]);
+  const problems = new Set();
+
+  try {
+    await esbuild.build({
+      entryPoints: ['dist/client/main.js'],
+      bundle: true,
+      write: false,
+      format: 'esm',
+      logLevel: 'silent',
+      plugins: [
+        {
+          name: 'page-link-check',
+          setup(pluginBuild) {
+            pluginBuild.onResolve({ filter: /^[^./]/ }, (args) => {
+              // Only imports made at load are linked up front; an import() is resolved when it runs.
+              if (args.kind === 'import-statement') {
+                if (!isMapped(args.path)) problems.add(`"${args.path}" is imported by the page script but is not in the module map`);
+                else if (standInModules.has(args.path)) return { path: standIn };
+              }
+              return { path: args.path, external: true };
+            });
+          },
+        },
+      ],
+    });
+  } catch (error) {
+    if (!Array.isArray(error?.errors)) throw error;
+    for (const failure of error.errors) problems.add(failure.text);
+  }
+
+  if (problems.size > 0) {
+    throw new Error(
+      `[build] The page would be blank in a browser. ${problems.size} import(s) cannot be linked:\n` +
+        [...problems].map((problem) => `  - ${problem}`).join('\n') +
+        '\nAdd the missing entry to the module map in build-client.mjs, or the missing export to src/empty-module.ts.',
+    );
+  }
+  console.log(`[build] page script links: ${mapKeys.length} module map entries, stand-in exports complete`);
+}
+
 async function build() {
   console.log('Building spatial client with esbuild...');
   
@@ -224,6 +275,8 @@ ${shimImportMapEntries}
   // Update script src from /src/main.tsx to /main.js
   html = html.replace('src="/src/main.tsx"', 'src="/main.js"');
   
+  await assertPageLinks(html);
+
   fs.writeFileSync('dist/client/index.html', html);
 
   const shimDir = _path.join('dist/client', 'native/assets');
