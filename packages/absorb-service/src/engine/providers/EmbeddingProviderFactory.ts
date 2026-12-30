@@ -14,6 +14,7 @@ import type {
   EmbeddingProviderName,
   EmbeddingProviderOptions,
 } from './EmbeddingProvider';
+import { onlineParts } from '../online-port';
 
 /**
  * Create an EmbeddingProvider from options.
@@ -83,17 +84,17 @@ export async function createEmbeddingProvider(
         encoder: opts.holodistillEncoder,
       });
     }
-    case 'xenova': {
-      const { XenovaEmbeddingProvider } = await import('./XenovaEmbeddingProvider');
-      return new XenovaEmbeddingProvider(opts.xenovaModel);
-    }
-    case 'openai': {
-      const { OpenAIEmbeddingProvider } = await import('./OpenAIEmbeddingProvider');
-      return new OpenAIEmbeddingProvider(opts.openaiApiKey, opts.openaiModel);
-    }
+    case 'xenova':
+    case 'openai':
     case 'ollama': {
-      const { OllamaEmbeddingProvider } = await import('./OllamaEmbeddingProvider');
-      return new OllamaEmbeddingProvider(opts.ollamaUrl, opts.ollamaModel);
+      const create = onlineParts().embeddingProviders?.[name];
+      if (!create) {
+        throw new Error(
+          `The '${name}' encoder needs the network and is not part of local search. ` +
+            "Use 'holoembed', or import @holoscript/absorb-service/engine."
+        );
+      }
+      return create(opts);
     }
     default: {
       const _exhaustive: never = name;

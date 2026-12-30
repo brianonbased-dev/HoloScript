@@ -22,15 +22,18 @@ import { createRequire } from 'module';
 import { Worker } from 'worker_threads';
 import { pathToFileURL } from 'url';
 import { Tool } from '@modelcontextprotocol/sdk/types.js';
-import { mcpAuthHeadersAsync } from '@holoscript/config';
 import {
   getGraphRAGStateStatus,
   isGraphRAGReady,
   resetGraphRAGState,
   resetGraphRAGStateForTests,
   setGraphRAGState,
-} from './graph-rag-tools';
-import { ABSORB_CODEBASE_LOAD_ERROR, ABSORB_HOLO_ABSORB_REPO_HINT } from './graph-rag-prerequisite';
+} from './graph-search-tools';
+import {
+  ABSORB_HOLO_ABSORB_REPO_HINT,
+  describeGraphUnavailable,
+  type ChangesSinceRead,
+} from './graph-rag-prerequisite';
 import { absorbRootRefusal } from '../engine/absorb-root-policy';
 import {
   isOutsideGit,
@@ -64,8 +67,7 @@ import type { ScanResult, SecretRedaction } from '../engine/types';
 import { detectLanguage, getSupportedLanguages } from '../engine/adapters';
 import { auditHoloAbsorbManifest, buildHoloAbsorbManifest } from '../holoabsorb/index';
 import { absorbArgsHavePageExtract, foldObservedPageIntoAbsorbArgs } from './absorb-page-extract';
-import { resolveOrchestratorUrl } from './orchestrator-endpoint';
-import { isPremiumRow, premiumTeaser } from './premium-view';
+import { onlineParts } from '../engine/online-port';
 
 // =============================================================================
 // DYNAMIC MODULE INTERFACE
@@ -277,23 +279,6 @@ const INCREMENTAL_EMBEDDING_TIMEOUT_MS = resolveIncrementalEmbeddingTimeoutMs(
   process.env.ABSORB_INCREMENTAL_EMBEDDING_TIMEOUT_MS,
   EMBEDDING_BUILD_TIMEOUT_MS
 );
-const MESH_SYNC_TIMEOUT_MS = readPositiveEnvMs('ABSORB_MESH_SYNC_TIMEOUT_MS', 10_000);
-
-async function resolveMeshAuthHeaders(): Promise<Record<string, string>> {
-  const headers = await mcpAuthHeadersAsync();
-  return Object.fromEntries(
-    Object.entries(headers).filter((entry): entry is [string, string] => {
-      const value = entry[1];
-      return typeof value === 'string' && value.trim().length > 0;
-    })
-  );
-}
-
-function hasMeshAuthHeaders(headers: Record<string, string>): boolean {
-  return Boolean(
-    headers.Authorization || headers['x-mcp-api-key'] || headers['x-holoscript-api-key']
-  );
-}
 const DEFAULT_AUTO_BACKGROUND_SCAN_FILE_THRESHOLD = 1_000;
 const DEFAULT_CACHE_COMMIT_HEADROOM_RATIO = 0.125;
 const DEFAULT_CACHE_COMMIT_HEADROOM_MAX_MB = 512;
@@ -616,40 +601,6 @@ async function disposeEmbeddingIndex(index: unknown): Promise<void> {
     await disposable.dispose();
   } catch (err) {
     console.warn(`[AbsorbCleanup] Embedding index dispose failed: ${String(err)}`);
-  }
-}
-
-async function fetchWithTimeout(
-  url: string,
-  init: RequestInit,
-  timeoutMs: number,
-  phase: string,
-  signal?: AbortSignal
-): Promise<Response> {
-  const controller = new AbortController();
-  const abortFromParent = (): void => controller.abort(signal?.reason);
-  if (signal?.aborted) abortFromParent();
-  else signal?.addEventListener('abort', abortFromParent, { once: true });
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  unrefTimer(timer);
-
-  try {
-    return await fetch(url, {
-      ...init,
-      signal: controller.signal,
-    });
-  } catch (err) {
-    if (signal?.aborted) {
-      if (signal.reason instanceof Error) throw signal.reason;
-      throw new Error(typeof signal.reason === 'string' ? signal.reason : `${phase} cancelled`);
-    }
-    if (controller.signal.aborted) {
-      throw new AbsorbPhaseTimeoutError(phase, timeoutMs);
-    }
-    throw err;
-  } finally {
-    clearTimeout(timer);
-    signal?.removeEventListener('abort', abortFromParent);
   }
 }
 
@@ -2159,11 +2110,20 @@ function createIsolatedAbsorbWorker(workerData: IsolatedAbsorbWorkerData): Worke
 }
 
 function resolveIsolatedAbsorbModuleUrl(): string {
+  // The worker is a fresh process of its own: give it the online parts only if this one has them.
+  const door = onlineParts().shareSymbols ? 'mcp' : 'local';
   const requireBase = process.argv[1]
     ? path.resolve(process.argv[1])
     : path.join(process.cwd(), 'package.json');
-  const localRequire = createRequire(requireBase);
-  return pathToFileURL(localRequire.resolve('@holoscript/absorb-service/mcp')).href;
+  const name = `@holoscript/absorb-service/${door}`;
+  let file: string;
+  try {
+    file = createRequire(requireBase).resolve(name);
+  } catch {
+    // Started by a program that cannot see this package: look from this file, which always can.
+    file = createRequire(import.meta.url).resolve(name);
+  }
+  return pathToFileURL(file).href;
 }
 
 function startIsolatedBackgroundAbsorbJob(jobId: string, args: Record<string, unknown>): boolean {
@@ -2658,8 +2618,9 @@ interface GraphRootAuthorityPin {
  * 3: keys and passwords are masked before parsing (engine/secret-guard.ts).
  * 4: files no parser covers carry their text in passages (engine/text-chunks.ts).
  * 5: code files carry their distinct words, so search finds them by what is inside.
+ * 6: Amazon secret keys, and any name ending in "secret", are masked too.
  */
-export const GRAPH_EXTRACTOR_VERSION = 5;
+export const GRAPH_EXTRACTOR_VERSION = 6;
 
 /** The last cache refused for an older extractor, so status can say why it found none. */
 let lastOutdatedGraphCache: { cacheFile: string; found: number; required: number } | null = null;
@@ -4491,6 +4452,29 @@ async function getCurrentGitCommit(rootDir: string | null | undefined): Promise<
     const { GitChangeDetector } = await loadCodebaseModule();
     const detector = new GitChangeDetector(rootDir);
     return detector.getHeadCommit?.() ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * As `getCurrentGitCommit`, for every question: starting git for this one line costs more than
+ * finding the answer. Reads git's own files when they are laid out the plain way, else asks git.
+ */
+async function readHeadCommit(rootDir: string): Promise<string | null> {
+  return readPlainHead(path.join(rootDir, '.git')) ?? getCurrentGitCommit(rootDir);
+}
+
+function readPlainHead(gitDir: string): string | null {
+  if (process.env.GIT_DIR) return null;
+  try {
+    const commit = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+    const head = fs.readFileSync(path.join(gitDir, 'HEAD'), 'utf-8').trim();
+    if (commit.test(head)) return head;
+    const branch = /^ref: (refs\/heads\/[\w./-]+)$/.exec(head)?.[1];
+    if (!branch || branch.includes('..')) return null;
+    const tip = fs.readFileSync(path.join(gitDir, branch), 'utf-8').trim();
+    return commit.test(tip) ? tip : null;
   } catch {
     return null;
   }
@@ -6461,7 +6445,7 @@ export const codebaseTools: Tool[] = [
   {
     name: 'holo_resolve_symbol',
     description:
-      'Federated symbol resolution: searches for a symbol across the entire absorbed knowledge mesh.',
+      'Find a symbol by name in the absorbed project and, when a shared server is set up, in the other projects on it.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -6788,6 +6772,12 @@ async function ensureCachedGraph(options: { warmGraphRAG?: boolean } = {}): Prom
   stale?: boolean;
   coverage?: GraphCoverageStatus;
   graphUnavailableReceipt?: GraphUnavailableReceipt;
+  /**
+   * What the refused graph read, to name what changed. Only for a graph with authority
+   * pins, which a scan of the folder sets: files a caller sent in have none, and their
+   * names are not for whoever asks next.
+   */
+  refusedFileHashes?: Record<string, string>;
   warmJobId?: string;
 }> {
   if (cachedGraph) {
@@ -6832,7 +6822,7 @@ async function ensureCachedGraph(options: { warmGraphRAG?: boolean } = {}): Prom
     const memoryTimestamp = cacheTimestamp;
     const ageMs = memoryTimestamp ? Date.now() - memoryTimestamp : undefined;
     const freshByAge = ageMs === undefined || ageMs < CACHE_MAX_AGE_MS;
-    const currentGitCommitHash = await getCurrentGitCommit(memoryRootDir);
+    const currentGitCommitHash = await readHeadCommit(memoryRootDir);
     const currentWorktreeFingerprint = buildGitWorktreeFingerprint(memoryRootDir, memoryScanPolicy);
     const memoryRootDirs = memoryGraph.rootDirs ?? [memoryRootDir];
     let coverage = memoryGraph.coverageAtScan;
@@ -6920,6 +6910,8 @@ async function ensureCachedGraph(options: { warmGraphRAG?: boolean } = {}): Prom
         rootDir: memoryRootDir,
         stale: true,
         ...(coverage && { coverage }),
+        ...(memoryRootDirs.length === 1 &&
+          memoryGraph.rootAuthorityPins?.length && { refusedFileHashes: memoryFileHashes }),
         graphUnavailableReceipt: buildGraphUnavailableReceipt({
           reason,
           requestedPath: memoryRootDir,
@@ -7060,6 +7052,8 @@ async function ensureCachedGraph(options: { warmGraphRAG?: boolean } = {}): Prom
           rootDir: envelope.rootDir,
           stale: true,
           coverage,
+          ...(declaredDiskRoots.length === 1 &&
+            envelope.rootAuthorityPins?.length && { refusedFileHashes: envelope.fileHashes }),
           graphUnavailableReceipt: buildGraphUnavailableReceipt({
             reason,
             requestedPath: envelope.rootDir,
@@ -7131,21 +7125,44 @@ async function ensureCachedGraph(options: { warmGraphRAG?: boolean } = {}): Prom
  * Call this first so a nested package-slice index cannot answer as the
  * workspace language graph.
  */
-export async function refuseNestedWorkspaceSliceForSemanticTools(): Promise<{
-  error: string;
-  hint: string;
-  graphUnavailableReceipt: GraphUnavailableReceipt;
-} | null> {
+export async function refuseNestedWorkspaceSliceForSemanticTools(): Promise<GraphRefusal | null> {
   const state = await ensureCachedGraph({ warmGraphRAG: false });
   if (state.graphUnavailableReceipt?.reason !== 'cache_root_mismatch') {
     return null;
   }
   resetGraphRAGState();
+  return graphRefusal(state);
+}
+
+/** What a tool replies when it has no graph it may answer from: why, and what to do. */
+function graphRefusal(state: Awaited<ReturnType<typeof ensureCachedGraph>>): GraphRefusal {
+  const { graphUnavailableReceipt: receipt, rootDir, refusedFileHashes: read, coverage } = state;
+  let changes: ChangesSinceRead | undefined;
+  if (receipt && receipt.reason !== 'cache_root_mismatch' && rootDir && read) {
+    const now = buildGraphFileHashFreshnessStatus(rootDir, read);
+    changes = [
+      { what: 'edited', count: now.modifiedFileCount, files: now.modifiedFileSample },
+      { what: 'gone', count: now.deletedFileCount, files: now.deletedFileSample },
+    ];
+    // A capped read leaves files out on purpose.
+    if (!coverage?.cappedByMaxFiles)
+      changes.push({
+        what: 'not read yet',
+        count: coverage?.missingGraphFiles ?? 0,
+        files: coverage?.missingGraphFileSample ?? [],
+      });
+  }
   return {
-    error: ABSORB_CODEBASE_LOAD_ERROR,
+    error: describeGraphUnavailable(receipt, changes),
     hint: ABSORB_HOLO_ABSORB_REPO_HINT,
-    graphUnavailableReceipt: state.graphUnavailableReceipt,
+    ...(receipt && { graphUnavailableReceipt: receipt }),
   };
+}
+
+interface GraphRefusal {
+  error: string;
+  hint: string;
+  graphUnavailableReceipt?: GraphUnavailableReceipt;
 }
 
 /**
@@ -7158,11 +7175,14 @@ export async function refuseNestedWorkspaceSliceForSemanticTools(): Promise<{
 export async function ensureCachedGraphRAGStateFromCodebaseTools(): Promise<{
   loaded: boolean;
   graphRAGReady: boolean;
+  /** Set when the project was read, but may not be answered from. */
+  refusal?: GraphRefusal;
   warmJobId?: string;
 }> {
   const state = await ensureCachedGraph({ warmGraphRAG: true });
   return {
     loaded: state.loaded,
+    ...(state.graphUnavailableReceipt && { refusal: graphRefusal(state) }),
     graphRAGReady: isGraphRAGReady(),
     ...(state.warmJobId && { warmJobId: state.warmJobId }),
     ...(!state.warmJobId && graphRAGWarmJobId && { warmJobId: graphRAGWarmJobId }),
@@ -7189,7 +7209,7 @@ export async function getAuthoritativeGraphForVisualContext(): Promise<{
   };
 }
 
-import * as EngineMod from '../engine/index';
+import * as EngineMod from '../engine/local';
 
 /**
  * Return the engine module shape consumed by the MCP codebase tools.
@@ -7953,7 +7973,7 @@ async function runFullScan(
 
   // Sync with mesh (Phase 9)
   enforceAbsorbJobControl(jobId, 'mesh-sync');
-  await syncWithMesh(graph, primaryRootDir, signal);
+  await onlineParts().shareSymbols?.(graph, primaryRootDir, signal);
   recordPhaseMetric('mesh-sync');
 
   let result: unknown;
@@ -8615,7 +8635,7 @@ async function runIncrementalPatch(
   // Sync with mesh if truly changed (Phase 9)
   if (filesToRescan.length > 0) {
     enforceAbsorbJobControl(jobId, 'mesh-sync');
-    await syncWithMesh(graph, rootDir, signal);
+    await onlineParts().shareSymbols?.(graph, rootDir, signal);
   }
 
   enforceAbsorbJobControl(jobId, 'cache-commit');
@@ -10540,11 +10560,7 @@ async function handleQuery(args: Record<string, unknown>): Promise<unknown> {
   const graphState = await ensureCachedGraph();
   if (!graphState.loaded) {
     return {
-      error: ABSORB_CODEBASE_LOAD_ERROR,
-      hint: ABSORB_HOLO_ABSORB_REPO_HINT,
-      ...(graphState.graphUnavailableReceipt && {
-        graphUnavailableReceipt: graphState.graphUnavailableReceipt,
-      }),
+      ...graphRefusal(graphState),
       ...(graphState.coverage && { coverage: graphState.coverage }),
     };
   }
@@ -10720,11 +10736,7 @@ async function handleImpact(args: Record<string, unknown>): Promise<unknown> {
   const graphState = await ensureCachedGraph();
   if (!graphState.loaded) {
     return {
-      error: ABSORB_CODEBASE_LOAD_ERROR,
-      hint: ABSORB_HOLO_ABSORB_REPO_HINT,
-      ...(graphState.graphUnavailableReceipt && {
-        graphUnavailableReceipt: graphState.graphUnavailableReceipt,
-      }),
+      ...graphRefusal(graphState),
       ...(graphState.coverage && { coverage: graphState.coverage }),
     };
   }
@@ -10908,7 +10920,7 @@ async function handleDetectDrift(args: Record<string, unknown>): Promise<unknown
   if (driftRootRefusal) return { error: 'rootDir_not_allowed', message: driftRootRefusal };
   const graphState = await ensureCachedGraph();
   if (!graphState.loaded) {
-    return { error: ABSORB_CODEBASE_LOAD_ERROR, hint: ABSORB_HOLO_ABSORB_REPO_HINT };
+    return graphRefusal(graphState);
   }
 
   const rootDir = args.rootDir as string;
@@ -11953,7 +11965,7 @@ function extractFileFromQuery(query: string): string {
 }
 
 /**
- * Handle federated symbol resolution via MCP Orchestrator.
+ * Find a symbol in the loaded graph, then in the operator's other projects when connected.
  */
 async function handleResolveSymbol(args: Record<string, unknown>): Promise<unknown> {
   // Accept `symbolName` (schema) or `symbol` (common shorthand).
@@ -11969,8 +11981,10 @@ async function handleResolveSymbol(args: Record<string, unknown>): Promise<unkno
   //    Previously this handler was federated-only, so a transient orchestrator
   //    outage ("fetch failed") returned zero results despite a fully loaded graph.
   const localResults: Array<Record<string, unknown>> = [];
+  let localProblem: string | undefined;
   try {
     const graphState = await ensureCachedGraph();
+    if (!graphState.loaded) localProblem = graphRefusal(graphState).error;
     if (graphState.loaded && cachedGraph) {
       const { matchMode, results } = cachedGraph.searchSymbolsByName(symbolName, { limit });
       for (const sym of results) {
@@ -11991,41 +12005,10 @@ async function handleResolveSymbol(args: Record<string, unknown>): Promise<unkno
   }
 
   // 2. FEDERATED: augment with cross-repo matches from the orchestrator (best-effort).
-  const orchestratorUrl = resolveOrchestratorUrl();
-  const federatedResults: Array<Record<string, unknown>> = [];
+  let federatedResults: Array<Record<string, unknown>> = [];
   let federatedError: string | undefined;
   try {
-    if (!orchestratorUrl) {
-      throw new Error('Federated lookup is off; set MCP_ORCHESTRATOR_URL to turn it on');
-    }
-    const authHeaders = await resolveMeshAuthHeaders();
-    if (!hasMeshAuthHeaders(authHeaders)) {
-      throw new Error('HoloKey MCP auth unavailable');
-    }
-    const response = await fetchWithTimeout(
-      `${orchestratorUrl}/knowledge/query`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...authHeaders },
-        body: JSON.stringify({ search: symbolName, type: 'pattern', limit }),
-      },
-      MESH_SYNC_TIMEOUT_MS,
-      'federated symbol lookup'
-    );
-    if (!response.ok) throw new Error(`Orchestrator error: ${response.status}`);
-    const data = (await response.json()) as { results: any[] };
-    for (const r of data.results || []) {
-      federatedResults.push({
-        repo: r.workspace_id,
-        filePath: r.metadata?.filePath,
-        type: r.metadata?.symbolType,
-        // Doors audit 2026-09-15: a federated row can be a priced knowledge
-        // entry. The caller is authenticated, not entitled: teaser only.
-        content: isPremiumRow(r) ? premiumTeaser(r.content) : r.content,
-        relevance: r.relevance,
-        source: 'federated',
-      });
-    }
+    federatedResults = (await onlineParts().findSymbolElsewhere?.(symbolName, limit)) ?? [];
   } catch (err) {
     federatedError = `${err}`;
   }
@@ -12038,7 +12021,10 @@ async function handleResolveSymbol(args: Record<string, unknown>): Promise<unkno
       symbolName,
       results: [],
       ...(federatedError && { federatedError }),
-      hint: 'No local match; ensure the graph is absorbed (holo_graph_status) or the symbol name is correct.',
+      ...(localProblem && { localProblem }),
+      hint: localProblem
+        ? 'This project was not searched, so the name may well be in it. See localProblem.'
+        : 'No local match; ensure the graph is absorbed (holo_graph_status) or the symbol name is correct.',
     };
   }
 
@@ -12047,89 +12033,8 @@ async function handleResolveSymbol(args: Record<string, unknown>): Promise<unkno
     results,
     counts: { local: localResults.length, federated: federatedResults.length },
     ...(federatedError && { federatedError }),
+    ...(localProblem && { localProblem }),
   };
-}
-
-/**
- * Sync codebase symbols with the MCP Orchestrator for federated discovery.
- */
-export async function syncWithMesh(
-  graph: any,
-  rootDir: string,
-  signal?: AbortSignal
-): Promise<void> {
-  if (signal?.aborted) {
-    if (signal.reason instanceof Error) throw signal.reason;
-    throw new Error('Mesh sync cancelled');
-  }
-  const orchestratorUrl = resolveOrchestratorUrl();
-  if (!orchestratorUrl) return;
-  const workspaceId = rootDir.split(/[/\\]/).pop() || 'unknown';
-
-  const symbols = graph.getAllSymbols().filter((s: any) => s.visibility === 'public');
-  const entries = symbols.slice(0, 1000).map((s: any) => {
-    const sourceKey = `${workspaceId}:${s.filePath ?? ''}:${s.line ?? ''}:${s.type ?? ''}:${s.name}`;
-    const sourceHash = createHash('sha256').update(sourceKey).digest('hex').slice(0, 16);
-    const signature = s.signature || '(no signature recorded)';
-    const docComment = s.docComment || 'No doc comment recorded.';
-
-    return {
-      id: `symbol-${workspaceId}-${sourceHash}`,
-      workspace_id: workspaceId,
-      type: 'pattern',
-      content: [
-        `HoloScript code symbol ${s.name} is exported from ${s.filePath}.`,
-        `Symbol kind: ${s.type}. Language: ${s.language || 'unknown'}. Signature: ${signature}.`,
-        'This entry preserves codebase-intelligence symbol discovery in the mesh knowledge store.',
-        'The orchestrator stores code symbols as pattern knowledge entries; filter metadata.entryClass=symbol for symbol-specific use.',
-        `Documentation: ${docComment}`,
-      ].join('\n'),
-      metadata: {
-        entryClass: 'symbol',
-        symbolName: s.name,
-        symbolType: s.type,
-        filePath: s.filePath,
-        line: s.line,
-        language: s.language,
-        repo: workspaceId,
-      },
-    };
-  });
-
-  if (entries.length === 0) return;
-
-  try {
-    const authHeaders = await resolveMeshAuthHeaders();
-    if (!hasMeshAuthHeaders(authHeaders)) {
-      console.warn('[MeshSync] HoloKey MCP auth unavailable; skipping orchestrator sync');
-      return;
-    }
-    const response = await fetchWithTimeout(
-      `${orchestratorUrl}/knowledge/sync`,
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...authHeaders,
-        },
-        body: JSON.stringify({
-          workspace_id: workspaceId,
-          entries,
-        }),
-      },
-      MESH_SYNC_TIMEOUT_MS,
-      'mesh knowledge sync',
-      signal
-    );
-
-    if (response.ok) {
-    } else {
-      console.warn(`[MeshSync] Orchestrator sync failed: ${response.status}`);
-    }
-  } catch (err) {
-    if (signal?.aborted) throw err;
-    console.warn(`[MeshSync] Could not reach orchestrator: ${err}`);
-  }
 }
 
 // =============================================================================
