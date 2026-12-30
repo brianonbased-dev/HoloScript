@@ -117,10 +117,20 @@ A glTF or USDZ file holds the movement too, so it plays in Blender, on a phone o
 The scripts we write for Unity and Godot move things too.
 
 - What moves by itself has begun when the scene has. Each thing keeps its own time, and what happens once does not come back. Where one thing does both in the same place, the two are one round, as in a file.
-- An animation that waits is started by its name, by a line of your own: `PlayAnimation("Door.open")` in Unity and `play_animation("Door.open")` in Godot. It takes over what it changes. Clicks of the scene do not start it there yet.
+- An animation that waits is started by its name, by a line of your own: `PlayAnimation("Door.open")` in Unity and `play_animation("Door.open")` in Godot. It takes over what it changes. A click of the scene starts it too, with nothing to add: `on_click() { animate "Door" { animation: "open" } }`.
 - The colour, glow and opacity of shapes change, and the colour and opacity of writing. A 3D model moves, but its own colours stay.
 - In Unity our script moves things itself, and in Godot each clip is an `AnimationPlayer` in the thing.
 - A thing whose animation places, turns or sizes it does not also fall with `@physics`.
+
+### Clicks and pointing there
+
+What `on_click`, `on_hover_enter` and `on_hover_exit` do in Studio, they do in the scripts for Unity and Godot too: put a thing somewhere, turn, size, hide or show it, change its colour, glow or opacity, begin an `animate` word or start an animation, and choose by how a thing is now (`this.color = this.color == "#cc3333" ? "#2255cc" : "#cc3333"`).
+
+- The game needs a camera that is in use, in Unity the one tagged `MainCamera`. The mouse and a finger both work.
+- A thing is clicked where it is seen. What stands before it hides it. A click on a part counts for the thing it is in, unless the part has its own.
+- In Unity such a scene gives each shape a collider of its exact form, in place of Unity's rounder ones, except things that fall and have one already.
+- A handler with a step that cannot be done there is left out whole, and a `WARNING` at the top of the script names the thing. So are `animSpeed`, a step that says all of a move itself (`animate "Door" { property: … }`), and a change to a place or look that an animation of the same thing already moves.
+- On writing, the colour can change, but not its glow or opacity. On a 3D model, only where it is, its turn, its size and whether it is seen.
 
 ## Not yet
 
