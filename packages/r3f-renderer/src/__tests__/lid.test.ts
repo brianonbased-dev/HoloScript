@@ -63,6 +63,13 @@ describe('what closes a pot', () => {
     lid.rotation.z = 0.15;
     expect(closed(lid)).toBeLessThan(0.5);
   });
+  it.each([['a last thin film', 0.0004, 0.005], ['up to the rim', 0.115, 0.005]])('is found over water that is %s', (_what, high, floor) => {
+    const [pot, water, lid] = [POT(), WATER(), LID()];
+    water.scale.y = high / 0.08;
+    water.position.y = floor + high / 2;
+    new Scene().add(pot, water, lid).updateWorldMatrix(true, true);
+    expect(lidOver(water, [pot, water, lid])?.closed).toBe(1);
+  });
   it('is nothing when the water stands in nothing', () => {
     const [water, lid] = [WATER(), LID([0, 0.0875, 0])];
     new Scene().add(water, lid).updateWorldMatrix(true, true);

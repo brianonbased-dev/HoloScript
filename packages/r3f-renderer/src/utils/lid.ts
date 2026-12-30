@@ -14,7 +14,7 @@ export const DEW = 10_000;
 const ROUND = 24;
 /** A gap smaller than this is none, in metres. */
 const GAP = 0.005;
-/** So far into the rim, from its inner side, and so far under the top of the water. */
+/** So far into the rim, from its inner side, and so far under the top of the water or over it. */
 const INTO = 0.001;
 const [UP, DOWN] = [new Vector3(0, 1, 0), new Vector3(0, -1, 0)];
 
@@ -30,9 +30,13 @@ export interface Lid {
 const first = (ray: Raycaster, from: Vector3, way: Vector3, all: Object3D[]) => (ray.set(from, way), ray.intersectObjects(all, false)[0]);
 
 /** What closes the pot that this water stands in, if something does. */
-export function lidOver(water: Mesh, all: Mesh[]): Lid | undefined {
+export const lidOver = (water: Mesh, all: Mesh[]): Lid | undefined =>
+  // A last film is thinner than that, and from under it is inside the floor. From over it, a full pot has no wall.
+  lidFrom(-INTO, water, all) ?? lidFrom(INTO, water, all);
+
+function lidFrom(off: number, water: Mesh, all: Mesh[]): Lid | undefined {
   const box = new Box3().setFromObject(water);
-  const top = box.getCenter(new Vector3()).setY(box.max.y - INTO);
+  const top = box.getCenter(new Vector3()).setY(box.max.y + off);
   const ray = new Raycaster();
   const others = all.filter((one) => one !== water && one.visible);
   const mesh = first(ray, top, UP, others)?.object as Mesh | undefined;
