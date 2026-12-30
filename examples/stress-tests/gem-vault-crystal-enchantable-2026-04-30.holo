@@ -154,7 +154,7 @@ composition "Vault of Elemental Crystals" {
     @animated {
       property: "rotation.y"
       from: 0
-      to: 6.283
+      to: 360
       duration: 8000
       loop: true
       easing: "linear"
@@ -292,7 +292,7 @@ composition "Vault of Elemental Crystals" {
     @animated {
       property: "rotation.y"
       from: 0
-      to: 6.283
+      to: 360
       duration: 5000
       loop: true
       easing: "linear"
@@ -319,7 +319,7 @@ composition "Vault of Elemental Crystals" {
     @animated {
       property: "rotation.y"
       from: 0
-      to: 1.5708
+      to: 90
       duration: 2200
       easing: "ease_out"
       autoplay: false

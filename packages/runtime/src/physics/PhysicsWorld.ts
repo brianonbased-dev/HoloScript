@@ -120,10 +120,17 @@ const BODY_KINEMATIC = 4;
 // Helpers
 // ============================================================================
 
-function toNativeShape(
-  shapeType: string,
-  scale: { x: number; y: number; z: number }
-): CollisionShape {
+/** How wide and high a plane is drawn, when it has not been laid flat. */
+function standingPlane(mesh: THREE.Object3D): [number, number] | undefined {
+  const { geometry, scale } = mesh as THREE.Mesh;
+  if (!(geometry instanceof THREE.PlaneGeometry)) return undefined;
+  geometry.computeBoundingBox();
+  const { x, y, z } = geometry.boundingBox!.getSize(new THREE.Vector3());
+  return y > z ? [x * scale.x, y * scale.y] : undefined;
+}
+
+function toNativeShape(shapeType: string, mesh: THREE.Object3D): CollisionShape {
+  const { scale } = mesh;
   switch (shapeType) {
     case 'sphere':
       return { type: 'sphere', radius: 0.5 * Math.max(scale.x, scale.y, scale.z) };
@@ -139,9 +146,15 @@ function toNativeShape(
         radius: scale.x * 0.5,
         height: scale.y,
       };
-    case 'plane':
+    case 'plane': {
+      // One that stands is a wall or a sign, or a floor that is turned: as large as it is drawn.
+      const standing = standingPlane(mesh);
+      if (standing) {
+        return { type: 'box', halfExtents: [standing[0] * 0.5, standing[1] * 0.5, 0.01] };
+      }
       // Represent plane as a very flat box (PhysicsWorldImpl has no infinite plane)
       return { type: 'box', halfExtents: [500, 0.01, 500] };
+    }
     case 'box':
     default:
       return {
@@ -209,7 +222,7 @@ export class PhysicsWorld {
     const isPlane = type === 'plane';
     const effectiveMass = isPlane ? 0 : mass;
     const bodyTypeStr = effectiveMass === 0 ? 'static' : 'dynamic';
-    const shape = toNativeShape(type, mesh.scale);
+    const shape = toNativeShape(type, mesh);
 
     // PhysicsWorldImpl RigidBody reads config.transform.{position,rotation}
     const config = {
@@ -262,7 +275,7 @@ export class PhysicsWorld {
     const bodyTypeStr =
       config.type === 'kinematic' ? 'kinematic' : mass === 0 ? 'static' : 'dynamic';
     const shapeType = config.shape ?? 'box';
-    const shape = toNativeShape(shapeType, mesh.scale);
+    const shape = toNativeShape(shapeType, mesh);
 
     // PhysicsWorldImpl RigidBody reads config.transform.{position,rotation} and config.filter
     const nativeConfig = {

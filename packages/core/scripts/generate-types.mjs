@@ -671,6 +671,7 @@ export interface HoloComposition extends ASTNode {
   state?: any;
   templates: any[];
   objects: any[];
+  panels?: HoloPanel[];
   spatialGroups: any[];
   lights: any[];
   effects?: any;
@@ -701,6 +702,15 @@ export interface HoloTemplate extends ASTNode {
   type: 'Template';
   name: string;
   properties: any[];
+}
+
+export interface HoloPanel extends ASTNode {
+  type: 'Panel';
+  kind: string;
+  label: string;
+  properties: Array<{ key: string; value: any }>;
+  handlers: HoloEventHandler[];
+  parts: HoloPanel[];
 }
 
 export interface HoloObjectDecl extends ASTNode {
@@ -1070,6 +1080,9 @@ export interface GLTFPipelineOptions {
   embedTextures?: boolean;
   generator?: string;
   copyright?: string;
+  textureData?: Record<string, Uint8Array>;
+  /** The 3D models the scene names, by the name it gives them. */
+  modelData?: Record<string, Uint8Array>;
 }
 
 export interface GLTFExportResult {
@@ -1077,6 +1090,7 @@ export interface GLTFExportResult {
   json?: object;
   buffer?: Uint8Array;
   stats: GLTFExportStats;
+  warnings?: string[];
 }
 
 export interface GLTFExportStats {
@@ -1139,6 +1153,8 @@ export interface USDZPipelineOptions {
   exportMaterials?: boolean;
   defaultMaterial?: string;
   textureData?: Record<string, Uint8Array>;
+  /** The 3D models the scene names, by the name it gives them. */
+  modelData?: Record<string, Uint8Array>;
 }
 
 export interface USDMaterial {
@@ -1197,6 +1213,7 @@ export class USDZPipeline {
   constructor(options?: USDZPipelineOptions);
   generateUSDA(composition: HoloComposition): string;
   generateUSDZ(composition: HoloComposition): Uint8Array;
+  warnings: string[];
 }
 
 export function generateUSDA(composition: HoloComposition, options?: USDZPipelineOptions): string;
@@ -3852,6 +3869,17 @@ export class AndroidCompiler { constructor(options?: any); [key: string]: any; }
 export class AndroidXRCompiler { constructor(options?: any); [key: string]: any; }
 export class IOSCompiler { constructor(options?: any); [key: string]: any; }
 export class WebGPUCompiler { constructor(options?: any); [key: string]: any; }
+export type MeaningTarget = 'webgpu' | 'godot';
+export type MeaningCompilers = Record<MeaningTarget, (scene: any) => string>;
+export interface SameMeaningReport {
+  verdict: 'same' | 'different' | 'refused' | 'unreadable';
+  reasons: string[];
+  differences: Array<{ thing: string; fact: string; shows: [string, string] }>;
+  notRead: Array<{ thing: string; word: string; target: MeaningTarget }>;
+  open: Array<{ thing: string; look: 'colour' | 'roughness' | 'metalness' }>;
+  says: string[];
+}
+export function checkSameMeaning(source: string, compilers?: MeaningCompilers): SameMeaningReport;
 export class WASMCompiler { constructor(options?: any); [key: string]: any; }
 export class DTDLCompiler { constructor(options?: any); [key: string]: any; }
 export class MultiLayerCompiler { constructor(options?: any); [key: string]: any; }
@@ -6650,8 +6678,10 @@ export function filterCompositionForPlatform(composition: any, platform: string)
 export function matchesPlatformConstraint(constraint: any, target: CompilePlatformTarget): boolean;
 export function normalizePlatformName(name: string): string;
 
-export class USDZPipeline { [key: string]: any; }
+export class USDZPipeline { constructor(options?: USDZPipelineOptions); [key: string]: any; }
 export interface USDZPipelineOptions { [key: string]: any; }
+export function modelFile(thing: { properties?: unknown }): string | undefined;
+export function modelFiles(scene: object): string[];
 
 export interface QuantumAtom {
   symbol: string;
@@ -7785,6 +7815,8 @@ export declare function ownCall(
   value: unknown,
   key: string
 ): ((...args: unknown[]) => unknown) | undefined;
+/** \`Math.floor\`, \`Date.now\`, \`round\`: the helper a program may use by that name, or undefined. */
+export declare function everyday(name: string): unknown;
 `;
 
 const finalMainDTS =
@@ -7801,6 +7833,10 @@ const files = [
   { path: path.join(distDir, 'index.d.ts'), content: finalMainDTS },
   { path: path.join(distDir, 'testing.d.ts'), content: testingDTS },
   { path: path.join(distDir, 'parser.d.ts'), content: parserDTS },
+  {
+    path: path.join(distDir, 'parser', 'read.d.ts'),
+    content: "export { parse, parseHolo, parseHoloPartial } from '../parser.js';\n",
+  },
   { path: path.join(distDir, 'runtime.d.ts'), content: runtimeDTS },
   { path: path.join(distDir, 'type-checker.d.ts'), content: typeCheckerDTS },
   { path: path.join(distDir, 'debugger.d.ts'), content: debuggerDTS },

@@ -2,6 +2,8 @@ import { HSPlusAST, ASTNode, HSPlusDirective, VRTraitName } from '../types';
 import type { HoloComposition, CompositionChild } from '../types/index';
 import type { HoloDomainBlock, HoloEffect, HoloEventHandler, HoloValue } from '../parser/HoloCompositionTypes';
 import { fillTemplates } from './fillTemplates';
+import { drawsNothing, onlyHolds, saysItsLook } from './SceneShapes';
+import { animatedWord, canAnimate, readSceneAnimations, type SceneAnimation } from './SceneAnimation';
 import { readSceneReactions, settleSceneReactions, type SceneMoment, type SceneReaction } from './SceneReactions';
 import { settleScenePlaces, type ScenePlaceWord } from './ScenePlaces';
 import { readCuts } from './CutShape';
@@ -60,6 +62,7 @@ import {
   type StaggerableNode,
 } from '../animation/stagger';
 import type { HolomapPointCloudPayload } from './HolomapExportPayload';
+import { resolveMaterial } from './render-modules/material-registry';
 import type { AssetMaturity } from '../traits/DraftTrait';
 import {
   createBotanicalLotusRenderProfile,
@@ -90,6 +93,8 @@ const sceneIRNodePool = new ASTNodePool<R3FNode>(
     node.assetMaturity = undefined;
     delete node.whenThen;
     delete node.whenThenLeftOut;
+    delete node.animations;
+    delete node.animationsLeftOut;
     delete node.placeLeftOut;
     delete node.cutLeftOut;
     delete node.ways;
@@ -163,6 +168,9 @@ export interface R3FNode {
   whenThen?: SceneReaction[];
   /** Moments the scene asks it to react to in a way a window cannot follow. Absent when none. */
   whenThenLeftOut?: SceneMoment[];
+  /** The animations it has, and the names of those that cannot play (SceneAnimation.ts). Absent when none. */
+  animations?: SceneAnimation[];
+  animationsLeftOut?: string[];
   /** Words for where it stands that were not followed (ScenePlaces.ts). Absent when none. */
   placeLeftOut?: ScenePlaceWord[];
   /** How many of its cuts could not be made (CutShape.ts). Absent when none. */
@@ -184,6 +192,8 @@ export interface R3FNode {
 export const MATERIAL_PRESETS: Record<string, Record<string, unknown>> = {
   plastic: { roughness: 0.5, metalness: 0.0, clearcoat: 0.1 },
   metal: { roughness: 0.2, metalness: 1.0 },
+  steel: { roughness: 0.28, metalness: 1.0 },
+  clay: { roughness: 0.92, metalness: 0.0 },
   chrome: { roughness: 0.05, metalness: 1.0, envMapIntensity: 1.5 },
   gold: { roughness: 0.3, metalness: 1.0, color: '#ffd700' },
   copper: { roughness: 0.4, metalness: 1.0, color: '#b87333' },
@@ -2124,29 +2134,6 @@ const LAMP_SHADOW = ['castShadow', 'cast_shadow', 'castShadows', 'cast_shadows']
 /** Named ways of smoothing a shadow's edge. All of them ask for shadows. */
 const SHADOW_STYLES = new Set<unknown>(['pcf', 'pcf_soft', 'soft']);
 
-/** Said of a thing itself, any of these means it is there to be seen. */
-const SEEN_WORDS = new Set([
-  'geometry', 'mesh', 'shape', 'type', 'model', 'src', 'source', 'text', 'size', 'radius', 'color', 'colour',
-  'material', 'opacity', 'emissive', 'texture', 'wireframe',
-]);
-
-/** `behavior "ProductInfo" { price: 899 }` in a sofa is something about the sofa, and not a thing beside it. */
-function isBehaviour(obj: Record<string, unknown>): boolean {
-  const said = Array.isArray(obj.properties) ? (obj.properties as { key: string; value: unknown }[]) : [];
-  return said.some(({ key, value }) => key === 'type' && value === 'behavior');
-}
-
-/** A name for its parts together, like "street lamp": it has parts, and nothing is said of a look of its own. */
-function onlyHolds(obj: Record<string, unknown>): boolean {
-  const parts = Array.isArray(obj.children) ? obj.children.filter((part) => !isBehaviour(part)) : [];
-  return parts.length > 0 && !saysItsLook(obj);
-}
-
-function saysItsLook(obj: Record<string, unknown>): boolean {
-  const said = Array.isArray(obj.properties) ? (obj.properties as { key: string }[]) : [];
-  return said.some(({ key }) => SEEN_WORDS.has(key));
-}
-
 export class SceneIRCompiler {
   // ─── Options & Quality Tier ────────────────────────────────────────────
 
@@ -3408,12 +3395,16 @@ export class SceneIRCompiler {
     }
 
     // Shadows for the whole scene. Kept on the Environment node, for the renderer to follow.
-    const shadows: { shadows?: boolean } =
+    const kept: { shadows?: boolean; temperature?: number; clock?: number } =
       typeof envProps.shadows === 'boolean'
         ? { shadows: envProps.shadows }
         : SHADOW_STYLES.has(envProps.shadows)
           ? { shadows: true }
           : {};
+
+    // How warm the air is, and how fast heat goes in this scene (r3f-renderer's heat.ts).
+    if (typeof envProps.temperature === 'number') kept.temperature = envProps.temperature;
+    if (typeof envProps.clock === 'number') kept.clock = envProps.clock;
 
     // Environment preset (skybox or preset name)
     const presetName = (envProps.skybox || envProps.preset) as string | undefined;
@@ -3424,7 +3415,7 @@ export class SceneIRCompiler {
           this.createNode('Environment', {
             background: true,
             preset: preset.envPreset || presetName,
-            ...shadows,
+            ...kept,
           })
         );
 
@@ -3492,7 +3483,7 @@ export class SceneIRCompiler {
           );
         }
       } else {
-        nodes.push(this.createNode('Environment', { background: true, preset: presetName, ...shadows }));
+        nodes.push(this.createNode('Environment', { background: true, preset: presetName, ...kept }));
       }
     } else {
       // No skybox or preset: the block still sets the scene's lighting. The
@@ -3501,7 +3492,7 @@ export class SceneIRCompiler {
       // a node with its default HDRI preset ("studio"), where a tree without one
       // gets the viewport's own fallback ("apartment") instead. Emit the same
       // node, so both readings light the scene the same way.
-      nodes.push(this.createNode('Environment', { ...shadows }));
+      nodes.push(this.createNode('Environment', { ...kept }));
     }
 
     // Explicit ambient_light
@@ -3606,6 +3597,10 @@ export class SceneIRCompiler {
           props.fontSize = value;
         } else if (key === 'material') {
           const currentMaterialProps = (props.materialProps || {}) as Record<string, unknown>;
+          // What it is made of, for whoever draws it to work out its weight, bounce, grip and warmth.
+          const { material, defaulted } = resolveMaterial((value as { preset?: unknown } | null)?.preset ?? value);
+          const { name, density, restitution, friction, youngsModulus, conductivity, specificHeat } = material;
+          if (!defaulted) props.madeOf = { name, density, restitution, friction, youngsModulus, conductivity, specificHeat };
           const own = typeof value === 'string' ? this._sceneMaterials.get(value) : undefined;
           if (own) {
             props.materialProps = { ...own, ...currentMaterialProps };
@@ -4087,11 +4082,11 @@ export class SceneIRCompiler {
     } else {
       type = 'mesh';
       props.hsType = geometryType;
-      if (isBehaviour(obj)) props.visible = false;
-      else if (geometryType === 'cube' && onlyHolds(obj)) props.holds = true;
+      if (onlyHolds(obj)) props.holds = true;
       // What it is made with is not here: a gap, which the reader names, and not a box.
       else if (obj.template && !templateMap?.has(obj.template as string) && !saysItsLook(obj)) props.visible = false;
       else if (obj.notAPartOf) Object.assign(props, { visible: false, notAPartOf: obj.notAPartOf });
+      else if (drawsNothing(obj)) props.visible = false;
       if (!props.args) {
         const size = typeof props.size === 'number' ? props.size : 1;
         props.args = this.getGeometryArgs(geometryType, { size });
@@ -4103,6 +4098,8 @@ export class SceneIRCompiler {
     const { whenThen, leftOut } = readSceneReactions(obj.keptHandlers as HoloEventHandler[] | undefined);
     if (whenThen.length) r3fNode.whenThen = whenThen;
     if (leftOut.length) r3fNode.whenThenLeftOut = [...new Set(leftOut)];
+
+    this.addAnimations(r3fNode, obj, templateMap?.get(obj.template as string));
 
     if (cuts.length) {
       const made = readCuts(geometryType, props, cuts);
@@ -4350,6 +4347,28 @@ export class SceneIRCompiler {
     return this.createNode('Template', props, node.name as string | undefined);
   }
 
+  /** Puts on a thing the animations it has (SceneAnimation.ts), and the names of those it cannot play. */
+  private addAnimations(node: R3FNode, said: Record<string, unknown>, template?: unknown): void {
+    const left: string[] = [];
+    const animations = readSceneAnimations(said, template as Record<string, unknown>, (name) =>
+      left.push(name)
+    ).filter(({ name, tracks }) => {
+      const can = tracks.every(({ property }) => canAnimate(node.type, property));
+      if (!can) left.push(name);
+      return can;
+    });
+    // `@animated(animation: "spin")` is `animate: "spin"`, unless the thing says that itself.
+    const { animated } = node.props;
+    const settings = animated && typeof animated === 'object' ? Object.keys(animated) : [];
+    const word = animatedWord(animated);
+    if (word && node.props.animate === undefined)
+      for (const [key, value] of Object.entries(word)) if (value !== undefined) node.props[key] = value;
+    const moves = node.props.animate !== undefined || animations.length > 0;
+    if (settings.length && !word && !moves && !left.length) left.push('@animated');
+    if (animations.length) node.animations = animations;
+    if (left.length) node.animationsLeftOut = [...new Set(left)];
+  }
+
   private compileSpatialGroup(
     group: Record<string, unknown>,
     templateMap?: Map<string, unknown>
@@ -4386,6 +4405,7 @@ export class SceneIRCompiler {
     }
 
     const node = this.createNode('group', props, group.name as string | undefined);
+    this.addAnimations(node, { properties: group.properties });
 
     if (group.objects) {
       for (const obj of group.objects as Array<Record<string, unknown>>)
@@ -5134,6 +5154,11 @@ export class SceneIRCompiler {
         return [size * 0.3, size * 0.5, 32];
       case 'capsule':
         return [size * 0.3, size * 0.5, 4, 16];
+      case 'tetrahedron':
+      case 'octahedron':
+      case 'dodecahedron':
+      case 'icosahedron':
+        return [size * 0.5, 0];
       default:
         return [size, size, size];
     }
