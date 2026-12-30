@@ -391,3 +391,15 @@ it('a Unity thing that falls and can be picked up has one body', () => {
   expect(code).toContain('BoxRB.mass = 3f;');
   playUnity(code);
 });
+
+it('a Unity thing that grows on one side keeps the rest of its `size`', () => {
+  const film = engines.Unity.play(
+    new UnityCompiler().compile(
+      scene(`object "Box" { geometry: "cube" size: [2, 4, 6] animation "a" {
+        property: "scale.x" from: 2 to: 3 duration: 1000 loop: 1 autoplay: true } }`),
+      'test'
+    )
+  );
+  film.wait(1);
+  near(film.size(), [3, 4, 6]);
+});
