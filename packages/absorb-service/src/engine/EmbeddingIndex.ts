@@ -9,7 +9,7 @@
 
 import type { ExternalSymbolDefinition, TextChunk } from './types';
 import { excerpt } from './text-chunks';
-import type { HybridSearchOptions } from './SearchIndex';
+import type { FileFingerprint, HybridSearchOptions } from './SearchIndex';
 import type { CodebaseGraph } from './CodebaseGraph';
 import type { EmbeddingProvider } from './providers/EmbeddingProvider';
 import { FilePicker } from './file-picker';
@@ -810,7 +810,7 @@ export class EmbeddingIndex {
       return b.vectorScore - a.vectorScore;
     });
 
-    const { kept, copies } = this.foldCopies(scored);
+    const { kept, copies } = this.foldCopies(scored, options.fingerprint);
     const top = this.pickDiverseTopResults(kept, topK);
     const shown = options.includeWeak ? top : this.dropWeakResults(query, top);
     options.onWeak?.(top.length - shown.length);
@@ -1022,10 +1022,11 @@ export class EmbeddingIndex {
   pickFiles(
     query: string,
     max: number,
-    filters?: { language?: string; file?: string }
+    filters?: { language?: string; file?: string },
+    fingerprint?: FileFingerprint
   ): SearchResult[] {
     return this.picker()
-      .pick(query, max, filters)
+      .pick(query, max, filters, fingerprint)
       .map(({ entry, score, alsoIn }) => {
         const { symbol } = this.entries[entry];
         const share = Math.round(score * 10_000) / 10_000;
@@ -1220,18 +1221,21 @@ export class EmbeddingIndex {
       .map(({ item }) => item);
   }
 
-  /** The same passage in several files is one result that names the other files. */
+  /** The same passage, or code in copies of a file, is one result that names the other files. */
   private foldCopies<T extends { idx: number }>(
-    ranked: T[]
+    ranked: T[],
+    fingerprint?: FileFingerprint
   ): { kept: T[]; copies: Map<number, string[]> } {
     const firstByText = new Map<string, number>();
     const copies = new Map<number, string[]>();
     const kept = ranked.filter(({ idx }) => {
-      const { text, filePath } = this.entries[idx].symbol;
-      if (!text) return true;
-      const first = firstByText.get(text);
+      const { text, filePath, type, name, line, column } = this.entries[idx].symbol;
+      const whole = text ? undefined : fingerprint?.(filePath);
+      const same = text || (whole && [whole, type, name, line, column].join('\0'));
+      if (!same) return true;
+      const first = firstByText.get(same);
       if (first === undefined) {
-        firstByText.set(text, idx);
+        firstByText.set(same, idx);
         return true;
       }
       const others = copies.get(first) ?? [];

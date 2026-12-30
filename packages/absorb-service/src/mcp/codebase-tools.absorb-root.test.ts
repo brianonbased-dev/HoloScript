@@ -2537,7 +2537,7 @@ describe('holo_absorb_repo root validation', () => {
       graphRagReady: false,
       semanticIndexReady: false,
     });
-    expect(cappedSemanticSearch.error).toContain('No embedding index');
+    expect(cappedSemanticSearch.error).toContain('Only part of the project was read');
     expect(refresh.cached).toBeUndefined();
     expect(refresh.incremental).toBeUndefined();
     expect(refresh.filesChanged).toBeUndefined();
@@ -3034,7 +3034,7 @@ describe('holo_absorb_repo root validation', () => {
       query: 'stats',
       queryType: 'stats',
     })) as { error?: string; graphUnavailableReceipt?: GraphUnavailableReceipt };
-    expect(stagedQuery.error).toContain('No codebase graph loaded');
+    expect(stagedQuery.error).toContain('can no longer be shown to match');
     expect(stagedQuery.graphUnavailableReceipt).toMatchObject({
       kind: 'GraphUnavailableReceipt',
       reason: 'cache_stale',
@@ -3963,7 +3963,7 @@ describe('holo_absorb_repo root validation', () => {
       coverage?: { complete?: boolean; graphFileCount?: number };
     };
 
-    expect(result.error).toContain('No codebase graph loaded');
+    expect(result.error).toContain('Only part of the project was read');
     expect(result.graphUnavailableReceipt).toMatchObject({
       kind: 'GraphUnavailableReceipt',
       reason: 'cache_incomplete',
@@ -6051,7 +6051,7 @@ describe('holo_absorb_repo root validation', () => {
       graphUnavailableReceipt?: GraphUnavailableReceipt;
     };
 
-    expect(result.error).toContain('No codebase graph loaded');
+    expect(result.error).toContain('another folder');
     expect(result.graphUnavailableReceipt).toMatchObject({
       kind: 'GraphUnavailableReceipt',
       reason: 'cache_root_mismatch',
@@ -6418,7 +6418,7 @@ describe('holo_absorb_repo sourceFiles upload', () => {
       query: 'embed failure',
       useCachedAbsorbIndex: true,
     })) as { error?: string };
-    expect(semanticSearch.error).toContain('No embedding index');
+    expect(semanticSearch.error).toContain('Only part of the project was read');
   });
 
   it('returns an extractive cited answer when holo_ask_codebase cannot reach an LLM', async () => {
