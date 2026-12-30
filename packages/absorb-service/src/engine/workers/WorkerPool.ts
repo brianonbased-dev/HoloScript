@@ -72,10 +72,11 @@ export function getFileWorkerExecArgv(execArgv = process.execArgv): string[] {
   return stripInlineNodeExecArgv(execArgv);
 }
 
-function needsTsxLoader(workerFile: string, execArgv: string[]): boolean {
-  return (
-    workerFile.endsWith('.ts') && !execArgv.some((arg) => arg === 'tsx' || arg.includes('tsx'))
-  );
+/** True only where an argument names the tsx loader itself, not a folder such as `vite_tsx@4`. */
+const TSX_LOADER = /(?:^|[=/\\])tsx(?:$|[/\\])/;
+
+export function needsTsxLoader(workerFile: string, execArgv: string[]): boolean {
+  return workerFile.endsWith('.ts') && !execArgv.some((arg) => TSX_LOADER.test(arg));
 }
 
 function isReadySignal(msg: unknown): msg is { type: 'ready' } {

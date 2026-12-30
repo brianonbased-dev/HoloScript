@@ -2115,8 +2115,15 @@ function resolveIsolatedAbsorbModuleUrl(): string {
   const requireBase = process.argv[1]
     ? path.resolve(process.argv[1])
     : path.join(process.cwd(), 'package.json');
-  const localRequire = createRequire(requireBase);
-  return pathToFileURL(localRequire.resolve(`@holoscript/absorb-service/${door}`)).href;
+  const name = `@holoscript/absorb-service/${door}`;
+  let file: string;
+  try {
+    file = createRequire(requireBase).resolve(name);
+  } catch {
+    // Started by a program that cannot see this package: look from this file, which always can.
+    file = createRequire(import.meta.url).resolve(name);
+  }
+  return pathToFileURL(file).href;
 }
 
 function startIsolatedBackgroundAbsorbJob(jobId: string, args: Record<string, unknown>): boolean {
