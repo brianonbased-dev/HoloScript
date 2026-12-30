@@ -194,6 +194,10 @@ RUN mkdir -p /app/node_modules/@holoscript && \
 	ln -sfn /app/packages/meaning /app/node_modules/@holoscript/meaning && \
 	ln -sfn /app/packages/holoembed /app/node_modules/@holoscript/holoembed
 
+# Express shows stack traces and internal paths on its error pages unless this is set.
+# Set after the install above, so it changes nothing about what is installed.
+ENV NODE_ENV=production
+
 WORKDIR /app/services/holoscript-net
 EXPOSE 3000
 CMD ["dumb-init", "node", "dist/server/server.js"]
