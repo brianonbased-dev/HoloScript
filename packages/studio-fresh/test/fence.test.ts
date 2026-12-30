@@ -111,6 +111,9 @@ const ALLOWED_IMPORTS = [
   '@holoscript/core/compiler/scene-ir',
   '@holoscript/r3f-renderer/scene',
   '@react-three/fiber',
+  // The `.hs` reader (2026-12-30, Estate ruling on the living jar), used by lib/sceneFromCode.ts only.
+  // It parses the pasted text on the server: no house AI, no files, no programs, no old Studio.
+  '@holoscript/wasm/node',
   // The share store's database client (2026-12-22), used by lib/shareStore.ts only.
   'pg',
 ];
@@ -128,7 +131,9 @@ const ALLOWED_NAMES: Record<string, string[]> = {
   // core's narrow scene-ir entry; core's full compiler entry (every compiler and exporter,
   // and @holoscript/framework's agents) stays refused, and so does core's parser entry,
   // whose parser is never set up once a bundler packs it.
-  '@holoscript/core/compiler/scene-ir': ['parseHolo', 'SceneIRCompiler', 'toPlainSceneIR'],
+  // joinScene (2026-12-30, same ruling) joins a pasted scene to its own files of actions and rules.
+  '@holoscript/core/compiler/scene-ir': ['joinScene', 'parseHolo', 'SceneIRCompiler', 'toPlainSceneIR'],
+  '@holoscript/wasm/node': ['compile_to_uaal', 'parse', 'validate_detailed'],
   '@holoscript/r3f-renderer/scene': ['HoloSceneIRRenderer'],
   '@react-three/fiber': ['Canvas'],
   // Only the connection pool: the address it opens is the server owner's setting, never a visitor's.
@@ -136,7 +141,11 @@ const ALLOWED_NAMES: Record<string, string[]> = {
 };
 
 /** Entry points only one file may use. Every database call in Studio sits in lib/shareStore.ts. */
-const ONLY_IN: Record<string, string> = { pg: 'lib/shareStore.ts', 'next/head': 'lib/NoIndex.ts' };
+const ONLY_IN: Record<string, string> = {
+  pg: 'lib/shareStore.ts',
+  'next/head': 'lib/NoIndex.ts',
+  '@holoscript/wasm/node': 'lib/sceneFromCode.ts',
+};
 
 /** Imports allowed for types only: next's own value export makes a whole Next server for any folder. */
 const TYPE_ONLY_IMPORTS = ['next'];
@@ -768,9 +777,9 @@ describe('fence part 1: each planted opening turns the check red', () => {
   it('a name from the 3D window\'s entries other than the ones Studio uses', () => {
     const refused: Array<[string, string]> = [
       ["import { parseHolo } from '@holoscript/core/parser';\nexport const x = parseHolo;\n", 'forbidden import "@holoscript/core/parser"'],
-      ["import { GLTFPipeline } from '@holoscript/core/compiler/scene-ir';\nexport const x = GLTFPipeline;\n", 'takes GLTFPipeline from "@holoscript/core/compiler/scene-ir" (allowed: parseHolo, SceneIRCompiler, toPlainSceneIR)'],
-      ["import * as c from '@holoscript/core/compiler/scene-ir';\nexport const x = c;\n", 'takes every export of "@holoscript/core/compiler/scene-ir" (allowed: parseHolo, SceneIRCompiler, toPlainSceneIR)'],
-      ["export * from '@holoscript/core/compiler/scene-ir';\n", 'passes on every export of "@holoscript/core/compiler/scene-ir" (allowed: parseHolo, SceneIRCompiler, toPlainSceneIR)'],
+      ["import { GLTFPipeline } from '@holoscript/core/compiler/scene-ir';\nexport const x = GLTFPipeline;\n", 'takes GLTFPipeline from "@holoscript/core/compiler/scene-ir" (allowed: joinScene, parseHolo, SceneIRCompiler, toPlainSceneIR)'],
+      ["import * as c from '@holoscript/core/compiler/scene-ir';\nexport const x = c;\n", 'takes every export of "@holoscript/core/compiler/scene-ir" (allowed: joinScene, parseHolo, SceneIRCompiler, toPlainSceneIR)'],
+      ["export * from '@holoscript/core/compiler/scene-ir';\n", 'passes on every export of "@holoscript/core/compiler/scene-ir" (allowed: joinScene, parseHolo, SceneIRCompiler, toPlainSceneIR)'],
       ["export const x = () => import('@holoscript/core/compiler/scene-ir');\n", 'import() takes every export of "@holoscript/core/compiler/scene-ir"'],
       ["import { SceneIRCompiler } from '@holoscript/core/compiler';\nexport const x = SceneIRCompiler;\n", 'forbidden import "@holoscript/core/compiler"'],
       ["import { renderSceneIRNode } from '@holoscript/r3f-renderer/scene';\nexport const x = renderSceneIRNode;\n", 'takes renderSceneIRNode from "@holoscript/r3f-renderer/scene" (allowed: HoloSceneIRRenderer)'],
@@ -790,6 +799,14 @@ describe('fence part 1: each planted opening turns the check red', () => {
     ];
     const wrong = allowed.filter((code) => plant({ 'lib/i.ts': code }).some((p) => p.startsWith('lib/i.ts: ')));
     expect(wrong).toEqual([]);
+  });
+
+  it('the .hs reader anywhere but the scene-reading module, or any name from it but its three', () => {
+    const elsewhere = plant({ 'lib/i.ts': "import { parse } from '@holoscript/wasm/node';\nexport const x = parse;\n" });
+    expect(elsewhere).toContain('lib/i.ts: import "@holoscript/wasm/node" is allowed in lib/sceneFromCode.ts only');
+    const reading = readFileSync(path.join(PKG, 'lib/sceneFromCode.ts'), 'utf8');
+    const more = plant({ 'lib/sceneFromCode.ts': reading.replace('import { compile_to_uaal,', 'import { version, compile_to_uaal,') });
+    expect(more).toContain('lib/sceneFromCode.ts: takes version from "@holoscript/wasm/node" (allowed: compile_to_uaal, parse, validate_detailed)');
   });
 
   it('the database client anywhere but the share store, or any name from it but Pool', () => {
