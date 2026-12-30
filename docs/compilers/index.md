@@ -186,6 +186,34 @@ Not every utility capability is a compiler target. HoloScript also provides:
 
 Use compiler docs for output artifacts, and use runtime/service docs for orchestration, observability, and marketplace flows.
 
+## Does a scene mean the same in two targets?
+
+Each compiler reads shapes, places and looks for itself. `checkSameMeaning` holds two of them against each other for one kind of scene: still things.
+
+```typescript
+import { checkSameMeaning } from '@holoscript/core';
+
+const { verdict, says } = checkSameMeaning(`composition "Table" {
+  object "Ball" { mesh: "sphere"  rotation: [0, 90, 0] }
+}`);
+// verdict: 'different'
+// says: ['The turn of "Ball" differs. WebGPU: ... Godot: ...',
+//        'WebGPU does not follow "rotation" of "Ball".']
+```
+
+| Verdict      | What it means                                                                    |
+| ------------ | -------------------------------------------------------------------------------- |
+| `same`       | Both show every thing alike, and both follow every value that is written.        |
+| `different`  | They show something differently, or one of them does not follow a written value. |
+| `refused`    | The scene has more than still things in it, so nothing was compared.             |
+| `unreadable` | A compiler wrote something the check does not know, so nothing can be said.      |
+
+- It compares WebGPU with Godot, and no other targets.
+- It reads what each compiler wrote. Neither output was run: that Godot draws it so rests on Godot's documentation.
+- A scene may have objects, one inside another, with a shape, `position`, `rotation`, `scale` or `size`, `color`, and a `material` with a colour, `roughness` and `metalness`. Lights, traits, states, templates, groups and handlers are refused.
+- A look that the scene does not give is listed under `open` and not compared.
+- A mistake that both compilers make in the same way stays unseen.
+
 ## See Also
 
 - [Publishing & platform terms](/guides/publishing-platform-terms) — VRChat, Unity, and other hosts: official terms before you publish
