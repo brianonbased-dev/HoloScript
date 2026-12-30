@@ -32,6 +32,8 @@
 
 import type { HoloExpression, HoloFunctionExpression } from '../parser/HoloCompositionTypes';
 import type { HoloScriptValue, ExecutionResult } from '../types';
+import { calledName } from '../validation/BorrowCheck';
+import { callHost } from './key-loan';
 import { everyday } from './everyday';
 
 /**
@@ -329,7 +331,13 @@ export async function evaluateHoloExpression(
       );
 
       if (typeof callee === 'function') {
-        return (callee as (...a: HoloScriptValue[]) => HoloScriptValue).apply(on, args);
+        // A function that is handed a borrowed key is not told what it was called on.
+        return (await callHost(calledName(expr.callee), callee, args, (given, isLent) =>
+          (callee as (...a: HoloScriptValue[]) => HoloScriptValue).apply(
+            isLent ? undefined : on,
+            given
+          )
+        )) as HoloScriptValue;
       }
       if (expr.callee.type === 'Identifier') {
         const result = await ctx.callFunction(expr.callee.name, args);

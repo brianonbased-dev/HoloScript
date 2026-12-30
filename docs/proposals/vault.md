@@ -40,5 +40,5 @@ A program without a vault may still use `@needs_key`, as before. No message repe
 - Exporters copy the block out like any named block. An exported scene can show the vault's name and its pointers, never a key.
 - The check cannot know whether HoloKey really has the key, or whether the tier and owner are true.
 - No car vault. A car vault must name what makes it destroy its keys, and who may order that is still an open question in the HoloKey plan (#770).
-- `borrow` is the next step (`borrow.md`). `revoke` and `burn` come after it in the design. Each is a new word and needs its own yes.
+- `borrow` is the next step (`borrow.md`). `revoke` (`revoke.md`) comes after it. `burn` is the last, a new word that needs its own yes.
 - `.hs` files do not know the word.

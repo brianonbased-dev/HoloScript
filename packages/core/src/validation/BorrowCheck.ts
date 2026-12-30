@@ -82,7 +82,7 @@ function collectLoans(ast: unknown): Loan[] {
 }
 
 /** `ask` or `helper.ask`, or nothing for a call of anything else. */
-function calledName(callee: unknown): string {
+export function calledName(callee: unknown): string {
   if (!isNode(callee)) return '';
   if (callee.type === 'Identifier') return String(callee.name);
   if (callee.type !== 'MemberExpression' || callee.computed) return '';
@@ -93,6 +93,10 @@ function calledName(callee: unknown): string {
 /** How often `name` is handed straight to one of `operations` in `value`. */
 function goodUses(value: unknown, name: string, operations: string[]): number {
   if (!isNode(value)) return 0;
+  // `revoke key` gives it back, which RevokeCheck.ts looks at.
+  if (value.type === 'RevokeStatement') {
+    return isNode(value.target) && value.target.name === name ? 1 : 0;
+  }
   let count = 0;
   if (value.type === 'CallExpression' && operations.includes(calledName(value.callee))) {
     const args = Array.isArray(value.arguments) ? (value.arguments as Node[]) : [];
@@ -108,6 +112,37 @@ function seconds(until: unknown): number {
   const value = isNode(until) && until.type === 'Literal' ? until.value : undefined;
   const parts = typeof value === 'string' ? /^(\d{1,4})([smh])$/.exec(value) : null;
   return parts ? Number(parts[1]) * { s: 1, m: 60, h: 3600 }[parts[2] as 's' | 'm' | 'h'] : 0;
+}
+
+/** What a `borrow` asks a lender for, or nothing when it does not say it in full. */
+export function loanTerms(
+  step: object
+): { ref: string; operations: string[]; seconds: number } | undefined {
+  const node = step as Node;
+  const ref = isNode(node.from) && node.from.type === 'Literal' ? node.from.value : undefined;
+  const operations = Array.isArray(node.operations) ? (node.operations as string[]) : [];
+  const time = seconds(node.until);
+  const full =
+    Boolean(node.name) &&
+    typeof ref === 'string' &&
+    POINTER.test(ref) &&
+    operations.length > 0 &&
+    !operations.some(letsOut) &&
+    time >= SHORTEST_SECONDS &&
+    time <= LONGEST_SECONDS;
+  return full ? { ref, operations: [...operations], seconds: time } : undefined;
+}
+
+/** The keys that some `@needs_key` in the program asks for. */
+export function neededKeys(ast: unknown): Set<string> {
+  const needed = new Set<string>();
+  for (const use of collectTraitUses(ast)) {
+    const ref = use.trait.config?.ref;
+    if (normalizeTraitName(use.name) === 'needs_key' && typeof ref === 'string') {
+      needed.add(keyOf(ref));
+    }
+  }
+  return needed;
 }
 
 export function checkBorrows(ast: unknown, source: string): BorrowFinding[] {
@@ -137,13 +172,7 @@ export function checkBorrows(ast: unknown, source: string): BorrowFinding[] {
 
   const findings: BorrowFinding[] = [];
   const loans = collectLoans(ast);
-  const needed = new Set<string>();
-  for (const use of collectTraitUses(ast)) {
-    const ref = use.trait.config?.ref;
-    if (normalizeTraitName(use.name) === 'needs_key' && typeof ref === 'string') {
-      needed.add(keyOf(ref));
-    }
-  }
+  const needed = neededKeys(ast);
 
   // Written as a loan, but not read as one.
   const read = new Set(loans.map(({ node }) => offset(node.loc?.start)));

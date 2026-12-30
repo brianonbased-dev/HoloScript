@@ -8,6 +8,7 @@ import { checkLikeness, LIKENESS_CODE, type ConsentRules } from './LikenessCheck
 import { WAY_CODE, checkWays } from './WayCheck';
 import { VAULT_CODE, checkVaults } from './VaultCheck';
 import { BORROW_CODE, checkBorrows } from './BorrowCheck';
+import { REVOKE_CODE, checkRevokes } from './RevokeCheck';
 import { PASTED_KEY_CODE, findPastedKeys } from './PastedKeyCheck';
 import { CUSTODY_CODE, checkCustody, custodyPosition } from './CustodyCheck';
 import { findUnknownTraits, isKnownTrait, UNKNOWN_TRAIT_CODE } from './KnownTraits';
@@ -323,7 +324,7 @@ function impossibleValueDiagnostics(
   });
 }
 
-/** HS1015 diagnostics, each at the setting that is not a pointer, then HS1017 at its vault and HS1018 at its loan. */
+/** HS1015 diagnostics, each at the setting that is not a pointer, then HS1017 at its vault, HS1018 at its loan, HS1019. */
 function custodyDiagnostics(source: string, ast: unknown): CanonicalDiagnostic[] {
   const vaults = checkVaults(ast, source).map(({ hint, ...finding }) => ({
     severity: 'error' as const,
@@ -344,7 +345,13 @@ function custodyDiagnostics(source: string, ast: unknown): CanonicalDiagnostic[]
     ...finding,
     suggestion: hint,
   }));
-  return [...needs, ...vaults, ...borrows];
+  const revokes = checkRevokes(ast, source).map(({ hint, ...finding }) => ({
+    severity: 'error' as const,
+    code: REVOKE_CODE,
+    ...finding,
+    suggestion: hint,
+  }));
+  return [...needs, ...vaults, ...borrows, ...revokes];
 }
 
 /** HS1011 diagnostics, each at the k-th written `@name` of its trait, else at its object. */
