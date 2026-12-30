@@ -13,7 +13,7 @@ import { splitCase } from './HybridRetrieval';
 export interface ProjectWords {
   files: number;
   holding(word: string): number;
-  /** The files that may use a name: they hold all its words, or the name run together as one. */
+  /** The files that may use a name: words of theirs hold all its words, or the name as one. */
   filesNaming?(name: string): string[];
   /** Whether any word of the project holds this part: `kafka` is in `aiokafka`. */
   hasPart?(part: string): boolean;
@@ -57,14 +57,16 @@ export function askedWords(query: string): Array<{ word: string; root: string; i
   );
 }
 
-/** Finds a name however it is written: `last_failed`, `last-failed` and `lastFailed` are one. */
+/**
+ * Finds a name however it is written: `last_failed`, `last-failed` and `lastFailed` are one.
+ * Inside a longer name counts too: a project with `useKafkaBridge` does speak of KafkaBridge.
+ */
 export function nameFinder(name: string): (text: string) => boolean {
   const parts = splitCase(name)
     .split(/[^a-z\d]+/)
     .filter(Boolean);
-  const written = new RegExp(`(?<![a-z\\d])${parts.join('[^a-z\\d]{0,3}')}(?![a-z\\d])`, 'i');
-  const joined = new RegExp(`(?<![a-z\\d])${parts.join('')}(?![a-z\\d])`, 'i');
-  return (text) => written.test(text) || joined.test(text);
+  const written = new RegExp(parts.join('[^a-z\\d]{0,3}'), 'i');
+  return (text) => written.test(text);
 }
 
 /** What each sign adds; a perfect match reaches 2.7. Set on practice questions about 13 projects. */

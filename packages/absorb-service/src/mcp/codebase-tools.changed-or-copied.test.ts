@@ -246,6 +246,29 @@ it('tells "not here" from "not found" when nothing is shown', async () => {
   expect(part.hint).not.toContain('Zebra');
 });
 
+it('never says "not here" of a name that stands inside a longer one', async () => {
+  write('src/bridge.ts', 'export function useKafkaBridge() { return 1; }\n');
+  write('src/handler.ts', 'export class PulsarStreamHandler {}\n');
+  write('src/glued.ts', 'export const aiorabbit_bridge = 1;\nexport const mynatsqueue = 2;\n');
+  commit();
+  await absorb();
+  const asked = {
+    KafkaBridge: 'use',
+    PulsarStream: 'Handler',
+    kafka_bridge: 'use',
+    rabbit_bridge: 'aio',
+    NatsQueue: 'my',
+  };
+  for (const name of Object.keys(asked)) {
+    const reply = await search(`How does ${name} retry at night?`);
+    expect(reply.verdict, name).not.toBe('not here');
+    expect(reply.hint ?? '', name).not.toContain('No indexed file uses the name');
+  }
+  // All its words are here, but never side by side: that is another name.
+  const no = await search('How does KafkaHandler retry at night?');
+  expect(no).toMatchObject({ results: [], verdict: 'not here' });
+});
+
 it('adds the missing name to results that may be about something else', async () => {
   commit();
   await absorb();

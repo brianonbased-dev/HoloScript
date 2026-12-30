@@ -131,8 +131,8 @@ export class FilePicker {
   private naming(name: string): string[] {
     // Words of code are kept without their plural s, words of text as they are.
     const at = (word: string): number[] =>
-      [...new Set([...wordRoots(word), ...wordRoots(distinctWords(word))])].flatMap(
-        (root) => this.holders.get(root) ?? []
+      [...new Set([...wordRoots(word), ...wordRoots(distinctWords(word))])].flatMap((root) =>
+        [...this.holders].flatMap(([known, files]) => (known.includes(root) ? files : []))
       );
     const words = splitCase(name).split(/[^a-z\d]+/);
     // Numbers, single letters and very long words are not kept, so they rule no file out.
