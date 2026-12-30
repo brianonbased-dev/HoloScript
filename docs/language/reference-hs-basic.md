@@ -271,8 +271,10 @@ object "SlowFloat" {
 | `grow-shrink` | Bigger and smaller in about 6 seconds | Part of its size (default 0.4) |
 | `flicker` | Fainter two or three times a second, never faster | How faint (default 0.7)  |
 
-`animSpeed: 0` is still. In compiled pages and Studio a whole `spatial_group` can move too: write
-`animate` inside the group. The runtime and the two previews move only single objects.
+`animSpeed: 0` is still. In compiled pages, Studio and the browser runtime a whole `spatial_group` can move too:
+write `animate` inside the group. The two previews move only single objects.
+
+To say what changes, from where to where and how fast, see [Animations](../guides/animations.md).
 
 ## Physics
 

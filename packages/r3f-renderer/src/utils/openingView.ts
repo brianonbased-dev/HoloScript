@@ -8,7 +8,7 @@
  * It measures where the scene puts things, not where a movement or a fall has taken them, so the
  * same scene always opens the same way. A camera the scene places itself is never touched.
  */
-import { BackSide, Box3, MathUtils, Matrix4, Raycaster, Vector3, type Material, type Mesh, type Object3D } from 'three';
+import { BackSide, Box3, Euler, MathUtils, Matrix4, Quaternion, Raycaster, Vector3, type Material, type Mesh, type Object3D } from 'three';
 import { unseenGround, type SceneBody } from './sceneBodies';
 
 export type Three = [number, number, number];
@@ -89,6 +89,13 @@ function withItsWay(things: Thing[]): Thing[] {
   });
 }
 
+/** Where the scene puts it in what holds it: `rest` when an animation of its own moves it. */
+function ownPlace({ position, quaternion, scale, userData }: Object3D): Matrix4 {
+  const rest = userData.rest as { position: Three; rotation: Three; scale: Three } | undefined;
+  if (!rest) return new Matrix4().compose(position, quaternion, scale);
+  return new Matrix4().compose(new Vector3(...rest.position), new Quaternion().setFromEuler(new Euler(...rest.rotation)), new Vector3(...rest.scale));
+}
+
 /** Every thing drawn under `root`, where the scene puts it. */
 export function thingsIn(root: Object3D): Thing[] {
   const found: Thing[] = [];
@@ -98,7 +105,7 @@ export function thingsIn(root: Object3D): Thing[] {
     const mesh = thing as Mesh;
     // What holds a moving or falling thing (MeshNode, SceneMotionGroup) is only ever moved by that.
     const holds = thing.userData.moves || thing.userData.holds || thing.children.some((child) => child.userData.body);
-    const here = holds ? around : around.clone().multiply(new Matrix4().compose(thing.position, thing.quaternion, thing.scale));
+    const here = holds ? around : around.clone().multiply(ownPlace(thing));
     if (mesh.isMesh && mesh.geometry?.getAttribute('position') && (mesh.material as Material)?.side !== BackSide) {
       if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
       const { min, max } = mesh.geometry.boundingBox!;

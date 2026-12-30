@@ -28,9 +28,13 @@ const CORE_ALLOWED = new Set([
   'compiler/SceneRenderHelpers.ts',
   'compiler/ProceduralGeometry.ts',
   'compiler/SceneMotion.ts',
+  'compiler/SceneAnimation.ts', // sums only: it imports SceneMotion and easing
+  'runtime/easing.ts', // sums only: it imports nothing
   'compiler/SceneReactions.ts',
   'compiler/ScenePlaces.ts',
   'compiler/CutShape.ts', // arithmetic only: it imports nothing
+  'compiler/SceneParts.ts', // arithmetic only: it imports nothing
+  'compiler/SceneShapes.ts', // words only: it imports nothing
   'compiler/SceneWays.ts',
   'compiler/ScaleTexture.ts',
   'math/vec3.ts',

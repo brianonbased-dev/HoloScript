@@ -27,12 +27,27 @@ export {
   type SceneMotionPose,
 } from './SceneMotion';
 export {
+  animatedWord,
+  checkSceneAnimations,
+  movesPlace,
+  readSceneAnimation,
+  readSceneAnimations,
+  sceneAnimationValues,
+  type AnimationTrack,
+  type AnimationValue,
+  type SceneAnimation,
+} from './SceneAnimation';
+export {
   anyReaction,
   applySceneReaction,
   reactingKey,
   sceneWithChanges,
+  startedAnimation,
   type SceneChanges,
   type SceneMoment,
+  type ScenePlay,
 } from './SceneReactions';
 export { cutThing } from './CutShape';
 export { planeLiesFlat } from './ScenePlaces';
+export { sizesItsParts, takenBack } from './SceneParts';
+export { drawsNothing, modelFile, shapeName } from './SceneShapes';

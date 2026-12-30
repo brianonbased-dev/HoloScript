@@ -52,7 +52,7 @@ object SemanticCore {
     loop: true
     easing: "linear"
     from: 0
-    to: 6.28
+    to: 360
   }
 }
 

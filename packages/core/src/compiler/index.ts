@@ -518,6 +518,9 @@ export type {
   CrossFileContext,
 } from './ProvenanceBoundsChecker';
 
+// The 3D model files a scene names
+export { modelFile, modelFiles } from './SceneShapes';
+
 // USDZ pipeline
 export { USDZPipeline } from './USDZPipeline';
 export type { USDZPipelineOptions } from './USDZPipeline';

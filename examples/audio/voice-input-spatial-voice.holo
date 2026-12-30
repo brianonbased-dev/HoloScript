@@ -354,7 +354,7 @@ composition "VoiceInputSpatialVoice" {
     geometry: "box"
     position: [1.84, 1.94, 1.48]
     scale: [0.10, 0.28, 0.08]
-    rotation: [0, 0, -0.26]
+    rotation: [0, 0, -15]
     material: { baseColor: "#2d1a14", roughness: 0.8, metallic: 0.0 }
   }
 
@@ -362,7 +362,7 @@ composition "VoiceInputSpatialVoice" {
     geometry: "box"
     position: [2.16, 1.94, 1.48]
     scale: [0.10, 0.28, 0.08]
-    rotation: [0, 0, 0.26]
+    rotation: [0, 0, 15]
     material: { baseColor: "#2d1a14", roughness: 0.8, metallic: 0.0 }
   }
 
@@ -370,7 +370,7 @@ composition "VoiceInputSpatialVoice" {
     geometry: "box"
     position: [2.0, 0.92, 2.08]
     scale: [0.18, 0.82, 0.18]
-    rotation: [0.72, 0, 0]
+    rotation: [41, 0, 0]
     material: { baseColor: "#c85f2b", roughness: 0.82, metallic: 0.0 }
   }
 
@@ -378,7 +378,7 @@ composition "VoiceInputSpatialVoice" {
     geometry: "box"
     position: [2.0, 1.22, 2.38]
     scale: [0.20, 0.24, 0.20]
-    rotation: [0.72, 0, 0]
+    rotation: [41, 0, 0]
     material: { baseColor: "#fff1d7", roughness: 0.86, metallic: 0.0 }
   }
 
@@ -386,7 +386,7 @@ composition "VoiceInputSpatialVoice" {
     geometry: "box"
     position: [1.84, 0.36, 1.62]
     scale: [0.11, 0.46, 0.12]
-    rotation: [-0.32, 0, 0.08]
+    rotation: [-18, 0, 5]
     material: { baseColor: "#8a3a22", roughness: 0.86, metallic: 0.0 }
   }
 
@@ -394,7 +394,7 @@ composition "VoiceInputSpatialVoice" {
     geometry: "box"
     position: [2.16, 0.36, 1.62]
     scale: [0.11, 0.46, 0.12]
-    rotation: [-0.32, 0, -0.08]
+    rotation: [-18, 0, -5]
     material: { baseColor: "#8a3a22", roughness: 0.86, metallic: 0.0 }
   }
 

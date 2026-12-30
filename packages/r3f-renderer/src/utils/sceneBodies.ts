@@ -40,7 +40,8 @@ function settings(value: unknown): Said {
   return value && typeof value === 'object' && !Array.isArray(value) ? (value as Said) : {};
 }
 
-export function bodyOf(props: Record<string, unknown>): SceneBody {
+/** `animated` where it has an animation that moves it (playing.ts). */
+export function bodyOf(props: Record<string, unknown>, animated = false): SceneBody {
   // `physics: { … }` on the thing says the same as `@physics(…)`; the compiler keeps them apart.
   const written = settings(props.physics);
   const said: Said = { ...settings(props.rigidBody), ...written };
@@ -52,7 +53,7 @@ export function bodyOf(props: Record<string, unknown>): SceneBody {
     [said.static, said.isStatic, said.kinematic, said.isKinematic].includes(true) ||
     [said.gravity, said.useGravity].includes(false);
   // A thing with a movement of its own keeps to it.
-  const moves = !!props.keyframes || !!readSceneMotion(props);
+  const moves = animated || !!props.keyframes || !!readSceneMotion(props);
   // The compiler writes the numbers of the stuff it is made of.
   const made = settings(props.madeOf);
   const mass = number(said.mass, 0.001, 100_000);

@@ -80,6 +80,9 @@ describe('a scene both targets show alike', () => {
     `mesh: "cube" position: [1, 2, 3] rotation: [10, 20, 30] scale: [1, 2, 0.5]
       object "B" { mesh: "sphere" position: [0, 1, 0] rotation: [-40, 5, 60] scale: 3
         object "C" { mesh: "cube" position: [7, 0, 0] rotation: [0, 0, 90] } }`,
+    `mesh: "cube" position: [1, 2, 3] rotation: [10, 20, 30] scale: [1, 2, 0.5] scale_parts: true
+      object "B" { mesh: "sphere" position: [0, 1, 0] rotation: [-40, 5, 60] scale: 3 scale_parts: true
+        object "C" { mesh: "cube" position: [7, 0, 0] rotation: [0, 0, 90] } }`,
   ])('%s', (words) => {
     expect(checkSameMeaning(one(words))).toMatchObject({ verdict: 'same', notRead: [] });
   });
@@ -289,9 +292,9 @@ describe('the height of a plane', () => {
     expect(notRead).toEqual([{ thing: 'A', word: 'position', target: 'godot' }]);
   });
 
-  it('counts for what is inside it', () => {
+  it('counts for what is inside it, when that has its size', () => {
     const holding = one(
-      'mesh: "plane" scale: [4, 1, 6] object "B" { mesh: "cube" position: [0, 1, 0] }'
+      'mesh: "plane" scale: [4, 1, 6] scale_parts: true object "B" { mesh: "cube" position: [0, 1, 0] }'
     );
     expect(checkSameMeaning(holding)).toMatchObject({ verdict: 'same', notRead: [] });
     const { notRead } = checkSameMeaning(holding, deaf(/A\.scale = Vector3\(4, .*, 6\)/));
@@ -519,4 +522,50 @@ it('the two compilers share nothing that reads a shape, a place, a size or a loo
   for (const reader of ['facts', 'read-godot', 'read-webgpu']) {
     expect(imports(`same-meaning/${reader}.ts`).filter((from) => from !== './facts')).toEqual([]);
   }
+});
+
+describe('a plane and a turn', () => {
+  const NUMBERS = [0.5, 1, 3];
+  const SCALES = NUMBERS.flatMap((x) =>
+    NUMBERS.flatMap((y) => NUMBERS.map((z) => `[${x}, ${y}, ${z}]`))
+  );
+  it.each(['', 'rotation: [0, 0, 0]', 'rotation: [-90, 0, 0]', 'rotation: [20, 30, 40]'])(
+    'are the same however the plane is sized, %s',
+    (turn) => {
+      const planes = SCALES.map(
+        (scale, i) => `object "P${i}" { mesh: "plane" scale: ${scale} ${turn} }`
+      );
+      const report = checkSameMeaning(
+        `composition "S" { ${planes.join(' ')} object "Q" { mesh: "plane" ${turn} } }`
+      );
+      expect(report.says).toEqual(['WebGPU and Godot show all 28 things alike.']);
+    }
+  );
+
+  it.each<[string, string, MeaningTarget, string | RegExp, string]>([
+    ['stands in Godot', 'scale: [2, 0.5, 1]', 'godot', /\n.*orientation = .*/, ''],
+    [
+      'stands in WebGPU',
+      'scale: [2, 0.5, 1]',
+      'webgpu',
+      'Vertices = generateStandingPlaneVertices(1.0, 1.0)',
+      'Vertices = generatePlaneVertices(1.0, 1.0)',
+    ],
+    [
+      'lies in WebGPU',
+      'scale: [3, 1, 3]',
+      'webgpu',
+      'Vertices = generatePlaneVertices(1.0, 1.0)',
+      'Vertices = generateStandingPlaneVertices(1.0, 1.0)',
+    ],
+    [
+      'turns in this order in Godot',
+      'scale: [3, 1, 3] rotation: [20, 30, 40]',
+      'godot',
+      /\n.*rotation_order.*/,
+      '',
+    ],
+  ])('is found out when it no longer %s', (_, words, target, from, to) => {
+    expect(facts(one(`mesh: "plane" ${words}`), spoiled(target, from, to))[0]).toBe('different');
+  });
 });

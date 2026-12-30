@@ -126,7 +126,7 @@ function asOne(drawn: DrawnBody[]): DrawnBody[] {
 }
 
 function movesItself(mesh: Object3D): boolean {
-  for (let one: Object3D | null = mesh; one; one = one.parent) if (one.userData.moves || one.userData.bounces) return true;
+  for (let one: Object3D | null = mesh; one; one = one.parent) if (one.userData.moves || one.userData.bounces || one.userData.rest) return true;
   return false;
 }
 

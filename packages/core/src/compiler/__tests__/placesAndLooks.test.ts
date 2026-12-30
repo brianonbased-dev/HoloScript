@@ -38,7 +38,7 @@ describe('WebGPU', () => {
     expect(output).not.toContain('axes: [');
   });
 
-  it('turns by degrees, about Z, then X, then Y', () => {
+  it('turns by degrees, about Z, then Y, then X', () => {
     const turned = (rotation: string) =>
       place(webgpu(`object "A" { mesh: "cube" rotation: ${rotation} scale: [1, 2, 3] }`), 'A');
     expect(turned('[90, 0, 0]')).toEqual([1, 0, 0, 0, 0, 0, 2, 0, 0, -3, 0, 0, 0, 0, 0, 1]);
@@ -46,7 +46,7 @@ describe('WebGPU', () => {
     expect(turned('[0, 0, 90]')).toEqual([0, 1, 0, 0, -2, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 1]);
     expect(turned('[90, 0, 90]')).toEqual([0, 0, 1, 0, -2, 0, 0, 0, 0, -3, 0, 0, 0, 0, 0, 1]);
     expect(turned('[0, 90, 90]')).toEqual([0, 1, 0, 0, 0, 0, 2, 0, 3, 0, 0, 0, 0, 0, 0, 1]);
-    expect(turned('[90, 90, 0]')).toEqual([0, 0, -1, 0, 2, 0, 0, 0, 0, -3, 0, 0, 0, 0, 0, 1]);
+    expect(turned('[90, 90, 0]')).toEqual([0, 1, 0, 0, 0, 0, 2, 0, 3, 0, 0, 0, 0, 0, 0, 1]);
   });
 
   it('writes a quarter turn exactly', () => {
@@ -59,6 +59,21 @@ describe('WebGPU', () => {
     const output = webgpu(`spatial_group "One" { position: [0, 0, 5] object "A" { mesh: "cube" } }
       spatial_group "Two" { position: [1, 0, 0] object "B" { mesh: "cube" } }`);
     expect(place(output, 'B').slice(12, 15)).toEqual([1, 0, 0]);
+  });
+
+  it('turns and sizes what is in a group with the group', () => {
+    const output = webgpu(`spatial_group "Out" { position: [0, 0, 5] rotation: [0, 90, 0] scale: 2
+      object "A" { mesh: "cube" position: [1, 0, 0] } }`);
+    expect(place(output, 'A')).toEqual([0, 0, -2, 0, 0, 2, 0, 0, 2, 0, 0, 0, 0, 0, 3, 1]);
+  });
+
+  it('has a plane as wide and high as it says, and stands one that has a height', () => {
+    const plane = (words: string) =>
+      /const AVertices = (.*);/.exec(webgpu(`object "A" { mesh: "plane" ${words} }`))![1];
+    expect(plane('width: 20 height: 10')).toBe('generateStandingPlaneVertices(20, 10)');
+    expect(plane('width: 20')).toBe('generatePlaneVertices(20, 1.0)');
+    expect(plane('size: [4, 2, 1]')).toBe('generateStandingPlaneVertices(1.0, 1.0)');
+    expect(plane('')).toBe('generatePlaneVertices(1.0, 1.0)');
   });
 
   it('warns of a turn that is no three numbers', () => {
@@ -105,9 +120,13 @@ describe('WebGPU', () => {
 
   it('says how large a thing is in the world, turned or not', () => {
     const output = webgpu(`object "A" { mesh: "cube" scale: [1, 2, 3] rotation: [0, 0, 90]
-      object "B" { mesh: "cube" scale: 2 } }`);
+      object "B" { mesh: "cube" scale: 2 } }
+      object "C" { mesh: "cube" scale: [1, 2, 3] scale_parts: true
+      object "D" { mesh: "cube" scale: 2 } }`);
     const sizes = manifest(output).map(({ scale }: { scale: number[] }) => scale);
     expect(sizes).toEqual([
+      [1, 2, 3],
+      [2, 2, 2],
       [1, 2, 3],
       [2, 4, 6],
     ]);
@@ -169,6 +188,19 @@ describe('Godot', () => {
     expect(output).toContain('A.modulate = Color.html("#00ff00")');
   });
 
+  it('has a plane as wide and high as it says, standing', () => {
+    const output = godot('object "A" { geometry: "plane" width: 20 height: 10 }');
+    expect(output).toContain('A.mesh.size = Vector2(20, 10)');
+    expect(output).toContain('A.mesh.orientation = PlaneMesh.FACE_Z');
+  });
+
+  it('turns and sizes a group', () => {
+    const output = godot('spatial_group "G" { rotation: [10, 20, 0] scale: 2 object "A" { geometry: "cube" } }');
+    expect(output).toContain('G.rotation_order = EULER_ORDER_XYZ');
+    expect(output).toContain('G.rotation_degrees = Vector3(10, 20, 0)');
+    expect(output).toContain('G.scale = Vector3(2, 2, 2)');
+  });
+
   it('a light stays a light when it is given a shape', () => {
     expect(godot('object "A" { type: "point" geometry: "sphere" }')).toContain('OmniLight3D.new()');
   });
@@ -196,7 +228,7 @@ describe('Godot', () => {
   it.each([
     'scale: [2, 1, 2]',
     'scale: [1, 3, 2]',
-    'scale: [1, 2, 1] object "B" { mesh: "cube" }',
+    'scale: [1, 2, 1] scale_parts: true object "B" { mesh: "cube" }',
     'scale: 2',
   ])('scales a capsule that can not be made so: %s', (words) => {
     const output = godot(`object "A" { geometry: "capsule" ${words} }`);

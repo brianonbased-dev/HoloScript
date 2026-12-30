@@ -76,12 +76,29 @@ import {
   compileInputBlock,
   inputToUnity,
 } from './DomainBlockCompilerMixin';
+import { colorNumbers, screenNumber } from './colorNumbers';
+import {
+  changes,
+  engineClips,
+  placed,
+  readMoves,
+  restOf,
+  seenThrough,
+  type EngineClip,
+  type EngineLine,
+  type Rest,
+} from './SceneClips';
+import { planeLiesFlat } from './ScenePlaces';
 
 import {
   PlatformConditionalCompilerMixin,
   createPlatformTarget,
   type CompilePlatformTarget,
 } from './PlatformConditionalCompilerMixin';
+import { sizeToTakeBack } from './SceneParts';
+import { drawsNothing, isHidden, modelFile, modelPath, shapeName } from './SceneShapes';
+import type { GeometryData } from './ProceduralGeometry';
+import { otherShape, ROUND_SHAPES } from './unitShapes';
 
 export interface UnityCompilerOptions {
   namespace?: string;
@@ -95,6 +112,121 @@ export interface UnityCompilerOptions {
   /** Target platform for @platform() conditional compilation (Adaptive Platform Layers). */
   platformTarget?: CompilePlatformTarget | string;
 }
+
+/** In a scene where something moves. */
+const PLAYER = `// === Animations ===
+private class HoloLine
+{
+    public readonly string what;
+    public readonly System.Action<float[]> set;
+    public readonly float[] times;
+    public readonly float[] values;
+    public bool plays = true;
+
+    public HoloLine(string what, System.Action<float[]> set, float[] times, float[] values)
+    {
+        this.what = what;
+        this.set = set;
+        this.times = times;
+        this.values = values;
+    }
+
+    public void Show(float time)
+    {
+        int size = this.values.Length / this.times.Length;
+        int next = 0;
+        while (next < this.times.Length && this.times[next] < time) next++;
+        int after = Mathf.Min(next, this.times.Length - 1);
+        int before = Mathf.Max(next - 1, 0);
+        float part = after > before ? (time - this.times[before]) / (this.times[after] - this.times[before]) : 0f;
+        var now = new float[size];
+        for (int i = 0; i < size; i++)
+            now[i] = Mathf.Lerp(this.values[before * size + i], this.values[after * size + i], part);
+        this.set(now);
+    }
+}
+
+private class HoloClip
+{
+    public GameObject thing;
+    public string name;
+    public float seconds;
+    public bool loops;
+    public bool playing;
+    public float time;
+    public HoloLine[] lines;
+
+    public void Show()
+    {
+        foreach (var line in this.lines) if (line.plays) line.Show(this.time);
+    }
+}
+
+private readonly System.Collections.Generic.List<HoloClip> holoClips = new System.Collections.Generic.List<HoloClip>();
+
+private void HoloMove(GameObject thing, string name, float seconds, bool loops, bool starts, params HoloLine[] lines)
+{
+    var clip = new HoloClip { thing = thing, name = name, seconds = seconds, loops = loops, lines = lines };
+    holoClips.Add(clip);
+    if (starts) HoloBegin(clip);
+}
+
+private void HoloBegin(HoloClip clip)
+{
+    foreach (var line in clip.lines)
+    {
+        line.plays = true;
+        // What a later one moves, an earlier one no longer does.
+        foreach (var other in holoClips)
+            if (other != clip && other.thing == clip.thing)
+                foreach (var one in other.lines) if (one.what == line.what) one.plays = false;
+    }
+    clip.time = 0f;
+    clip.playing = true;
+    clip.Show();
+}
+
+/// <summary>Starts an animation that waits, such as "Door.open".</summary>
+public void PlayAnimation(string name)
+{
+    foreach (var clip in holoClips) if (clip.name == name && clip.thing != null) HoloBegin(clip);
+}
+
+private void Update()
+{
+    foreach (var clip in holoClips)
+    {
+        if (!clip.playing || clip.thing == null) continue;
+        clip.time += Time.deltaTime;
+        if (clip.time >= clip.seconds)
+        {
+            clip.time = clip.loops && clip.seconds > 0f ? clip.time % clip.seconds : clip.seconds;
+            clip.playing = clip.loops;
+        }
+        clip.Show();
+    }
+}
+
+private static void HoloSeen(Material paint, float seen)
+{
+    var color = paint.color;
+    color.a = seen;
+    paint.color = color;
+}
+
+/// <summary>A material one can see through, in the built-in pipeline and in URP.</summary>
+private static void HoloSeeThrough(Material paint)
+{
+    paint.SetFloat("_Mode", 2f);
+    paint.SetFloat("_Surface", 1f);
+    paint.SetOverrideTag("RenderType", "Transparent");
+    paint.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+    paint.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+    paint.SetInt("_ZWrite", 0);
+    paint.EnableKeyword("_ALPHABLEND_ON");
+    paint.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+    paint.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+}`.split('\n');
 
 export class UnityCompiler extends CompilerBase {
   protected readonly compilerName = 'UnityCompiler';
@@ -149,6 +281,7 @@ export class UnityCompiler extends CompilerBase {
     // ───────────────────────────────────────────────────────────────────────
     this.lines = [];
     this.indentLevel = 0;
+    this.somethingMoves = false;
 
     this.emit('// Auto-generated by HoloScript UnityCompiler');
     this.emit(
@@ -249,6 +382,8 @@ export class UnityCompiler extends CompilerBase {
     this.indentLevel--;
     this.emit('}');
     this.emit('');
+
+    if (this.somethingMoves) this.emitPlayer();
 
     // Timeline coroutines
     if (composition.timelines) {
@@ -446,7 +581,7 @@ export class UnityCompiler extends CompilerBase {
     this.emit(
       `var ${varName}GO = new GameObject("${this.escapeStringValue(light.name as string, 'CSharp')}");`
     );
-    this.emit(`${varName}GO.transform.SetParent(transform);`);
+    this.emit(`${varName}GO.transform.SetParent(transform, false);`);
     this.emit(`var ${varName} = ${varName}GO.AddComponent<Light>();`);
 
     const typeMap: Record<string, string> = {
@@ -502,39 +637,53 @@ export class UnityCompiler extends CompilerBase {
       'cube';
     const isText = meshType === 'text';
     const isSparkles = meshType === 'sparkles';
+    const file = modelFile(obj);
     const isModel =
+      !!file ||
       meshType === 'model' ||
       !!this.findObjProp(obj, 'model') ||
       !!this.findObjProp(obj, 'src') ||
       !!this.findObjProp(obj, 'source');
 
     this.emit(`// Object: ${this.escapeStringValue(obj.name as string, 'CSharp')}`);
+    let drawn = `${varName}GO`;
+    const nothing = drawsNothing(obj);
 
     if (isText) {
       this.emit(
         `var ${varName}GO = new GameObject("${this.escapeStringValue(obj.name as string, 'CSharp')}");`
       );
-      this.emit(`${varName}GO.transform.SetParent(${parentVar});`);
+      this.emit(`${varName}GO.transform.SetParent(${parentVar}, false);`);
       this.emit(`var ${varName}TM = ${varName}GO.AddComponent<TextMesh>();`);
       const text = this.findObjProp(obj, 'text');
-      if (text) this.emit(`${varName}TM.text = "${text}";`);
+      if (text)
+        this.emit(`${varName}TM.text = "${this.escapeStringValue(String(text), 'CSharp')}";`);
       const fontSize = this.findObjProp(obj, 'font_size');
       if (fontSize) this.emit(`${varName}TM.fontSize = ${Math.round((fontSize as number) * 100)};`);
       const color = this.findObjProp(obj, 'color');
       if (color) this.emit(`${varName}TM.color = ${this.toColor(color)};`);
     } else if (isModel) {
       const src =
+        file ||
         this.findObjProp(obj, 'model') ||
         this.findObjProp(obj, 'src') ||
         this.findObjProp(obj, 'source');
       if (src) {
-        this.emit(`var ${varName}GO = Instantiate(Resources.Load<GameObject>("Models/${src}"));`);
+        // Unity's own names for what is in Resources have no ending.
+        const path = `Models/${this.escapeStringValue(modelPath(String(src)).replace(file ? /\.\w+$/ : '', ''), 'CSharp')}`;
+        const found = `Resources.Load<GameObject>("${path}")`;
+        this.emit(
+          `var ${varName}GO = ${found} != null ? Instantiate(${found}) : new GameObject();`
+        );
+        this.emit(
+          `if (${found} == null) Debug.LogWarning("The 3D model Resources/${path} is not in this project");`
+        );
       } else {
         this.emit(`// WARNING: geometry "model" without source — placeholder cube`);
         this.emit(`var ${varName}GO = GameObject.CreatePrimitive(PrimitiveType.Cube);`);
       }
       this.emit(`${varName}GO.name = "${this.escapeStringValue(obj.name as string, 'CSharp')}";`);
-      this.emit(`${varName}GO.transform.SetParent(${parentVar});`);
+      this.emit(`${varName}GO.transform.SetParent(${parentVar}, false);`);
     } else if (isSparkles) {
       this.emit(
         `// Sparkles: use ParticleSystem for "${this.escapeStringValue(obj.name as string, 'CSharp')}"`
@@ -542,28 +691,57 @@ export class UnityCompiler extends CompilerBase {
       this.emit(
         `var ${varName}GO = new GameObject("${this.escapeStringValue(obj.name as string, 'CSharp')}");`
       );
-      this.emit(`${varName}GO.transform.SetParent(${parentVar});`);
+      this.emit(`${varName}GO.transform.SetParent(${parentVar}, false);`);
       this.emit(`${varName}GO.AddComponent<ParticleSystem>();`);
+    } else if (nothing) {
+      this.emit(
+        `var ${varName}GO = new GameObject("${this.escapeStringValue(obj.name as string, 'CSharp')}");`
+      );
+      this.emit(`${varName}GO.transform.SetParent(${parentVar}, false);`);
     } else {
       const primitiveMap: Record<string, string> = {
         cube: 'PrimitiveType.Cube',
-        box: 'PrimitiveType.Cube',
         sphere: 'PrimitiveType.Sphere',
         cylinder: 'PrimitiveType.Cylinder',
         plane: 'PrimitiveType.Plane',
         capsule: 'PrimitiveType.Capsule',
       };
-      const primitive = primitiveMap[meshType as string] || 'PrimitiveType.Cube';
-      this.emit(`var ${varName}GO = GameObject.CreatePrimitive(${primitive});`);
+      const shape = shapeName(meshType);
+      const primitive = primitiveMap[shape] || 'PrimitiveType.Cube';
+      // Unity has no word for these, so it is given their triangles.
+      const triangles = ['cone', 'torus'].includes(shape)
+        ? ROUND_SHAPES[shape]([1, 1, 1])
+        : otherShape(shape, this.findObjProp(obj, 'radius'));
+      if (typeof meshType === 'string' && !primitiveMap[shape] && !triangles) {
+        this.emit(
+          `// WARNING: Unity has no "${this.escapeStringValue(meshType, 'CSharp')}" of its own — placeholder cube`
+        );
+      }
+      const fitted = this.fitOf(obj, primitive);
+      this.emit(
+        fitted
+          ? `var ${varName}GO = new GameObject();`
+          : `var ${varName}GO = GameObject.CreatePrimitive(${primitive});`
+      );
       this.emit(`${varName}GO.name = "${this.escapeStringValue(obj.name as string, 'CSharp')}";`);
-      this.emit(`${varName}GO.transform.SetParent(${parentVar});`);
+      this.emit(`${varName}GO.transform.SetParent(${parentVar}, false);`);
+      if (fitted) {
+        this.emit(`var ${varName}Shape = GameObject.CreatePrimitive(${primitive});`);
+        this.emit(`${varName}Shape.transform.SetParent(${varName}GO.transform, false);`);
+        drawn = `${varName}Shape`;
+        for (const line of fitted) this.emit(`${varName}Shape.transform.${line};`);
+      }
+      if (triangles) this.emitTriangles(varName, triangles);
     }
 
     // Position, rotation, scale
     const pos = this.findObjProp(obj, 'position');
-    if (pos) this.emit(`${varName}GO.transform.localPosition = ${this.toVector3(pos)};`);
+    if (isHidden(obj)) this.emit(`${varName}GO.SetActive(false);`);
+    // A word for a place on a screen, such as "top-left", is no place in a scene.
+    if (pos && typeof pos !== 'string')
+      this.emit(`${varName}GO.transform.localPosition = ${this.toVector3(pos)};`);
     const rot = this.findObjProp(obj, 'rotation');
-    if (rot) this.emit(`${varName}GO.transform.localEulerAngles = ${this.toVector3(rot)};`);
+    if (rot) this.emitTurn(`${varName}GO`, rot);
     const scale = this.findObjProp(obj, 'scale');
     if (scale) this.emit(`${varName}GO.transform.localScale = ${this.toVector3(scale)};`);
     const size = this.findObjProp(obj, 'size');
@@ -575,30 +753,51 @@ export class UnityCompiler extends CompilerBase {
       }
     }
 
+    const moves = readMoves(obj);
+    const rest = restOf(obj.properties, (!isText && size) || scale);
+    const clips = moves ? engineClips({ of: obj, name: obj.name, moves, rest }) : [];
+    const hasLooks = !nothing && !isText && !isModel && !isSparkles;
+    const looksChange =
+      hasLooks && changes(moves, 'color', 'opacity', 'emissive', 'emissiveIntensity');
+
     // Material
     const material = this.findObjProp(obj, 'material');
-    if (material && typeof material === 'object' && !isText && !isModel) {
-      this.emit(`var ${varName}Mat = ${varName}GO.GetComponent<Renderer>().material;`);
-      const mat = material as Record<string, any>;
-      if (mat.color) this.emit(`${varName}Mat.color = ${this.toColor(mat.color)};`);
+    const ownColor = this.findObjProp(obj, 'color');
+    const hasBlock = material && typeof material === 'object';
+    if ((hasBlock || ownColor || looksChange) && hasLooks) {
+      this.emit(`var ${varName}Mat = ${drawn}.GetComponent<Renderer>().material;`);
+      const mat = (hasBlock ? material : {}) as Record<string, any>;
+      // A colour of the object itself wins over that of its material.
+      const color = ownColor || mat.color || mat.baseColor;
+      const metalness = mat.metalness ?? mat.metallic;
+      if (color) this.emit(`${varName}Mat.color = ${this.toColor(color)};`);
       if (mat.roughness !== undefined)
         this.emit(`${varName}Mat.SetFloat("_Smoothness", ${1 - mat.roughness}f);`);
-      if (mat.metalness !== undefined)
-        this.emit(`${varName}Mat.SetFloat("_Metallic", ${mat.metalness}f);`);
+      if (metalness !== undefined) this.emit(`${varName}Mat.SetFloat("_Metallic", ${metalness}f);`);
       if (mat.emissive) {
         this.emit(`${varName}Mat.EnableKeyword("_EMISSION");`);
         this.emit(`${varName}Mat.SetColor("_EmissionColor", ${this.toColor(mat.emissive)});`);
       }
     }
+    const paint = isText ? `${varName}TM` : looksChange ? `${varName}Mat` : '';
+    this.emitClips(`${varName}GO`, paint, clips, rest);
 
     // Physics traits
     if (obj.traits) {
       for (const trait of obj.traits) {
         if (trait.name === 'collidable') {
-          this.emit(`// Collider already present from primitive`);
+          if (!nothing) this.emit(`// Collider already present from primitive`);
         } else if (trait.name === 'physics' || trait.name === 'grabbable') {
+          // Two bodies in one thing, or two variables of one name, are refused.
+          const body = obj.traits.find(({ name }) => name === 'physics' || name === 'grabbable');
+          const mass = trait.config?.mass;
+          if (trait !== body) {
+            if (mass) this.emit(`${varName}RB.mass = ${mass}f;`);
+            continue;
+          }
           this.emit(`var ${varName}RB = ${varName}GO.AddComponent<Rigidbody>();`);
-          if (trait.config?.mass) this.emit(`${varName}RB.mass = ${trait.config.mass}f;`);
+          if (mass) this.emit(`${varName}RB.mass = ${mass}f;`);
+          if (placed(clips)) this.emit(`${varName}RB.isKinematic = true;`);
         } else if (trait.name === 'portal') {
           this.emit(
             `// Portal: "${trait.config?.destination}" — implement via SceneManager.LoadScene()`
@@ -761,10 +960,20 @@ export class UnityCompiler extends CompilerBase {
     }
 
     // Children
-    if (obj.children) {
-      for (const child of obj.children) {
-        this.compileObject(child, `${varName}GO.transform`);
+    if (obj.children?.length) {
+      let holder = `${varName}GO.transform`;
+      const own = sizeToTakeBack((!isText && size) || scale, this.findObjProp(obj, 'scale_parts'));
+      if (own) {
+        // A part keeps its own size (SceneParts.ts).
+        const name = `${this.escapeStringValue(obj.name as string, 'CSharp')} parts`;
+        this.emit(`var ${varName}Parts = new GameObject("${name}");`);
+        this.emit(`${varName}Parts.transform.SetParent(${holder}, false);`);
+        this.emit(
+          `${varName}Parts.transform.localScale = new Vector3(${own.map((n) => `1f / ${n}f`).join(', ')});`
+        );
+        holder = `${varName}Parts.transform`;
       }
+      for (const child of obj.children) this.compileObject(child, holder);
     }
 
     this.emit('');
@@ -776,13 +985,22 @@ export class UnityCompiler extends CompilerBase {
     this.emit(
       `var ${varName}GO = new GameObject("${this.escapeStringValue(group.name as string, 'CSharp')}");`
     );
-    this.emit(`${varName}GO.transform.SetParent(${parentVar});`);
+    this.emit(`${varName}GO.transform.SetParent(${parentVar}, false);`);
 
     for (const prop of group.properties) {
       if (prop.key === 'position' && Array.isArray(prop.value)) {
         this.emit(`${varName}GO.transform.localPosition = ${this.toVector3(prop.value)};`);
+      } else if (prop.key === 'rotation' && Array.isArray(prop.value)) {
+        this.emitTurn(`${varName}GO`, prop.value);
+      } else if (prop.key === 'scale' && prop.value) {
+        this.emit(`${varName}GO.transform.localScale = ${this.toVector3(prop.value)};`);
       }
     }
+    const { properties, name } = group;
+    const moves = readMoves({ properties });
+    const rest = restOf(properties, this.findProp(properties, 'scale'));
+    if (moves)
+      this.emitClips(`${varName}GO`, '', engineClips({ of: group, name, moves, rest }), rest);
 
     for (const obj of group.objects) {
       this.compileObject(obj, `${varName}GO.transform`);
@@ -803,7 +1021,7 @@ export class UnityCompiler extends CompilerBase {
     this.emit(
       `var ${varName}GO = new GameObject("${this.escapeStringValue(audio.name as string, 'CSharp')}");`
     );
-    this.emit(`${varName}GO.transform.SetParent(transform);`);
+    this.emit(`${varName}GO.transform.SetParent(transform, false);`);
     this.emit(`var ${varName}AS = ${varName}GO.AddComponent<AudioSource>();`);
 
     for (const prop of audio.properties) {
@@ -831,7 +1049,7 @@ export class UnityCompiler extends CompilerBase {
     this.emit(
       `var ${varName}GO = new GameObject("${this.escapeStringValue(zone.name as string, 'CSharp')}");`
     );
-    this.emit(`${varName}GO.transform.SetParent(transform);`);
+    this.emit(`${varName}GO.transform.SetParent(transform, false);`);
 
     for (const prop of zone.properties) {
       if (prop.key === 'position' && Array.isArray(prop.value)) {
@@ -930,7 +1148,7 @@ export class UnityCompiler extends CompilerBase {
     this.emit('// === UI Setup ===');
     this.emit('// Create Canvas for HUD overlay');
     this.emit('var canvasGO = new GameObject("HoloUI");');
-    this.emit('canvasGO.transform.SetParent(transform);');
+    this.emit('canvasGO.transform.SetParent(transform, false);');
     this.emit('var canvas = canvasGO.AddComponent<Canvas>();');
     this.emit('canvas.renderMode = RenderMode.ScreenSpaceOverlay;');
     this.emit('canvasGO.AddComponent<CanvasScaler>();');
@@ -946,12 +1164,13 @@ export class UnityCompiler extends CompilerBase {
       this.emit(
         `var ${varName}GO = new GameObject("${this.escapeStringValue(el.name as string, 'CSharp')}");`
       );
-      this.emit(`${varName}GO.transform.SetParent(canvasGO.transform);`);
+      this.emit(`${varName}GO.transform.SetParent(canvasGO.transform, false);`);
 
       if (elType === 'text') {
         this.emit(`var ${varName}Text = ${varName}GO.AddComponent<Text>();`);
         const text = el.properties.find((p) => p.key === 'text')?.value;
-        if (text) this.emit(`${varName}Text.text = "${text}";`);
+        if (text)
+          this.emit(`${varName}Text.text = "${this.escapeStringValue(String(text), 'CSharp')}";`);
       } else if (elType === 'progress') {
         this.emit(`var ${varName}Slider = ${varName}GO.AddComponent<Slider>();`);
       }
@@ -966,7 +1185,127 @@ export class UnityCompiler extends CompilerBase {
   }
 
   private sanitizeName(name: string): string {
-    return name.replace(/[^a-zA-Z0-9_]/g, '_');
+    // A name there cannot begin with a digit.
+    return name.replace(/[^a-zA-Z0-9_]/g, '_').replace(/^\d/, '_$&');
+  }
+
+  /** Puts a shape of these triangles where the cube was. The cube's collider stays around it. */
+  private emitTriangles(varName: string, { positions, normals, indices }: GeometryData): void {
+    const threes = (numbers: Float32Array) =>
+      Array.from({ length: numbers.length / 3 }, (_, i) => {
+        const three = Array.from(
+          numbers.subarray(i * 3, i * 3 + 3),
+          (n) => `${Number(n.toFixed(5)) + 0}f`
+        );
+        return `new Vector3(${three.join(', ')})`;
+      }).join(', ');
+    this.emit(`var ${varName}Mesh = new Mesh();`);
+    this.emit(`${varName}Mesh.vertices = new Vector3[] { ${threes(positions)} };`);
+    this.emit(`${varName}Mesh.normals = new Vector3[] { ${threes(normals)} };`);
+    this.emit(`${varName}Mesh.triangles = new int[] { ${indices.join(', ')} };`);
+    this.emit(`${varName}Mesh.RecalculateBounds();`);
+    this.emit(`${varName}GO.GetComponent<MeshFilter>().mesh = ${varName}Mesh;`);
+  }
+
+  /** Whether anything written so far moves, and the class needs what plays it. */
+  private somethingMoves = false;
+
+  /** How a thing moves. `paint` is the material or the text that its looks are in, if any. */
+  private emitClips(go: string, paint: string, clips: EngineClip[], rest: Rest): void {
+    const isText = paint.endsWith('TM');
+    const list = (values: number[]) => values.map((n) => `${Number(n.toFixed(6)) + 0}f`).join(', ');
+    if (paint && !isText) {
+      if (seenThrough(clips)) {
+        this.emit(`HoloSeeThrough(${paint});`);
+        if (rest.opacity) this.emit(`HoloSeen(${paint}, ${list(rest.opacity)});`);
+      }
+      if (clips.some(({ lines }) => lines.some(({ what }) => what === 'glow'))) {
+        const color = (rest.emissive ?? [0, 0, 0]).map(screenNumber);
+        const strength = rest.emissiveIntensity ?? [1];
+        this.emit(`${paint}.EnableKeyword("_EMISSION");`);
+        this.emit(
+          `${paint}.SetColor("_EmissionColor", new Color(${list(color)}) * ${list(strength)});`
+        );
+      }
+    }
+    const sets: Record<EngineLine, string> = {
+      position: `${go}.transform.localPosition = new Vector3(v[0], v[1], v[2])`,
+      turn: `${go}.transform.localRotation = new Quaternion(v[0], v[1], v[2], v[3]).normalized`,
+      scale: `${go}.transform.localScale = new Vector3(v[0], v[1], v[2])`,
+      color: paint && `${paint}.color = new Color(v[0], v[1], v[2], v[3])`,
+      seen: isText
+        ? `${paint}.color = new Color(${paint}.color.r, ${paint}.color.g, ${paint}.color.b, v[0])`
+        : paint && `HoloSeen(${paint}, v[0])`,
+      glow:
+        paint && !isText
+          ? `${paint}.SetColor("_EmissionColor", new Color(v[0], v[1], v[2]) * v[3])`
+          : '',
+    };
+    for (const { name, seconds, starts, loops, lines } of clips) {
+      const seen = lines.filter(({ what }) => sets[what]);
+      if (!seen.length) continue;
+      this.somethingMoves = true;
+      this.emit(
+        `HoloMove(${go}, "${this.escapeStringValue(name, 'CSharp')}", ${list([seconds])}, ${loops}, ${starts},`
+      );
+      this.indentLevel++;
+      seen.forEach(({ what, track: { times, values } }, i) => {
+        // What writes the colour also writes how much is seen, so they are one kind.
+        const kind = what === 'seen' ? 'color' : what;
+        this.emit(`new HoloLine("${kind}", v => ${sets[what]},`);
+        this.emit(`  new float[] { ${list(times)} },`);
+        this.emit(`  new float[] { ${list(values.flat())} })${i < seen.length - 1 ? ',' : ');'}`);
+      });
+      this.indentLevel--;
+    }
+  }
+
+  /** What plays the clips. Some writes, such as that of a colour, are not in Unity's own clips. */
+  private emitPlayer(): void {
+    for (const line of PLAYER) {
+      if (line) this.emit(line);
+      else this.lines.push('');
+    }
+    this.lines.push('');
+  }
+
+  /** Unity's own angles turn about Z, then X, then Y, and HoloScript's about Z, then Y, then X. */
+  private emitTurn(go: string, turn: HoloValue): void {
+    if (!Array.isArray(turn) || turn.filter(Boolean).length < 2) {
+      this.emit(`${go}.transform.localEulerAngles = ${this.toVector3(turn)};`);
+      return;
+    }
+    const [x, y, z] = turn;
+    const steps = [`${x}f, 0f, 0f`, `0f, ${y}f, 0f`, `0f, 0f, ${z}f`];
+    this.emit(
+      `${go}.transform.localRotation = ${steps.map((step) => `Quaternion.Euler(${step})`).join(' * ')};`
+    );
+  }
+
+  /**
+   * What makes a shape of Unity's own one unit large and face the right way: its cylinder and
+   * capsule are two units high, its plane ten wide. The shape is then inside the thing, so that
+   * nothing else in the thing is fitted with it.
+   */
+  private fitOf(obj: HoloObjectDecl, primitive: string): string[] | undefined {
+    if (primitive === 'PrimitiveType.Cylinder' || primitive === 'PrimitiveType.Capsule') {
+      return ['localScale = new Vector3(1f, 0.5f, 1f)'];
+    }
+    if (primitive !== 'PrimitiveType.Plane') return undefined;
+    const prop = (key: string) => this.findObjProp(obj, key);
+    const [height, rotation, scale] = [
+      prop('height'),
+      prop('rotation'),
+      prop('size') || prop('scale'),
+    ];
+    const [wide, high] = [prop('width'), height].map((n) => (typeof n === 'number' ? n : 1) / 10);
+    // It lies and faces up. Tipped a quarter turn about x it stands and faces +z.
+    return [
+      `localScale = new Vector3(${wide}f, 1f, ${high}f)`,
+      ...(planeLiesFlat({ height, rotation, scale })
+        ? []
+        : ['localEulerAngles = new Vector3(90f, 0f, 0f)']),
+    ];
   }
 
   private toVector3(arr: HoloValue): string {
@@ -980,13 +1319,8 @@ export class UnityCompiler extends CompilerBase {
   }
 
   private toColor(value: HoloValue): string {
-    if (typeof value === 'string' && value.startsWith('#')) {
-      const hex = value.slice(1);
-      const r = parseInt(hex.substring(0, 2), 16) / 255;
-      const g = parseInt(hex.substring(2, 4), 16) / 255;
-      const b = parseInt(hex.substring(4, 6), 16) / 255;
-      return `new Color(${r.toFixed(3)}f, ${g.toFixed(3)}f, ${b.toFixed(3)}f)`;
-    }
+    const rgb = colorNumbers(value);
+    if (rgb) return `new Color(${rgb.map((n) => `${n.toFixed(3)}f`).join(', ')})`;
     return `Color.white`;
   }
 

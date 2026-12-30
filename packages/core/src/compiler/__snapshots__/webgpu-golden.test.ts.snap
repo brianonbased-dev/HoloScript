@@ -81,6 +81,10 @@ function generatePlaneVertices(width, depth) {
   const x = width / 2, z = depth / 2;
   return new Float32Array([-x,0,-z,0,1,0, x,0,z,0,1,0, x,0,-z,0,1,0, -x,0,-z,0,1,0, -x,0,z,0,1,0, x,0,z,0,1,0]);
 }
+function generateStandingPlaneVertices(width, height) {
+  const x = width / 2, y = height / 2;
+  return new Float32Array([-x,-y,0,0,0,1, x,-y,0,0,0,1, x,y,0,0,0,1, -x,-y,0,0,0,1, x,y,0,0,0,1, -x,y,0,0,0,1]);
+}
 function generateSphereVertices(radius, lat, lon) {
   const rings = Math.max(3, lat | 0), segs = Math.max(3, lon | 0); const out = [];
   const P = (ri, si) => {
