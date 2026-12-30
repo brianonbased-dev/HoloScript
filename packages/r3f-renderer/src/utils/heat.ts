@@ -19,7 +19,10 @@
  * drawn over it. Below that it dries up in real life too, by how damp the air is, and here it does not.
  *
  * Wood gets black from 250 °C and burns from 350 °C: some goes from every side, it keeps itself hot, and
- * its flames heat what stands in them. In real life one thick log by itself soon goes out. Here it does not.
+ * its flames heat what stands in them. Its side has a warmth of its own, apart from its middle: so it
+ * catches in a minute, and one thick log that is cold inside goes out unless others beside it burn too.
+ *
+ * What is hot, and still more what burns, also warms what is near and does not touch it. Nothing gives shade.
  */
 import { Box3, Color, CylinderGeometry, Group, Mesh, Vector3, type MeshPhysicalMaterial, type Object3D } from 'three';
 import { FLAME, highOf, Puffs, STEAM } from './steam';
@@ -49,12 +52,13 @@ export interface Warmth {
   melts?: Turns & { density: number; solid: number; boils?: Turns & { holds: number } };
   /** For a liquid: the same, of its boiling. */
   boils?: Turns & { solid: number };
-  /** From how many °C it burns, and the metres that go from every side in a second. */
-  burns?: Burns;
+  /** From how many °C it burns, the metres that go from every side in a second, and the watts a square metre then sends out. */
+  burns?: Burns & { sends: number };
 }
 interface Burns {
   at: number;
   eats: number;
+  gives: number;
 }
 
 /** As the compiler sends it, from its table of materials. */
@@ -86,6 +90,14 @@ const FIRE = 800;
 const IN_FIRE = 50;
 /** Watts that its own flames give back to a square metre of what burns. A guess: small wood has to stay alight. */
 const FEEDS = 12_000;
+/** Of the heat of a fire this much goes out as light. Measured: 0.17 to 0.32, by what burns. */
+const RADIATES = 0.25;
+/** How thick the side is that has a warmth of its own, in metres. */
+const SKIN = 0.0015;
+/** Heat is moved on in steps no longer than this where something can burn, in the scene's seconds. */
+const STEP = 10;
+/** What sends out less than this does not matter to what is near: watts a square metre. */
+const SHINES = 100;
 /** Wood begins to get black this far below where it burns. */
 const CHARS = 100;
 const BLACK = 0.02;
@@ -119,7 +131,7 @@ export function warmthOf(props: Record<string, unknown>): Warmth {
       },
     }),
     ...(boils && { boils: { at: boils.at, takes: boils.takes, solid } }),
-    ...(burns && Number.isFinite(burns.at) && burns.eats! > 0 && { burns: burns as Burns }),
+    ...(burns && Number.isFinite(burns.at) && burns.eats! > 0 && burns.gives! > 0 && { burns: { ...(burns as Burns), sends: RADIATES * burns.eats! * solid * burns.gives! } }),
   };
 }
 
@@ -166,7 +178,9 @@ interface Warm extends Warmth {
   boiling: number;
   /** Something of it boiled just now. */
   steams: boolean;
-  /** The hottest it has been, for how black it is. Then its own colour, and what it was given here. */
+  /** The side of what can burn, where it is not as warm as the middle, which `now` is of. */
+  skin?: Pick<Warm, 'now' | 'takes'>;
+  /** The hottest its side has been, for how black it is. Then its own colour, and what it was given here. */
   hottest: number;
   hue?: Color;
   charred?: Color;
@@ -210,7 +224,8 @@ function peel(mesh: Mesh, share: number, foot: Vector3): void {
   mesh.position.copy(mesh.parent!.worldToLocal(mesh.getWorldPosition(new Vector3()).sub(now).add(foot)));
   mesh.updateWorldMatrix(false, true);
 }
-const isBurning = ({ burns, left, now }: Warm) => !!burns && left > 0 && now >= burns.at;
+const outside = (one: Warm) => (one.skin ?? one) as Warm;
+const isBurning = (one: Warm) => !!one.burns && one.left > 0 && outside(one).now >= one.burns.at;
 const poseOf = ({ position, scale }: Object3D) => ({ position: position.clone(), scale: scale.clone() });
 /** What a thing itself does when it is hot enough: it melts, or as a liquid it boils. */
 const turnOf = ({ melts, boils }: Warmth) => melts ?? boils;
@@ -247,6 +262,29 @@ function inFlames({ box: { min, max }, side }: Warm, { box }: Warm): number {
   return over + share * share * Math.max(0, side - over);
 }
 
+/** As light, what goes out from a square metre at that warmth and does not come back from air at the other. */
+const lightFrom = (degrees: number, air: number) => SENDS * ((degrees - COLDEST) ** 4 - (air - COLDEST) ** 4);
+
+/** The square metres of `from` whose light `to` gets: by how wide it looks from there, and never more than from half round it. */
+function seenBy(from: Warm, to: Warm): number {
+  const looks = to.side / 4;
+  const share = looks / (4 * Math.PI * from.turned.center.distanceToSquared(to.turned.center) + looks);
+  return Math.min(share * from.side, from.side / 2, to.side / 2);
+}
+
+/** The watts that a square metre of it sends out as light. A flame that is said to be of nothing sends none here. */
+const sendsOf = (one: Warm, air: Air) => (isBurning(one) ? one.burns!.sends : one.glows ? lightFrom(outside(one).now, air.temperature) : 0);
+
+/** What gets that light, and from how many square metres. All of them together get no more than there is. */
+function shinesOn(from: Warm, all: Warm[], touch: { a: Warm; b: Warm }[], air: Air): { from: Warm; to: Warm; area: number }[] {
+  if (sendsOf(from, air) < SHINES) return [];
+  // What it touches evens out with it, and for metal and ice that is nearly all. Only what burns lights that too.
+  const touched = isBurning(from) ? [] : touch.flatMap(({ a, b }) => (a === from ? [b] : b === from ? [a] : []));
+  const gets = all.filter((to) => to !== from && !touched.includes(to)).map((to) => ({ from, to, area: seenBy(from, to) }));
+  const most = Math.min(1, from.side / gets.reduce((sum, { area }) => sum + area, 1e-12));
+  return gets.map((one) => ({ ...one, area: one.area * most }));
+}
+
 export class Heat {
   /** What has melted. Goes beside the scene, which is never added to. */
   readonly group = new Group();
@@ -269,16 +307,12 @@ export class Heat {
     if (!any) return this.stop();
     const all = this.meet(root, air);
     for (const one of all) one.steams = false;
-    all.forEach((a, i) => all.slice(i + 1).forEach((b) => touching(a, b) && this.even(a, b, passes(a, b) * time)));
-    const fires = all.filter(isBurning);
-    for (const fire of fires) for (const one of all) if (one !== fire) this.even(one, { now: FIRE, stays: true } as Warm, IN_FIRE * inFlames(one, fire) * time);
+    const touch = all.flatMap((a, i) => all.slice(i + 1).filter((b) => touching(a, b)).map((b) => ({ a, b, each: passes(a, b) })));
+    // One step does for what only warms and cools. A side heats and cools too fast for that.
+    const steps = all.some(({ skin }) => skin) ? Math.min(Math.ceil(time / STEP), 100) : 1;
+    const shines = all.flatMap((from) => shinesOn(from, all, touch, air));
+    for (let i = 0; i < steps; i++) this.pass(all, touch, shines, time / steps, air);
     for (const one of all) {
-      const kelvin = [one.now, air.temperature].map((degrees) => degrees - COLDEST);
-      const light = SENDS * (kelvin[0] ** 2 + kelvin[1] ** 2) * (kelvin[0] + kelvin[1]);
-      // Its own flames make it as if the air were warmer.
-      const own = isBurning(one) ? FEEDS / (STILL_AIR + light) : 0;
-      if (own) this.burn(one, time);
-      this.even(one, { now: air.temperature + own, stays: true } as Warm, (STILL_AIR + light) * one.side * time);
       this.melt(one, root, all);
       this.dryUp(one);
       this.show(one);
@@ -287,9 +321,36 @@ export class Heat {
     this.steam.over(all.filter(({ steams, left, boils, pool }) => steams && (boils ? left : pool)).map(({ pool, mesh }) => pool ?? mesh), this.group);
   }
 
-  /** How warm it is now, in °C. */
+  /** `time` of the scene's seconds, in which nothing moves. */
+  private pass(all: Warm[], touch: { a: Warm; b: Warm; each: number }[], shines: { from: Warm; to: Warm; area: number }[], time: number, air: Air): void {
+    for (const { a, b, each } of touch) this.even(a, b, each * time);
+    // In watts. It counts below as warmer air does, so that a last thin splinter does not get hotter than the fire.
+    const lit = new Map<Warm, number>();
+    for (const { from, to, area } of shines) lit.set(to, (lit.get(to) ?? 0) + Math.max(0, sendsOf(from, air)) * area);
+    const fires = all.filter(isBurning);
+    for (const fire of fires) for (const one of all) if (one !== fire) this.even(outside(one), { now: FIRE, stays: true } as Warm, IN_FIRE * inFlames(one, fire) * time);
+    for (const one of all) {
+      const out = outside(one);
+      const kelvin = [out.now, air.temperature].map((degrees) => degrees - COLDEST);
+      const light = SENDS * (kelvin[0] ** 2 + kelvin[1] ** 2) * (kelvin[0] + kelvin[1]);
+      // Its own flames, and the light of what is near, make it as if the air were warmer.
+      const burning = isBurning(one);
+      if (burning) this.burn(one, time);
+      const own = one.side ? ((burning ? FEEDS : 0) + (lit.get(one) ?? 0) / one.side) / (STILL_AIR + light) : 0;
+      this.even(out, { now: air.temperature + own, stays: true } as Warm, (STILL_AIR + light) * one.side * time);
+      if (one.skin && one.left) this.even(out, one, ((2 * one.conductivity * one.side) / one.whole / one.left) * one.side * time);
+    }
+  }
+
+  /** How warm it is now, in °C: in the middle, for what can burn. */
   of(mesh: Object3D): number | undefined {
     return this.things.get(mesh as Mesh)?.now;
+  }
+
+  /** How warm its side is. */
+  side(mesh: Object3D): number | undefined {
+    const one = this.things.get(mesh as Mesh);
+    return one && outside(one).now;
   }
 
   /** How much of it has not melted, 1 to 0. */
@@ -465,10 +526,12 @@ export class Heat {
       const pool = shape !== mesh && warmth.melts?.boils;
       const takes = Math.max(room * (pool ? pool.holds : warmth.holds), 1e-6);
       const boiling = pool ? room * warmth.melts!.density * pool.takes : 0;
+      const skins = warmth.burns && !warmth.stays ? Math.min(side * SKIN, room / 2) * warmth.holds : 0;
+      const skin = skins ? { now: one?.said === said ? (one.skin?.now ?? now) : now, takes: skins } : undefined;
       const turn = turnOf(warmth);
       const before = one?.said === said && one.left < 1 ? one : { left: 1, drawn: 1, melting: room * (turn?.solid ?? 0) * (turn?.takes ?? 0) };
       const radius = geometry.type === 'SphereGeometry' ? turned.halfSize.toArray() : [0, 1];
-      one = { ...one, ...warmth, left: before.left, drawn: before.drawn, melting: before.melting, wet: 1, boiling, steams: false, hottest: one?.said === said ? one.hottest : COLDEST, whole, mesh, said, size, now, takes, side, box, turned, ball: Math.max(...radius) - Math.min(...radius) < 1e-3 ? radius[0] : 0 };
+      one = { ...one, ...warmth, left: before.left, drawn: before.drawn, melting: before.melting, wet: 1, boiling, steams: false, hottest: one?.said === said ? one.hottest : COLDEST, whole, mesh, said, size, now, skin, takes: takes - skins, side, box, turned, ball: Math.max(...radius) - Math.min(...radius) < 1e-3 ? radius[0] : 0 };
       this.things.set(mesh, one);
       this.warm(one, 0); // said to be warmer than it can be, it has begun to melt
     }
@@ -497,7 +560,7 @@ export class Heat {
   /** What was hot enough to char stays black when it has cooled. */
   private blacken(one: Warm): void {
     const { color, userData } = one.mesh.material as MeshPhysicalMaterial;
-    one.hottest = Math.max(one.hottest, one.now);
+    one.hottest = Math.max(one.hottest, outside(one).now);
     const black = one.burns ? between((one.hottest - one.burns.at) / CHARS + 1, 0, 1, 0) : 0;
     if (!black || !color) return;
     if (!one.charred?.equals(color)) one.hue = color.clone();
