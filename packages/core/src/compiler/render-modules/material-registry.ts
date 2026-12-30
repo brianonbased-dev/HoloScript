@@ -12,6 +12,16 @@
 // because resolution is target-agnostic, physics compilers, renderers and future
 // deformation/audio consumers resolve the SAME matter and translate it their own way.
 
+/** How a solid turns to liquid. */
+export interface Melts {
+  /** In °C. */
+  readonly at: number;
+  /** Joules that turn a kilo of it, once it is that warm. */
+  readonly takes: number;
+  /** Of the liquid, kg/m^3. */
+  readonly density: number;
+}
+
 export interface Material {
   /** Canonical material name. */
   readonly name: string;
@@ -28,6 +38,8 @@ export interface Material {
   readonly conductivity: number;
   /** Joules that warm a kilo of it by a degree. */
   readonly specificHeat: number;
+  /** What melts all at once, at one temperature. Absent for what does not, or where no good number is known. */
+  readonly melts?: Melts;
   /** Relative hardness 0..1 (Mohs-ish, normalized). */
   readonly hardness: number;
   // ── render ("paint the window") ──────────────────────────────────────────────
@@ -136,6 +148,7 @@ const MATERIALS: Record<string, Material> = {
     youngsModulus: 9.0e9,
     conductivity: 2.2,
     specificHeat: 2050,
+    melts: { at: 0, takes: 334_000, density: 1000 },
     hardness: 0.4,
     albedo: [0.78, 0.86, 0.92],
     roughness: 0.14,
@@ -178,6 +191,7 @@ const MATERIALS: Record<string, Material> = {
     youngsModulus: 7.8e10,
     conductivity: 318,
     specificHeat: 129,
+    melts: { at: 1064, takes: 64_000, density: 17_300 },
     hardness: 0.4,
     albedo: [1.0, 0.77, 0.34],
     roughness: 0.3,
@@ -192,6 +206,7 @@ const MATERIALS: Record<string, Material> = {
     youngsModulus: 1.2e11,
     conductivity: 385,
     specificHeat: 385,
+    melts: { at: 1085, takes: 206_000, density: 8020 },
     hardness: 0.5,
     albedo: [0.95, 0.64, 0.54],
     roughness: 0.4,

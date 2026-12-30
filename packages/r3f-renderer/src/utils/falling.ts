@@ -42,6 +42,8 @@ interface Thing {
   /** When either changes, the scene moved, reshaped or reset the thing: it starts again from there. */
   key: string;
   where: number[];
+  /** How much of it, and of each part, has not melted (heat.ts). */
+  left: string;
   ids: string[];
   body: DrawnBody;
   /** For what falls: the group that holds it, where it began, and how it has turned since. */
@@ -226,11 +228,18 @@ export class Falling {
       const home = holder ? holder.matrixWorld.clone().invert() : new Matrix4();
       const where = all.flatMap((each) => (each !== mesh && movesItself(each) ? [] : home.clone().multiply(each.matrixWorld).elements));
       const key = [...all.map(({ geometry }) => geometry.uuid), falls, one.mass, one.friction, one.bounce, one.density].join();
+      const left = all.map(({ userData }) => userData.left ?? 1).join();
       const had = this.things.get(mesh);
-      if (had?.key === key && had.where.every((n, i) => Math.abs(n - where[i]) < 1e-5)) continue;
-      if (had) this.forget(had);
-      if (!had || !movesItself(mesh)) same = false;
-      this.things.set(mesh, this.make(one, holder, key, where));
+      // It got smaller where it is, and goes on from there.
+      const melted = had?.key === key && had.left !== left;
+      if (!melted && had?.key === key && had.where.every((n, i) => Math.abs(n - where[i]) < 1e-5)) continue;
+      const speed = melted && !had.gone && this.world.getBody(had.ids[0])!.linearVelocity;
+      if (melted) had.ids.forEach((id) => this.world.removeBody(id));
+      else if (had) this.forget(had);
+      if (!melted && (!had || !movesItself(mesh))) same = false;
+      const now = { ...this.make(one, holder, key, where), left };
+      this.things.set(mesh, now);
+      if (speed && holder) this.world.setLinearVelocity(now.ids[0], speed as IVector3);
       changed = true;
     }
     for (const [mesh, thing] of this.things) {
@@ -271,7 +280,7 @@ export class Falling {
     });
   }
 
-  private make(one: DrawnBody, holder: Object3D | null, key: string, where: number[]): Thing {
+  private make(one: DrawnBody, holder: Object3D | null, key: string, where: number[]): Omit<Thing, 'left'> {
     one.mesh.updateWorldMatrix(true, false);
     const shapes = shapesOf(one, one.mesh.matrixWorld);
     const all = cornersOf(one.mesh.geometry, one.mesh.matrixWorld, false)[0];
