@@ -1,7 +1,6 @@
 /** What docs/language/reference-hsplus-pipeline.md says a pipeline may say, and was dropped. */
 import { describe, expect, it } from 'vitest';
 import { parsePipeline } from '../PipelineParser';
-import { compilePipelineSourceToNode } from '../PipelineCompiler';
 
 const read = (stages: string, own = '') =>
   parsePipeline(
@@ -97,19 +96,14 @@ describe('a pipeline is read as documented', () => {
     ]);
   });
 
-  it('finds that name in a record, whole or in parts', async () => {
-    const { code } = compilePipelineSourceToNode(
-      'pipeline "X" {\n  source A {\n    type: "list"\n  }\n  validate V {\n    a.b : required\n  }\n  sink B {\n    type: "stdout"\n  }\n}'
+  it('reads a joined text, a list and a place in a list on the left of an arrow', () => {
+    const { transforms } = read(
+      '  transform T {\n    a.id + "-" + b.id -> c.id\n    [790, 797] -> d\n    r[0].x[1] -> e\n    [790, x] -> f\n  }'
     );
-    const line = code!
-      .split('\n')
-      .find((text) => text.includes('== null) {') && text.includes('a.b'))!;
-    const missing = new Function('r', `return ${line.trim().slice(3, -2).trim()}`);
-    expect([{ 'a.b': 1 }, { a: { b: 1 } }, { a: {} }, {}].map((r) => missing(r))).toEqual([
-      false,
-      false,
-      true,
-      true,
+    expect(transforms[0].mappings!.map(({ from }) => from)).toEqual([
+      'a.id + "-" + b.id',
+      '[790, 797]',
+      'r[0].x[1]',
     ]);
   });
 });

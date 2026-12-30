@@ -2,7 +2,7 @@
  * Tests for the `sink type: "holo"` primitive and the `params {}` block.
  *
  * These were added 2026-04-17 to support the drug-discovery flagship pipeline
- * (examples/pipelines/drug-discovery-flagship.hs). Both had TS interface slots
+ * (examples/pipelines/drug-discovery-flagship.hsplus). Both had TS interface slots
  * but no parser/compiler wiring until this change.
  *
  * If one of these tests fails, check:

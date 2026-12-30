@@ -31,8 +31,8 @@ describe('a pipeline of which a part would be lost', () => {
     ['a stage in quotes', 'source "Q" {\n  type: "list"\n}\n', '8: This source is not read'],
     [
       'a mapping it cannot read',
-      'transform T {\n  a -> b\n  a[0].c -> d\n}\n',
-      '10: "a[0].c -> d" is not read',
+      'transform T {\n  a -> b\n  a[x].c -> d\n}\n',
+      '10: "a[x].c -> d" is not read',
     ],
     [
       'a rule for no name',
@@ -90,18 +90,24 @@ describe('a pipeline of which a part would be lost', () => {
     ]);
   });
 
+  it('does not take a scene in a text for one in the pipeline', () => {
+    const template = 'template: |\n    object "A" {\n    }\n    zone "B" {\n    }\n';
+    expect(said(pipeline(`sink H {\n  type: "holo"\n  ${template}}\n`))).toEqual([]);
+    expect(said(pipeline('object A {\n}\n')).join()).toContain("'object' is not valid");
+  });
+
   it('leaves a pipeline that draws alone', () => {
     const dir = new URL('examples/hololand/render-pipelines/', root);
     for (const name of readdirSync(dir).filter((file) => file.endsWith('.holo')))
       expect(said(readFileSync(new URL(name, dir), 'utf8'), 'holo'), name).toEqual([]);
   });
 
-  it('reads all of our example pipelines but one, which maps from inside a list', () => {
+  it('reads all of our example pipelines', () => {
     const dir = new URL('examples/pipelines/', root);
     const refused = readdirSync(dir).filter(
-      (name) => /\.hs(plus)?$/.test(name) && said(readFileSync(new URL(name, dir), 'utf8')).length
+      (name) => name.endsWith('.hsplus') && said(readFileSync(new URL(name, dir), 'utf8')).length
     );
-    expect(refused.map((name) => name.split('.')[0])).toEqual(['drug-discovery-flagship']);
+    expect(refused).toEqual([]);
   });
 });
 

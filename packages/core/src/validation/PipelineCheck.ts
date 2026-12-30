@@ -8,6 +8,7 @@
  */
 
 import { endOfText, parsePipeline } from '../parser/PipelineParser';
+import { readMapping } from '../parser/PipelineMapping';
 import { lostAfter } from '../parser/lostAfterNumber';
 
 export interface PipelineFinding {
@@ -33,18 +34,14 @@ const PIPELINE = /pipeline\s+(?:\w+|"[^"\n]+"|'[^'\n]+')\s*\{/y;
 const BLOCK = /(\w+)(?:[ \t]+(\w+|"[^"\n]*"|'[^'\n]*'))?\s*\{/y;
 const PROPERTY = /(\w+)[ \t]*:/y;
 const NEXT_PROPERTY = /\s\w+\s*:/y;
-const PATH = String.raw`[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*(?:\[\])?`;
 /** A mapping, and not a setting whose value has an arrow in it. */
-const MAPS = /^[^"'`{:]*->/;
+const MAPS = /^(?!\w+[ \t]*:)[^{]*->/;
 /** The statements that are no settings, and how to write them. */
-const FORMS: Record<string, [RegExp, string]> = {
-  transform: [
-    new RegExp(String.raw`^${PATH}\s*->\s*${PATH}(?:\s*:\s*[^]+)?$`),
-    'Write: old.name -> new_name, with : trim() after it if it changes.',
-  ],
-  validate: [/^\w+(?:\.\w+)*\s*:\s*.+$/, 'Write: name : required, string.'],
+const FORMS: Record<string, [(said: string) => unknown, string]> = {
+  transform: [readMapping, 'Write: old.name -> new_name, with : trim() after it if it changes.'],
+  validate: [(said) => /^\w+(?:\.\w+)*\s*:\s*.+$/.test(said), 'Write: name : required, string.'],
   branch: [
-    /^(?:when\s+.+?|default)\s*->\s*sink\s+(\w+)$/,
+    (said) => /^(?:when\s+.+?|default)\s*->\s*sink\s+\w+$/.test(said),
     'Write: when price > 10 -> sink Name, or default -> sink Name.',
   ],
 };
@@ -227,10 +224,10 @@ export function checkPipeline(source: string): PipelineFinding[] {
         const end = statementEnd(at);
         if (end < 0) return -1;
         const said = text.slice(at, end).trim();
-        const [form, hint] = FORMS[kind];
-        const read = form.exec(said);
-        if (!read) say(at, `"${said}" is not read`, hint);
-        else if (kind === 'branch' && !sinks.has(read[1])) say(at, `There is no sink "${read[1]}"`);
+        const [read, hint] = FORMS[kind];
+        const last = /\w+$/.exec(said)?.[0] ?? '';
+        if (!read(said)) say(at, `"${said}" is not read`, hint);
+        else if (kind === 'branch' && !sinks.has(last)) say(at, `There is no sink "${last}"`);
         at = end;
         continue;
       }

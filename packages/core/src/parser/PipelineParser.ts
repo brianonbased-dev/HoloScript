@@ -9,6 +9,8 @@
  * @module PipelineParser
  */
 
+import { readMapping } from './PipelineMapping';
+
 // =============================================================================
 // TYPES
 // =============================================================================
@@ -415,6 +417,16 @@ export function endOfText(content: string, key: number, start: number): number {
   return content.length;
 }
 
+/** The content without its `key: |` texts, which are for the output and not for the reader. */
+function withoutTexts(content: string): string {
+  let rest = content;
+  for (const { 0: line, index } of [...content.matchAll(/^[ \t]*\w+\s*:\s*\|.*$/gm)].reverse())
+    rest =
+      rest.slice(0, index) +
+      rest.slice(endOfText(content, index + line.length, index + line.length));
+  return rest;
+}
+
 /** The properties of a block, each whole: a value in brackets, or a condition, may take lines. */
 function splitPropertyLines(content: string): string[] {
   const lines: string[] = [];
@@ -591,25 +603,18 @@ function setting(
 function parseFieldMappings(content: string): FieldMapping[] {
   const mappings: FieldMapping[] = [];
   const lines = splitOutside(content, '\n');
-  const pathPattern = '[A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*(?:\\[\\])?';
 
   for (const line of lines) {
     const trimmed = line.trim();
     if (!trimmed || trimmed.startsWith('//')) continue;
 
-    // Match: old_name -> new_name : func1() : func2()
-    // Paths may use dotted fields and one array unwrap suffix, e.g. entries[] -> entry.
-    const mapMatch = trimmed.match(
-      new RegExp(`^(${pathPattern})\\s*->\\s*(${pathPattern})(?:\\s*:\\s*([^]+))?$`)
-    );
-    if (mapMatch) {
-      const transforms = splitOutside(mapMatch[3] ?? '', ':');
+    const mapping = readMapping(trimmed);
+    if (mapping)
       mappings.push({
-        from: mapMatch[1],
-        to: mapMatch[2],
-        transforms,
+        from: mapping.from,
+        to: mapping.to,
+        transforms: splitOutside(mapping.changes, ':'),
       });
-    }
   }
 
   return mappings;
@@ -755,13 +760,10 @@ function parsePipelineContent(
   // Templates inside sinks (e.g. sink type: "holo", template: "composition X { ... }")
   // are user-provided output payloads, not pipeline keywords, so they must not
   // trigger the .holo/.hsplus-keyword errors.
-  const contentForKeywordCheck = content
+  const contentForKeywordCheck = withoutTexts(content)
     .replace(/"(?:\\.|[^"\\])*"/g, '""')
     .replace(/'(?:\\.|[^'\\])*'/g, "''")
-    .replace(/`(?:\\.|[^`\\])*`/g, '``')
-    // Strip heredoc-style template values (template: | ... multi-line ...)
-    // Best-effort: drop from `template: |` to the next `\n  }` or end of content.
-    .replace(/template:\s*\|[\s\S]*?(?=\n\s*\})/g, 'template: ""');
+    .replace(/`(?:\\.|[^`\\])*`/g, '``');
 
   for (const keyword of invalidKeywords) {
     if (new RegExp(`\\b${keyword}\\b`).test(contentForKeywordCheck)) {

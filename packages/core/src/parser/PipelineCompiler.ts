@@ -7,8 +7,10 @@
  * @module PipelineCompiler
  */
 
+import { MAPPING_RUNTIME_JS, mappingTerms } from './PipelineMapping';
 import { parsePipeline } from './PipelineParser';
 import type {
+  FieldMapping,
   Pipeline,
   PipelineSource,
   PipelineTransform,
@@ -259,8 +261,6 @@ function genSource(source: PipelineSource): string {
     lines.push(`if (Array.isArray(${source.name}_data)) records.push(...${source.name}_data);`);
     lines.push(`else records.push(${source.name}_data);`);
   } else if (source.type === 'filesystem') {
-    lines.push(`import { readdir, readFile } from 'node:fs/promises';`);
-    lines.push(`import { join, resolve } from 'node:path';`);
     lines.push(`const ${source.name}_dir = ${emitInterpolated(source.path || '.')};`);
     lines.push(`const ${source.name}_files = await readdir(${source.name}_dir);`);
     if (source.pattern) {
@@ -382,22 +382,27 @@ function genTransform(transform: PipelineTransform): string {
   lines.push(`// Transform: ${transform.name}`);
 
   if (transform.type === 'field_mapping' && transform.mappings) {
-    lines.push(`records = records.map((r) => {`);
-    lines.push(`  const out = { ...r };`);
-    for (const m of transform.mappings) {
-      if (m.transforms.length > 0) {
-        let expr = `r[${JSON.stringify(m.from)}]`;
-        for (const fn of m.transforms) {
-          expr = `applyTransform(${expr}, ${JSON.stringify(fn)})`;
-        }
-        lines.push(`  out[${JSON.stringify(m.to)}] = ${expr};`);
-      } else {
-        lines.push(`  out[${JSON.stringify(m.to)}] = r[${JSON.stringify(m.from)}];`);
+    const changed = (value: string, m: FieldMapping) =>
+      m.transforms.reduce((expr, fn) => `applyTransform(${expr}, ${JSON.stringify(fn)})`, value);
+    const one = transform.mappings.filter((m) => !m.from.endsWith('[]'));
+    for (const m of transform.mappings.filter((m) => m.from.endsWith('[]')))
+      lines.push(
+        `records = records.flatMap((r) => unwrapPathValues(r, ${JSON.stringify(m.from)}).map((value) => ({ ...r, ${JSON.stringify(m.to)}: ${changed('value', m)} })));`
+      );
+    if (one.length > 0) {
+      lines.push(`records = records.map((r) => {`);
+      lines.push(`  const out = { ...r };`);
+      // All old names go before a new one comes, which may be one of them.
+      for (const { from } of one) lines.push(`  delete out[${JSON.stringify(from)}];`);
+      for (const m of one) {
+        const value = /^\w+$/.test(m.from)
+          ? `r[${JSON.stringify(m.from)}]`
+          : `mappedValue(r, ${JSON.stringify(mappingTerms(m.from))})`;
+        lines.push(`  out[${JSON.stringify(m.to)}] = ${changed(value, m)};`);
       }
-      lines.push(`  delete out[${JSON.stringify(m.from)}];`);
+      lines.push(`  return out;`);
+      lines.push(`});`);
     }
-    lines.push(`  return out;`);
-    lines.push(`});`);
   } else if (transform.type === 'mcp') {
     const toolName = String(transform.tool || transform.name);
     const args = JSON.stringify(transform.args || {});
@@ -533,10 +538,9 @@ function genValidate(validate: PipelineValidate): string {
   for (const field of validate.fields) {
     const isRequired = field.rules.includes('required');
     if (isRequired) {
-      // A mapping writes `disease.id` as one name; a source may give it as an object in an object.
-      const whole = `r[${JSON.stringify(field.field)}]`;
-      const inner = field.field.split('.').map((part) => `?.[${JSON.stringify(part)}]`);
-      const value = inner.length > 1 ? `(${whole} ?? r${inner.join('')})` : whole;
+      const value = field.field.includes('.')
+        ? `getPathValue(r, ${JSON.stringify(field.field)})`
+        : `r[${JSON.stringify(field.field)}]`;
       lines.push(`  if (${value} == null) {`);
       lines.push(`    ${validate.name}_errors.push(\`Record \${i}: ${field.field} is required\`);`);
       lines.push(`    return false;`);
@@ -609,7 +613,6 @@ function genSink(sink: PipelineSink): string {
     }
   } else if (sink.type === 'filesystem') {
     const format = sink.format || 'json';
-    lines.push(`import { appendFile, writeFile } from 'node:fs/promises';`);
     if (format === 'jsonl') {
       lines.push(
         `const ${sink.name}_lines = records.map((r) => JSON.stringify(r)).join('\\n') + '\\n';`
@@ -683,10 +686,6 @@ function genSink(sink: PipelineSink): string {
     // against the last record in the pipeline. Writes the result to `sink.path`
     // and computes a SHA-256 hash of the content so downstream stages (e.g.
     // audit-log sinks) can reference `${output.hash}`.
-    lines.push(`import { writeFile } from 'node:fs/promises';`);
-    lines.push(`import { createHash } from 'node:crypto';`);
-    lines.push(`import { mkdir } from 'node:fs/promises';`);
-    lines.push(`import { dirname as ${sink.name}_dirname } from 'node:path';`);
     lines.push(``);
     // Use the final record (or the last one when multiple remain) as the
     // interpolation context. In practice a drug-discovery pipeline produces
@@ -719,7 +718,7 @@ function genSink(sink: PipelineSink): string {
     lines.push(`    }`);
     lines.push(`  );`);
     lines.push(`  const ${sink.name}_path = ${emitInterpolated(sink.path || '')};`);
-    lines.push(`  await mkdir(${sink.name}_dirname(${sink.name}_path), { recursive: true });`);
+    lines.push(`  await mkdir(dirname(${sink.name}_path), { recursive: true });`);
     lines.push(`  await writeFile(${sink.name}_path, ${sink.name}_holo);`);
     lines.push(
       `  const ${sink.name}_hash = createHash('sha256').update(${sink.name}_holo).digest('hex');`
@@ -794,6 +793,20 @@ function compilePipeline(pipeline: Pipeline): string {
   lines.push(`    default: return value;`);
   lines.push(`  }`);
   lines.push(`}`);
+  lines.push(``);
+
+  // An import stands at the top of a module. In `run`, where they were, the module does not load.
+  if (
+    [...pipeline.sources, ...pipeline.sinks].some(({ type }) => /^(filesystem|holo)$/.test(type))
+  ) {
+    for (const name of ['appendFile', 'mkdir', 'readdir', 'readFile', 'writeFile'])
+      lines.push(`import { ${name} } from 'node:fs/promises';`);
+    lines.push(`import { createHash } from 'node:crypto';`);
+    lines.push(`import { dirname, join } from 'node:path';`);
+    lines.push(``);
+  }
+
+  lines.push(MAPPING_RUNTIME_JS.trim());
   lines.push(``);
 
   if (hasMcpStage(pipeline)) {

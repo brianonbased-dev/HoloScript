@@ -23,7 +23,7 @@ The name misleads, and summaries of this project usually inherit the mistake. **
 | Often read as                  | Actually                                                                                                                                     |
 | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | a scripting language           | a general-purpose systems language with its own lexer, parsers, AST, type and trait system, VM, and compiler backends                        |
-| a hologram or 3D tool          | spatial output is one compile target among many — `.hs` pipelines and service compositions have no spatial surface at all                    |
+| a hologram or 3D tool          | spatial output is one compile target among many — pipelines and service compositions have no spatial surface at all                    |
 | a scene format or DSL          | a language with effects, constraints, and execution semantics; scenes are one thing it can describe, not the boundary of what it is          |
 | an AI that writes code for you | agents author HoloScript through MCP tools, but the compilers that turn it into artifacts are deterministic — a model never emits the output |
 | a wrapper over Unity or Unreal | engines are bridge targets; the same source also runs on HoloScript's own VM and sovereign runtimes without an external engine               |
@@ -34,7 +34,7 @@ The distinguishing claim is not that you can write code here. It is that **one s
 
 Verified against this source tree; see [What to verify live](#what-to-verify-live) for the live-verify commands:
 
-- **Three source formats**: `.hs` (declarative scenes/logic), `.hsplus` (fully typed programs), `.holo` (whole-system compositions and UI surfaces)
+- **Three source formats**: `.hs` (deterministic typed logic), `.hsplus` (fully typed programs), `.holo` (whole-system compositions and UI surfaces)
 - **Compiler backends** in `@holoscript/core` lowering one source to many targets. Each target carries a status label in [Compile target status](#compile-target-status) ([docs/compilers/](docs/compilers/))
 - **Semantic trait implementations** ([docs/traits/](docs/traits/))
 - **Full toolchain**: hand-built lexer/parsers/AST, LSP, formatter, linter, CLI, runtime, in-browser WASM parser, Python bindings
@@ -146,7 +146,8 @@ The example files are part of the pitch. They show how the three HoloScript form
 
 | Format    | Example                                                                                                                  | What it helps someone picture                                                                                                                                                                    |
 | --------- | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `.hs`     | [`examples/pipelines/inventory-sync.hs`](examples/pipelines/inventory-sync.hs)                                           | A scheduled POS inventory sync: source, transform, validate, and sink.                                                                                                                           |
+| `.hs`     | [`examples/three-surface-agent/policy.hs`](examples/three-surface-agent/policy.hs)                                       | A small decision that comes out the same every time: act on a signal, or do not.                                                                                                                 |
+| `.hsplus` | [`examples/pipelines/inventory-sync.hsplus`](examples/pipelines/inventory-sync.hsplus)                                   | A scheduled POS inventory sync: source, transform, validate, and sink.                                                                                                                           |
 | `.hsplus` | [`examples/three-format-showcase/smart-gallery.hsplus`](examples/three-format-showcase/smart-gallery.hsplus)             | A gallery that grows from objects into templates, state, interactions, and audio.                                                                                                                |
 | `.holo`   | [`examples/iot/holotwin-smart-farm.holo`](examples/iot/holotwin-smart-farm.holo)                                         | A smart farm dashboard where MQTT sensors drive a 3D digital twin.                                                                                                                               |
 | `.holo`   | [`examples/novel-use-cases/05-robot-training-metaverse.holo`](examples/novel-use-cases/05-robot-training-metaverse.holo) | Aspirational grammar (examples health matrix; parser fail). Not a working HoloScript example. Story only: a robot training arena that links simulation, agents, feedback, and ROS-style targets. |
@@ -326,8 +327,8 @@ cd HoloScript && pnpm install && pnpm build && pnpm test
 
 | Extension | Purpose                                          | Examples                                                                                                      |
 | --------- | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
-| `.hs`     | Data pipelines, ETL, transforms                  | Compiles to Node.js, JSON. Source → transform → sink workflows                                                |
-| `.hsplus` | TypeScript-like semantic components and behavior | Services, UI, simulation, devices, rendering, economics, tooling, traits, state machines, effects, and agents |
+| `.hs`     | Deterministic typed logic and policy             | Functions and rules that must come out the same every run                                                     |
+| `.hsplus` | TypeScript-like semantic components and behavior | Pipelines, services, UI, simulation, devices, rendering, economics, tooling, traits, state machines, effects, and agents |
 | `.holo`   | Compositions, scenes, dashboards                 | Cross-platform AI-generated. Runtime interprets directly                                                      |
 
 TypeScript is the last resort — for parsers, CLI, adapters, infrastructure. If you're writing `.ts` for business logic, you're doing it wrong.

@@ -2048,7 +2048,7 @@ async function main(): Promise<void> {
         const { compilePipelineSourceToNode } = await import('@holoscript/core/compiler/index');
         if (!isPipelineSource(content)) {
           console.error(
-            '\x1b[31mError: --target node currently expects a pipeline .hs source (pipeline "Name" { ... }).\x1b[0m'
+            '\x1b[31mError: --target node currently expects a pipeline (pipeline "Name" { ... }).\x1b[0m'
           );
           process.exit(1);
         }

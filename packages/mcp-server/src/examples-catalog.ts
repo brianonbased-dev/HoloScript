@@ -3412,8 +3412,8 @@ export const EXAMPLE_CATALOG: ExampleCatalogEntry[] = [
   },
   {
     slug: 'pipelines/deploy-monitor',
-    path: 'examples/pipelines/deploy-monitor.hs',
-    format: 'hs',
+    path: 'examples/pipelines/deploy-monitor.hsplus',
+    format: 'hsplus',
     category: 'pipelines',
     status: 'unaudited',
     linkPolicy: 'unaudited',
@@ -3423,8 +3423,8 @@ export const EXAMPLE_CATALOG: ExampleCatalogEntry[] = [
   },
   {
     slug: 'pipelines/drug-discovery-flagship',
-    path: 'examples/pipelines/drug-discovery-flagship.hs',
-    format: 'hs',
+    path: 'examples/pipelines/drug-discovery-flagship.hsplus',
+    format: 'hsplus',
     category: 'pipelines',
     status: 'unaudited',
     linkPolicy: 'unaudited',
@@ -3434,8 +3434,8 @@ export const EXAMPLE_CATALOG: ExampleCatalogEntry[] = [
   },
   {
     slug: 'pipelines/inventory-sync',
-    path: 'examples/pipelines/inventory-sync.hs',
-    format: 'hs',
+    path: 'examples/pipelines/inventory-sync.hsplus',
+    format: 'hsplus',
     category: 'pipelines',
     status: 'unaudited',
     linkPolicy: 'unaudited',
@@ -3445,8 +3445,8 @@ export const EXAMPLE_CATALOG: ExampleCatalogEntry[] = [
   },
   {
     slug: 'pipelines/knowledge-compressor',
-    path: 'examples/pipelines/knowledge-compressor.hs',
-    format: 'hs',
+    path: 'examples/pipelines/knowledge-compressor.hsplus',
+    format: 'hsplus',
     category: 'pipelines',
     status: 'unaudited',
     linkPolicy: 'unaudited',
@@ -3456,8 +3456,8 @@ export const EXAMPLE_CATALOG: ExampleCatalogEntry[] = [
   },
   {
     slug: 'pipelines/social-engagement',
-    path: 'examples/pipelines/social-engagement.hs',
-    format: 'hs',
+    path: 'examples/pipelines/social-engagement.hsplus',
+    format: 'hsplus',
     category: 'pipelines',
     status: 'unaudited',
     linkPolicy: 'unaudited',
@@ -5573,8 +5573,8 @@ export const EXAMPLE_INVENTORY: ExampleInventory = {
   total: 503,
   byFormat: {
     holo: 364,
-    hs: 81,
-    hsplus: 58,
+    hs: 76,
+    hsplus: 63,
   },
   byCategory: {
     root: 42,
