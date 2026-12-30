@@ -63,8 +63,10 @@ import { lightNumbers } from './colorNumbers';
 import {
   changes,
   joinTracks,
+  quaternionOf,
   readMoves,
   sceneClips,
+  turnTrack,
   type ClipTrack,
   type Moves,
   type MovingThing,
@@ -151,16 +153,6 @@ interface GLTFChannel {
   sampler: number;
   target: { node?: number; path: string; extensions?: Record<string, unknown> };
 }
-/** In degrees, from one moment to the next. */
-const LARGEST_TURN = 15;
-
-/** The turn `inner`, and then `outer`. */
-const turnedBy = ([a, b, c, d]: number[], [x, y, z, w]: number[]): number[] => [
-  d * x + a * w + b * z - c * y,
-  d * y - a * z + b * w + c * x,
-  d * z + a * y - b * x + c * w,
-  d * w - a * x - b * y - c * z,
-];
 
 export interface GLTFMesh {
   name: string;
@@ -1374,7 +1366,7 @@ export class GLTFPipeline extends CompilerBase {
     const node = gltfNodePool.acquire();
     node.name = object.name || `node_${this.nodes.length}`;
     node.translation = position;
-    node.rotation = this.eulerToQuaternion(rotation);
+    node.rotation = quaternionOf(rotation);
     node.scale = sizeOnNode ? scale : [1, 1, 1]; // Otherwise it is baked into geometry
 
     if (meshIndex !== undefined) {
@@ -1461,7 +1453,7 @@ export class GLTFPipeline extends CompilerBase {
         move(tracks.position, 'translation');
         const { rotation, turn, lean } = tracks;
         if (rotation || turn || lean)
-          move(this.turnTrack(rotation ?? rest.rotation, turn ?? [0], lean ?? [0]), 'rotation');
+          move(turnTrack(rotation ?? rest.rotation, turn ?? [0], lean ?? [0]), 'rotation');
         move(tracks.scale, 'scale');
 
         if (of.material === undefined) continue;
@@ -1492,40 +1484,6 @@ export class GLTFPipeline extends CompilerBase {
       this.animations.push({ name: clip.name, channels, samplers });
       this.stats.animationCount++;
     }
-  }
-
-  /** Turns as a file holds them. Players take the short way round, so no step is a large one. */
-  private turnTrack(...parts: [ClipTrack | number[], ClipTrack | number[], ClipTrack | number[]]) {
-    const { times, values } = joinTracks(parts, (turn, about, lean) => [
-      ...turn,
-      ...about,
-      ...lean,
-    ]);
-    const track: ClipTrack = { times: [], values: [] };
-    const say = (time: number, [x, y, z, about, lean]: number[]) => {
-      const own = this.eulerToQuaternion([x, y, z]);
-      let now = turnedBy(this.eulerToQuaternion([0, about, 0]), own);
-      now = turnedBy(this.eulerToQuaternion([0, 0, lean]), now);
-      const before = track.values[track.values.length - 1];
-      // The same turn has two quaternions, and it has to be the one next to the last.
-      if (before && now.reduce((sum, n, i) => sum + n * before[i], 0) < 0) now = now.map((n) => -n);
-      track.times.push(time);
-      track.values.push(now);
-    };
-    times.forEach((time, i) => {
-      const next = values[i + 1];
-      const far = next ? Math.max(...next.map((n, j) => Math.abs(n - values[i][j]))) : 0;
-      // A jump is a jump.
-      const steps = next && times[i + 1] - time > 0.0015 ? Math.ceil(far / LARGEST_TURN) || 1 : 1;
-      for (let j = 0; j < steps; j++) {
-        const t = j / steps;
-        say(
-          time + (t && (times[i + 1] - time) * t),
-          values[i].map((n, k) => n + (t && (next[k] - n) * t))
-        );
-      }
-    });
-    return track;
   }
 
   /**
@@ -1559,7 +1517,7 @@ export class GLTFPipeline extends CompilerBase {
     const node = gltfNodePool.acquire();
     node.name = group.name || `group_${this.nodes.length}`;
     node.translation = three(prop('position'));
-    if (prop('rotation')) node.rotation = this.eulerToQuaternion(three(prop('rotation')));
+    if (prop('rotation')) node.rotation = quaternionOf(three(prop('rotation')));
     if (prop('scale')) node.scale = this.sizeOf(prop('scale'));
     if (childIndices.length > 0) {
       node.children = childIndices;
@@ -1635,7 +1593,7 @@ export class GLTFPipeline extends CompilerBase {
       for (const kf of keyframes) {
         if (Array.isArray(kf.value)) {
           if (gltfPath === 'rotation') {
-            const quat = this.eulerToQuaternion(kf.value as [number, number, number]);
+            const quat = quaternionOf(kf.value as [number, number, number]);
             values.push(...quat);
           } else {
             values.push(...(kf.value as number[]));
@@ -2839,28 +2797,6 @@ export class GLTFPipeline extends CompilerBase {
 
   private parseColorString(color: string): [number, number, number] {
     return lightNumbers(color) ?? [1, 1, 1];
-  }
-
-  /** A turn in degrees, about z, then y, then x (docs/guides/objects.md). */
-  private eulerToQuaternion(euler: [number, number, number]): [number, number, number, number] {
-    const toRad = Math.PI / 180;
-    const x = (euler[0] * toRad) / 2;
-    const y = (euler[1] * toRad) / 2;
-    const z = (euler[2] * toRad) / 2;
-
-    const cx = Math.cos(x);
-    const sx = Math.sin(x);
-    const cy = Math.cos(y);
-    const sy = Math.sin(y);
-    const cz = Math.cos(z);
-    const sz = Math.sin(z);
-
-    return [
-      sx * cy * cz + cx * sy * sz,
-      cx * sy * cz - sx * cy * sz,
-      cx * cy * sz + sx * sy * cz,
-      cx * cy * cz - sx * sy * sz,
-    ];
   }
 
   private mapPropertyToGLTFPath(property: string): string | null {

@@ -11,7 +11,7 @@
  * SceneAnimation.ts and SceneMotion.ts say what the movements are.
  */
 import type { HoloObjectDecl } from '../parser/HoloCompositionTypes';
-import { lightNumbers } from './colorNumbers';
+import { lightNumbers, screenNumber } from './colorNumbers';
 import {
   animatedWord,
   readSceneAnimations,
@@ -411,4 +411,199 @@ export function joinTracks<P extends unknown[]>(
       )
     ),
   };
+}
+
+/** A turn in degrees, about z, then y, then x (docs/guides/objects.md), as x, y, z and w. */
+export function quaternionOf([a, b, c]: number[]): [number, number, number, number] {
+  const [x, y, z] = [a, b, c].map((n) => (n * PI) / 360);
+  const [cx, cy, cz] = [Math.cos(x), Math.cos(y), Math.cos(z)];
+  const [sx, sy, sz] = [Math.sin(x), Math.sin(y), Math.sin(z)];
+  return [
+    sx * cy * cz + cx * sy * sz,
+    cx * sy * cz - sx * cy * sz,
+    cx * cy * sz + sx * sy * cz,
+    cx * cy * cz - sx * sy * sz,
+  ];
+}
+
+/** In degrees, from one moment to the next. */
+const LARGEST_TURN = 15;
+
+/** The turn `inner`, and then `outer`. */
+const turnedBy = ([a, b, c, d]: number[], [x, y, z, w]: number[]): number[] => [
+  d * x + a * w + b * z - c * y,
+  d * y - a * z + b * w + c * x,
+  d * z + a * y - b * x + c * w,
+  d * w - a * x - b * y - c * z,
+];
+
+/** Turns as a file holds them. Players take the short way round, so no step is a large one. */
+export function turnTrack(
+  ...parts: [ClipTrack | number[], ClipTrack | number[], ClipTrack | number[]]
+): ClipTrack {
+  const { times, values } = joinTracks(parts, (turn, about, lean) => [...turn, ...about, ...lean]);
+  const track: ClipTrack = { times: [], values: [] };
+  const say = (time: number, [x, y, z, about, lean]: number[]) => {
+    let now = turnedBy(quaternionOf([0, about, 0]), quaternionOf([x, y, z]));
+    now = turnedBy(quaternionOf([0, 0, lean]), now);
+    const before = track.values[track.values.length - 1];
+    // The same turn has two quaternions, and it has to be the one next to the last.
+    if (before && now.reduce((sum, n, i) => sum + n * before[i], 0) < 0) now = now.map((n) => -n);
+    track.times.push(time);
+    track.values.push(now);
+  };
+  times.forEach((time, i) => {
+    const next = values[i + 1];
+    const far = next ? Math.max(...next.map((n, j) => Math.abs(n - values[i][j]))) : 0;
+    // A jump is a jump.
+    const steps = next && times[i + 1] - time > 0.0015 ? Math.ceil(far / LARGEST_TURN) || 1 : 1;
+    for (let j = 0; j < steps; j++) {
+      const t = j / steps;
+      say(
+        time + (t && (times[i + 1] - time) * t),
+        values[i].map((n, k) => n + (t && (next[k] - n) * t))
+      );
+    }
+  });
+  return track;
+}
+
+/**
+ * What a line of a clip changes. `turn` is x, y, z and w. `color` is red, green, blue and how much
+ * is seen, and `seen` that alone, for a thing whose colour stays. `glow` is red, green, blue and how
+ * strong. Colours are as a screen has them.
+ */
+export type EngineLine = 'position' | 'turn' | 'scale' | 'color' | 'seen' | 'glow';
+export interface EngineClip {
+  name: string;
+  seconds: number;
+  /** It plays from the start. If not, it waits until the project starts it. */
+  starts: boolean;
+  /** It goes round for ever. If not, the thing stays how it is at the end. */
+  loops: boolean;
+  lines: { what: EngineLine; track: ClipTrack }[];
+}
+
+/** What cannot be in two clips that play at once: each writes all of it. */
+const WRITTEN_WITH: Partial<Record<ClipProperty, ClipProperty>> = {
+  turn: 'rotation',
+  lean: 'rotation',
+  opacity: 'color',
+  dim: 'color',
+  emissiveIntensity: 'emissive',
+};
+
+/**
+ * The clips of one thing for a game engine, which plays many at once. So here a thing has its own,
+ * with no other thing's times to fit in, and what it does once has one apart from what goes on for
+ * ever. Where both change the same about it, they are one clip, which goes round.
+ */
+export function engineClips(thing: MovingThing<unknown>): EngineClip[] {
+  const { moves, name, rest } = thing;
+  const { animations, motion } = moves;
+  const starting = together(animations.filter(({ starts }) => starts));
+  const [forEver, once] = [true, false].map((ever) =>
+    starting.filter(({ runs }) => (runs === Infinity) === ever)
+  );
+  const clipOf = (some: SceneAnimation[], of: SceneMotion | null) =>
+    sceneClips(name, [{ ...thing, moves: { ...moves, animations: some, motion: of } }]);
+  const writes = (clips: SceneClip<unknown>[]) =>
+    clips.flatMap(({ things }) =>
+      (Object.keys(things[0].tracks) as ClipProperty[]).map((one) => WRITTEN_WITH[one] ?? one)
+    );
+  const goesOn = clipOf(forEver, motion);
+  const ends = clipOf(once, null);
+  const apart = !writes(goesOn).some((one) => writes(ends).includes(one));
+  const clip = (loops: boolean, starts: boolean) => (one: SceneClip<unknown>) => ({
+    name: one.name,
+    seconds: one.seconds,
+    starts,
+    loops,
+    lines: linesOf(one.things[0].tracks, rest),
+  });
+  const waiting = animations.filter(({ starts }) => !starts);
+  return [
+    ...(apart
+      ? [...goesOn.map(clip(true, true)), ...ends.map(clip(false, true))]
+      : clipOf(starting, motion).map(clip(true, true))),
+    ...waiting.flatMap((one) => clipOf([one], null).map(clip(one.runs === Infinity, false))),
+  ].filter(({ lines }) => lines.length);
+}
+
+function linesOf(tracks: ClipTracks, rest: Rest): EngineClip['lines'] {
+  const { position, rotation, turn, lean, scale, color, opacity, dim } = tracks;
+  const { emissive, emissiveIntensity } = tracks;
+  const lines: EngineClip['lines'] = [];
+  const add = (what: EngineLine, track: ClipTrack | undefined) =>
+    track && lines.push({ what, track });
+  add('position', position);
+  if (rotation || turn || lean)
+    add('turn', turnTrack(rotation ?? rest.rotation, turn ?? [0], lean ?? [0]));
+  add('scale', scale);
+  const seen = [opacity ?? rest.opacity ?? [1], dim ?? [1]] as [number[], number[]];
+  if (color)
+    add(
+      'color',
+      joinTracks([color, ...seen], (rgb, [a], [b]) => [...rgb.map(screenNumber), a * b])
+    );
+  else if (opacity || dim)
+    add(
+      'seen',
+      joinTracks(seen, ([a], [b]) => [a * b])
+    );
+  if (emissive || emissiveIntensity) {
+    const glow: [ClipTrack | number[], ClipTrack | number[]] = [
+      emissive ?? rest.emissive ?? [0, 0, 0],
+      emissiveIntensity ?? rest.emissiveIntensity ?? [1],
+    ];
+    add(
+      'glow',
+      joinTracks(glow, (rgb, [strength]) => [...rgb.map(screenNumber), strength])
+    );
+  }
+  return lines;
+}
+
+/** Can one see through the thing at some moment? An engine draws such things in another way. */
+export const seenThrough = (clips: EngineClip[]): boolean =>
+  clips.some(({ lines }) =>
+    lines.some(
+      ({ what, track: { values } }) =>
+        (what === 'seen' || what === 'color') && values.some((value) => value[value.length - 1] < 1)
+    )
+  );
+
+/** Does an animation place, turn or size the thing? A fall would then pull it two ways. */
+export const placed = (clips: EngineClip[]): boolean =>
+  clips.some(({ lines }) =>
+    lines.some(({ what }) => what === 'position' || what === 'turn' || what === 'scale')
+  );
+
+/** How the scene has a thing, for `engineClips`. `size` is what the export gives it. */
+export function restOf(properties: { key: string; value: unknown }[] | undefined, size: unknown) {
+  const said = Object.fromEntries((properties ?? []).map(({ key, value }) => [key, value]));
+  const look = (said.material && typeof said.material === 'object' ? said.material : {}) as Record<
+    string,
+    unknown
+  >;
+  const three = (value: unknown, unsaid: number): Three =>
+    (Array.isArray(value) ? value : [value, value, value]).map((n) =>
+      typeof n === 'number' ? n : unsaid
+    ) as Three;
+  const color = lightNumbers(said.color || look.color || look.baseColor);
+  const emissive = lightNumbers(said.emissive ?? look.emissive);
+  const one = (key: string) => {
+    const value = said[key] ?? look[key];
+    return typeof value === 'number' ? [value] : undefined;
+  };
+  const [opacity, emissiveIntensity] = [one('opacity'), one('emissiveIntensity')];
+  return {
+    position: three(said.position, 0),
+    rotation: three(said.rotation, 0),
+    scale: three(size, 1),
+    ...(color && { color }),
+    ...(emissive && { emissive }),
+    ...(opacity && { opacity }),
+    ...(emissiveIntensity && { emissiveIntensity }),
+  } satisfies Rest;
 }

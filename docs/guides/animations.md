@@ -112,6 +112,16 @@ A glTF or USDZ file holds the movement too, so it plays in Blender, on a phone o
 - An animation that waits is a clip of its own in a glTF file, called `Door.open` for the animation `open` of `Door`. A program that opens the file can start it. The file does not hear clicks. A USDZ file has one clip, so there it is left out.
 - Not every program that opens these files shows changes of colour, glow and opacity. In glTF they are written the standard way, as `KHR_animation_pointer`, and a program that does not know it shows how the thing looks at rest.
 
+## In Unity and Godot
+
+The scripts we write for Unity and Godot move things too.
+
+- What moves by itself has begun when the scene has. Each thing keeps its own time, and what happens once does not come back. Where one thing does both in the same place, the two are one round, as in a file.
+- An animation that waits is started by its name, by a line of your own: `PlayAnimation("Door.open")` in Unity and `play_animation("Door.open")` in Godot. It takes over what it changes. Clicks of the scene do not start it there yet.
+- The colour, glow and opacity of shapes change, and the colour and opacity of writing. A 3D model moves, but its own colours stay.
+- In Unity our script moves things itself, and in Godot each clip is an `AnimationPlayer` in the thing.
+- A thing whose animation places, turns or sizes it does not also fall with `@physics`.
+
 ## Not yet
 
-The exports to game engines (Unity, Unreal, Godot, Vision Pro, WebGPU), and the USD file for robots, do not play these yet. `bone.` and `morph.` properties of characters, `events` inside an animation, and animations that follow a `driver` or a `trigger` do not play.
+The exports to Unreal, Vision Pro and WebGPU, and the USD file for robots, do not play these yet. `bone.` and `morph.` properties of characters, `events` inside an animation, and animations that follow a `driver` or a `trigger` do not play.

@@ -42,3 +42,7 @@ export function lightNumbers(color: unknown): [number, number, number] | undefin
     number,
   ];
 }
+
+/** An amount of light as the number a screen has for it. */
+export const screenNumber = (light: number): number =>
+  light <= 0.0031308 ? light * 12.92 : 1.055 * light ** (1 / 2.4) - 0.055;
