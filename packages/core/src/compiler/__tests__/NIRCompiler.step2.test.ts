@@ -86,7 +86,7 @@ describe('NIRCompiler — SNN Step 2 (known words, connect wiring, HS1037/HS1038
     it('recognizes every one of the 15 SNN words without HS1006 warnings', () => {
       for (const word of NEUROMORPHIC_NIR_TRAITS) {
         expect(isKnownTrait(word)).toBe(true);
-        const parsed = parseHolo(`scene Check { entity X @${word} { } }`);
+        const parsed = parseHolo(`composition Check { object X @${word} { } }`);
         const hs1006 = (parsed.warnings ?? []).filter(
           (w: { code?: string }) => w.code === 'HS1006'
         );
@@ -166,11 +166,11 @@ describe('NIRCompiler — SNN Step 2 (known words, connect wiring, HS1037/HS1038
   describe('3. connect decides wiring in NIR target', () => {
     it('wires layers according to connect lines rather than declaration order', () => {
       const source = `
-        scene ReverseDeclared {
-          entity Decoder @spike_decoder { output_size: 8 }
-          entity LayerB @lif_neuron { num_neurons: 16 }
-          entity LayerA @lif_neuron { num_neurons: 32 }
-          entity Encoder @spike_encoder { input_size: 32 }
+        composition ReverseDeclared {
+          object Decoder @spike_decoder { output_size: 8 }
+          object LayerB @lif_neuron { num_neurons: 16 }
+          object LayerA @lif_neuron { num_neurons: 32 }
+          object Encoder @spike_encoder { input_size: 32 }
 
           connect Encoder to LayerA
           connect LayerA to LayerB
@@ -196,8 +196,8 @@ describe('NIRCompiler — SNN Step 2 (known words, connect wiring, HS1037/HS1038
   describe('4. Asks for neurons, makes none (HS1037)', () => {
     it('throws HS1037 when a scene uses legacy traits: [snn_network] and produces no neurons', () => {
       const legacySource = `
-        scene SpikingNeuralNetwork {
-          entity SNNNetworkEntity {
+        composition SpikingNeuralNetwork {
+          object SNNNetworkEntity {
             traits: [snn_network];
           }
         }
@@ -226,8 +226,8 @@ describe('NIRCompiler — SNN Step 2 (known words, connect wiring, HS1037/HS1038
     it('turns red with HS1037 when @lif_neuron on HiddenLayer is misspelled as @lif_neruon', () => {
       const repaired = readFileSync(EX02_PATH, 'utf8');
       const planted = repaired.replace(
-        'entity HiddenLayer @lif_neuron',
-        'entity HiddenLayer @lif_neruon'
+        'object HiddenLayer @lif_neuron',
+        'object HiddenLayer @lif_neruon'
       );
       expect(planted).not.toBe(repaired);
 
@@ -248,9 +248,9 @@ describe('NIRCompiler — SNN Step 2 (known words, connect wiring, HS1037/HS1038
 
     it('throws HS1038 when a connect line names an endpoint that is not a neuron part', () => {
       const badConnectSource = `
-        scene SpikingNeuralNetwork {
-          entity InputLayer @spike_encoder { input_size: 16 }
-          entity Hidden @lif_neuron { num_neurons: 16 }
+        composition SpikingNeuralNetwork {
+          object InputLayer @spike_encoder { input_size: 16 }
+          object Hidden @lif_neuron { num_neurons: 16 }
 
           connect InputLayer to Hiden
         }
@@ -305,11 +305,11 @@ describe('NIRCompiler — SNN Step 2 (known words, connect wiring, HS1037/HS1038
   describe('7. No change elsewhere', () => {
     it('keeps declaration-order auto-connect when a scene has no connect lines', () => {
       const source = `
-        scene NoConnectScene {
-          entity Enc @spike_encoder { input_size: 16 }
-          entity Syn @synaptic_connection { input_size: 16 output_size: 8 }
-          entity Lif @lif_neuron { num_neurons: 8 }
-          entity Dec @spike_decoder { output_size: 8 }
+        composition NoConnectScene {
+          object Enc @spike_encoder { input_size: 16 }
+          object Syn @synaptic_connection { input_size: 16 output_size: 8 }
+          object Lif @lif_neuron { num_neurons: 8 }
+          object Dec @spike_decoder { output_size: 8 }
         }
       `;
       const graph = parseAndCompileNIR(source, compiler);

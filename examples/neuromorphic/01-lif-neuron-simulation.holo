@@ -9,25 +9,25 @@
  *   (The `holoscript compile` CLI does not yet expose an `nir` target.)
  */
 
-scene NeuromorphicLIF {
+composition NeuromorphicLIF {
   state {
     input_size: 784
     output_size: 128
   }
 
-  entity SpikeEncoderEntity @spike_encoder {
+  object SpikeEncoderEntity @spike_encoder {
     input_size: 784
     threshold: 1.0
     gain: 1.0
   }
 
-  entity InputSynapse @synaptic_connection {
+  object InputSynapse @synaptic_connection {
     input_size: 784
     output_size: 128
     weight_init: 0.05
   }
 
-  entity LIFLayer @lif_neuron {
+  object LIFLayer @lif_neuron {
     num_neurons: 128
     tau: 20.0
     r: 1.0
@@ -35,7 +35,7 @@ scene NeuromorphicLIF {
     v_threshold: 1.0
   }
 
-  entity SpikeDecoderEntity @spike_decoder {
+  object SpikeDecoderEntity @spike_decoder {
     output_size: 128
     tau: 20.0
   }

@@ -66,25 +66,25 @@ const nirJson = compiler.compile(parsed.ast, agentToken);
 Write neurons and synapses with the `@` traits above and wire them with `connect`:
 
 ```holo
-scene SpatialSNN {
+composition SpatialSNN {
   state {
     input_size: 784
     output_size: 10
   }
 
-  entity Encoder @spike_encoder {
+  object Encoder @spike_encoder {
     input_size: 784
     threshold: 1.0
     gain: 1.0
   }
 
-  entity InputToHidden @synaptic_connection {
+  object InputToHidden @synaptic_connection {
     input_size: 784
     output_size: 128
     weight_init: 0.05
   }
 
-  entity Hidden @lif_neuron {
+  object Hidden @lif_neuron {
     num_neurons: 128
     tau: 20.0
     r: 1.0
@@ -92,13 +92,13 @@ scene SpatialSNN {
     v_threshold: 1.0
   }
 
-  entity HiddenToOutput @synaptic_connection {
+  object HiddenToOutput @synaptic_connection {
     input_size: 128
     output_size: 10
     weight_init: 0.08
   }
 
-  entity OutputLayer @lif_neuron {
+  object OutputLayer @lif_neuron {
     num_neurons: 10
     tau: 30.0
     r: 1.0
@@ -106,7 +106,7 @@ scene SpatialSNN {
     v_threshold: 0.8
   }
 
-  entity Decoder @spike_decoder {
+  object Decoder @spike_decoder {
     output_size: 10
     tau: 20.0
   }

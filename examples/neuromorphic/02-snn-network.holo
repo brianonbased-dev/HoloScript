@@ -10,25 +10,25 @@
  *   (The `holoscript compile` CLI does not yet expose an `nir` target.)
  */
 
-scene SpikingNeuralNetwork {
+composition SpikingNeuralNetwork {
   state {
     input_size: 784
     output_size: 10
   }
 
-  entity InputEncoder @spike_encoder {
+  object InputEncoder @spike_encoder {
     input_size: 784
     threshold: 1.0
     gain: 1.0
   }
 
-  entity InputToHidden @synaptic_connection {
+  object InputToHidden @synaptic_connection {
     input_size: 784
     output_size: 128
     weight_init: 0.05
   }
 
-  entity HiddenLayer @lif_neuron {
+  object HiddenLayer @lif_neuron {
     num_neurons: 128
     tau: 20.0
     r: 1.0
@@ -36,18 +36,18 @@ scene SpikingNeuralNetwork {
     v_threshold: 1.0
   }
 
-  entity HiddenDelay @spike_delay {
+  object HiddenDelay @spike_delay {
     size: 128
     delay: 1.0
   }
 
-  entity HiddenToOutput @synaptic_connection {
+  object HiddenToOutput @synaptic_connection {
     input_size: 128
     output_size: 10
     weight_init: 0.08
   }
 
-  entity OutputLayer @lif_neuron {
+  object OutputLayer @lif_neuron {
     num_neurons: 10
     tau: 30.0
     r: 1.0
@@ -55,7 +55,7 @@ scene SpikingNeuralNetwork {
     v_threshold: 0.8
   }
 
-  entity OutputDecoder @spike_decoder {
+  object OutputDecoder @spike_decoder {
     output_size: 10
     tau: 20.0
   }

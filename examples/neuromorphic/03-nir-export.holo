@@ -11,25 +11,25 @@
  *   (The `holoscript compile` CLI does not yet expose an `nir` target.)
  */
 
-scene NIRExportWorkflow {
+composition NIRExportWorkflow {
   state {
     input_size: 784
     output_size: 10
   }
 
-  entity RateInput @rate_encoder {
+  object RateInput @rate_encoder {
     input_size: 784
     tau: 10.0
     gain: 1.0
   }
 
-  entity EncoderToHidden @synaptic_connection {
+  object EncoderToHidden @synaptic_connection {
     input_size: 784
     output_size: 128
     weight_init: 0.05
   }
 
-  entity HiddenCubaLIF @cuba_lif_neuron {
+  object HiddenCubaLIF @cuba_lif_neuron {
     num_neurons: 128
     tau_syn: 5.0
     tau_mem: 20.0
@@ -38,13 +38,13 @@ scene NIRExportWorkflow {
     v_threshold: 1.0
   }
 
-  entity HiddenToReadout @linear_connection {
+  object HiddenToReadout @linear_connection {
     input_size: 128
     output_size: 10
     weight_init: 0.08
   }
 
-  entity ReadoutLIF @lif_neuron {
+  object ReadoutLIF @lif_neuron {
     num_neurons: 10
     tau: 30.0
     r: 1.0
@@ -52,7 +52,7 @@ scene NIRExportWorkflow {
     v_threshold: 0.8
   }
 
-  entity ReadoutDecoder @spike_decoder {
+  object ReadoutDecoder @spike_decoder {
     output_size: 10
     tau: 20.0
   }
