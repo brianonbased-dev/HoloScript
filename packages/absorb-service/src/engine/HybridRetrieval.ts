@@ -257,7 +257,7 @@ function weighWords(
  * file repeats everywhere does not decide which lines show; words of its own path
  * count for nothing, because the result already names it.
  */
-export function scoreLines(queryText: string, lines: string[], known: string): number[] {
+export function scoreLines(queryText: string, lines: readonly string[], known: string): number[] {
   const wanted = weighWords(queryText, () => 0, 1);
   const skip = new Set(bodyTokens(known).map(wordRoot));
   const roots = new Set([...wanted.keys()].map(wordRoot).filter((root) => !skip.has(root)));
@@ -455,12 +455,16 @@ export function fuseHybridScore(
   return roundScore(clamp(fused, -1, 1));
 }
 
-function tokenize(value: string, removeStopWords = false): string[] {
-  const normalized = value
-    .normalize('NFKD')
+/** `readHTMLFile` as `read html file`. */
+export function splitCase(value: string): string {
+  return value
     .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
     .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
-    .toLowerCase()
+    .toLowerCase();
+}
+
+function tokenize(value: string, removeStopWords = false): string[] {
+  const normalized = splitCase(value.normalize('NFKD'))
     .replace(/[^a-z0-9]+/g, ' ')
     .trim();
   if (!normalized) return [];

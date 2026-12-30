@@ -21,6 +21,7 @@ import { skyNamed, skyTexture } from '../utils/skies';
 import { lookAround, type LookRules } from '../utils/lookAround';
 import { mainThings, openingView, showsAll, thingsIn, type Three, type View } from '../utils/openingView';
 import { walkAround, type Hands } from '../utils/walkAround';
+import { airOf } from '../utils/heat';
 import { Being } from '../utils/being';
 import { waysIn, type WorldWays } from '../utils/ways';
 import { Doorways, comeOut } from '../utils/doors';
@@ -107,7 +108,8 @@ export function SceneSurroundings({
   const camera = useThree((state) => state.camera);
   const gl = useThree((state) => state.gl);
 
-  const skyName = findNode(node, 'Environment')?.props.preset;
+  const around = findNode(node, 'Environment')?.props;
+  const skyName = around?.preset;
   const sky = skyNamed(skyName);
   const plain =
     typeof skyName === 'string' && /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(skyName) ? skyName : null;
@@ -268,6 +270,6 @@ export function SceneSurroundings({
     SurroundingsContext.Provider,
     { value: roomTexture ?? texture },
     children,
-    falls || walk ? createElement(SceneBodies, { root, here, falls, walking, onDoor }) : null
+    falls || walk ? createElement(SceneBodies, { root, here, falls, air: airOf(around), walking, onDoor }) : null
   );
 }

@@ -186,6 +186,7 @@ const nextConfig = {
         // webgpu npm pkg (Dawn Node binding) uses `createRequire from 'module'` —
         // no browser equivalent. Leaks via @holoscript/core reconstruction/webgpuGate.ts.
         webgpu: stub,
+        '@holoscript/snn-webgpu/ensure-node-webgpu': stub,
         '@holoscript/snn-webgpu': stub,
       };
     })(),
@@ -535,6 +536,9 @@ const nextConfig = {
     // Stub webgpu npm pkg (Dawn Node binding) — uses `createRequire from 'module'`,
     // which has no browser equivalent. Leaks via @holoscript/core/reconstruction/webgpuGate.ts.
     config.resolve.alias['webgpu'] = require.resolve('./src/lib/empty-module.js');
+    // First: the alias below also matches its subpaths.
+    config.resolve.alias['@holoscript/snn-webgpu/ensure-node-webgpu'] =
+      require.resolve('./src/lib/empty-module.js');
     config.resolve.alias['@holoscript/snn-webgpu'] = require.resolve('./src/lib/empty-module.js');
 
     return config;
