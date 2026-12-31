@@ -160,7 +160,7 @@ describe('how long it takes', () => {
     expect([soundOf(0.04, 0), soundOf(0.04, 0.08), soundOf(0.04, 9)]).toEqual([1, 0, 0]);
   });
   it('one long step comes to the same as many short ones, over the end of its waiting too', () => {
-    const fresh = (): Rotting => ({ ...mine, waited: 0, spot: 0, dried: 0 });
+    const fresh = (): Rotting => ({ ...mine, waited: 0, spot: 0, dried: 0, glue: 1 });
     const [once, often] = [fresh(), fresh()];
     rotOn(once, rots, 60 * DAY, 20, AIR, 0.09);
     for (let i = 0; i < 6000; i++) rotOn(often, rots, DAY / 100, 20, AIR, 0.09);
@@ -190,7 +190,7 @@ describe('each cause does its own, and nothing else', () => {
     expect(lost / (ownOf('One apple', rots).skin * skin * 0.5 * fullAt(20) * DAY)).toBeCloseTo(1, 1);
   });
   it('a middle one loses as much weight as apples were seen to', () => {
-    const one: Rotting = { ...ownOf('One apple', rots), skin: rots.skin[0], waited: 0, spot: 0, dried: 0 };
+    const one: Rotting = { ...ownOf('One apple', rots), skin: rots.skin[0], waited: 0, spot: 0, dried: 0, glue: 1 };
     const weighed = (days: number, temperature: number, humidity: number) => {
       const now = { ...one };
       rotOn(now, rots, days * DAY, temperature, { temperature, humidity }, 0.09);

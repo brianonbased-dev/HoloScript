@@ -516,6 +516,12 @@ export class Heat {
     return one && (one.rot ? soundOf(roundOf(one.whole), one.rot.spot) : 1);
   }
 
+  /** How firm it is next to when it was fresh, 1 to 0: by its glue, and where it is rotten that is cut as well. */
+  firm(mesh: Object3D): number | undefined {
+    const [rot, sound] = [this.things.get(mesh as Mesh)?.rot, this.sound(mesh)];
+    return sound && (rot?.glue ?? 1) * sound;
+  }
+
   /** Everything looks as the scene has it. */
   stop(): void {
     for (const one of this.things.values()) this.letGo(one);
@@ -669,7 +675,7 @@ export class Heat {
     const name = nameOf(mesh);
     const nth = [...this.things.keys()].filter((other) => other !== mesh && nameOf(other) === name).length;
     const own = ownOf(nth ? `${name} ${nth + 1}` : name, rots!);
-    return { ...own, waited: cut ? 1 : 0, spot: 0, dried: 0, from: beginsAt(mesh, own.way, cut), wide: mesh.getWorldScale(new Vector3()) };
+    return { ...own, waited: cut ? 1 : 0, spot: 0, dried: 0, glue: 1, from: beginsAt(mesh, own.way, cut), wide: mesh.getWorldScale(new Vector3()) };
   }
 
   /** As it was, or anew when the scene changed what it is. */
@@ -730,7 +736,9 @@ export class Heat {
   private spoil({ rot, rots, mesh, whole }: Warm): void {
     const surface = mesh.material as MeshPhysicalMaterial;
     const folds = rot ? foldedAt(rot) : 0;
-    if (!rot || !surface.color || (!rot.spot && !folds)) return;
+    // It holds its shape until half of its glue is cut.
+    const slack = rot ? Math.max(0, 1 - 2 * rot.glue) : 0;
+    if (!rot || !surface.color || (!rot.spot && !folds && !slack)) return;
     // The scene can give it another surface at any time.
     if (surface.customProgramCacheKey() !== 'rot') rot.look = showsRot(surface, rot, 2 * roundOf(whole));
     const { told } = rot.look!;
@@ -738,8 +746,8 @@ export class Heat {
     told.rotSpot.value = rot.spot;
     told.rotFolds.value = folds;
     told.rotDry.value = dry;
-    // One that dried is limp as well.
-    told.rotSoft.value = Math.max((1 - soundOf(roundOf(whole), rot.spot)) * (rot.mould ? 1 : 0.6), 0.4 * folds);
+    // One that dried is limp as well, and so is one that went soft.
+    told.rotSoft.value = Math.max((1 - soundOf(roundOf(whole), rot.spot)) * (rot.mould ? 1 : 0.6), 0.4 * folds, 0.6 * slack);
     told.rotDown.value.set(0, -1, 0).applyQuaternion(mesh.getWorldQuaternion(new Quaternion()).invert());
   }
 

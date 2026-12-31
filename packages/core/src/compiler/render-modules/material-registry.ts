@@ -49,6 +49,8 @@ export interface Rots {
   readonly water: number;
   /** What share of its weight is dried out when it begins to wrinkle. */
   readonly wrinkles: readonly [number, number];
+  /** Seconds at 20 °C until half of the glue between its cells is cut, and it is half as firm. */
+  readonly softens: readonly [number, number];
   /** For each molecule of water in a fresh one, how many of sugar, acid and salt are dissolved in it. They stay when it dries. */
   readonly dissolved: number;
   /** Below this its water is held too fast for mould to live on. Pure water is 1. */
@@ -329,6 +331,7 @@ const MATERIALS: Record<string, Material> = {
       skin: [2.6e-10, 1.5],
       water: 0.84,
       wrinkles: [0.09, 1.2],
+      softens: [63 * DAY, 2.1],
       dissolved: 0.0152,
       needs: 0.81,
     },
@@ -355,6 +358,7 @@ const MATERIALS: Record<string, Material> = {
       skin: [1.7e-9, 1.35],
       water: 0.91,
       wrinkles: [0.06, 1.2],
+      softens: [9 * DAY, 2.6],
       dissolved: 0.009,
       needs: 0.858,
       moulds: [0, 0],

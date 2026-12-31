@@ -2,7 +2,8 @@
  * How fruit rots and dries out. It shares with melting that a count is kept of how much is left. What moves
  * each count is its own (docs/proposals/decay.md):
  *
- *   warmth     how long the fruit waits before it rots, and how fast its spot then spreads
+ *   warmth     how long the fruit waits before it rots, how fast its spot then spreads, and how fast its own
+ *              enzymes cut the glue between its cells, which makes it soft
  *   humidity   how fast water goes out through the skin. It does nothing to the rot until the fruit is so dry
  *              that its water is held too fast by what is dissolved in it. Then the rot stops where it is
  *
@@ -24,6 +25,7 @@ export interface Rots {
   skin: readonly [number, number];
   water: number;
   wrinkles: readonly [number, number];
+  softens: readonly [number, number];
   dissolved: number;
   needs: number;
   moulds?: readonly [number, number];
@@ -36,6 +38,7 @@ export interface Own {
   /** Through each square metre. */
   skin: number;
   wrinkles: number;
+  softens: number;
   /** Which way its spot is from its middle, if it has no cut. */
   way: Vector3;
   /** Which rot it gets, and it is only a look: 0 is firm and brown, 1 blue mould, 2 grey mould. */
@@ -51,6 +54,8 @@ export interface Rotting extends Own {
   spot: number;
   /** The share of its first weight that has dried out of it. */
   dried: number;
+  /** How much of the glue between its cells is not cut, 1 to 0. */
+  glue: number;
 }
 
 /** Numbers from 0 to 1 that are always the same for the same name. */
@@ -65,7 +70,7 @@ export function drawnFrom(name: string): () => number {
   };
 }
 
-export function ownOf(name: string, { waits, spreads, skin, wrinkles, moulds: [firm, blue] = [0.63, 0.91] }: Rots): Own {
+export function ownOf(name: string, { waits, spreads, skin, wrinkles, softens, moulds: [firm, blue] = [0.63, 0.91] }: Rots): Own {
   // Each thing is drawn from a name of its own, so that one more thing to draw changes none of the others.
   const share = (what: string) => drawnFrom(`${name}/${what}`)();
   // Most are near the middle one, and few are far from it. None is further than two in a hundred are.
@@ -76,7 +81,7 @@ export function ownOf(name: string, { waits, spreads, skin, wrinkles, moulds: [f
   const height = end < 0.35 ? 0.9 + 0.1 * up : end < 0.6 ? -0.9 - 0.1 * up : up * 1.8 - 0.9;
   const out = Math.sqrt(1 - height * height);
   return {
-    waits: from('waits', waits), spreads: from('spreads', spreads), skin: from('skin', skin), wrinkles: from('wrinkles', wrinkles),
+    waits: from('waits', waits), spreads: from('spreads', spreads), skin: from('skin', skin), wrinkles: from('wrinkles', wrinkles), softens: from('softens', softens),
     way: new Vector3(out * Math.cos(round), height, out * Math.sin(round)),
     mould: kind < firm ? 0 : kind < blue ? 1 : 2, // of a hundred apples lost in store: 62, 27 and 9
     pattern: share('pattern') * 50,
@@ -93,6 +98,9 @@ export function spreadAt(degrees: number, [none, best, stops]: Rots['between']):
 export const waitsAt = (degrees: number, { between, freezes }: Rots, own: Own) =>
   degrees <= freezes || degrees >= between[2] ? 0 : 2 ** ((degrees - 20) / 10) / own.waits;
 
+/** Of the halvings of its glue, how many it goes through in a second at that warmth. Warmer than 40 °C is no faster. */
+const cutsAt = (degrees: number, { freezes }: Rots, own: Own) => (degrees <= freezes ? 0 : 2 ** ((Math.min(degrees, 40) - 20) / 10) / own.softens);
+
 /** How free its water is, 1 for pure water: the share of its molecules, in the juice that is left, that are water. */
 export function freeOf(dried: number, { water, dissolved }: Rots): number {
   const left = water - dried;
@@ -106,6 +114,8 @@ export function freeOf(dried: number, { water, dissolved }: Rots): number {
 export function rotOn(one: Rotting, rots: Rots, time: number, degrees: number, air: { temperature: number; humidity?: number }, skin: number): void {
   const { water, dissolved, needs } = rots;
   const wet = dryOn(one, rots, time, degrees, air, skin, water - (dissolved * water * needs) / (1 - needs));
+  // Enzymes need water that is free as well. That they stop where mould does is a guess.
+  one.glue *= 0.5 ** (cutsAt(degrees, rots, one) * wet);
   const each = waitsAt(degrees, rots, one);
   const left = one.waited < 1 ? (each ? Math.max(0, wet - (1 - one.waited) / each) : 0) : wet;
   one.waited = Math.min(1, one.waited + each * wet);

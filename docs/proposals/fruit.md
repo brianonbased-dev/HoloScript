@@ -1,6 +1,6 @@
 # Fruit: from the molecules out
 
-Status: **steps 1 and 2, the strawberry and dehydration, are built and not landed; the rest is a plan**, 2026-12-31. Joseph's words: "keep apple but plan fruit", and then: "the problem with fruit is we are not looking at the molecular level and out". It goes on from [decay](./decay.md), whose apple is built and waits for review.
+Status: **steps 1 to 3, the strawberry, dehydration and the glue, are built and not landed; the rest is a plan**, 2026-12-31. Joseph's words: "keep apple but plan fruit", and then: "the problem with fruit is we are not looking at the molecular level and out". It goes on from [decay](./decay.md), whose apple is built and waits for review.
 
 ## The answer in short
 
@@ -138,7 +138,7 @@ Joseph, 2026-12-31: first the strawberry to the stage the apple reached, then sm
 
 1. **Strawberry, to the stage the apple reached.** It waits, rots from a spot, dries through its skin, and looks like it. Its numbers and look, with the apple's code. Built: 35 lines.
 2. **Dehydration, for both.** The first step inwards: the water in the cells. See below. Built: 34 lines.
-3. **The glue**, so that they go soft. About 30 lines.
+3. **The glue**, so that they go soft. See below. Built: about 30 lines.
 4. **Leaking**, so that a cut or bruised one browns. About 30 lines.
 5. **Studio asks "which fruit?"** About 20 lines, and no new word.
 6. **Orange.** The mould that waits.
@@ -174,6 +174,38 @@ It also sags as it wrinkles. That is only a look, and no number for how soft it 
 
 **Not in it:** how firm it is as a number (a strawberry lost 55.8 % of it in 2 days of that dry air), dried fruit taking water in again, darker colour when dried, and a middle that is wetter than the outside.
 
+### The glue, the second step inwards
+
+Built on 2026-12-31 for both fruits. Each has a count of how much of the glue between its cells is not cut yet. Its own enzymes cut the same share of what is left each day, twice as fast for each 10 °C warmer. How firm it is goes straight with that count. Where it is rotten there is no glue left at all. Frozen, or too dry for mould, nothing is cut.
+
+|                                | Apple | Strawberry | From                                                                                                                                                                                                                                                                                                                                                             |
+| ------------------------------ | ----- | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Half as firm at 20 °C, days    | 63    | 9          | apple: 11.87 to 7.68 newtons in 30 days at 24 °C ([apples in a room](https://pmc.ncbi.nlm.nih.gov/articles/PMC8365379/)). Strawberry: between 7.49 to 6.07 in 5 days at 25 °C ([coated strawberries](https://pmc.ncbi.nlm.nih.gov/articles/PMC13717806/)) and 1.7 to 0.76 in 4 days at 20 °C ([another kind](https://pmc.ncbi.nlm.nih.gov/articles/PMC8469075/)) |
+| Two in three are within, times | 2.1   | 2.6        | how far those two strawberry studies are apart; the apple's is from how far apart kinds are, **a guess**                                                                                                                                                                                                                                                         |
+
+**Twice as fast for each 10 °C is measured for the strawberry:** the same ones at 4 and at 25 °C give 1.98.
+
+**Held against studies that set neither number.** How much of its firmness was left:
+
+| Fruit, days, warmth                                                                                       | There           | Here |
+| --------------------------------------------------------------------------------------------------------- | --------------- | ---- |
+| strawberry, 8 days, 4 °C ([coated with gel](https://pmc.ncbi.nlm.nih.gov/articles/PMC13115376/))          | 76 %            | 82 % |
+| strawberry, 9 days, 1 °C, two kinds ([red and white](https://pmc.ncbi.nlm.nih.gov/articles/PMC10487069/)) | 72 and 96 %     | 83 % |
+| strawberry, 10 days, 4 °C (the study whose warm ones helped set it)                                       | 84 %            | 77 % |
+| apple, 112 days, 4 °C, three kinds ([four kinds](https://pmc.ncbi.nlm.nih.gov/articles/PMC11121378/))     | 68, 84 and 94 % | 67 % |
+
+**What does not come out:**
+
+- Strawberries at 30 °C for 8 days kept 69 %. Here it is 29.
+- Strawberries picked half ripe lost 56 % in 2 days at 25 °C in dry air. Here it is 20. They were still ripening, and ripening is not in it.
+- At 8 °C strawberries were as firm on day 11 as on day 1 ([shelf life](https://pmc.ncbi.nlm.nih.gov/articles/PMC10814819/)).
+- Seven kinds of apple that had two months in a cold store went soft about 4.5 times as fast in a warm room afterwards ([shelf life of apples](https://pmc.ncbi.nlm.nih.gov/articles/PMC3231453/)). An apple waits and then goes at once, set off by a gas it makes itself. That is not in it.
+- In the cold the apple is as soft here as the softest kind there, so the middle one is too fast.
+
+**It shows late, and that is right.** By its weight alone a soft one hardly sinks. It sags here once half of its glue is cut, and how far is a guess. In a room the rot is seen long before.
+
+**Not in it:** a soft one bounces and bruises as a firm one does; drying makes it limp to look at but does not lower the number; cooking.
+
 The sizes are guesses. Rot that goes from one fruit to the next, step 2 of [decay](./decay.md), is worth more after there are two of them.
 
 Before any of it: the apple has to be ruled on and landed, as it is. It is not taken back for this. It becomes what the inside is held against.
@@ -181,7 +213,7 @@ Before any of it: the apple has to be ruled on and landed, as it is. It is not t
 ## How it is known to work
 
 - **What goes in and what is tested are kept apart, and written down before anything is built.** A number used to set the inside cannot be used to prove it.
-- For the glue, step 3: a strawberry's softness at 20 °C sets it. How soft it is at another warmth, from another study, is the test.
+- For the glue, step 3: two studies of strawberries in warmth set it. Three others in the cold are the test.
 - The strawberry's waiting is set from four stores, so they are no proof. A fifth one has to agree.
 - In one bowl at 20 °C the strawberries are gone in a week or two, and most of the apples are as they were.
 - The light sum on the phone and the engine's heavy one agree on the same fruit.
@@ -194,7 +226,7 @@ Before any of it: the apple has to be ruled on and landed, as it is. It is not t
 
 - **It is still amounts, and not real molecules.** What an enzyme looks like or how it grips is not in it.
 - The insides are thin on numbers. Missing: how much glue, starch and browning stuff each fruit has, how fast each changes, and how warmth speeds each. The one page with an apple's glue sum could not be opened whole here.
-- Softness going straight with the glue is an assumption for the strawberry.
+- Softness going straight with the glue is an assumption for the strawberry. For the apple a published sum has it in a straight line with the glue as well; whether a part never goes soft was not looked up.
 - No fruit here has all its numbers. For the strawberry: when it wrinkles, which moulds it gets and how often, how springy it is (a guess), and why one store keeps twice as long as another.
 - A strawberry is drawn as an apple is: a ball or what the scene makes of it. No seeds, no leaves, and grey fur does not stand out from it. For the banana: what it does between 5 and 13 °C. The mandarins were cut and given mould, so how long a whole one keeps is not known.
 - Four pages with more of them are on sites this session cannot open: two universities, one research store and a preprint site.
