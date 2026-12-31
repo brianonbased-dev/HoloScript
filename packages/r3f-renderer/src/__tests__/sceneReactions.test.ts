@@ -8,7 +8,8 @@ import { createElement } from 'react';
 import { act, createRoot, extend, type RootState } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { Mesh, MeshPhysicalMaterial, Object3D } from 'three';
-import { parseHolo, SceneIRCompiler, toPlainSceneIR } from '@holoscript/core/compiler/scene-ir';
+import * as hs from '@holoscript/wasm/node';
+import { joinScene, parseHolo, SceneIRCompiler, toPlainSceneIR } from '@holoscript/core/compiler/scene-ir';
 import type { R3FNode } from '@holoscript/core';
 import { HoloSceneIRRenderer } from '../components/HoloSceneIRRenderer';
 import { MeshNode } from '../components/MeshNode';
@@ -37,6 +38,7 @@ async function open() {
   const root = createRoot(canvas as never);
   await root.configure({ gl: () => gl as never, frameloop: 'never', size: { width: 100, height: 100, top: 0, left: 0 } });
   let state!: RootState;
+  let time = 0;
   close = async () => {
     await act(async () => root.unmount());
   };
@@ -63,6 +65,10 @@ async function open() {
       await act(async () => {
         state = root.render(createElement(HoloSceneIRRenderer, { node, ...more })).getState();
       });
+    },
+    /** Lets `seconds` go by, in one picture. */
+    async pass(seconds: number) {
+      await act(async () => state.advance((time += seconds)));
     },
     async showMesh(node: R3FNode, more: Record<string, unknown> = {}) {
       await act(async () => {
@@ -254,5 +260,57 @@ describe('where nothing reacts', () => {
     await page.showMesh(scene.children!.find((n) => n.id === 'Ball')!);
     await page.send(['Ball', 'onClick']);
     expect(page.color('Ball')).toBe('#cc3333');
+  });
+});
+
+describe('what must stay true', () => {
+  const tank = (level: number) => `import { fill, drain, noticed } from "./tank.hsplus"
+composition "Tank" {
+  sim_contract { invariant "not too full" { below(state.level) } }
+  on_wrong(failed) { noticed(failed) }
+  object "Tap" { geometry: "sphere" on_click() { fill() } }
+  object "Drain" { geometry: "sphere" on_click() { drain() } }
+  object "Alarm" { geometry: "cylinder" radius: 1 height: bind(state.alarms) }
+}
+// tank.hsplus
+@import { below } from "./tank.hs"
+composition "Tank" {
+  state { level: ${level} alarms: 1 said: "" }
+  logic {
+    action fill() { state.level = state.level + 1 }
+    action drain() { state.level = state.level - 1 }
+    action noticed(failed) { state.alarms = state.alarms + 1  state.said = failed }
+  }
+}
+// tank.hs
+export function below(level: i32): bool { return level < 3 }
+`;
+  const joined = (level: number): R3FNode => {
+    const { holo, behavior } = joinScene(tank(level), hs) as Extract<ReturnType<typeof joinScene>, { holo: string }>;
+    return toPlainSceneIR(new SceneIRCompiler({ behavior }).compileComposition(parseHolo(holo).ast!)) as unknown as R3FNode;
+  };
+  /** How many times on_wrong has been done, as the window draws it, once it has settled. */
+  const alarms = async (page: Awaited<ReturnType<typeof open>>) => {
+    for (let i = 0; i < 6; i++) await page.pass(1);
+    const { geometry } = page.get('Alarm')!;
+    geometry.computeBoundingBox();
+    return Math.round(geometry.boundingBox!.max.y - geometry.boundingBox!.min.y) - 1;
+  };
+
+  it('tells the scene each time it stops being so, and not again while it stays wrong', async () => {
+    const page = await open();
+    await page.show(joined(1));
+    expect(await alarms(page)).toBe(0);
+    const heard: number[] = [];
+    for (const what of ['Tap', 'Tap', 'Tap', 'Drain', 'Drain', 'Tap']) {
+      await page.send([what, 'onClick']);
+      heard.push(await alarms(page));
+    }
+    expect(heard).toEqual([0, 1, 1, 1, 1, 2]);
+  });
+  it('tells it once when the scene opens wrong', async () => {
+    const page = await open();
+    await page.show(joined(5));
+    expect(await alarms(page)).toBe(1);
   });
 });
