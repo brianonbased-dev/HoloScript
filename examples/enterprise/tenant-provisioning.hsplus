@@ -1,5 +1,5 @@
 /**
- * Tenant Provisioning Pipeline — .hs Process Example
+ * Tenant Provisioning Pipeline — .hsplus Process Example
  *
  * Demonstrates multi-tenant provisioning as a sequential 7-stage
  * process. When a new organization requests a tenant, the pipeline
@@ -17,7 +17,7 @@
  * This file:   Implements the provisioning PROCESS end-to-end.
  *
  * @version 5.0.0
- * @format .hs (process)
+ * @format .hsplus (behavior)
  */
 
 environment {

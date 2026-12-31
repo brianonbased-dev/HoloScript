@@ -210,7 +210,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse<
   const code = typeof result?.code === 'string' ? result.code.trim() : '';
   if (!code) return res.status(502).json({ message: say.noScene });
   // The house AI is told to use no files. It may only keep the ones the visitor's scene came with.
-  const reading = readScene(code, hasFiles ? STAND_INS : {});
+  const reading = readScene(code, hasFiles || readScene(code).ok ? STAND_INS : {});
   if (!reading.ok) {
     return res.status(502).json({
       message: reading.why === 'files' ? say.files : say.unreadable + notShownNote(reading.missing ?? []),

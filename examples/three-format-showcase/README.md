@@ -2,8 +2,9 @@
 
 This directory is a **historical syntax comparison** of one gallery scene. It
 predates the canonical one-language/three-surface contract and is retained as a
-migration corpus. Do not use its `.hs` scene syntax or its "basic / extended /
-full" labels as current grammar authority.
+migration corpus. Its `.hs` was a scene and is now what `.hs` is for: what the
+gallery decides. Do not use the "basic / extended / full" labels as current
+grammar authority.
 
 For an executable, parser-authoritative product that binds all three surfaces,
 use [`../three-surface-agent`](../three-surface-agent/) and run
@@ -52,10 +53,10 @@ pnpm check:three-surface-closure:test
 
 ## Key Differences to Notice
 
-1. **Templates eliminate repetition.** The `.hs` version duplicates material properties for each painting. The `.hsplus` version defines `PaintingFrame` once and reuses it.
+1. **Templates eliminate repetition.** The `.hsplus` version defines `PaintingFrame` once and reuses it.
 
-2. **State enables reactivity.** The `.hs` version has a static visitor counter. The `.hsplus` version binds it to `GalleryState.visitorCount` and updates live.
+2. **State enables reactivity.** The `.hsplus` version binds the visitor counter to `GalleryState.visitorCount` and updates live.
 
-3. **Systems add production capabilities.** The `.holo` version wires in analytics (PostHog), a lighting controller with presets, and a spatial audio engine — none of which exist in the simpler formats.
+3. **Systems add production capabilities.** The `.holo` version wires in analytics (PostHog), a lighting controller with presets, and a spatial audio engine — none of which the other two hold.
 
 4. **Metadata enables deployment.** Only the `.holo` version specifies platform targets, version, author, and tags — essential for publishing to HoloLand or compiling to specific platforms.

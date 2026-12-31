@@ -1,18 +1,17 @@
 /**
- * IoT Sensor Pipeline — .hs Process Example
+ * IoT Sensor Pipeline — .hsplus Process Example
  *
- * Demonstrates HoloScript .hs as a DATA PIPELINE language, not just
+ * Demonstrates HoloScript as a DATA PIPELINE language, not just
  * scene description. Sensors stream readings through processing stages:
  * read → filter → aggregate → alert → visualize.
  *
- * This showcases why .hs matters: it captures sequential PROCESSES
- * with `function`, `execute`, and `connect` — concepts that don't
- * exist in declarative .holo or reactive .hsplus.
+ * It captures sequential PROCESSES with `function`, `execute`, and `connect` — the
+ * steps that a declarative .holo leaves out.
  *
  * Use case: Digital twin of a factory floor monitoring equipment health.
  *
  * @version 5.0.0
- * @format .hs (process)
+ * @format .hsplus (behavior)
  */
 
 environment {
@@ -306,9 +305,9 @@ object "dashboard" {
 }
 
 // ============================================================================
-// CONNECTIONS — wiring the pipeline (the heart of .hs)
+// CONNECTIONS — wiring the pipeline
 // ============================================================================
-// This is what makes .hs a PROCESS language: explicit data flow wiring.
+// Explicit data flow wiring.
 // Read the connections top-to-bottom to understand the full pipeline.
 
 // Sensors → Filter

@@ -18,7 +18,7 @@
  * design — the comfort estimate was random; now it is biometrics-driven.
  *
  * @version 6.0.0
- * @format .hs (process)
+ * @format .hsplus (behavior)
  */
 
 // === SANCTUARY ENVIRONMENT ===

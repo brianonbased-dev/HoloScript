@@ -2,11 +2,11 @@
 // Hello World — Your First HoloScript Scene
 // ============================================================
 // Welcome! This file shows you everything you need to build
-// a 3D scene in HoloScript's .hs format. Each section below
+// a 3D scene in HoloScript's .holo format. Each section below
 // introduces a new concept. Read top-to-bottom, then tweak
 // values and see what changes.
 //
-// Run this file:  holoscript preview hello-world.hs
+// Run this file:  holoscript preview hello-world.holo
 // ============================================================
 
 
@@ -332,7 +332,7 @@ post_processing {
 // re-run to experiment.
 //
 // Next steps:
-//   - examples/advanced-features.hs   (60+ geometries, particles)
-//   - examples/vr-scene.hs            (furniture & spatial layout)
+//   - examples/advanced-features.holo (60+ geometries, particles)
+//   - examples/vr-scene.holo          (furniture & spatial layout)
 //   - examples/language-reference/     (full syntax reference)
 // ============================================================

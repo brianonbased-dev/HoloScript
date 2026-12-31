@@ -1,116 +1,23 @@
-// Cross-Format Comparison: Interactive Game (.hs format)
-// Same functionality in three formats: .hs, .hsplus, .holo
-// This is the BASIC (.hs) version
+// Cross-Format Comparison: Interactive Game (.hs)
+// The targets are in the `.holo`, clicks and the clock in the `.hsplus`.
+// `.hs` has no scene. It decides: here, the score.
 
-// === GAME: Simple Target Practice ===
-// Features: Clickable targets, score tracking, timer, UI
-
-// Environment
-environment {
-  backgroundColor: "#1a1a2e"
-  ambient: 0.5
-  shadows: true
+function scoreAfter(score: i32, points: i32, hit: bool, secondsLeft: i32): i32 {
+  if (secondsLeft <= 0) { return score }
+  if (hit) { return score + points }
+  return score
 }
 
-// Floor
-object "Floor" {
-  geometry: "plane"
-  color: "#2a2a3a"
-  width: 20
-  height: 20
-  position: { x: 0, y: 0, z: 0 }
+// Whole percent. Nobody who has not shot has missed: 0.
+function accuracy(hits: i32, misses: i32): i32 {
+  if (hits + misses == 0) { return 0 }
+  return hits * 100 / (hits + misses)
 }
 
-// Target 1 (Red)
-object "Target1" {
-  geometry: "sphere"
-  color: "#ff4444"
-  radius: 0.4
-  position: { x: -2, y: 1.5, z: -5 }
-
-  // Basic click handling (limited in .hs)
-  onClick: "incrementScore"
+// A hit, a miss, and a hit after the clock ran out: 10.
+function main(): i32 {
+  var score: i32 = scoreAfter(0, 10, true, 30)
+  score = scoreAfter(score, 10, false, 12)
+  score = scoreAfter(score, 10, true, 0)
+  return score
 }
-
-// Target 2 (Green)
-object "Target2" {
-  geometry: "sphere"
-  color: "#44ff44"
-  radius: 0.4
-  position: { x: 0, y: 1.5, z: -5 }
-
-  onClick: "incrementScore"
-}
-
-// Target 3 (Blue)
-object "Target3" {
-  geometry: "sphere"
-  color: "#4444ff"
-  radius: 0.4
-  position: { x: 2, y: 1.5, z: -5 }
-
-  onClick: "incrementScore"
-}
-
-// Lighting
-object "MainLight" {
-  type: "light"
-  lightType: "point"
-  color: "#ffffff"
-  intensity: 1.0
-  position: { x: 0, y: 4, z: 0 }
-}
-
-// UI Score Display (basic text)
-object "ScoreText" {
-  type: "ui"
-  uiType: "text"
-  text: "Score: 0"
-  position: { x: 10, y: 10 }
-  fontSize: 24
-  color: "#ffffff"
-}
-
-// UI Timer Display
-object "TimerText" {
-  type: "ui"
-  uiType: "text"
-  text: "Time: 60"
-  position: { x: 10, y: 50 }
-  fontSize: 24
-  color: "#ffffff"
-}
-
-// Start Button
-object "StartButton" {
-  type: "ui"
-  uiType: "button"
-  text: "Start Game"
-  position: { x: 10, y: 100 }
-  width: 120
-  height: 40
-
-  onClick: "startGame"
-}
-
-// === LIMITATIONS OF .hs FORMAT ===
-// - No state management (can't track score, timer internally)
-// - No action functions (incrementScore, startGame are just string references)
-// - No complex event handlers (can't customize click behavior)
-// - No computed values (can't calculate derived data)
-// - No watchers (can't react to state changes)
-// - No template reusability (must define each target separately)
-// - Basic UI data binding (text is static, not reactive)
-// - No game logic implementation (needs external system)
-// - onClick only accepts function name strings, not actual code
-
-// === WHAT .hs IS GOOD FOR ===
-// - Quick prototyping of static scenes
-// - Learning basic 3D concepts
-// - Simple non-interactive visualizations
-// - Declarative scene layout
-// - Configuration-driven content
-
-// === TO IMPLEMENT THIS GAME PROPERLY ===
-// - Use .hsplus for state, actions, events, reactive UI
-// - Use .holo for advanced traits, complex behaviors, VR features

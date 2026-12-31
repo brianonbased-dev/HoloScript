@@ -73,9 +73,11 @@ describe('Novel Use Cases — .holo Integration', () => {
 
 describe('Novel Use Cases — .hsplus Integration', () => {
   const hsplusFiles = getFiles('.hsplus');
+  // A refreshed variant of a use case is a scene with behavior, not its contract.
+  const contracts = hsplusFiles.filter((file) => !file.includes('.refreshed.'));
 
   it('finds 13 .hsplus files', () => {
-    expect(hsplusFiles.length).toBe(13);
+    expect(contracts.length).toBe(13);
   });
 
   for (const file of hsplusFiles) {
@@ -85,7 +87,9 @@ describe('Novel Use Cases — .hsplus Integration', () => {
       const result = parseHolo(source, { tolerant: true });
       expect(result.ast).toBeDefined();
     });
+  }
 
+  for (const file of contracts) {
     it(`${file} contains module/state_machine keywords`, () => {
       const source = readFileSync(join(EXAMPLES_DIR, file), 'utf-8');
       const hasModule = source.includes('module ');
@@ -117,14 +121,16 @@ describe('Novel Use Cases — .hs Structural', () => {
       expect(depth).toBe(0);
     });
 
-    it(`${file} uses connect wiring`, () => {
+    // `.hs` decides (docs/FORMATS.md). What each answers is in the CLI's tests, which run them.
+    it(`${file} decides: a typed main, and a branch`, () => {
       const source = readFileSync(join(EXAMPLES_DIR, file), 'utf-8');
-      expect(source).toContain('connect ');
+      expect(source).toMatch(/^function main\(\): i32 \{$/m);
+      expect(source).toMatch(/^\s+if \(/m);
     });
 
-    it(`${file} defines object stages`, () => {
+    it(`${file} holds no scene, which the checker refuses in a .hs file`, () => {
       const source = readFileSync(join(EXAMPLES_DIR, file), 'utf-8');
-      expect(source).toContain('object "');
+      expect(source).not.toMatch(/^\s*(?:object|connect|composition|environment|light)\b/m);
     });
   }
 });
