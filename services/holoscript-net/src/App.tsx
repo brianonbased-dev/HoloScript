@@ -6,6 +6,7 @@ import SpatialBackground from './components/SpatialBackground';
 import { MagicMomentWizard } from './components/MagicMomentWizard';
 import LiveEvidenceStrip from './components/LiveEvidenceStrip';
 import { DOC_LINKS } from './docLinks';
+import { CONNECTION_BADGE, watchConnection, type ConnectionState } from './presence';
 import LotusSection from './components/LotusSection';
 
 // Icons
@@ -39,6 +40,7 @@ function usePresence() {
   const [localLabel, setLocalLabel] = useState(LABELS[0]);
   const [localCursor, setLocalCursor] = useState({ x: window.innerWidth / 2, y: window.innerHeight / 2 });
   const [scrollY, setScrollY] = useState(0);
+  const [connection, setConnection] = useState<ConnectionState>('connecting');
   const wsRef = useRef(null as WebSocket | null);
   const myId = useRef(`peer_${Math.random().toString(36).substring(2, 9)}`);
 
@@ -48,6 +50,7 @@ function usePresence() {
       
     const ws = new WebSocket(wsUrl);
     wsRef.current = ws;
+    watchConnection(ws, setConnection);
 
     ws.onmessage = (event) => {
       try {
@@ -90,7 +93,7 @@ function usePresence() {
     };
   }, [handleMouseMove]);
 
-  return { peers, localCursor, scrollY, localColor, setLocalColor, localLabel, setLocalLabel };
+  return { peers, connection, localCursor, scrollY, localColor, setLocalColor, localLabel, setLocalLabel };
 }
 
 function LiveCursors({ peers }: { peers: Record<string, CursorState> }) {
@@ -139,7 +142,7 @@ const MCP_CONFIG_BLOCK = `{
 const LOWER_HALF_SCRIM = 'bg-[#080812]/75';
 
 export function HoloScriptLandingComponent() {
-  const { peers, localCursor, scrollY, localColor, setLocalColor, localLabel, setLocalLabel } = usePresence();
+  const { peers, connection, localCursor, scrollY, localColor, setLocalColor, localLabel, setLocalLabel } = usePresence();
   const [showMagicMoment, setShowMagicMoment] = useState(false);
   const [copiedHint, setCopiedHint] = useState<'cli' | 'mcp' | null>(null);
 
@@ -451,9 +454,9 @@ export function HoloScriptLandingComponent() {
                 <p className="text-xl text-gray-300 mb-6 leading-relaxed font-medium">
                   Every spatial world automatically syncs state across the network through native CRDTs and WebSocket presence out of the box.
                 </p>
-                <div className="inline-flex items-center gap-3 px-4 py-2.5 rounded-full bg-green-500/10 border border-green-500/20 text-green-400 font-mono text-sm shadow-[0_0_15px_rgba(34,197,94,0.1)]">
-                   <span className="w-2.5 h-2.5 rounded-full bg-green-400 animate-pulse"></span>
-                   Active Peer Connection: WebSocket OK
+                <div role="status" className={`inline-flex items-center gap-3 px-4 py-2.5 rounded-full border font-mono text-sm ${CONNECTION_BADGE[connection].pill}`}>
+                   <span className={`w-2.5 h-2.5 rounded-full ${CONNECTION_BADGE[connection].dot}`}></span>
+                   {CONNECTION_BADGE[connection].text}
                 </div>
               </div>
               
@@ -465,8 +468,8 @@ export function HoloScriptLandingComponent() {
                 <div className="h-64 flex flex-col items-center justify-center border-2 border-dashed border-white/20 rounded-xl group-hover:border-green-400/50 transition-colors mt-6 bg-black/20">
                   <div className="text-4xl mb-4 animate-bounce">{localLabel}</div>
                   <p className="text-gray-400 font-mono text-sm text-center px-4 max-w-sm">
-                    You are connected as {localLabel}. <br/><br/>
-                    Move your cursor across this screen to broadcast your presence to the global peer mesh and see others in real-time.
+                    This is your marker, {localLabel}. <br/><br/>
+                    Seeing other visitors move on this page is not switched on yet.
                   </p>
                 </div>
               </div>

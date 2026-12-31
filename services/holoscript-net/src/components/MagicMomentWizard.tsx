@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { ChevronRight, ChevronLeft, Zap, Sparkles, X } from 'lucide-react';
 import { useMagicMoment, MAGIC_MOMENT_LAST_STEP } from '../hooks/useMagicMoment';
 import { useScenePipeline } from '../hooks/useScenePipeline';
@@ -8,6 +8,7 @@ import { useScenePipeline } from '../hooks/useScenePipeline';
 import { HelloAnimation } from './HelloAnimation';
 import { MagicMomentPreview } from './MagicMomentPreview';
 import { CompileTargetGrid } from './CompileTargetGrid';
+import { highlightHoloScript, type TokenKind } from '../highlightHoloScript';
 
 // ─── Trait Button Data ───────────────────────────────────────────────────────
 
@@ -94,92 +95,74 @@ function StepTransition({
 
 // ─── Inline Code Editor ──────────────────────────────────────────────────────
 
+const TOKEN_INK: Record<TokenKind, string | undefined> = {
+  keyword: 'text-purple-400 font-semibold',
+  trait: 'text-blue-400',
+  string: 'text-emerald-400',
+  number: 'text-amber-400',
+  comment: 'text-gray-400 italic',
+  property: undefined,
+  plain: undefined,
+};
+
 /**
- * Minimal code editor with syntax highlighting.
- * Uses a textarea + overlay for a lightweight Monaco alternative.
+ * Minimal code editor with syntax highlighting: a see-through textarea over a coloured copy.
+ *
+ * Both layers share one size, one font and one scroller and neither wraps, so the caret, the
+ * colours and the line numbers stay on the same line.
  */
 function MiniCodeEditor({
   value,
   onChange,
-  readOnly = false,
 }: {
   value: string;
   onChange: (value: string) => void;
-  readOnly?: boolean;
 }) {
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
-
-  // Simple syntax highlighting for HoloScript
-  const highlighted = value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    // Keywords
-    .replace(
-      /\b(object|world|npc|trait|composition|scene)\b/g,
-      '<span class="text-purple-400 font-semibold">$1</span>',
-    )
-    // Traits
-    .replace(
-      /@(\w+)/g,
-      '<span class="text-blue-400">@$1</span>',
-    )
-    // Strings
-    .replace(
-      /("(?:[^"\\]|\\.)*")/g,
-      '<span class="text-emerald-400">$1</span>',
-    )
-    // Numbers
-    .replace(
-      /\b(\d+(?:\.\d+)?)\b/g,
-      '<span class="text-amber-400">$1</span>',
-    )
-    // Property names (word followed by colon)
-    .replace(
-      /(\w+)(?=\s*:)/g,
-      '<span class="text-gray-300">$1</span>',
-    )
-    // Comments
-    .replace(
-      /(\/\/.*$)/gm,
-      '<span class="text-gray-600 italic">$1</span>',
-    );
-
   return (
-    <div className="relative h-full w-full overflow-hidden rounded-lg border border-gray-800 bg-gray-950">
-      {/* Line numbers */}
-      <div className="absolute left-0 top-0 bottom-0 w-10 border-r border-gray-800/50 bg-gray-950">
-        <div className="px-2 py-4 text-right font-mono text-[11px] leading-[1.6] text-gray-600 select-none">
-          {value.split('\n').map((_, i) => (
-            <div key={i}>{i + 1}</div>
-          ))}
+    <div className="relative h-full min-h-0 w-full min-w-0 rounded-lg border border-gray-800 bg-gray-950">
+      <div className="h-full overflow-auto rounded-lg font-mono text-sm leading-[1.6]">
+        <div className="flex min-h-full w-max min-w-full">
+          {/* Line numbers */}
+          <div
+            className="sticky left-0 z-10 w-10 shrink-0 select-none border-r border-gray-800/50 bg-gray-950 px-2 py-4 text-right text-gray-500"
+            aria-hidden="true"
+          >
+            {value.split('\n').map((_, i) => (
+              <div key={i}>{i + 1}</div>
+            ))}
+          </div>
+
+          <div className="relative grow">
+            {/* Coloured copy */}
+            <pre className="pointer-events-none m-0 whitespace-pre p-4 font-mono text-gray-300" aria-hidden="true">
+              {highlightHoloScript(value).map((token, i) => (
+                <span key={i} className={TOKEN_INK[token.kind]}>
+                  {token.text}
+                </span>
+              ))}
+              {'\n'}
+            </pre>
+
+            {/* Editable textarea */}
+            <textarea
+              value={value}
+              onChange={(e) => onChange(e.target.value)}
+              aria-label="HoloScript code"
+              wrap="off"
+              className="absolute inset-0 h-full w-full resize-none overflow-hidden whitespace-pre bg-transparent p-4 text-transparent caret-blue-400 outline-none selection:bg-blue-500/30"
+              spellCheck={false}
+              autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="off"
+            />
+          </div>
         </div>
       </div>
 
-      {/* Highlighted overlay */}
-      <pre
-        className="pointer-events-none absolute inset-0 ml-10 overflow-auto p-4 font-mono text-sm leading-[1.6] text-gray-300 whitespace-pre-wrap break-words"
-        aria-hidden="true"
-        dangerouslySetInnerHTML={{ __html: highlighted + '\n' }}
-      />
-
-      {/* Editable textarea */}
-      <textarea
-        ref={textareaRef}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        readOnly={readOnly}
-        className="absolute inset-0 ml-10 resize-none bg-transparent p-4 font-mono text-sm leading-[1.6] text-transparent caret-blue-400 outline-none selection:bg-blue-500/30"
-        spellCheck={false}
-        autoComplete="off"
-        autoCorrect="off"
-        autoCapitalize="off"
-      />
-
-      {/* "Live" indicator */}
-      <div className="absolute right-3 top-3 flex items-center gap-1.5">
+      {/* "Live" indicator, in the corner the code reaches last */}
+      <div className="pointer-events-none absolute bottom-2 right-3 flex items-center gap-1.5">
         <div className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
-        <span className="text-[10px] font-medium uppercase tracking-wider text-emerald-400/70">
+        <span className="text-[10px] font-medium uppercase tracking-wider text-emerald-400">
           Live
         </span>
       </div>
@@ -285,7 +268,7 @@ export function MagicMomentWizard({ onClose }: MagicMomentWizardProps) {
 
   return (
     <div
-      className={`fixed inset-0 z-50 flex items-center justify-center transition-all duration-[600ms] ease-out ${
+      className={`fixed inset-0 z-50 flex overflow-y-auto transition-all duration-[600ms] ease-out ${
         dissolving ? 'opacity-0 scale-110' : 'opacity-100 scale-100'
       }`}
       style={{ background: 'radial-gradient(ellipse at center, #0f0f23 0%, #030308 100%)' }}
@@ -300,7 +283,7 @@ export function MagicMomentWizard({ onClose }: MagicMomentWizardProps) {
       </button>
 
       {/* Main content area */}
-      <div className="relative w-full max-w-5xl mx-auto px-6">
+      <div className="relative m-auto w-full max-w-5xl px-6 py-16">
         {/* Step content */}
         <div className="relative min-h-[520px]">
           {/* ── Step 1: Type ── */}
@@ -316,7 +299,7 @@ export function MagicMomentWizard({ onClose }: MagicMomentWizardProps) {
               </div>
 
               {/* Split pane: Editor + Preview */}
-              <div className="grid grid-cols-2 gap-4" style={{ height: '400px' }}>
+              <div className="grid grid-cols-1 grid-rows-2 gap-4 sm:grid-cols-2 sm:grid-rows-1" style={{ height: '400px' }}>
                 {/* Left: Code editor */}
                 <MiniCodeEditor
                   value={code}
@@ -346,7 +329,7 @@ export function MagicMomentWizard({ onClose }: MagicMomentWizardProps) {
               </div>
 
               {/* Split layout: Code + Preview */}
-              <div className="grid grid-cols-2 gap-4" style={{ height: '340px' }}>
+              <div className="grid grid-cols-1 grid-rows-2 gap-4 sm:grid-cols-2 sm:grid-rows-1" style={{ height: '340px' }}>
                 {/* Left: Code editor */}
                 <MiniCodeEditor
                   value={code}
@@ -362,7 +345,7 @@ export function MagicMomentWizard({ onClose }: MagicMomentWizardProps) {
               </div>
 
               {/* Trait buttons */}
-              <div className="flex items-center justify-center gap-3">
+              <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-3">
                 {TRAIT_BUTTONS.map((trait) => {
                   const isActive = appliedTraits.includes(trait.id);
                   return (
@@ -375,14 +358,14 @@ export function MagicMomentWizard({ onClose }: MagicMomentWizardProps) {
                           applyTrait(trait.id);
                         }
                       }}
-                      className={`group relative flex items-center gap-2.5 rounded-xl border px-5 py-3 transition-all duration-300 ${
+                      className={`group relative flex items-center gap-2.5 rounded-xl border px-3 py-3 sm:px-5 transition-all duration-300 ${
                         isActive ? trait.activeColor : `${trait.color} bg-transparent hover:bg-white/[0.03]`
                       }`}
                     >
-                      {trait.icon}
+                      <span className="hidden sm:block">{trait.icon}</span>
                       <div className="text-left">
                         <p className="text-sm font-mono font-semibold">{trait.label}</p>
-                        <p className="text-[10px] text-gray-500 group-hover:text-gray-400 transition">
+                        <p className="hidden text-[10px] text-gray-500 group-hover:text-gray-400 transition sm:block">
                           {trait.description}
                         </p>
                       </div>
@@ -399,11 +382,9 @@ export function MagicMomentWizard({ onClose }: MagicMomentWizardProps) {
 
           {/* ── Step 3: One More Thing (the last step) ── */}
           <StepTransition visible={currentStep === MAGIC_MOMENT_LAST_STEP} direction={direction}>
-            <div className="mx-auto max-w-3xl py-2">
-              <CompileTargetGrid
-                animate={currentStep === MAGIC_MOMENT_LAST_STEP}
-                staggerDelay={50}
-              />
+            {/* Scrolls inside its own space if it is ever too tall, so it cannot run under Back and Done */}
+            <div className="mx-auto h-full max-w-3xl overflow-y-auto py-2">
+              <CompileTargetGrid />
             </div>
           </StepTransition>
 
