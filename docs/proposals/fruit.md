@@ -1,6 +1,6 @@
 # Fruit: from the molecules out
 
-Status: **steps 1 to 4, the strawberry, dehydration, the glue and browning, are built and not landed; the rest is a plan**, 2026-12-31. Joseph's words: "keep apple but plan fruit", and then: "the problem with fruit is we are not looking at the molecular level and out". It goes on from [decay](./decay.md), whose apple is built and waits for review.
+Status: **steps 1 to 4, the strawberry, dehydration, the glue and browning, are built and not landed; the rest is a plan**, 2026-12-31. Joseph's words: "keep apple but plan fruit", and then: "the problem with fruit is we are not looking at the molecular level and out". It goes on from [decay](./decay.md), whose apple is on main since 2026-12-31.
 
 ## The answer in short
 
