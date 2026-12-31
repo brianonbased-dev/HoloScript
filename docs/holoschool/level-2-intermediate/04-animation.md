@@ -67,12 +67,13 @@ orb character {
 ```holoscript
 orb jump_button {
   @clickable
-  on_click: {
-    target: "character"
-    play_animation: "jump"
+  on_click() {
+    animate "character" { animation: "jump" }
   }
 }
 ```
+
+An animation with a name that plays once waits like this until a step starts it. One that loops starts with the scene. The [animations guide](../../guides/animations.md) has every word.
 
 ## Easing Functions
 
@@ -110,7 +111,7 @@ animation "pulse" {
 
 ## Animation Events
 
-Fire callbacks at specific points in an animation:
+Fire callbacks at specific points in an animation. The browser runner does not play `events` yet:
 
 ```holoscript
 animation "door_open" {
@@ -214,8 +215,8 @@ orb coin {
     }
   }
 
-  on_click: {
-    play_animation: "collect"
+  on_click() {
+    animate "coin" { animation: "collect" }
   }
 }
 ```

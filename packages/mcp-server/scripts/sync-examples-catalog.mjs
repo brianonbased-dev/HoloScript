@@ -62,6 +62,13 @@ function buildInventory() {
         const ext = dot >= 0 ? d.name.slice(dot + 1).toLowerCase() : '';
         if (!EXAMPLE_EXTS.has(ext)) continue;
         if (d.name.includes('.refreshed.')) continue; // refreshed siblings, not distinct examples
+        // A file with only comments says where the example went, and is none itself.
+        if (
+          !readFileSync(full, 'utf8')
+            .replace(/^\s*\/\/.*$/gm, '')
+            .trim()
+        )
+          continue;
         total += 1;
         byFormat[ext] = (byFormat[ext] || 0) + 1;
         const rel = relative(examplesDir, full).split(/[\\/]/);

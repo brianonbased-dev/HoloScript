@@ -3,8 +3,11 @@ import { describe, expect, it } from 'vitest';
 import {
   HOLOSCRIPT_AGGREGATE_VALUE_ABI,
   HOLOSCRIPT_AGGREGATE_VALUE_ABI_V2,
+  HOLOSCRIPT_BOOL_BINARY_ABI,
   HOLOSCRIPT_F32_BINARY_ABI,
   HOLOSCRIPT_F64_BINARY_ABI,
+  HOLOSCRIPT_I32_BINARY_ABI,
+  HOLOSCRIPT_STRING_BINARY_ABI,
   registerHoloScriptStdUaalAggregateReferenceHandlers,
   registerHoloScriptStdUaalOwnedBufferHandlers,
   registerHoloScriptStdUaalExecHandler,
@@ -46,6 +49,57 @@ class TestProxy {
 }
 
 describe('HoloScript std UAAL EXEC ABI', () => {
+  const evaluate = (
+    abi: string,
+    left: HoloScriptStdUaalOperand,
+    operator: string,
+    right: HoloScriptStdUaalOperand
+  ): HoloScriptStdUaalOperand => {
+    let handler: HoloScriptStdUaalExecHandler | undefined;
+    registerHoloScriptStdUaalExecHandler(
+      { registerHandler: (_opcode, registered) => void (handler = registered) },
+      0x20
+    );
+    const proxy = new TestProxy();
+    proxy.push(left);
+    proxy.push(right);
+    void handler?.(proxy, [abi, operator]);
+    expect(proxy.stack).toHaveLength(1);
+    return proxy.pop();
+  };
+
+  it.each([
+    [7, '/', 2, 3],
+    [-7, '/', 2, -3],
+    [7, '/', -2, -3],
+    [7, '%', 2, 1],
+    [-7, '%', 2, -1],
+    [7, '%', -2, 1],
+    [-4, '%', 2, 0],
+    [-2_147_483_648, '/', 1, -2_147_483_648],
+  ])('computes i32 %i %s %i as %i, rounding toward zero', (left, operator, right, expected) => {
+    expect(evaluate(HOLOSCRIPT_I32_BINARY_ABI, left, operator, right)).toBe(expected);
+  });
+
+  it.each(['/', '%'])('traps on an i32 `%s` with no answer', (operator) => {
+    expect(() => evaluate(HOLOSCRIPT_I32_BINARY_ABI, 1, operator, 0)).toThrow('division by zero');
+    expect(() => evaluate(HOLOSCRIPT_I32_BINARY_ABI, -2_147_483_648, operator, -1)).toThrow(
+      'does not fit in i32'
+    );
+  });
+
+  it('compares booleans and strings only with their own type', () => {
+    expect(evaluate(HOLOSCRIPT_BOOL_BINARY_ABI, true, '==', true)).toBe(true);
+    expect(evaluate(HOLOSCRIPT_BOOL_BINARY_ABI, true, '!=', false)).toBe(true);
+    expect(evaluate(HOLOSCRIPT_STRING_BINARY_ABI, 'heat', '==', 'Heat')).toBe(false);
+    expect(evaluate(HOLOSCRIPT_STRING_BINARY_ABI, 'heat', '!=', 'heat')).toBe(false);
+    expect(() => evaluate(HOLOSCRIPT_BOOL_BINARY_ABI, 1, '==', true)).toThrow('requires boolean');
+    expect(() => evaluate(HOLOSCRIPT_STRING_BINARY_ABI, 'a', '==', null)).toThrow(
+      'requires string'
+    );
+    expect(() => evaluate(HOLOSCRIPT_STRING_BINARY_ABI, 'a', '<', 'b')).toThrow('unsupported');
+  });
+
   it('fails closed before a floating result becomes non-finite', () => {
     let handler: HoloScriptStdUaalExecHandler | undefined;
     registerHoloScriptStdUaalExecHandler(

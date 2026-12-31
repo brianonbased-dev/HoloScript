@@ -242,7 +242,7 @@ function lowerEntities(composition: HoloComposition): EntityIngredients {
     if (entities.has(obj.name)) {
       throw new HSIAdmissionError('duplicate-entity', `entity "${obj.name}" declared twice`);
     }
-    if ((obj.children ?? []).length > 0) {
+    if ((obj.children ?? templates.get(obj.template ?? '')?.children ?? []).length > 0) {
       throw new HSIAdmissionError(
         'unsupported-value',
         `entity "${obj.name}": nested children are outside HS-Core v0`
@@ -422,6 +422,12 @@ function lowerStatements(
           throw new HSIAdmissionError(
             'unsupported-operator',
             `${id}: assignment operator "${stmt.operator}"`
+          );
+        }
+        if (stmt.place) {
+          throw new HSIAdmissionError(
+            'unsupported-expression',
+            `${id}: computed member assignment`
           );
         }
         const target = stmt.target.startsWith('state.')
@@ -741,6 +747,10 @@ export function lowerCompositionToHSIIR(
 
 export class HSIIRCompiler extends CompilerBase {
   protected readonly compilerName = 'HSIIRCompiler';
+
+  protected override knowsTemplates(): boolean {
+    return true; // archetypes
+  }
   private readonly options: HSIIRLoweringOptions;
 
   constructor(options: HSIIRLoweringOptions = {}) {

@@ -53,7 +53,7 @@ async function test() {
   const result = await send('tools/call', {
     name: 'browser_launch',
     arguments: {
-      holoscriptFile: 'examples/hello-world.hs',
+      holoscriptFile: 'examples/hello-world.holo',
       width: 800,
       height: 600,
       headless: true,

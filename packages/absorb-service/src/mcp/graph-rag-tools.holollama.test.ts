@@ -280,7 +280,10 @@ describe('holo_ask_codebase HoloLlama synthesis lane', () => {
       endpoint: 'http://127.0.0.1:18080/v1',
       graphProvider: 'holograph',
     });
-    expect(String(calls[0]?.input)).toBe('http://127.0.0.1:18080/v1/chat/completions');
+    expect(calls.map(({ input }) => String(input))).toEqual([
+      'http://127.0.0.1:18080/v1/models',
+      'http://127.0.0.1:18080/v1/chat/completions',
+    ]);
   });
 
   // claude9's review of #539: the endpoint is an address the server calls with the inference-proxy
@@ -404,7 +407,10 @@ describe('holo_ask_codebase HoloLlama synthesis lane', () => {
       embeddingProvider: 'holoembed',
       graphProvider: 'holograph',
     });
-    expect(String(calls[0]?.input)).toBe('http://127.0.0.1:18080/v1/chat/completions');
+    expect(calls.map(({ input }) => String(input))).toEqual([
+      'http://127.0.0.1:18080/v1/models',
+      'http://127.0.0.1:18080/v1/chat/completions',
+    ]);
   });
 
   it(

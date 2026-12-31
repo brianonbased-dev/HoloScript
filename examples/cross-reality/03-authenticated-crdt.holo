@@ -263,8 +263,80 @@ scene AuthenticatedCRDT {
   // DEMO CONTROLS
   // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
+  // A click on a button is told to DemoControls, with the button's name in event.target
   entity DemoControls {
     traits: [interactive];
+    position: [0, 1, 0.3]
+    object "increment_gcounter_button" {
+      @ui_panel(text: "Increment gcounter", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [-1.02, 0.63, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
+    object "increment_pncounter_button" {
+      @ui_panel(text: "Increment pncounter", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [0, 0.63, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
+    object "decrement_pncounter_button" {
+      @ui_panel(text: "Decrement pncounter", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [1.02, 0.63, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
+    object "orset_add_button" {
+      @ui_panel(text: "Orset add", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [-1.02, 0.21, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
+    object "orset_remove_button" {
+      @ui_panel(text: "Orset remove", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [0, 0.21, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
+    object "lwwregister_update_button" {
+      @ui_panel(text: "Lwwregister update", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [1.02, 0.21, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
+    object "lwwmap_update_button" {
+      @ui_panel(text: "Lwwmap update", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [-1.02, -0.21, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
+    object "merge_remote_button" {
+      @ui_panel(text: "Merge remote", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [0, -0.21, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
+    object "sync_all_button" {
+      @ui_panel(text: "Sync all", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [1.02, -0.21, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
+    object "get_state_button" {
+      @ui_panel(text: "Get state", width: 512, height: 180, worldScale: 0.33, fontSize: 56, backgroundColor: "#1d4e89")
+      geometry: "box"
+      color: "#4a9eff"
+      position: [0, -0.63, 0.7]
+      scale: [0.96, 0.36, 0.1]
+    }
   }
 
   // Demo 1: Increment G-Counter (task completion count)

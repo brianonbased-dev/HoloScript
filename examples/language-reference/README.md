@@ -12,9 +12,9 @@ Comprehensive examples demonstrating all language features across the three Holo
 
 ### 1. Format-Specific References
 
-**Basic Syntax (`.hs`)**
+**Basic Syntax (`.holo`)**
 
-- ✅ `01-basic-objects.hs` - Complete reference: object declarations, properties, geometries, colors, materials, animations, physics
+- ✅ `01-basic-objects.holo` - Complete reference: object declarations, properties, geometries, colors, materials, animations, physics
 
 **Extended Syntax (`.hsplus`)**
 
@@ -32,14 +32,14 @@ Comprehensive examples demonstrating all language features across the three Holo
 
 **Same Feature, Three Formats:**
 
-- ✅ `comparison-01-simple-scene.{hs,hsplus,holo}` - VR room with grabbable balls - shows basic differences
-- ✅ `comparison-02-interactive-game.{hs,hsplus,holo}` - Target practice game - shows state, events, and advanced features
+- ✅ `comparison-01-simple-scene.{hs,hsplus,holo}` - VR room with grabbable balls; the `.hs` decides what can be grabbed
+- ✅ `comparison-02-interactive-game.{hs,hsplus,holo}` - Target practice game; the `.hs` keeps the score
 
 ### 3. Feature Matrix
 
 | Feature        | `.hs` | `.hsplus` | `.holo` (entity) | `.holo` (object) |
 | -------------- | ----- | --------- | ---------------- | ---------------- |
-| Basic objects  | ✓     | ✓         | ✓                | ✓                |
+| Basic objects  | ✗     | ✓         | ✓                | ✓                |
 | Templates      | ✗     | ✓         | ✗                | ✓                |
 | Decorators (@) | ✗     | ✓         | ✗                | ✓                |
 | State blocks   | ✗     | ✓         | ✗                | ✓                |
@@ -53,10 +53,9 @@ Comprehensive examples demonstrating all language features across the three Holo
 
 ### Use `.hs` when:
 
-- Learning HoloScript basics
-- Creating simple static scenes
-- Prototyping quickly
-- No interactivity needed
+- The same input must give the same answer every time
+- Deciding: rules, limits, scores
+- There is no scene in it; scenes are `.holo`
 
 ### Use `.hsplus` when:
 

@@ -7,7 +7,7 @@
  * logic in every caller.
  *
  * This is Track A step 2 from `docs/strategy/hs-streaming-audit-2026-04-17.md` —
- * the bridge that makes the drug-discovery-flagship.hs pipeline's Stage 5
+ * the bridge that makes the drug-discovery-flagship.hsplus pipeline's Stage 5
  * (ProteinStructure source) a real MCP call rather than a stub.
  *
  * Backing data source: EBI AlphaFold Protein Structure Database.

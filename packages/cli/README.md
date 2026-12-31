@@ -8,6 +8,21 @@ Command-line interface for HoloScript development.
 npm install -g @holoscript/cli
 ```
 
+### Install size
+
+Expect a large download. Measured on 2026-12-18 with Node 22 and npm 10, using version 8.9.0 plus the absorb-service dependency fix from #667: the install adds about 1.8 GB (460 packages). Two causes account for most of it:
+
+- About 680 MB is a machine-learning runtime (`onnxruntime-node`, `onnxruntime-web` and `@huggingface/transformers`). `@holoscript/core` lists it under optional dependencies, and npm installs optional dependencies by default.
+- Three copies of `@holoscript/core` (8.9.0, 8.0.6 and 6.1.4) arrive through older published versions of `@holoscript/sdk`, `@holoscript/mesh` and `@holoscript/engine`.
+
+If you only need to validate and compile, skip the optional packages:
+
+```bash
+npm install -g @holoscript/cli --omit=optional
+```
+
+Measured the same day: 377 MB (116 packages) in 27 seconds, with `hs --version`, `hs validate` and `hs compile <file> --target threejs` working. Features that use the machine-learning runtime were not tested this way. Both measurements had the #667 fix applied by hand; until a release carries it, npm 9 and 10 cannot install the CLI at all (see the known issue in the main README). Cutting both causes is the next install fix to make; update this note when it lands.
+
 ## Commands
 
 ### Build / Compile
@@ -28,14 +43,48 @@ holoscript validate src/
 holoscript ast scene.holo          # Show AST output
 ```
 
+For `.hs`, `parse` and `validate` give the same answer: the one from the Rust/WASM reader that
+defines the format.
+
 ### Run & Dev
 
 ```bash
 holoscript run scene.holo          # Execute headless
+holoscript run policy.hs           # Run main() of a typed .hs file
 holoscript repl                    # Interactive shell
 holoscript watch src/              # Watch for changes
 holoscript headless scene.holo     # Headless runtime
 ```
+
+### Test typed `.hs`
+
+```bash
+holoscript test                    # Every *.test.hs under the current folder
+holoscript test policy.test.hs     # One file
+holoscript test --filter fuel      # Only checks whose name contains "fuel"
+holoscript test --json             # Machine-readable report
+```
+
+A check is an exported function whose name starts with `test_`, that takes no inputs and returns
+`bool`. `true` passes. A check may also return `i32`, where `0` passes.
+
+```hs
+// fuel.test.hs
+import { runtime_minutes } from "./fuel.hs"
+
+export function test_low_fuel_stops(): bool {
+  return runtime_minutes(14) == 0
+}
+```
+
+Every check ends in one of three ways: `passed`, `FAILED`, or `COULD NOT RUN` with the reason. The
+command exits cleanly only when at least one check ran and all of them passed. Scenes and state
+machines in a `.hs` file are accepted but not run, and the report says so.
+
+Checks run on the portable engine, which needs nothing but this package. `run` and `test` stop
+after a fixed number of steps so that a runaway loop ends; `--max-steps <n>` changes the limit. With
+`--second-engine <path to holotest>`, the native engine judges the same checks, and a check that
+the two engines judge differently is reported as `COULD NOT RUN`.
 
 ### Package Management
 

@@ -11,7 +11,7 @@
 // SOURCE LOCATION
 // =============================================================================
 
-import type { ProvenanceContext } from '../compiler/traits/ProvenanceSemiring';
+import type { ProvenanceContext } from '../types/base';
 
 export interface SourceLocation {
   line: number;
@@ -107,6 +107,8 @@ export interface HoloComposition extends HoloNode {
   /** Declarative world blocks (environment / physics container). */
   worlds?: HoloWorld[];
   ui?: HoloUI;
+  /** The panels of every `ui Name { panel "..." { ... } }`, inside the composition or after it. */
+  panels?: HoloPanel[];
   transitions: HoloTransition[];
   conditionals: HoloConditionalBlock[];
   iterators: HoloForEachBlock[];
@@ -151,6 +153,10 @@ export interface HoloComposition extends HoloNode {
   waypointSets?: HoloWaypoints[];
   constraints?: HoloConstraintBlock[];
   terrains?: HoloTerrainBlock[];
+  /** The Ways a visitor may be in this world (validation/WayCheck.ts says which are whole). */
+  ways?: HoloWay[];
+  /** `start_way: "Baker"`: the Way people arrive in. The first one, without it. */
+  startWay?: string;
   // Domain-specific blocks (v4.1 — March 2026)
   domainBlocks?: HoloDomainBlock[];
   // Norm lifecycle blocks (v4.5 — March 2026, CRSEC model)
@@ -164,6 +170,19 @@ export interface HoloComposition extends HoloNode {
   channels?: HoloChannel[];
   /** Declarative natural-language graph connections (v6.4) */
   connections?: HoloConnection[];
+}
+
+/** One designed way of being in a world: `way "Baker" { icon @body {} @view {} @moves {} }`. */
+export interface HoloWay extends HoloNode {
+  type: 'Way';
+  name: string;
+  icon?: HoloValue;
+  body?: Record<string, HoloValue>;
+  view?: Record<string, HoloValue>;
+  /** What has to happen first: `"reach:Shell"`, `"use:Bell"` or `"move:jump"`. */
+  lockedUntil?: HoloValue;
+  /** In the order written, which is the order people meet them. */
+  moves: { name: string; props: Record<string, HoloValue> }[];
 }
 
 // =============================================================================
@@ -195,6 +214,8 @@ export interface HoloScene extends HoloNode {
   name: string;
   environment?: HoloEnvironment;
   objects: HoloObjectDecl[];
+  /** `on(Target, "event") {}` written inside the scene */
+  eventHandlers?: HoloEventHandler[];
 }
 
 export interface HoloEnvironmentProperty extends HoloNode {
@@ -693,6 +714,18 @@ export interface HoloUIProperty extends HoloNode {
   value: HoloValue;
 }
 
+/** One panel on the screen, or a part of one: `slider "Speed" { min: 0  onChange: (v) => { ... } }`. */
+export interface HoloPanel extends HoloNode {
+  type: 'Panel';
+  /** `panel`, `section`, `text`, `button`, `slider`, `checkbox`, `dropdown` or `color_picker`. */
+  kind: string;
+  label: string;
+  properties: HoloUIProperty[];
+  /** What it runs, under its own word: `onChange`, `onClick`, or `value` for a text that is worked out. */
+  handlers: HoloEventHandler[];
+  parts: HoloPanel[];
+}
+
 // =============================================================================
 // TRANSITION (scene-to-scene navigation effects)
 // =============================================================================
@@ -763,9 +796,15 @@ export interface HoloTemplate extends HoloNode {
   state?: HoloState;
   actions: HoloAction[];
   traits: HoloObjectTrait[];
+  /** The parts everything made with it has. */
+  children?: HoloObjectDecl[];
+  /** The channels written in it. */
+  channels?: HoloChannel[];
   directives?: unknown[]; // For lifecycle hooks, etc.
   /** @platform() conditional compilation constraint */
   platformConstraint?: PlatformConstraint;
+  /** As on HoloObjectDecl. */
+  keptHandlers?: HoloEventHandler[];
 }
 
 export interface HoloMigration extends HoloNode {
@@ -805,12 +844,24 @@ export interface HoloObjectDecl extends HoloNode {
   instanceMetadata?: HoloInstancedObjectMetadata;
   __holo_id?: string; // Stable identity for hot-reload reference preservation
   template?: string; // "using" clause
+  /** It changes a part this template does not have, so there is nothing of it to see. */
+  notAPartOf?: string;
+  /** The template it is made with is not in the scene. Written by fillTemplates. */
+  notMadeFrom?: string;
   properties: HoloObjectProperty[];
   state?: HoloState;
   traits: HoloObjectTrait[];
   directives?: unknown[]; // for compatibility with newer runtime
+  /**
+   * `on_click() { ... }` and the like, with what is inside, for those the reader could read. Beside
+   * the old entry in `properties` or `directives`, which stays empty. An unreadable one is here
+   * with an empty body. Absent when there are none.
+   */
+  keptHandlers?: HoloEventHandler[];
   children?: HoloObjectDecl[];
   subOrbs?: HoloSubOrb[];
+  /** The channels written in it. Those of its template stay on the template. */
+  channels?: HoloChannel[];
   /** @platform() conditional compilation constraint */
   platformConstraint?: PlatformConstraint;
 }
@@ -919,6 +970,8 @@ export interface HoloSpatialGroup extends HoloNode {
   objects: HoloObjectDecl[];
   lights?: HoloLight[];
   groups?: HoloSpatialGroup[]; // nested groups
+  /** The channels written in it. */
+  channels?: HoloChannel[];
   body?: HoloStatement[]; // logic statements inside the group
   /** @platform() conditional compilation constraint */
   platformConstraint?: PlatformConstraint;
@@ -979,12 +1032,39 @@ export type HoloStatement =
   | HoloEmitStatement
   | HoloAnimateStatement
   | HoloOnErrorStatement
+  | HoloBorrowStatement
+  | HoloRevokeStatement
   | HoloExpressionStatement;
 
 export interface HoloWhileStatement extends HoloNode {
   type: 'WhileStatement';
   condition: HoloExpression;
   body: HoloStatement[];
+}
+
+/**
+ * `borrow key from "vault:NAME" for ask until "5m" { ... }`: a key lent to one block. The parser keeps
+ * what was written; validation/BorrowCheck.ts (HS1018) says what it has to mean.
+ */
+export interface HoloBorrowStatement extends HoloNode {
+  type: 'BorrowStatement';
+  /** What the block calls the key. */
+  name: string;
+  from?: HoloExpression;
+  /** The operations the key may be handed to. */
+  operations: string[];
+  until?: HoloExpression;
+  body: HoloStatement[];
+}
+
+/**
+ * `revoke key` gives a borrowed key back before its block ends. `revoke "vault:NAME"` takes that key back
+ * from every loan of it. validation/RevokeCheck.ts (HS1019) says what it has to mean.
+ */
+export interface HoloRevokeStatement extends HoloNode {
+  type: 'RevokeStatement';
+  /** The name of a borrowed key, or a pointer to a key. */
+  target: HoloExpression;
 }
 
 export interface HoloOnErrorStatement extends HoloNode {
@@ -997,6 +1077,8 @@ export interface HoloAssignment extends HoloNode {
   target: string; // e.g., "state.visitors", "enemy.health"
   operator: '=' | '+=' | '-=' | '*=' | '/=';
   value: HoloExpression;
+  /** The whole target, when it has a[b] in it: `target` cannot say what b is. */
+  place?: HoloExpression;
 }
 
 export interface HoloMethodCall extends HoloNode {
@@ -1077,6 +1159,7 @@ export type HoloExpression =
   | HoloObjectExpression
   | HoloConditionalExpression
   | HoloUpdateExpression
+  | HoloFunctionExpression
   | HoloBindExpression;
 
 export interface HoloLiteral extends HoloNode {
@@ -1094,6 +1177,8 @@ export interface HoloBinaryExpression extends HoloNode {
   operator: string; // +, -, *, /, ==, !=, <, >, <=, >=, &&, ||
   left: HoloExpression;
   right: HoloExpression;
+  /** Set on each `+` of a text in backticks: it joins texts, whatever its sides are. */
+  joinsText?: true;
 }
 
 export interface HoloUnaryExpression extends HoloNode {
@@ -1107,6 +1192,8 @@ export interface HoloMemberExpression extends HoloNode {
   object: HoloExpression;
   property: string;
   computed: boolean; // true for a[b], false for a.b
+  /** What stands between the brackets of a[b]. `property` is its text, or '' when it is worked out. */
+  index?: HoloExpression;
 }
 
 export interface HoloCallExpression extends HoloNode {
@@ -1137,6 +1224,13 @@ export interface HoloUpdateExpression extends HoloNode {
   operator: '++' | '--';
   argument: HoloExpression;
   prefix: boolean;
+}
+
+/** A small function, `x => x + 1` or `(a, b) => a + b`: what it gives is one expression. */
+export interface HoloFunctionExpression extends HoloNode {
+  type: 'FunctionExpression';
+  parameters: string[];
+  body: HoloExpression;
 }
 
 export interface HoloBindExpression extends HoloNode {
@@ -1225,6 +1319,7 @@ export interface HoloParseError {
 
 export interface HoloParseWarning {
   message: string;
+  suggestion?: string;
   loc?: SourceLocation;
   code?: string;
 }
@@ -1630,6 +1725,13 @@ export interface HoloParserOptions {
    * `VR_TRAITS`-based behavior.
    */
   knownTraits?: ReadonlySet<string>;
+  /**
+   * How `parseHolo` reports a trait in no known vocabulary (HS1006). Default `'warning'`: the
+   * scene still opens (strict/ERROR_CONTRACT.md, ruling of 2026-10-07). `'error'` refuses it, for
+   * a caller that checks generated code against a closed vocabulary. Same option as the strict
+   * layer's `unknownTraits`.
+   */
+  unknownTraits?: 'warning' | 'error';
 }
 
 /**

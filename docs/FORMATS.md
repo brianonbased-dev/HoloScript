@@ -93,7 +93,8 @@ two, containing neither.
 2. **Pipelines** — a *construct*, not a format (research Choice 2, Option A).
    The `pipeline { source → transform → sink }` block is legal inside `.holo`
    (whole-system) and `.hsplus` (component) files, as the Composition and Plus
-   readers already implement. The `examples/pipelines/*.hs` corpus is re-homed;
+   readers already implement. The `examples/pipelines/` corpus moved to
+   `.hsplus` on 2026-12-30;
    the pipeline grammar itself does not change, only its address.
 3. **The published toolchain is part of the definition.** The npm CLI must
    route each extension to the reader Spec v0.1 names — WASM for `.hs`, Plus

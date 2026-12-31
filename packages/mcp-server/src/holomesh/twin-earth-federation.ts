@@ -9,11 +9,7 @@
  */
 
 import type { Tool } from '@modelcontextprotocol/sdk/types.js';
-import {
-  robotAiMcpTools,
-  handleRobotAiMcpTool,
-  clearRobotAiRegistries,
-} from '../robot-ai-mcp-tools';
+import { connection } from './connections';
 import type { SigningContext } from './identity/signing-middleware';
 import {
   buildMeshToolManifest,
@@ -62,7 +58,7 @@ export function buildTwinEarthFederationManifests(
   options: TwinEarthFederationOptions = {}
 ): MeshToolManifest[] {
   const publisher = options.publisher ?? defaultPublisher();
-  return robotAiMcpTools.map((tool) =>
+  return connection('robotTools').tools.map((tool) =>
     buildMeshToolManifest(
       {
         tool_name: tool.name,
@@ -114,7 +110,7 @@ export async function runTwinEarthFederationCanary(
   options: TwinEarthFederationOptions = {}
 ): Promise<Record<string, unknown>> {
   clearMeshToolRegistry();
-  clearRobotAiRegistries();
+  connection('robotTools').clear();
 
   const publisher = options.publisher ?? defaultPublisher();
   const { published, errors } = publishTwinEarthToolsToMesh({ ...options, publisher });

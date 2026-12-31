@@ -14,7 +14,7 @@
  */
 
 import type { Pool, PoolClient } from 'pg';
-import { createHoloMeshPostgresPoolOptions } from './postgres-pool-options';
+import { createHoloMeshPostgresPoolOptions, guardPostgresPool } from './postgres-pool-options';
 
 // ── Schema DDL ───────────────────────────────────────────────────────────────
 
@@ -91,12 +91,13 @@ export class InMemoryStateStoreBackend implements StateStoreBackend {
 // ── PostgreSQL Backend (production, multi-instance) ─────────────────────────
 
 export class PostgresStateStoreBackend implements StateStoreBackend {
+  /** Read by GET /health. A failed call never changes it: see createStateStore(). */
+  readonly usesPostgres = true;
   private pool: Pool;
-  private ready: Promise<void>;
+  private ready: Promise<void> | null = null;
 
   constructor(pool: Pool) {
     this.pool = pool;
-    this.ready = this.ensureSchema();
   }
 
   private async ensureSchema(): Promise<void> {
@@ -108,8 +109,19 @@ export class PostgresStateStoreBackend implements StateStoreBackend {
     }
   }
 
+  /** Re-armable, as in team-store.ts: a kept rejection would fail every later call. */
+  private ensureReady(): Promise<void> {
+    if (!this.ready) {
+      this.ready = this.ensureSchema().catch((error: unknown) => {
+        this.ready = null;
+        throw error;
+      });
+    }
+    return this.ready;
+  }
+
   async get(namespace: string, handle: string): Promise<unknown | undefined> {
-    await this.ready;
+    await this.ensureReady();
     const result = await this.pool.query(
       'SELECT data FROM holomesh_state WHERE namespace = $1 AND handle = $2 AND seq = 0',
       [namespace, handle]
@@ -119,7 +131,7 @@ export class PostgresStateStoreBackend implements StateStoreBackend {
   }
 
   async set(namespace: string, handle: string, data: unknown): Promise<void> {
-    await this.ready;
+    await this.ensureReady();
     await this.pool.query(
       `INSERT INTO holomesh_state (namespace, handle, seq, data, updated_at)
        VALUES ($1, $2, 0, $3, NOW())
@@ -129,7 +141,7 @@ export class PostgresStateStoreBackend implements StateStoreBackend {
   }
 
   async append(namespace: string, handle: string, data: unknown): Promise<void> {
-    await this.ready;
+    await this.ensureReady();
     await this.pool.query(
       `INSERT INTO holomesh_state (namespace, handle, seq, data, updated_at)
        SELECT $1, $2, COALESCE(MAX(seq), 0) + 1, $3, NOW()
@@ -140,7 +152,7 @@ export class PostgresStateStoreBackend implements StateStoreBackend {
   }
 
   async getAll(namespace: string, handle: string): Promise<unknown[]> {
-    await this.ready;
+    await this.ensureReady();
     const result = await this.pool.query(
       'SELECT data FROM holomesh_state WHERE namespace = $1 AND handle = $2 ORDER BY seq',
       [namespace, handle]
@@ -149,7 +161,7 @@ export class PostgresStateStoreBackend implements StateStoreBackend {
   }
 
   async delete(namespace: string, handle: string): Promise<void> {
-    await this.ready;
+    await this.ensureReady();
     await this.pool.query('DELETE FROM holomesh_state WHERE namespace = $1 AND handle = $2', [
       namespace,
       handle,
@@ -157,7 +169,7 @@ export class PostgresStateStoreBackend implements StateStoreBackend {
   }
 
   async listHandles(namespace: string): Promise<string[]> {
-    await this.ready;
+    await this.ensureReady();
     const result = await this.pool.query(
       'SELECT DISTINCT handle FROM holomesh_state WHERE namespace = $1',
       [namespace]
@@ -172,78 +184,28 @@ export class PostgresStateStoreBackend implements StateStoreBackend {
 
 // ── Factory ───────────────────────────────────────────────────────────────────
 
-export class FallbackStateStoreBackend implements StateStoreBackend {
-  private backend: StateStoreBackend;
-  private readonly memory = new InMemoryStateStoreBackend();
-  private usePostgres = true;
-
-  constructor(backend: StateStoreBackend) {
-    this.backend = backend;
-  }
-
-  get usesPostgres(): boolean {
-    return this.usePostgres;
-  }
-
-  fallbackToMemory(): void {
-    this.backend = this.memory;
-    this.usePostgres = false;
-  }
-
-  private async withFallback<T>(
-    label: string,
-    fn: (backend: StateStoreBackend) => Promise<T>
-  ): Promise<T> {
-    try {
-      return await fn(this.backend);
-    } catch (e) {
-      if (!this.usePostgres) throw e;
-      console.warn(`[StateStore] PostgreSQL ${label} failed; using in-memory backend:`, e);
-      this.fallbackToMemory();
-      return fn(this.backend);
-    }
-  }
-
-  async get(namespace: string, handle: string): Promise<unknown | undefined> {
-    return this.withFallback('read', (backend) => backend.get(namespace, handle));
-  }
-
-  async set(namespace: string, handle: string, data: unknown): Promise<void> {
-    return this.withFallback('write', (backend) => backend.set(namespace, handle, data));
-  }
-
-  async append(namespace: string, handle: string, data: unknown): Promise<void> {
-    return this.withFallback('append', (backend) => backend.append(namespace, handle, data));
-  }
-
-  async getAll(namespace: string, handle: string): Promise<unknown[]> {
-    return this.withFallback('read-all', (backend) => backend.getAll(namespace, handle));
-  }
-
-  async listHandles(namespace: string): Promise<string[]> {
-    return this.withFallback('list-handles', (backend) => backend.listHandles(namespace));
-  }
-
-  async delete(namespace: string, handle: string): Promise<void> {
-    return this.withFallback('delete', (backend) => backend.delete(namespace, handle));
-  }
-
-  async close(): Promise<void> {
-    await this.backend.close?.();
-  }
-}
-
+/**
+ * DATABASE_URL selects durable custody, so a failed call is reported to the
+ * caller and the next call tries the database again. This store used to switch
+ * to process memory for good after one failure: the consumer spend guard then
+ * read zero receipts and reopened a spent daily budget, and later audit rows
+ * were lost at the next restart although their writes had reported success.
+ */
 export function createStateStore(): StateStoreBackend {
   const databaseUrl = process.env.DATABASE_URL;
   if (databaseUrl) {
     try {
       // eslint-disable-next-line @typescript-eslint/no-var-requires
       const { Pool } = require('pg');
-      const pool = new Pool(createHoloMeshPostgresPoolOptions(databaseUrl));
+      const pool = guardPostgresPool(
+        new Pool(createHoloMeshPostgresPoolOptions(databaseUrl)),
+        'StateStore'
+      );
       console.error('[StateStore] PostgreSQL backend active (multi-instance)');
-      return new FallbackStateStoreBackend(new PostgresStateStoreBackend(pool));
+      return new PostgresStateStoreBackend(pool);
     } catch (e) {
-      console.warn('[StateStore] DATABASE_URL set but pg failed to load:', e);
+      console.error('[StateStore] DATABASE_URL set but pg failed to load:', e);
+      throw e;
     }
   }
   console.error('[StateStore] In-memory backend (single-instance / dev)');

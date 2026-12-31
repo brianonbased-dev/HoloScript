@@ -11,7 +11,7 @@
 
 import type { Pool } from 'pg';
 import * as crypto from 'crypto';
-import { createHoloMeshPostgresPoolOptions } from './postgres-pool-options';
+import { createHoloMeshPostgresPoolOptions, guardPostgresPool } from './postgres-pool-options';
 
 // ── InviteRecord Type ─────────────────────────────────────────────────────────
 
@@ -105,11 +105,10 @@ export class InMemoryInviteStoreBackend implements InviteStoreBackend {
 
 export class PostgresInviteStoreBackend implements InviteStoreBackend {
   private pool: Pool;
-  private ready: Promise<void>;
+  private ready: Promise<void> | null = null;
 
   constructor(pool: Pool) {
     this.pool = pool;
-    this.ready = this.ensureSchema();
   }
 
   private async ensureSchema(): Promise<void> {
@@ -121,8 +120,17 @@ export class PostgresInviteStoreBackend implements InviteStoreBackend {
     }
   }
 
+  /** Re-armable: a database that was down at the first call is tried again at the next. */
+  private ensureReady(): Promise<void> {
+    this.ready ??= this.ensureSchema().catch((error: unknown) => {
+      this.ready = null;
+      throw error;
+    });
+    return this.ready;
+  }
+
   async get(token: string): Promise<InviteRecord | undefined> {
-    await this.ready;
+    await this.ensureReady();
     const result = await this.pool.query('SELECT data FROM hololand_invites WHERE token = $1', [
       token,
     ]);
@@ -131,7 +139,7 @@ export class PostgresInviteStoreBackend implements InviteStoreBackend {
   }
 
   async set(invite: InviteRecord): Promise<void> {
-    await this.ready;
+    await this.ensureReady();
     await this.pool.query(
       `INSERT INTO hololand_invites (token, data, expires_at, claimed_at, updated_at)
        VALUES ($1, $2, $3, $4, NOW())
@@ -145,7 +153,7 @@ export class PostgresInviteStoreBackend implements InviteStoreBackend {
   }
 
   async listByAgent(agentId: string): Promise<InviteRecord[]> {
-    await this.ready;
+    await this.ensureReady();
     const result = await this.pool.query(
       `SELECT data FROM hololand_invites WHERE data->>'agentId' = $1 ORDER BY updated_at DESC`,
       [agentId]
@@ -160,9 +168,13 @@ export class PostgresInviteStoreBackend implements InviteStoreBackend {
 
 // ── InviteStore Wrapper ───────────────────────────────────────────────────────
 
+/**
+ * A failed database call is reported to the caller. It never moves the store to
+ * process memory, where a claimed invite would look unclaimed.
+ */
 export class InviteStore {
-  private backend: InviteStoreBackend;
-  private usePostgres: boolean;
+  private readonly backend: InviteStoreBackend;
+  private readonly usePostgres: boolean;
 
   constructor(backend: InviteStoreBackend, usePostgres = false) {
     this.backend = backend;
@@ -173,35 +185,16 @@ export class InviteStore {
     return this.usePostgres;
   }
 
-  fallbackToMemory(): void {
-    this.backend = new InMemoryInviteStoreBackend();
-    this.usePostgres = false;
-  }
-
-  private async withFallback<T>(
-    label: string,
-    fn: (backend: InviteStoreBackend) => Promise<T>
-  ): Promise<T> {
-    try {
-      return await fn(this.backend);
-    } catch (e) {
-      if (!this.usePostgres) throw e;
-      console.warn(`[InviteStore] PostgreSQL ${label} failed; using in-memory backend:`, e);
-      this.fallbackToMemory();
-      return fn(this.backend);
-    }
-  }
-
   async get(token: string): Promise<InviteRecord | undefined> {
-    return this.withFallback('read', (backend) => backend.get(token));
+    return this.backend.get(token);
   }
 
   async set(invite: InviteRecord): Promise<void> {
-    return this.withFallback('write', (backend) => backend.set(invite));
+    return this.backend.set(invite);
   }
 
   async listByAgent(agentId: string): Promise<InviteRecord[]> {
-    return this.withFallback('list', (backend) => backend.listByAgent(agentId));
+    return this.backend.listByAgent(agentId);
   }
 
   isExpired(invite: InviteRecord): boolean {
@@ -221,12 +214,16 @@ export function createInviteStore(): InviteStore {
     try {
       // eslint-disable-next-line @typescript-eslint/no-var-requires
       const { Pool } = require('pg');
-      const pool = new Pool(createHoloMeshPostgresPoolOptions(databaseUrl));
+      const pool = guardPostgresPool(
+        new Pool(createHoloMeshPostgresPoolOptions(databaseUrl)),
+        'InviteStore'
+      );
       const backend = new PostgresInviteStoreBackend(pool);
       console.error('[InviteStore] PostgreSQL backend active');
       return new InviteStore(backend, true);
     } catch (e) {
-      console.warn('[InviteStore] DATABASE_URL set but pg failed to load:', e);
+      console.error('[InviteStore] DATABASE_URL set but pg failed to load:', e);
+      throw e;
     }
   }
   console.error('[InviteStore] In-memory backend (dev)');

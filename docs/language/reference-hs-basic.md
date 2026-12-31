@@ -225,7 +225,14 @@ object "SpinningCube" {
 - `spin` - Rotation
 - `flicker` - Opacity flicker
 - `grow-shrink` - Size change
+- `sway` - Leaning side to side
 - `oscillate` - Back and forth
+
+These move the same way in every HoloScript surface that draws a scene on the web: compiled pages
+and the new Studio (`@holoscript/r3f-renderer`), the browser runtime, the preview component and the
+VS Code preview. The one exception is `flicker`, which both previews do in their own way. Old Studio's editor plays them on plain shapes; its embed
+and VR viewers do not yet. Exports to other engines (Unity, Unreal, Godot and so on) do not carry
+`animate` yet. An object marked `@motion_reduced` holds still.
 
 ### Custom Animation Speed
 
@@ -237,6 +244,14 @@ object "FastSpin" {
   animSpeed: 3.0
 }
 
+// Slow bounce (half as fast, half as high)
+object "SlowBounce" {
+  geometry: "sphere"
+  animate: "bounce"
+  animSpeed: 0.5
+  animAmplitude: 0.5
+}
+
 // Slow float (0.5x speed)
 object "SlowFloat" {
   geometry: "sphere"
@@ -244,6 +259,22 @@ object "SlowFloat" {
   animSpeed: 0.5
 }
 ```
+
+| Motion   | At `animSpeed: 1` (the default)         | `animAmplitude`                    |
+| -------- | --------------------------------------- | ---------------------------------- |
+| `bounce` | One bounce a second                     | Height in scene units (default 1)  |
+| `spin`   | One turn in about 3 seconds             | Not used                           |
+| `sway`   | Side to side and back in about 3 seconds | Lean in radians (default 0.3)     |
+| `float`  | Up, down and back in about 3 seconds    | Height each way (default 0.3)      |
+| `oscillate` | Left, right and back in about 3 seconds | Distance each way (default 1)   |
+| `pulse`  | Bigger and smaller in about 2 seconds   | Part of its size (default 0.15)    |
+| `grow-shrink` | Bigger and smaller in about 6 seconds | Part of its size (default 0.4) |
+| `flicker` | Fainter two or three times a second, never faster | How faint (default 0.7)  |
+
+`animSpeed: 0` is still. In compiled pages, Studio and the browser runtime a whole `spatial_group` can move too:
+write `animate` inside the group. The two previews move only single objects.
+
+To say what changes, from where to where and how fast, see [Animations](../guides/animations.md).
 
 ## Physics
 
@@ -396,7 +427,7 @@ For templates, trait decorators, brain declarations, module imports, and hot-rel
 
 `.hs` is not only a declarative format — it is the **process and sequential agent logic** layer of HoloScript. Objects can contain functions, coroutines, state blocks, and event handlers. Top-level `execute` and `connect` statements wire agents together and start loops running.
 
-The example below is drawn from `examples/agents/guard-patrol.hs`.
+The example below is drawn from `examples/agents/guard-patrol.hsplus`.
 
 ### Executing Loops
 

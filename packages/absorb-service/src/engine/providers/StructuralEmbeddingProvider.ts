@@ -24,12 +24,7 @@
  * ## Embedding layout (384 dims, normalized to [0,1])
  *
  *   Dims   0–127: File/package structural features
- *     0: is in packages/core
- *     1: is in packages/mcp-server
- *     2: is in packages/plugins
- *     3: is in packages/absorb-service
- *     4: is in packages/studio
- *     5: is in packages/r3f-renderer
+ *     0–5: the file's package, hashed to one of six slots (all 0 outside a package)
  *     6: is in a test file (__tests__, .test., .spec.)
  *     7: is in traits/ directory
  *     8: is in adapters/ directory
@@ -93,15 +88,22 @@ import type { ExternalSymbolDefinition } from '../types';
 /** Output dimension — matches Xenova all-MiniLM-L6-v2 so indexes are interchangeable */
 const DIM = 384;
 
-/** Packages we recognize for dims 0–5 */
-const KNOWN_PACKAGES = [
-  'packages/core',
-  'packages/mcp-server',
-  'packages/plugins',
-  'packages/absorb-service',
-  'packages/studio',
-  'packages/r3f-renderer',
-];
+/** Mirrors HoloEmbedEncoder in @holoscript/holoembed; a test compares the two. */
+const PACKAGE_SLOTS = 6;
+const PACKAGE_PATH = /(?:^|\/)((?:packages|apps|libs|services|modules|crates)\/[^/]+)\//;
+
+/**
+ * Which of dims 0–5 marks this file's package, or -1 outside any package.
+ * Read from the path alone, so it needs no list of anyone's packages. Two
+ * packages can share a slot; the path hash in dims 11–127 still separates them.
+ */
+function packageSlot(filePath: string): number {
+  const pkg = PACKAGE_PATH.exec(filePath)?.[1];
+  if (!pkg) return -1;
+  // The hash's low bits barely mix (they reach three of six slots), so fold in its high bits.
+  const hash = hashString(pkg);
+  return ((hash ^ (hash >>> 15)) >>> 0) % PACKAGE_SLOTS;
+}
 
 /** Subdirectories that convey structural meaning */
 const STRUCTURAL_DIRS = ['__tests__', '.test.', '.spec.', 'traits/', 'adapters/', 'providers/'];
@@ -153,10 +155,9 @@ export class StructuralEmbeddingProvider implements EmbeddingProvider {
     // ── Dims 0–127: File/package features ──────────────────────────────────
     const fp = sym.filePath.replace(/\\/g, '/');
 
-    // Dims 0–5: known package membership
-    for (let i = 0; i < KNOWN_PACKAGES.length; i++) {
-      vec[i] = fp.includes(KNOWN_PACKAGES[i]!) ? 1 : 0;
-    }
+    // Dims 0–5: package membership
+    const slot = packageSlot(fp);
+    if (slot >= 0) vec[slot] = 1;
     // Dims 6–9: structural directory flags
     vec[6] = fp.includes('__tests__') || fp.includes('.test.') || fp.includes('.spec.') ? 1 : 0;
     vec[7] = fp.includes('/traits/') ? 1 : 0;
@@ -214,9 +215,8 @@ export class StructuralEmbeddingProvider implements EmbeddingProvider {
     const fp = (fileMatch?.[1] ?? '').replace(/\\/g, '/');
 
     // Package dims
-    for (let i = 0; i < KNOWN_PACKAGES.length; i++) {
-      vec[i] = fp.includes(KNOWN_PACKAGES[i]!) ? 1 : 0;
-    }
+    const slot = packageSlot(fp);
+    if (slot >= 0) vec[slot] = 1;
     vec[6] = fp.includes('__tests__') || fp.includes('.test.') || fp.includes('.spec.') ? 1 : 0;
     vec[7] = fp.includes('/traits/') ? 1 : 0;
     vec[8] = fp.includes('/adapters/') ? 1 : 0;

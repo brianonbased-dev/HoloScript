@@ -782,6 +782,7 @@ export async function handleCompileToGltf(
         success: true,
         glbBase64: Buffer.from(result.binary).toString('base64'),
         stats: result.stats,
+        ...(result.warnings && { warnings: result.warnings }),
         compilationTimeMs,
       };
     } else {
@@ -790,6 +791,7 @@ export async function handleCompileToGltf(
         gltfJson: result.json,
         bufferBase64: result.buffer ? Buffer.from(result.buffer).toString('base64') : undefined,
         stats: result.stats,
+        ...(result.warnings && { warnings: result.warnings }),
         compilationTimeMs,
       };
     }

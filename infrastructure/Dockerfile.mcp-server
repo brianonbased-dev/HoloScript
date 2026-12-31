@@ -233,6 +233,15 @@ RUN test -f /app/packages/core/dist/index.cjs && \
     test -f /app/packages/secrets-broker/dist/index.cjs && \
     test -f /app/packages/framework/dist/learning/index.cjs
 
+# The entrypoint runs the server as nodejs, but COPY keeps the uploader's file modes.
+# From a checkout with owner-only files (umask 077) nodejs cannot read package.json, and
+# Node reports that as "Cannot find module '@holoscript/...'". The checks above run as
+# root and cannot see it, so open the modes, then load every package as nodejs.
+RUN find /app -name node_modules -prune -o ! -type l ! -perm -004 -exec chmod a+rX {} +
+USER nodejs
+RUN cd packages/mcp-server && node -e "const r=require('module').createRequire(process.cwd()+'/dist/http-server.js'); const names=Object.keys(r('../package.json').dependencies).filter((n)=>/^@holo(script|land)[/]/.test(n)&&n!=='@holoscript/wasm'); (async()=>{let bad=0; for(const n of names){try{r(n)}catch(e){if(e.code==='ERR_PACKAGE_PATH_NOT_EXPORTED'){e=await import(n).then(()=>null,(x)=>x)} if(e){bad++;console.error(n+': '+e.message)}}} console.log(names.length+' packages checked as nodejs, '+bad+' failed');process.exit(bad||!names.length?1:0)})()"
+USER root
+
 # Create persistent directories (Railway volume mount points)
 RUN mkdir -p /app/.holoscript /app/.holoscript/holomesh && \
     chown -R nodejs:nodejs /app/.holoscript

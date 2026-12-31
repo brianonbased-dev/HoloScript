@@ -1,14 +1,14 @@
 > Superseded by HoloScript Spec v0.1 (docs/spec/holoscript-spec-v0.1.md) where they disagree.
 
-# Pipeline DSL Reference (`.hs` / `.hsplus`)
+# Pipeline DSL Reference (`.hsplus` / `.holo`)
 
-The Pipeline DSL is a declarative data-flow sub-language embedded inside `.hs`
-and `.hsplus` files. It expresses ETL-style processing — sources feed records
+The Pipeline DSL is a declarative data-flow sub-language embedded inside
+`.hsplus` and `.holo` files. It expresses ETL-style processing — sources feed records
 through transforms, filters, branches, and validates, and out to sinks — without
 writing imperative control flow.
 
 The parser (`packages/core/src/parser/PipelineParser.ts`) understands a named
-`pipeline` block at the top level of any `.hs` file. The four block types
+`pipeline` block at the top level of a file. The four block types
 `transform`, `filter`, `branch`, and `validate` are also dispatched by the
 `.hsplus` parser (`HoloScriptPlusParser.ts` line 1618) when they appear inside a
 `.hsplus` module; they use a dedicated parser path for their non-standard body
@@ -52,6 +52,21 @@ pipeline "InventorySync" {
 | `timeout`  | duration      | Maximum run time; format: `<N>s`, `<N>m`, `<N>h`, `<N>d`          |
 | `retry`    | inline object | `{ max: <N>, backoff: "none" \| "linear" \| "exponential" }`      |
 | `params`   | named block   | Key-value pairs expanded via `${params.key}` in subsequent blocks |
+
+### When a request fails
+
+With `retry`, a request that fails is made again, up to `max` times. Without it, or with `max: 0`, one
+failure ends the run.
+
+- It is made again when no answer comes, when the answer breaks off, and for the answers 408, 425,
+  429, and 500 and above. An answer such as 401 or 404 would be the same again, so it ends the run.
+- Only that request is made again, not what went well before it.
+- `backoff` is how long it waits: `none` not at all, `linear` 1, 2, 3 seconds, `exponential` 1, 2, 4, 8. It waits longer where the server asks for that (`Retry-After`), and never more than a minute.
+- A request can reach the other side twice, when it was taken there and only the answer was lost.
+  Where that does harm, have the receiver know a record that it already has.
+
+`timeout` is for the whole run, with all that is tried again. What is under way then is ended, nothing
+more is sent, and the run fails. A `timeout` in an `http` transform is for each try of that request.
 
 ---
 
@@ -229,7 +244,10 @@ transform BuildBindingSite {
 }
 ```
 
-Expressions may also appear on the left-hand side for concatenation:
+A number in brackets reaches into a list, from 0: `results[0].id -> id`.
+
+Names and quoted texts may be joined with `+` on the left-hand side. If one of the names is
+missing in a record, so is the joined text:
 
 ```hs
 transform BuildBindingSite {
@@ -345,10 +363,22 @@ filter Unhealthy {
 }
 ```
 
-The `where` value is a single property spanning as many lines as needed. Only
-`//` line comments, comparisons (`==`, `!=`, `>`, `<`, `>=`, `<=`), logical
-operators (`||`, `&&`), and string/number literals are accepted; `{`, `;`, and
-arrow functions are rejected as unsafe and cause all records to pass.
+The `where` value is a single property spanning as many lines as needed. This is all that a
+condition may say:
+
+| Written                         | What it is                                                                    |
+| ------------------------------- | ----------------------------------------------------------------------------- |
+| `stock`, `a.b[0].c`             | What the record holds under that name. `.length` of a list or a text          |
+| `5`, `-0.5`, `"text"`, `'text'` | A number, a text                                                              |
+| `true`, `false`, `null`         | Yes, no, nothing                                                              |
+| `==` `!=` `<` `<=` `>` `>=`     | Compare two of those. A text that is a number (`"5"`) is compared as a number |
+| `&&` `\|\|` `!` `( )`           | And, or, not, and what belongs together                                       |
+
+- A name that the record does not have is nothing: `missing == null` is true, and it is neither more
+  nor less than any number. There is no `previous` yet, so `stock != previous.stock` keeps every record.
+- Alone, a name is true unless it is missing, `false`, `0` or an empty text.
+- A condition is never run as code. One that says anything else, such as `n + 1 > 2` or
+  `items.any(…)`, is an error, and the pipeline does not run.
 
 ---
 
@@ -415,12 +445,19 @@ default          -> sink <SinkName>
 The condition is a bare expression (same rules as `filter where`). The target
 must name a `sink` block declared elsewhere in the same pipeline.
 
+- A sink that a route names gets the records that are sent to it, in their order, and no others. If
+  there are none, it is not asked to do anything; a file that is written anew is emptied.
+- A sink that no route names gets every record.
+- A record that fits no route of a `branch` without a `default` goes to no sink of it. The run says
+  how many there were.
+- With more than one `branch`, each sends all records. A sink that two of them name gets a record once.
+
 ---
 
 ### `sink` — Write records to a destination
 
 Sinks are the egress points. Multiple sinks are allowed; when no `branch` is
-present, all records flow to all sinks.
+present, all records flow to all sinks. With a `branch`, a sink gets the records that are routed to it.
 
 ```hs
 sink Storefront {
@@ -460,6 +497,12 @@ sink Storefront {
 | `server`, `tool`, `args` | MCP sink — same as MCP source                                                  |
 | `template`               | Multi-line `.holo` composition body for `type: "holo"` (supports heredoc `\|`) |
 | `hash`                   | When set, the compiler attaches a SHA-256 hash of the emitted file             |
+
+`on_error` is for when the sink fails, after all that is tried again. The failure is written to the
+console with the name of the sink. With `continue: true` the next sink has its turn, otherwise the run
+ends there. `action: "retry"` makes the request again as the pipeline's `retry` says, or three times
+with `exponential` where it says nothing. `action: "dead_letter"` does not keep the records anywhere
+yet, and says so.
 
 **MCP sink example**
 
@@ -537,14 +580,14 @@ variable it likes. When you run a compiled pipeline, you name the variables it i
 allowed to read:
 
 ```
-holoscript run inventory-sync.hs --allow-env POS_API_URL --allow-env STORE_API
+holoscript run inventory-sync.hsplus --allow-env POS_API_URL --allow-env STORE_API
 ```
 
 `--allow-env` is repeatable. For non-interactive runs, set a comma-separated list
 instead:
 
 ```
-HOLOSCRIPT_PIPELINE_ALLOW_ENV=POS_API_URL,STORE_API holoscript run inventory-sync.hs
+HOLOSCRIPT_PIPELINE_ALLOW_ENV=POS_API_URL,STORE_API holoscript run inventory-sync.hsplus
 ```
 
 - At run start the pipeline prints one line naming the variables it reads and the
@@ -718,13 +761,32 @@ pipeline <Name | "Name"> {
 
 All four canonical pipeline examples ship in the repository:
 
-| File                                            | What it shows                                                                                               |
-| ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `examples/pipelines/inventory-sync.hs`          | REST source, field-mapping transform, filter, validate, two sinks                                           |
-| `examples/pipelines/social-engagement.hs`       | Two sources, merge with dedup, LLM transform, filter, branch, MCP + REST sinks                              |
-| `examples/pipelines/knowledge-compressor.hs`    | Filesystem sources, merge, LLM + MCP transforms, filter, MCP + filesystem sinks; heredoc prompt             |
-| `examples/pipelines/deploy-monitor.hs`          | List source, HTTP transform, field-mapping transform, filter, branch, three sinks                           |
-| `examples/pipelines/drug-discovery-flagship.hs` | Multi-stage scientific pipeline: MCP sources, params block, holo sink with heredoc template, audit log sink |
+| File                                                | What it shows                                                                                               |
+| --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `examples/pipelines/inventory-sync.hsplus`          | REST source, field-mapping transform, filter, validate, two sinks                                           |
+| `examples/pipelines/social-engagement.hsplus`       | Two sources, merge with dedup, LLM transform, filter, branch, MCP + REST sinks                              |
+| `examples/pipelines/knowledge-compressor.hsplus`    | Filesystem sources, merge, LLM + MCP transforms, filter, MCP + filesystem sinks; heredoc prompt             |
+| `examples/pipelines/deploy-monitor.hsplus`          | List source, HTTP transform, field-mapping transform, filter, branch, three sinks                           |
+| `examples/pipelines/drug-discovery-flagship.hsplus` | Multi-stage scientific pipeline: MCP sources, params block, holo sink with heredoc template, audit log sink |
+
+---
+
+## Checking a Pipeline
+
+`holoscript validate my.hsplus` refuses a pipeline of which a part would be lost when it runs, and
+says at which line: a misspelled step, a line it cannot read, a bracket or a text that is not
+closed, a route to a sink that is not there, a `timeout` that is not a time (`30s`, `5m`, `2h`,
+`1d`), or anything after the pipeline. Inside `retry`, `auth`, `pagination`, `dedup`, `batch` and
+`on_error` it refuses a name that is not in the tables above, and a value of another kind:
+`retry: { timeout: 15s }`, `retry: { max: three }`. In `params` every name is yours.
+
+A block or a setting of the pipeline that it does not read, such as `receipt { … }` or
+`owner: "me"`, is kept for people to read and gives a warning.
+
+This is for a `.hsplus` or `.holo` file that opens with `pipeline`. One inside a `composition` is
+not checked this way yet. A `.hs` file cannot hold a pipeline (see `docs/FORMATS.md`).
+
+A multi-line text (`prompt: |`) ends at the first line that is not indented more than its key.
 
 ---
 

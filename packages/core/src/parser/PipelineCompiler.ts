@@ -7,14 +7,23 @@
  * @module PipelineCompiler
  */
 
+import {
+  CONDITION_RUNTIME_JS,
+  ROUTE_RUNTIME_JS,
+  holdsJs,
+  routingJs,
+  sinkRecordsJs,
+} from './PipelineConditions';
+import { MAPPING_RUNTIME_JS, mappingTerms } from './PipelineMapping';
 import { parsePipeline } from './PipelineParser';
+import { howJs, onError, requestsJs, seconds, sinkJs } from './PipelineRequests';
 import type {
+  FieldMapping,
   Pipeline,
   PipelineSource,
   PipelineTransform,
   PipelineFilter,
   PipelineSink,
-  PipelineBranch,
   PipelineValidate,
 } from './PipelineParser';
 import {
@@ -44,81 +53,6 @@ function indent(code: string, level: number): string {
     .split('\n')
     .map((l) => (l.trim() ? pad + l : ''))
     .join('\n');
-}
-
-/** Keywords / literals that must not get a `r.` prefix in pipeline `where` clauses */
-const PIPELINE_WHERE_KEYWORDS = new Set([
-  'true',
-  'false',
-  'null',
-  'undefined',
-  'NaN',
-  'Infinity',
-  'typeof',
-  'instanceof',
-  'void',
-  'in',
-  'of',
-]);
-
-const PIPELINE_WHERE_UNSAFE =
-  /[;{}`]|=>|\bfunction\b|\bimport\b|\beval\b|__proto__|constructor|prototype|\bprocess\b|globalThis|\brequire\s*\(/i;
-
-/**
- * Turn bare field names in a pipeline filter/branch expression into `r.field`
- * (e.g. `stock > 0 && status == "active"` → `r.stock > 0 && r.status == "active"`).
- * Expressions that look like injection are rejected (filter keeps all records).
- */
-function qualifyPipelineWhere(expr: string): string {
-  const trimmed = expr.trim();
-  if (!trimmed) return 'true';
-  if (PIPELINE_WHERE_UNSAFE.test(trimmed)) {
-    return 'true /* unsafe expression skipped */';
-  }
-
-  let out = '';
-  let i = 0;
-  let inQuote: '"' | "'" | null = null;
-
-  while (i < trimmed.length) {
-    const ch = trimmed[i];
-
-    if (inQuote) {
-      out += ch;
-      if (ch === inQuote && trimmed[i - 1] !== '\\') {
-        inQuote = null;
-      }
-      i++;
-      continue;
-    }
-
-    if (ch === '"' || ch === "'") {
-      inQuote = ch;
-      out += ch;
-      i++;
-      continue;
-    }
-
-    if (/[a-zA-Z_]/.test(ch)) {
-      let j = i + 1;
-      while (j < trimmed.length && /[a-zA-Z0-9_]/.test(trimmed[j])) j++;
-      const name = trimmed.slice(i, j);
-      const prev = i > 0 ? trimmed[i - 1] : '';
-      const next = j < trimmed.length ? trimmed[j] : '';
-
-      const shouldKeep =
-        PIPELINE_WHERE_KEYWORDS.has(name) || prev === '.' || (name === 'r' && next === '.');
-
-      out += shouldKeep ? name : `r.${name}`;
-      i = j;
-      continue;
-    }
-
-    out += ch;
-    i++;
-  }
-
-  return out;
 }
 
 /**
@@ -193,8 +127,8 @@ function genMcpRuntime(): string {
     `// MCP requests carry HOLOSCRIPT_API_KEY, so they must not follow a redirect: a 3xx`,
     `// Location could hand the key to another host. 'manual' makes fetch return the`,
     `// redirect instead of following it; we refuse it with a named error.`,
-    `async function mcpFetch(url, init, stageLabel) {`,
-    `  const response = await fetch(url, { ...init, redirect: 'manual' });`,
+    `async function mcpFetch(request, url, init, stageLabel, how) {`,
+    `  const response = await request(url, { ...init, redirect: 'manual' }, how);`,
     `  if (response.type === 'opaqueredirect' || (response.status >= 300 && response.status < 400)) {`,
     `    throw new Error(stageLabel + ' refused: the MCP server at ' + url + ' answered with a '`,
     `      + 'redirect, which is not followed because an MCP request carries HOLOSCRIPT_API_KEY — '`,
@@ -240,7 +174,7 @@ function genSource(source: PipelineSource): string {
   if (source.type === 'rest' || source.type === 'webhook') {
     const method = source.method || 'GET';
     lines.push(
-      `const ${source.name}_response = await fetch(${emitInterpolated(source.endpoint || '')}, {`
+      `const ${source.name}_response = await request(${emitInterpolated(source.endpoint || '')}, {`
     );
     lines.push(`  method: ${JSON.stringify(method)},`);
     if (source.auth) {
@@ -255,12 +189,13 @@ function genSource(source: PipelineSource): string {
       }
     }
     lines.push(`});`);
+    lines.push(
+      `if (!${source.name}_response.ok) throw new Error(${JSON.stringify(`Source ${source.name} failed: `)} + ${source.name}_response.status);`
+    );
     lines.push(`let ${source.name}_data = await ${source.name}_response.json();`);
     lines.push(`if (Array.isArray(${source.name}_data)) records.push(...${source.name}_data);`);
     lines.push(`else records.push(${source.name}_data);`);
   } else if (source.type === 'filesystem') {
-    lines.push(`import { readdir, readFile } from 'node:fs/promises';`);
-    lines.push(`import { join, resolve } from 'node:path';`);
     lines.push(`const ${source.name}_dir = ${emitInterpolated(source.path || '.')};`);
     lines.push(`const ${source.name}_files = await readdir(${source.name}_dir);`);
     if (source.pattern) {
@@ -293,7 +228,7 @@ function genSource(source: PipelineSource): string {
     const args = JSON.stringify(source.properties.args || {});
 
     lines.push(...genMcpRequestSetup('source', source.name, source.properties.server));
-    lines.push(`const ${source.name}_response = await mcpFetch(${source.name}_url, {`);
+    lines.push(`const ${source.name}_response = await mcpFetch(request, ${source.name}_url, {`);
     lines.push(`  method: 'POST',`);
     lines.push(`  headers: ${source.name}_headers,`);
     lines.push(`  body: JSON.stringify({`);
@@ -321,7 +256,7 @@ function genSource(source: PipelineSource): string {
     );
     lines.push(`else records.push(${source.name}_json);`);
   } else if (source.type === 'list') {
-    lines.push(`records.push(...${JSON.stringify(source.properties.items || [])});`);
+    lines.push(`records.push(...${JSON.stringify(source.items || [])});`);
   } else if (source.type === 'stdout') {
     lines.push(`// stdout source — no-op (for testing)`);
   } else if (source.type === 'stream') {
@@ -344,7 +279,7 @@ function genSource(source: PipelineSource): string {
       }
     }
     lines.push(
-      `const ${source.name}_resp = await fetch(${emitInterpolated(source.endpoint || '')}, {`
+      `const ${source.name}_resp = await request(${emitInterpolated(source.endpoint || '')}, {`
     );
     lines.push(`  method: ${JSON.stringify(method)},`);
     lines.push(`  headers: ${source.name}_headers,`);
@@ -382,28 +317,35 @@ function genTransform(transform: PipelineTransform): string {
   lines.push(`// Transform: ${transform.name}`);
 
   if (transform.type === 'field_mapping' && transform.mappings) {
-    lines.push(`records = records.map((r) => {`);
-    lines.push(`  const out = { ...r };`);
-    for (const m of transform.mappings) {
-      if (m.transforms.length > 0) {
-        let expr = `r[${JSON.stringify(m.from)}]`;
-        for (const fn of m.transforms) {
-          expr = `applyTransform(${expr}, ${JSON.stringify(fn)})`;
-        }
-        lines.push(`  out[${JSON.stringify(m.to)}] = ${expr};`);
-      } else {
-        lines.push(`  out[${JSON.stringify(m.to)}] = r[${JSON.stringify(m.from)}];`);
+    const changed = (value: string, m: FieldMapping) =>
+      m.transforms.reduce((expr, fn) => `applyTransform(${expr}, ${JSON.stringify(fn)})`, value);
+    const one = transform.mappings.filter((m) => !m.from.endsWith('[]'));
+    for (const m of transform.mappings.filter((m) => m.from.endsWith('[]')))
+      lines.push(
+        `records = records.flatMap((r) => unwrapPathValues(r, ${JSON.stringify(m.from)}).map((value) => ({ ...r, ${JSON.stringify(m.to)}: ${changed('value', m)} })));`
+      );
+    if (one.length > 0) {
+      lines.push(`records = records.map((r) => {`);
+      lines.push(`  const out = { ...r };`);
+      // All old names go before a new one comes, which may be one of them.
+      for (const { from } of one) lines.push(`  delete out[${JSON.stringify(from)}];`);
+      for (const m of one) {
+        const value = /^\w+$/.test(m.from)
+          ? `r[${JSON.stringify(m.from)}]`
+          : `mappedValue(r, ${JSON.stringify(mappingTerms(m.from))})`;
+        lines.push(`  out[${JSON.stringify(m.to)}] = ${changed(value, m)};`);
       }
-      lines.push(`  delete out[${JSON.stringify(m.from)}];`);
+      lines.push(`  return out;`);
+      lines.push(`});`);
     }
-    lines.push(`  return out;`);
-    lines.push(`});`);
   } else if (transform.type === 'mcp') {
     const toolName = String(transform.tool || transform.name);
     const args = JSON.stringify(transform.args || {});
 
     lines.push(...genMcpRequestSetup('transform', transform.name, transform.server));
-    lines.push(`const ${transform.name}_response = await mcpFetch(${transform.name}_url, {`);
+    lines.push(
+      `const ${transform.name}_response = await mcpFetch(request, ${transform.name}_url, {`
+    );
     lines.push(`  method: 'POST',`);
     lines.push(`  headers: ${transform.name}_headers,`);
     lines.push(`  body: JSON.stringify({`);
@@ -457,7 +399,7 @@ function genTransform(transform: PipelineTransform): string {
       `  const ${transform.name}_prompt = ${JSON.stringify(prompt)}.replace('{{input}}', ${transform.name}_input);`
     );
     lines.push(
-      `  const ${transform.name}_resp = await fetch(${transform.name}_base + '/chat/completions', {`
+      `  const ${transform.name}_resp = await request(${transform.name}_base + '/chat/completions', {`
     );
     lines.push(`    method: 'POST',`);
     lines.push(
@@ -490,11 +432,11 @@ function genTransform(transform: PipelineTransform): string {
 
     lines.push(`const ${transform.name}_results = [];`);
     lines.push(`for (const r of records) {`);
-    lines.push(`  const ${transform.name}_resp = await fetch(${emitInterpolated(url)}, {`);
+    lines.push(`  const ${transform.name}_resp = await request(${emitInterpolated(url)}, {`);
     lines.push(`    method: ${JSON.stringify(method)},`);
     lines.push(`    headers: { 'Content-Type': 'application/json' },`);
     lines.push(`    body: ${JSON.stringify(method)} === 'GET' ? undefined : JSON.stringify(r),`);
-    lines.push(`  });`);
+    lines.push(`  }${howJs({ seconds: seconds(transform.timeout) })});`);
     lines.push(`  if (!${transform.name}_resp.ok) {`);
     lines.push(
       `    console.warn(\`HTTP transform ${transform.name} failed for record: \${${transform.name}_resp.status}\`);`
@@ -520,8 +462,8 @@ function genTransform(transform: PipelineTransform): string {
 }
 
 function genFilter(filter: PipelineFilter): string {
-  const body = qualifyPipelineWhere(filter.where);
-  return [`// Filter: ${filter.name}`, `records = records.filter((r) => (${body}));`].join('\n');
+  return `// Filter: ${filter.name}
+records = records.filter((r) => ${holdsJs('r', filter.where)});`;
 }
 
 function genValidate(validate: PipelineValidate): string {
@@ -533,7 +475,10 @@ function genValidate(validate: PipelineValidate): string {
   for (const field of validate.fields) {
     const isRequired = field.rules.includes('required');
     if (isRequired) {
-      lines.push(`  if (r[${JSON.stringify(field.field)}] == null) {`);
+      const value = field.field.includes('.')
+        ? `getPathValue(r, ${JSON.stringify(field.field)})`
+        : `r[${JSON.stringify(field.field)}]`;
+      lines.push(`  if (${value} == null) {`);
       lines.push(`    ${validate.name}_errors.push(\`Record \${i}: ${field.field} is required\`);`);
       lines.push(`    return false;`);
       lines.push(`  }`);
@@ -548,39 +493,10 @@ function genValidate(validate: PipelineValidate): string {
   return lines.join('\n');
 }
 
-function genBranch(branch: PipelineBranch): string {
+function genSink(sink: PipelineSink, pipeline: Pipeline): string {
   const lines: string[] = [];
-  lines.push(`// Branch: ${branch.name}`);
-  const sinkKey = (name: string) => JSON.stringify(name);
-  const defaultRoute = branch.routes.find((r) => r.condition === 'default');
-  const conditional = branch.routes.filter((r) => r.condition !== 'default');
-  const routed = `routed_${branch.name.replace(/\W/g, '_')}`;
-
-  lines.push(`const ${routed} = {};`);
-  lines.push(`for (const r of records) {`);
-  lines.push(`  let _matched = false;`);
-  for (const route of conditional) {
-    const cond = qualifyPipelineWhere(String(route.condition));
-    lines.push(`  if (!_matched && (${cond})) {`);
-    lines.push(`    const k = ${sinkKey(route.sinkName)};`);
-    lines.push(`    ${routed}[k] = [...(${routed}[k] || []), r];`);
-    lines.push(`    _matched = true;`);
-    lines.push(`  }`);
-  }
-  if (defaultRoute) {
-    lines.push(`  if (!_matched) {`);
-    lines.push(`    const k = ${sinkKey(defaultRoute.sinkName)};`);
-    lines.push(`    ${routed}[k] = [...(${routed}[k] || []), r];`);
-    lines.push(`  }`);
-  }
-  lines.push(`}`);
-  lines.push(`records = Object.values(${routed}).flat();`);
-
-  return lines.join('\n');
-}
-
-function genSink(sink: PipelineSink): string {
-  const lines: string[] = [];
+  const how = howJs({ retry: onError(sink, pipeline)?.retry });
+  const answered = `if (!${sink.name}_response.ok) throw new Error(${JSON.stringify(`Sink ${sink.name} failed: `)} + ${sink.name}_response.status);`;
   lines.push(`// Sink: ${sink.name}`);
 
   if (sink.type === 'rest' || sink.type === 'webhook') {
@@ -590,25 +506,30 @@ function genSink(sink: PipelineSink): string {
     if (batchSize > 0) {
       lines.push(`for (let i = 0; i < records.length; i += ${batchSize}) {`);
       lines.push(`  const batch = records.slice(i, i + ${batchSize});`);
-      lines.push(`  await fetch(${emitInterpolated(sink.endpoint || '')}, {`);
+      lines.push(
+        `  const ${sink.name}_response = await request(${emitInterpolated(sink.endpoint || '')}, {`
+      );
       lines.push(`    method: ${JSON.stringify(method)},`);
       lines.push(`    headers: { 'Content-Type': 'application/json' },`);
       lines.push(`    body: JSON.stringify(batch),`);
-      lines.push(`  });`);
+      lines.push(`  }${how});`);
+      lines.push(`  ${answered}`);
       lines.push(`}`);
     } else {
-      lines.push(`await fetch(${emitInterpolated(sink.endpoint || '')}, {`);
+      lines.push(
+        `const ${sink.name}_response = await request(${emitInterpolated(sink.endpoint || '')}, {`
+      );
       lines.push(`  method: ${JSON.stringify(method)},`);
       lines.push(`  headers: { 'Content-Type': 'application/json' },`);
       lines.push(`  body: JSON.stringify(records),`);
-      lines.push(`});`);
+      lines.push(`}${how});`);
+      lines.push(answered);
     }
   } else if (sink.type === 'filesystem') {
     const format = sink.format || 'json';
-    lines.push(`import { appendFile, writeFile } from 'node:fs/promises';`);
     if (format === 'jsonl') {
       lines.push(
-        `const ${sink.name}_lines = records.map((r) => JSON.stringify(r)).join('\\n') + '\\n';`
+        `const ${sink.name}_lines = records.map((r) => JSON.stringify(r) + '\\n').join('');`
       );
       lines.push(
         `await ${sink.append ? 'appendFile' : 'writeFile'}(${emitInterpolated(sink.path || '')}, ${sink.name}_lines);`
@@ -644,7 +565,7 @@ function genSink(sink: PipelineSink): string {
     lines.push(...genMcpRequestSetup('sink', sink.name, sink.server));
 
     lines.push(`const ${sink.name}_invoke = async (payload) => {`);
-    lines.push(`  const response = await mcpFetch(${sink.name}_url, {`);
+    lines.push(`  const response = await mcpFetch(request, ${sink.name}_url, {`);
     lines.push(`    method: 'POST',`);
     lines.push(`    headers: ${sink.name}_headers,`);
     lines.push(`    body: JSON.stringify({`);
@@ -656,7 +577,7 @@ function genSink(sink: PipelineSink): string {
     lines.push(`        arguments: { ...${args}, records: payload, output },`);
     lines.push(`      },`);
     lines.push(`    }),`);
-    lines.push(`  }, ${JSON.stringify(mcpStageLabel('sink', sink.name))});`);
+    lines.push(`  }, ${JSON.stringify(mcpStageLabel('sink', sink.name))}${how});`);
     lines.push(`  if (!response.ok) {`);
     lines.push(
       `    throw new Error(\`MCP sink ${sink.name} failed: \${response.status} \${response.statusText}\`);`
@@ -679,10 +600,6 @@ function genSink(sink: PipelineSink): string {
     // against the last record in the pipeline. Writes the result to `sink.path`
     // and computes a SHA-256 hash of the content so downstream stages (e.g.
     // audit-log sinks) can reference `${output.hash}`.
-    lines.push(`import { writeFile } from 'node:fs/promises';`);
-    lines.push(`import { createHash } from 'node:crypto';`);
-    lines.push(`import { mkdir } from 'node:fs/promises';`);
-    lines.push(`import { dirname as ${sink.name}_dirname } from 'node:path';`);
     lines.push(``);
     // Use the final record (or the last one when multiple remain) as the
     // interpolation context. In practice a drug-discovery pipeline produces
@@ -715,7 +632,7 @@ function genSink(sink: PipelineSink): string {
     lines.push(`    }`);
     lines.push(`  );`);
     lines.push(`  const ${sink.name}_path = ${emitInterpolated(sink.path || '')};`);
-    lines.push(`  await mkdir(${sink.name}_dirname(${sink.name}_path), { recursive: true });`);
+    lines.push(`  await mkdir(dirname(${sink.name}_path), { recursive: true });`);
     lines.push(`  await writeFile(${sink.name}_path, ${sink.name}_holo);`);
     lines.push(
       `  const ${sink.name}_hash = createHash('sha256').update(${sink.name}_holo).digest('hex');`
@@ -792,14 +709,35 @@ function compilePipeline(pipeline: Pipeline): string {
   lines.push(`}`);
   lines.push(``);
 
+  // An import stands at the top of a module. In `run`, where they were, the module does not load.
+  if (
+    [...pipeline.sources, ...pipeline.sinks].some(({ type }) => /^(filesystem|holo)$/.test(type))
+  ) {
+    for (const name of ['appendFile', 'mkdir', 'readdir', 'readFile', 'writeFile'])
+      lines.push(`import { ${name} } from 'node:fs/promises';`);
+    lines.push(`import { createHash } from 'node:crypto';`);
+    lines.push(`import { dirname, join } from 'node:path';`);
+    lines.push(``);
+  }
+
+  lines.push(MAPPING_RUNTIME_JS.trim());
+  lines.push(``);
+  if (pipeline.filters.length > 0 || pipeline.branches.length > 0)
+    lines.push(CONDITION_RUNTIME_JS.trim(), ``);
+  if (pipeline.branches.length > 0) lines.push(ROUTE_RUNTIME_JS.trim(), ``);
+
   if (hasMcpStage(pipeline)) {
     lines.push(genMcpRuntime());
     lines.push(``);
   }
 
+  lines.push(requestsJs(pipeline));
+  lines.push(``);
+
   // Main function
   lines.push(`export async function run() {`);
   lines.push(`  const startTime = Date.now();`);
+  lines.push(`  const request = requests();`);
   lines.push(`  let records = [];`);
   lines.push(`  // output is populated by sinks that produce downstream-visible artifacts`);
   lines.push(`  // (e.g. holo sinks write output.hash + output.holo_path for audit sinks).`);
@@ -844,14 +782,19 @@ function compilePipeline(pipeline: Pipeline): string {
   }
 
   // Branches
-  for (const branch of pipeline.branches) {
-    lines.push(indent(genBranch(branch), 1));
+  if (pipeline.branches.length > 0) {
+    lines.push(indent(routingJs(pipeline, 'records'), 1));
     lines.push(``);
   }
 
   // Sinks
   for (const sink of pipeline.sinks) {
-    lines.push(indent(genSink(sink), 1));
+    lines.push(
+      indent(
+        sinkJs(sink, pipeline, sinkRecordsJs(sink, pipeline, 'records', genSink(sink, pipeline))),
+        1
+      )
+    );
     lines.push(``);
   }
 

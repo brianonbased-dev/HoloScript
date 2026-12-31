@@ -34,6 +34,7 @@ export interface CLIOptions {
     | 'parse'
     | 'validate'
     | 'run'
+    | 'test'
     | 'ast'
     | 'repl'
     | 'watch'
@@ -109,6 +110,12 @@ export interface CLIOptions {
   output?: string;
   /** `validate`: JSON file with the .hs render_likeness result (HS1011 consent rules) */
   consentRules?: string;
+  /** `run` and `test` on typed .hs: engine steps allowed before a run is stopped */
+  maxSteps?: number;
+  /** `test`: only checks whose name contains this text */
+  filter?: string;
+  /** `test`: path to HoloTest, the native engine asked for a second opinion */
+  secondEngine?: string;
   /** Check formatter conformance without writing changes */
   check?: boolean;
   /** Write formatter output back to source files */
@@ -150,6 +157,8 @@ export interface CLIOptions {
   brittneyUrl?: string;
   target?: string;
   projection?: string;
+  /** `compile`: the folder where the 3D models a scene names are */
+  assets?: string;
   watch: boolean;
   split: boolean;
   /** Runtime profile (headless, minimal, standard, vr) */
@@ -322,6 +331,12 @@ export function parseArgs(args: string[]): CLIOptions {
     if (!arg.startsWith('-')) {
       if (options.command === 'node' && !options.subcommand) {
         options.subcommand = arg;
+      } else if (arg === 'test' && i === 0) {
+        // Only as the first word: `test` is also an ordinary file, folder, or package name.
+        options.command = 'test';
+      } else if (options.command === 'test' && !options.input) {
+        // Any name is a file or folder here, even one that is also a command, such as `build`.
+        options.input = arg;
       } else if (
         [
           'parse',
@@ -452,6 +467,15 @@ export function parseArgs(args: string[]): CLIOptions {
       case '--consent-rules':
         options.consentRules = args[++i];
         break;
+      case '--filter':
+        options.filter = args[++i];
+        break;
+      case '--second-engine':
+        options.secondEngine = args[++i];
+        break;
+      case '--max-steps':
+        options.maxSteps = parseInt(args[++i], 10);
+        break;
       case '-o':
       case '--output':
         options.output = args[++i];
@@ -483,6 +507,9 @@ export function parseArgs(args: string[]): CLIOptions {
       case '-t':
       case '--target':
         options.target = args[++i];
+        break;
+      case '--assets':
+        options.assets = args[++i];
         break;
       case '--projection':
         options.projection = args[++i];
@@ -776,7 +803,12 @@ Usage: holoscript <command> [options] [input]
 
 \x1b[1mCommands:\x1b[0m
   parse <file>      Parse a HoloScript file and validate syntax
-  run <file>        Execute a HoloScript file
+  run <file>        Execute a HoloScript file. A typed .hs file runs its main()
+                    Use --max-steps to allow a longer run
+  test [path]       Run the checks in .test.hs files and name each result:
+                    passed, failed, or could not run. Clean only if all passed
+                    Use --filter <text>, --json, or --max-steps
+                    Use --second-engine <holotest> to ask the native engine too
   compile <file>    Compile to target platform (threejs, unity, vrchat)
   node plan <file>  Plan a gated public device package from HoloScript source
   node materialize  Compile and materialize a selectable device package source bundle
@@ -920,7 +952,8 @@ Usage: holoscript <command> [options] [input]
   --consent-rules     validate: JSON { "<grant>": ["face","voice","body"] }, the .hs
                       render_likeness result. Without it @face_mesh, @voice_print
                       and @body_scan fail with HS1011
-  -t, --target        Compile target (node, threejs, unity, vrchat, babylon, wasm)
+  -t, --target        Compile target (node, threejs, unity, vrchat, babylon, wasm, glb, gltf, usdz)
+  --assets <dir>      Folder with the 3D models a scene names (compile to glb, gltf or usdz)
   -p, --profile       Runtime profile (headless, minimal, standard, vr)
   --tick-rate <hz>    Tick rate for headless runtime (default: 10)
   --duration <ms>     Duration to run headless (0 = indefinite)
@@ -1056,6 +1089,7 @@ Usage: holoscript <command> [options] [input]
   \x1b[2m# WebAssembly Compilation\x1b[0m
   holoscript compile scene.holo --target wasm      # Generate WAT + bindings
   holoscript compile scene.holo --target wasm -o output.wat
+  holoscript compile scene.holo --target glb -o scene.glb
 
   \x1b[2m# Edge Deployment\x1b[0m
   holoscript package scene.holo --platform linux-arm64   # Package for Raspberry Pi

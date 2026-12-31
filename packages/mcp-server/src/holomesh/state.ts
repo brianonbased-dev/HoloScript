@@ -19,7 +19,6 @@ import type {
   KeyRecord,
   ExportSession,
 } from './types';
-import { BountyManager, KnowledgeMarketplace } from '@holoscript/framework';
 import {
   deserializeExportSession,
   isExportSessionExpired,
@@ -27,6 +26,8 @@ import {
 } from './export-session';
 import { serializeLedger, deserializeLedger } from './identity/token-ledger';
 import { createTeamStore, type TeamStore } from './team-store';
+import { RoomFolders, type RoomEntry } from './room-record';
+import { mergeTeamMessagesById } from './team-message-union';
 import { createStateStore, type StateStoreBackend } from './state-store';
 import { createPlayerStore, type PlayerStore, type StoredPlayer } from './player-store';
 import { createInviteStore, type InviteStore } from './invite-store';
@@ -569,6 +570,29 @@ export async function reloadTeam(teamId: string): Promise<void> {
   await (teamStore as TeamStore).getFresh(teamId);
 }
 
+/**
+ * Most senders add to teamMessageStore only, then save the team. PostgreSQL
+ * saves the team object, so those messages have to be put on it first.
+ */
+function includeSideMessages(teamId: string): void {
+  const side = teamMessageStore.get(teamId);
+  const team = teamStore.get(teamId) as (Team & { messages?: TeamMessage[] }) | undefined;
+  if (team && side?.length) team.messages = mergeTeamMessagesById(side, team.messages);
+}
+
+/** Room records of a server without a database, next to its other files. */
+const roomFolders = new RoomFolders(path.join(HOLOMESH_DATA_DIR, 'rooms'));
+
+/** Lines of a team's room record after line `after`, oldest first. */
+export async function readRoomRecord(
+  teamId: string,
+  after: number,
+  limit: number
+): Promise<RoomEntry[]> {
+  if (teamStore.usesPostgres) return teamStore.readRecord(teamId, after, limit);
+  return roomFolders.read(teamId, after, limit);
+}
+
 export function persistTeamStore(): void {
   // Pattern Gamma write-path fix (2026-05-04): when Postgres is active,
   // route handlers mutate cached Team objects in place (e.g. team.taskBoard.push)
@@ -578,9 +602,20 @@ export function persistTeamStore(): void {
   // moved to a different replica. teamStore.set() fires the write-through.
   if ((teamStore as TeamStore).usesPostgres) {
     for (const team of teamStore.values()) {
+      includeSideMessages(team.id);
       teamStore.set(team.id, team);
     }
     return;
+  }
+
+  for (const team of teamStore.values()) {
+    try {
+      roomFolders.record(team.id, teamMessageStore.get(team.id) || []);
+    } catch (e: unknown) {
+      // As with the files below, a full disk is reported and the server goes on.
+      // The next save tries these messages again.
+      console.warn('[HoloMesh] room record failed:', e instanceof Error ? e.message : String(e));
+    }
   }
 
   const teams = Array.from(teamStore.values()).map((t) => ({
@@ -588,9 +623,6 @@ export function persistTeamStore(): void {
     presence: teamPresenceStore.get(t.id) ? Array.from(teamPresenceStore.get(t.id)!.values()) : [],
     messages: teamMessageStore.get(t.id) || [],
     feed: teamFeedStore.get(t.id) || [],
-    knowledgeMarketplace:
-      (t as any).knowledgeMarketplace?.toJSON?.() || (t as any).knowledgeMarketplace,
-    bounties: (t as any).bounties?.toJSON?.() || t.bounties,
   }));
 
   atomicWriteJSON(TEAM_STORE_PATH, {
@@ -617,6 +649,7 @@ export function persistTeamStore(): void {
  */
 export async function persistTeamDurable(teamId: string): Promise<void> {
   if (teamStore.usesPostgres) {
+    includeSideMessages(teamId);
     await teamStore.persist(teamId);
   } else {
     persistTeamStore();
@@ -940,21 +973,6 @@ export async function initStores(): Promise<void> {
     const teamData = readJSON(TEAM_STORE_PATH);
     if (teamData?.teams) {
       for (const t of teamData.teams) {
-        // Reconstitute classes
-        if (t.knowledgeMarketplace) {
-          try {
-            t.knowledgeMarketplace = new KnowledgeMarketplace(t.knowledgeMarketplace);
-          } catch {
-            /* ignore */
-          }
-        }
-        if (t.bounties) {
-          try {
-            t.bounties = new BountyManager(t.bounties);
-          } catch {
-            /* ignore */
-          }
-        }
         teamStore.set(t.id, t);
 
         if (t.presence) {
@@ -985,18 +1003,21 @@ export async function initStores(): Promise<void> {
   }
 
   // Load Players — Postgres first, then seed founder if empty
+  let playersKnown = true;
   if (process.env.DATABASE_URL) {
     try {
       await playerStore.loadAll();
-      const source = playerStore.usesPostgres ? 'PostgreSQL' : 'memory fallback';
-      console.log(`[loadAllStores] players loaded from ${source}: ${playerStore.size}`);
+      console.log(`[loadAllStores] players loaded from PostgreSQL: ${playerStore.size}`);
     } catch (e) {
+      playersKnown = false;
       console.warn('[loadAllStores] PostgreSQL player load failed:', e);
     }
   }
   // Seed the founder as a player on first boot (or after a wipe).
   // Agents querying hololand_list_players will always see at least one real user.
-  if (playerStore.size === 0) {
+  // A list that could not be read is not an empty one: seeding then would write
+  // over the saved founder.
+  if (playersKnown && playerStore.size === 0) {
     const founderWallet =
       process.env.HOLOSCRIPT_FOUNDER_WALLET || '0x0000000000000000000000000000000000000001';
     const founderPlayer: StoredPlayer = {

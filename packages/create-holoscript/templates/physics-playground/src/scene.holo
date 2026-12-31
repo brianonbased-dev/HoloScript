@@ -1,7 +1,9 @@
 // Physics Playground — HoloScript Template
 //
-// A sandbox with throwable objects and particle effects.
-// Grab objects and launch them around the arena!
+// A sandbox with throwable objects and real collisions.
+// Grab objects and launch them around the arena! Heavy things push light
+// things (collisions are weighted by mass); restitution sets the bounce.
+// Click the orange cone to drop a new bouncy ball.
 
 composition "Physics Playground" {
 
@@ -121,8 +123,8 @@ composition "Physics Playground" {
     color: "#1abc9c"
   }
 
-  // Spinning torus
-  object "Spinner" {
+  // Heavy torus: drops onto the floor (this starter's objects don't spin)
+  object "HeavyRing" {
     @physics(mass: 2.0)
     @collidable
     @glowing(intensity: 1.0, color: "#9b59b6")
@@ -133,7 +135,7 @@ composition "Physics Playground" {
     color: "#9b59b6"
   }
 
-  // Cone target
+  // Cone target: click it to drop a bouncy ball
   object "Target" {
     @collidable
     @clickable
@@ -143,5 +145,14 @@ composition "Physics Playground" {
     position: [0, 1, -8]
     scale: [0.6, 1.2, 0.6]
     color: "#f39c12"
+  }
+
+  // Clicking the cone drops a copy of the bouncy ball from above it.
+  logic {
+    on_click(event) {
+      if (event.target == "Target") {
+        spawn("BouncyBall", [0, 4, -7])
+      }
+    }
   }
 }

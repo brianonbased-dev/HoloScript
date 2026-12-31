@@ -37,7 +37,12 @@ import { handleEditHoloTool } from './edit-holo-tools';
 import { runCompileFanout } from './compileFanout.js';
 import { TRAIT_DOCS, SYNTAX_DOCS, EXAMPLES } from './documentation';
 import { EXAMPLE_CATALOG, EXAMPLE_INVENTORY, PUBLIC_LINK_POLICIES } from './examples-catalog';
-import { handleCodebaseTool, handleGraphRagTool } from '@holoscript/absorb-service/mcp';
+import {
+  handleCodebaseTool,
+  handleGraphRagTool,
+  runAsCaller,
+} from '@holoscript/absorb-service/mcp';
+import { absorbCaller } from './security/absorb-caller';
 import { handleGraphTool } from './graph-tools';
 import { handleIDETool } from './ide-tools';
 import { handleBrittneyLiteTool } from './brittney-lite';
@@ -78,7 +83,7 @@ import {
   loadTraitCategoriesFromCore,
   resolveTraitCategorySlug,
 } from './trait-categories-from-core';
-import type { SigningContext } from './holomesh/identity/signing-middleware';
+import type { SigningContext } from './holomesh-door';
 import { runForkSandboxGate, gateHoloScriptCode } from './security/fork-sandbox-gate';
 import {
   assertReentrantToolAuthorized,
@@ -664,11 +669,11 @@ export async function handleTool(
     name === 'holo_graph_status' ||
     name === 'holo_query_codebase'
   ) {
-    return handleCodebaseTool(name, args);
+    return runAsCaller(absorbCaller(signingCtx), () => handleCodebaseTool(name, args));
   }
 
   if (name === 'holo_semantic_search' || name === 'holo_ask_codebase') {
-    return handleGraphRagTool(name, args);
+    return runAsCaller(absorbCaller(signingCtx), () => handleGraphRagTool(name, args));
   }
 
   // All remaining holo_ tools go to the Graph tool handler
@@ -954,7 +959,7 @@ export async function handleTool(
     if (authPrincipal !== undefined) {
       (args as Record<string, unknown>).__authAgentId = authPrincipal;
     }
-    const { handleHoloMeshTool } = await import('./holomesh/index');
+    const { handleHoloMeshTool } = await import('./holomesh-door');
     return handleHoloMeshTool(name, args, effectiveSigningCtx);
   }
 

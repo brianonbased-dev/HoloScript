@@ -92,7 +92,7 @@ export async function handleInviteRoutes(
       modifiedAt: now,
     };
 
-    playerStore.set(playerId, player);
+    await playerStore.setDurable(playerId, player);
 
     // Mark invite claimed
     const claimed = {

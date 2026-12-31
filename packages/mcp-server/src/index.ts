@@ -61,6 +61,7 @@ import {
   absorbServiceTools,
   handleCodebaseTool,
   handleGraphRagTool,
+  runAsCaller,
   handleAbsorbServiceTool,
 } from '@holoscript/absorb-service/mcp';
 import { handleOracleConsult } from './oracle-handler';
@@ -76,6 +77,7 @@ import { refactorCodegenTools, handleRefactorCodegenTool } from './refactor-code
 import { traitTools, handleTraitTool } from './trait-tools';
 import { daemonLifecycleTools, handleDaemonLifecycleTool } from './daemon-lifecycle-tools';
 import { computeTraceTools, handleComputeTraceTool } from './compute-trace-tools';
+import { computeJobTools, handleComputeJobTool } from './rented-machines/compute-job-tools';
 import { holoCiTools, handleHoloCiTool } from './holo-ci-tools';
 import { fromScratchToolDefinitions, handleFromScratchTool } from './from-scratch-mcp-tools';
 import { worldRenderTools, handleWorldRenderTool } from './world-render-tools';
@@ -97,13 +99,14 @@ import {
 } from './tooling-discovery-tools';
 import { listSkillResources, readSkillResource } from './skill-resources';
 import { isHologramMcpResponse, wrapHologramMcpEnvelope } from '@holoscript/core';
-import type { SigningContext } from './holomesh/identity/signing-middleware';
+import { type SigningContext, loadNativeAgentCompositions } from './holomesh-door';
 import {
   assertReentrantToolAuthorized,
   callerPrincipal,
   isTrustedLocalCaller,
   registerKnownTools,
 } from './security/tool-scopes';
+import { absorbCaller } from './security/absorb-caller';
 import { assertNoHostPathArgs } from './security/host-path-args';
 import {
   gateToolCall,
@@ -143,6 +146,7 @@ export const ALL_AVAILABLE_TOOLS: Tool[] = [
   ...negotiationToolDefinitions,
   ...daemonLifecycleTools,
   ...computeTraceTools,
+  ...computeJobTools,
   {
     name: 'holoscript_discover_tools',
     description:
@@ -510,6 +514,9 @@ registerCategory(traitTools, (name, args, _signingCtx) => handleTraitTool(name, 
 registerCategory(computeTraceTools, (name, args, _signingCtx) =>
   handleComputeTraceTool(name, args)
 );
+registerCategory(computeJobTools, (name, args, signingCtx) =>
+  handleComputeJobTool(name, args, signingCtx)
+);
 registerCategory(alphafoldTools, (name, args, _signingCtx) => handleFetchStructure(args));
 registerCategory(hologramToolDefinitions, (name, args, _signingCtx) =>
   handleHologramTool(name, args)
@@ -531,7 +538,7 @@ registerCategory(negotiationToolDefinitions, (name, args, _signingCtx) =>
 // context, or a context with no signer) is bound to NO_CALLER_PRINCIPAL, which
 // owns no one's daimōn (callerPrincipal, task mplw).
 registerCategory(daemonLifecycleTools, async (name, args, signingCtx) => {
-  const { defaultSignerMapsToCaller } = await import('./holomesh/identity/board-signer-binding');
+  const { defaultSignerMapsToCaller } = await import('./holomesh-door');
   return handleDaemonLifecycleTool(name, args, {
     signer: callerPrincipal(signingCtx),
     signerMapsToCaller: defaultSignerMapsToCaller,
@@ -660,7 +667,9 @@ export async function _handleSingleToolLogic(
       throw new Error(`Unknown tool: ${name}`);
     }
 
-    const result = await handler(name, args || {}, signingCtx);
+    const result = await runAsCaller(absorbCaller(signingCtx), () =>
+      handler(name, args || {}, signingCtx)
+    );
 
     // Tools that returned null failed to match inside their specialized handler (should be rare with Map)
     if (result === null) {
@@ -707,7 +716,6 @@ export async function _handleSingleToolLogic(
 
 // Start server
 import { requireConfig, REQUIRED_VARS } from '@holoscript/config';
-import { loadNativeAgentCompositions } from './holomesh/agent/loader';
 
 function routeStdioDiagnosticsToStderr(): void {
   const writeDiagnostic = (...data: unknown[]) => {

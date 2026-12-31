@@ -111,7 +111,8 @@ fn run() -> Result<bool, String> {
                 holoscript_native::HoloTestStatus::TimedOut => "TIMEOUT",
             };
             println!(
-                "{label} {} ({} ms)",
+                "{label} {} in {} ({} ms)",
+                case.name,
                 case.source.display(),
                 case.duration_ms
             );

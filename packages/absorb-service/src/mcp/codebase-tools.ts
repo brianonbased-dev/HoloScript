@@ -15,21 +15,39 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 import { execFileSync } from 'child_process';
+import { atomicWritePartsSync, fsyncDirectoryBestEffort, readFileParts } from './file-parts';
+import { readGraphEnvelope } from './graph-envelope';
 import { createHash } from 'crypto';
 import { createRequire } from 'module';
 import { Worker } from 'worker_threads';
 import { pathToFileURL } from 'url';
 import { Tool } from '@modelcontextprotocol/sdk/types.js';
-import { mcpAuthHeadersAsync } from '@holoscript/config';
 import {
   getGraphRAGStateStatus,
   isGraphRAGReady,
   resetGraphRAGState,
   resetGraphRAGStateForTests,
   setGraphRAGState,
-} from './graph-rag-tools';
-import { ABSORB_CODEBASE_LOAD_ERROR, ABSORB_HOLO_ABSORB_REPO_HINT } from './graph-rag-prerequisite';
+} from './graph-search-tools';
+import {
+  ABSORB_HOLO_ABSORB_REPO_HINT,
+  describeGraphUnavailable,
+  type ChangesSinceRead,
+} from './graph-rag-prerequisite';
+import {
+  callerMayNameUploadRoots,
+  isOwnUpload,
+  isUpload,
+  markAsUpload,
+  uploadBelongsToCaller,
+} from './upload-owner';
 import { absorbRootRefusal } from '../engine/absorb-root-policy';
+import {
+  isOutsideGit,
+  listPlainFolder,
+  namesSkippedWhenTracked,
+  UPLOAD_FOLDER_PREFIX,
+} from '../engine/project-files';
 import {
   buildGraphRAGEmbeddingPolicyReceipt,
   coerceNativeGraphRAGProvider,
@@ -49,14 +67,21 @@ import {
   type AbsorbRefreshProgressReceipt,
 } from './absorb-refresh-checkpoint';
 import type { EmbeddingProviderName } from '../engine/providers/EmbeddingProvider';
-import type { EmbeddingRefreshReceipt } from '../engine/EmbeddingIndex';
-import type { CommunityAwareImpactReceipt } from '../engine/CodebaseGraph';
-import type { ScanPlan } from '../engine/CodebaseScanner';
-import type { ScanResult } from '../engine/types';
+import { createEmbeddingProvider } from '../engine/providers/EmbeddingProviderFactory';
+import { EmbeddingIndex, type EmbeddingRefreshReceipt } from '../engine/EmbeddingIndex';
+import { CodebaseGraph, type CommunityAwareImpactReceipt } from '../engine/CodebaseGraph';
+import { CodebaseScanner, type ScanPlan } from '../engine/CodebaseScanner';
+import { HoloEmitter } from '../engine/HoloEmitter';
+import { CodebaseSceneCompiler } from '../engine/visualization/CodebaseSceneCompiler';
+import { GitChangeDetector } from '../engine/GitChangeDetector';
+import { GraphRAGEngine } from '../engine/GraphRAGEngine';
+import { BrainCoordNodeMapper } from '../engine/BrainCoordNodeMapper';
+import { readPackageDomains } from '../engine/package-domains';
+import type { ScanResult, SecretRedaction } from '../engine/types';
 import { detectLanguage, getSupportedLanguages } from '../engine/adapters';
 import { auditHoloAbsorbManifest, buildHoloAbsorbManifest } from '../holoabsorb/index';
 import { absorbArgsHavePageExtract, foldObservedPageIntoAbsorbArgs } from './absorb-page-extract';
-import { isPremiumRow, premiumTeaser } from './premium-view';
+import { onlineParts } from '../engine/online-port';
 
 // =============================================================================
 // DYNAMIC MODULE INTERFACE
@@ -97,6 +122,7 @@ interface CodebaseModule {
   createEmbeddingProvider: DynamicFn;
   /** HoloGraph Phase 2 — maps symbols to MNI152 brain coordinates */
   BrainCoordNodeMapper: DynamicCtor;
+  readPackageDomains: DynamicFn;
 }
 
 interface AbsorbScanBatchSummary {
@@ -267,23 +293,6 @@ const INCREMENTAL_EMBEDDING_TIMEOUT_MS = resolveIncrementalEmbeddingTimeoutMs(
   process.env.ABSORB_INCREMENTAL_EMBEDDING_TIMEOUT_MS,
   EMBEDDING_BUILD_TIMEOUT_MS
 );
-const MESH_SYNC_TIMEOUT_MS = readPositiveEnvMs('ABSORB_MESH_SYNC_TIMEOUT_MS', 10_000);
-
-async function resolveMeshAuthHeaders(): Promise<Record<string, string>> {
-  const headers = await mcpAuthHeadersAsync();
-  return Object.fromEntries(
-    Object.entries(headers).filter((entry): entry is [string, string] => {
-      const value = entry[1];
-      return typeof value === 'string' && value.trim().length > 0;
-    })
-  );
-}
-
-function hasMeshAuthHeaders(headers: Record<string, string>): boolean {
-  return Boolean(
-    headers.Authorization || headers['x-mcp-api-key'] || headers['x-holoscript-api-key']
-  );
-}
 const DEFAULT_AUTO_BACKGROUND_SCAN_FILE_THRESHOLD = 1_000;
 const DEFAULT_CACHE_COMMIT_HEADROOM_RATIO = 0.125;
 const DEFAULT_CACHE_COMMIT_HEADROOM_MAX_MB = 512;
@@ -606,40 +615,6 @@ async function disposeEmbeddingIndex(index: unknown): Promise<void> {
     await disposable.dispose();
   } catch (err) {
     console.warn(`[AbsorbCleanup] Embedding index dispose failed: ${String(err)}`);
-  }
-}
-
-async function fetchWithTimeout(
-  url: string,
-  init: RequestInit,
-  timeoutMs: number,
-  phase: string,
-  signal?: AbortSignal
-): Promise<Response> {
-  const controller = new AbortController();
-  const abortFromParent = (): void => controller.abort(signal?.reason);
-  if (signal?.aborted) abortFromParent();
-  else signal?.addEventListener('abort', abortFromParent, { once: true });
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  unrefTimer(timer);
-
-  try {
-    return await fetch(url, {
-      ...init,
-      signal: controller.signal,
-    });
-  } catch (err) {
-    if (signal?.aborted) {
-      if (signal.reason instanceof Error) throw signal.reason;
-      throw new Error(typeof signal.reason === 'string' ? signal.reason : `${phase} cancelled`);
-    }
-    if (controller.signal.aborted) {
-      throw new AbsorbPhaseTimeoutError(phase, timeoutMs);
-    }
-    throw err;
-  } finally {
-    clearTimeout(timer);
-    signal?.removeEventListener('abort', abortFromParent);
   }
 }
 
@@ -2149,11 +2124,20 @@ function createIsolatedAbsorbWorker(workerData: IsolatedAbsorbWorkerData): Worke
 }
 
 function resolveIsolatedAbsorbModuleUrl(): string {
+  // The worker is a fresh process of its own: give it the online parts only if this one has them.
+  const door = onlineParts().shareSymbols ? 'mcp' : 'local';
   const requireBase = process.argv[1]
     ? path.resolve(process.argv[1])
     : path.join(process.cwd(), 'package.json');
-  const localRequire = createRequire(requireBase);
-  return pathToFileURL(localRequire.resolve('@holoscript/absorb-service/mcp')).href;
+  const name = `@holoscript/absorb-service/${door}`;
+  let file: string;
+  try {
+    file = createRequire(requireBase).resolve(name);
+  } catch {
+    // Started by a program that cannot see this package: look from this file, which always can.
+    file = createRequire(import.meta.url).resolve(name);
+  }
+  return pathToFileURL(file).href;
 }
 
 function startIsolatedBackgroundAbsorbJob(jobId: string, args: Record<string, unknown>): boolean {
@@ -2516,6 +2500,10 @@ const CACHE_MAX_AGE_MS = 24 * 60 * 60 * 1000; // 24 hours
 // never be authoritative by coverage. Keep the scan bounded for laptop/edge
 // nodes while leaving enough headroom for the current monorepo.
 const DEFAULT_SCAN_MAX_FILES = 20_000;
+// A capped graph cannot answer searches, so a project somewhat above the default
+// is scanned whole unless the caller set maxFiles. Far above it, a whole scan
+// needs more memory than most machines have, so that stays the caller's choice.
+const AUTO_SCAN_MAX_FILES = 40_000;
 const DEFAULT_SCAN_MAX_FILE_SIZE = 1024 * 1024;
 const FILE_HASH_FRESHNESS_SAMPLE_LIMIT = 10;
 const GRAPH_UNAVAILABLE_RECEIPT_SCHEMA = 'holoscript.codebase.graph-unavailable-receipt.v0.1.0';
@@ -2641,8 +2629,12 @@ interface GraphRootAuthorityPin {
  * 1 (implicit, no field): before re-export import edges and .js -> .ts import
  *   resolution (claudecode/holoci-uses-absorb 4ffa25628).
  * 2: re-exports are import edges; ./x.js resolves to x.ts.
+ * 3: keys and passwords are masked before parsing (engine/secret-guard.ts).
+ * 4: files no parser covers carry their text in passages (engine/text-chunks.ts).
+ * 5: code files carry their distinct words, so search finds them by what is inside.
+ * 6: Amazon secret keys, and any name ending in "secret", are masked too.
  */
-export const GRAPH_EXTRACTOR_VERSION = 2;
+export const GRAPH_EXTRACTOR_VERSION = 6;
 
 /** The last cache refused for an older extractor, so status can say why it found none. */
 let lastOutdatedGraphCache: { cacheFile: string; found: number; required: number } | null = null;
@@ -2711,6 +2703,8 @@ interface GraphScanPolicy {
 
 interface NormalizedCoveragePolicy {
   names: Set<string>;
+  /** The same for files that git tracks. */
+  trackedNames: Set<string>;
   suffixes: string[];
   pathFragments: string[];
   nameFragments: string[];
@@ -2798,7 +2792,7 @@ interface SemanticIndexReadinessReceipt {
 
 interface GraphCoverageStatus {
   available: boolean;
-  source: 'git-ls-files' | 'git-ls-files-cached-and-others' | 'unavailable';
+  source: 'git-ls-files' | 'git-ls-files-cached-and-others' | 'folder-walk' | 'unavailable';
   candidateDefinition?: 'scanner-eligible-files-v1';
   languages?: string[];
   graphFileCount: number;
@@ -2823,6 +2817,8 @@ interface GraphCoverageStatus {
   missingGraphFileSample?: string[];
   unexpectedGraphFileSample?: string[];
   rootCount?: number;
+  /** Outside git only: folders left out that may hold the project's own files. */
+  skippedFolders?: string[];
   error?: string;
 }
 
@@ -2839,6 +2835,8 @@ interface GitCoverageCensus {
   files: Set<string>;
   gitVisibleFileCount: number;
   exclusions: GraphCoverageExclusionCounts;
+  /** Set only for a folder outside git, which is walked. */
+  skippedFolders?: string[];
 }
 
 type GraphFileHashFreshnessReason =
@@ -3125,6 +3123,50 @@ function scanPolicyKey(policy?: GraphScanPolicy | null): string {
   return JSON.stringify(normalizeScanPolicy(policy));
 }
 
+/**
+ * Identity a half-finished scan must match to be resumed. It includes the
+ * extractor version, or a resumed scan would mix in batches extracted the old way.
+ */
+export function checkpointScanPolicyHash(
+  policy?: GraphScanPolicy | null,
+  extractorVersion: number = GRAPH_EXTRACTOR_VERSION
+): string {
+  return `extractor-v${extractorVersion}:${scanPolicyKey(policy)}`;
+}
+
+/** What the scan masked, for the caller: counts and places, never values. */
+function secretRedactionFields(scanStats?: { secretRedactions?: SecretRedaction[] }): {
+  secretRedactions?: { count: number; files: string[]; filesOmitted?: number; hint: string };
+} {
+  const redactions = scanStats?.secretRedactions ?? [];
+  if (redactions.length === 0) return {};
+  const files = [...new Set(redactions.map((redaction) => redaction.file))].sort();
+  const shown = files.slice(0, 20);
+  return {
+    secretRedactions: {
+      count: redactions.length,
+      files: shown,
+      ...(files.length > shown.length && { filesOmitted: files.length - shown.length }),
+      hint: 'Key-shaped text was masked and is not in the index. It is still in these source files: move it out and replace the key.',
+    },
+  };
+}
+
+/** Long text files whose end is not searchable, so a missing answer is not taken for "not there". */
+function textCoverageFields(graph: Pick<CodebaseGraph, 'getFilePaths' | 'getFile'> | null): {
+  textCutShort?: { count: number; files: string[]; hint: string };
+} {
+  const cut = graph?.getFilePaths().filter((file) => graph.getFile(file)?.textCutShort) ?? [];
+  if (cut.length === 0) return {};
+  return {
+    textCutShort: {
+      count: cut.length,
+      files: cut.sort().slice(0, 20),
+      hint: 'Only the start of these long files is searchable. Read the file itself for the rest.',
+    },
+  };
+}
+
 function scanPoliciesEqual(
   first?: GraphScanPolicy | null,
   second?: GraphScanPolicy | null
@@ -3298,6 +3340,7 @@ function buildCoveragePolicy(policy?: GraphScanPolicy | null): NormalizedCoverag
 
   return {
     names,
+    trackedNames: namesSkippedWhenTracked(names, receipt.exclude),
     suffixes: Array.from(new Set(suffixes)),
     pathFragments: Array.from(new Set(pathFragments)),
     nameFragments: Array.from(new Set(nameFragments)),
@@ -3317,8 +3360,10 @@ type CoveragePathExclusionReason = 'pathPolicy' | 'nonAbsorbableExtension' | 'la
 
 function coveragePathExclusionReason(
   filePath: string,
-  policy: NormalizedCoveragePolicy
+  policy: NormalizedCoveragePolicy,
+  tracked = false
 ): CoveragePathExclusionReason | null {
+  const names = tracked ? policy.trackedNames : policy.names;
   const normalizedPath = filePath.replace(/\\/g, '/');
   const segments = normalizedPath.split('/').filter(Boolean);
   for (const segment of segments) {
@@ -3326,11 +3371,11 @@ function coveragePathExclusionReason(
     if (!policy.includeHidden && lowerSegment.startsWith('.') && lowerSegment !== '.') {
       return 'pathPolicy';
     }
-    if (policy.names.has(lowerSegment)) return 'pathPolicy';
+    if (names.has(lowerSegment)) return 'pathPolicy';
   }
 
   const basename = path.basename(normalizedPath).toLowerCase();
-  if (policy.names.has(basename)) return 'pathPolicy';
+  if (names.has(basename)) return 'pathPolicy';
   if (policy.suffixes.some((suffix) => basename.endsWith(suffix))) return 'pathPolicy';
   if (policy.nameFragments.some((fragment) => basename.includes(fragment))) return 'pathPolicy';
   const pathProbe = `/${normalizedPath}`.toLowerCase();
@@ -3353,8 +3398,20 @@ function coveragePathExclusionReason(
   return null;
 }
 
-function isCoverageExcludedPath(filePath: string, policy: NormalizedCoveragePolicy): boolean {
-  return coveragePathExclusionReason(filePath, policy) !== null;
+function isCoverageExcludedPath(
+  filePath: string,
+  policy: NormalizedCoveragePolicy,
+  tracked = false
+): boolean {
+  return coveragePathExclusionReason(filePath, policy, tracked) !== null;
+}
+
+function walkPlainFolder(rootDir: string, policy: NormalizedCoveragePolicy) {
+  // Asked as a file with a harmless name, so that only the folder's own path decides.
+  return listPlainFolder(
+    rootDir,
+    (folder) => coveragePathExclusionReason(`${folder}/a.md`, policy) === 'pathPolicy'
+  );
 }
 
 function listGitAbsorbableFiles(
@@ -3363,18 +3420,21 @@ function listGitAbsorbableFiles(
   includeUntracked: boolean
 ): GitCoverageCensus | null {
   const policy = buildCoveragePolicy(scanPolicy);
-  try {
-    const args = ['ls-files', '--cached'];
-    if (includeUntracked) args.push('--others', '--exclude-standard');
-    args.push('-z');
-    const output = execFileSync('git', args, {
+  const list = (...which: string[]): string[] =>
+    execFileSync('git', ['ls-files', ...which, '-z'], {
       cwd: rootDir,
       encoding: 'utf-8',
       windowsHide: true,
       stdio: ['pipe', 'pipe', 'pipe'],
       maxBuffer: 64 * 1024 * 1024,
-    });
-    const entries = output.split('\0').filter((line) => line.length > 0);
+    })
+      .split('\0')
+      .filter((line) => line.length > 0);
+  try {
+    const plain = isOutsideGit(rootDir) ? walkPlainFolder(rootDir, policy) : null;
+    const tracked = new Set(plain ? [] : list('--cached'));
+    const others = plain?.files ?? (includeUntracked ? list('--others', '--exclude-standard') : []);
+    const entries = [...tracked, ...others];
     const files = new Set<string>();
     const exclusions: GraphCoverageExclusionCounts = {
       pathPolicy: 0,
@@ -3385,7 +3445,7 @@ function listGitAbsorbableFiles(
       total: 0,
     };
     for (const line of entries) {
-      const exclusionReason = coveragePathExclusionReason(line, policy);
+      const exclusionReason = coveragePathExclusionReason(line, policy, tracked.has(line));
       if (exclusionReason) {
         exclusions[exclusionReason] += 1;
         exclusions.total += 1;
@@ -3414,6 +3474,7 @@ function listGitAbsorbableFiles(
       files,
       gitVisibleFileCount: entries.length,
       exclusions,
+      ...(plain && { skippedFolders: plain.skippedFolders }),
     };
   } catch {
     return null;
@@ -3525,8 +3586,15 @@ function buildGraphCoverageStatus(
     : Math.max(0, safeGraphFileCount - expectedGraphFileCount);
   return {
     available: true,
-    source: policy.includeUntracked ? 'git-ls-files-cached-and-others' : 'git-ls-files',
+    source: workspaceCandidates.skippedFolders
+      ? 'folder-walk'
+      : policy.includeUntracked
+        ? 'git-ls-files-cached-and-others'
+        : 'git-ls-files',
     candidateDefinition: 'scanner-eligible-files-v1',
+    ...(workspaceCandidates.skippedFolders?.length && {
+      skippedFolders: workspaceCandidates.skippedFolders.slice(0, 20),
+    }),
     ...(policy.receipt.languages && { languages: policy.receipt.languages }),
     graphFileCount: safeGraphFileCount,
     trackedGitVisibleFileCount: trackedCandidates.gitVisibleFileCount,
@@ -4027,6 +4095,20 @@ interface ReuseScanPolicyResolution {
   promotedCappedMaxFiles: boolean;
 }
 
+/** The default cap, raised to the project's file count when that is within reach. */
+export function raiseDefaultFileCap(
+  rootDirs: string[],
+  policy: GraphScanPolicy,
+  autoLimit = AUTO_SCAN_MAX_FILES
+): GraphScanPolicy {
+  const { source, selectedCandidateCount } = buildGraphCoverageStatusForRoots(rootDirs, 0, policy);
+  // Only for a project: a folder outside git can be anything, even a whole disk.
+  const count = source.startsWith('git-') ? Number(selectedCandidateCount) : 0;
+  return count > DEFAULT_SCAN_MAX_FILES && count <= autoLimit
+    ? { ...policy, maxFiles: count }
+    : policy;
+}
+
 /**
  * Resolve the scan policy for a same-root cache reuse.
  *
@@ -4092,7 +4174,17 @@ function collectGitWorktreeEntries(
   const policy = buildCoveragePolicy(scanPolicy);
   if (!policy.respectGitIgnore) return null;
 
+  // Without git there is no list of changes, so every file is one.
+  const untracked = new Set<string>();
+  const paths = new Set<string>();
   try {
+    if (isOutsideGit(rootDir)) {
+      for (const filePath of walkPlainFolder(rootDir, policy).files) {
+        paths.add(filePath);
+        untracked.add(filePath);
+      }
+      return hashWorktreePaths(rootDir, policy, paths, untracked);
+    }
     const output = execFileSync(
       'git',
       ['status', '--porcelain=v1', '-z', '--untracked-files=all'],
@@ -4105,13 +4197,13 @@ function collectGitWorktreeEntries(
       }
     );
     const records = output.split('\0').filter(Boolean);
-    const paths = new Set<string>();
 
     for (let index = 0; index < records.length; index += 1) {
       const record = records[index]!;
       if (record.length < 4) continue;
       const status = record.slice(0, 2);
       const filePath = record.slice(3).replace(/\\/g, '/');
+      if (status === '??') untracked.add(filePath);
       if (!(status === '??' && !policy.includeUntracked)) paths.add(filePath);
 
       // Porcelain -z emits the second rename/copy path as the next NUL record.
@@ -4121,25 +4213,34 @@ function collectGitWorktreeEntries(
       }
     }
 
-    const entries = new Map<string, string>();
-    for (const filePath of Array.from(paths).sort()) {
-      if (isCoverageExcludedPath(filePath, policy)) continue;
-      const resolvedFile = resolveCachedGraphFilePath(rootDir, filePath);
-      if (!resolvedFile) continue;
-      try {
-        const stat = fs.statSync(resolvedFile);
-        if (!stat.isFile() || stat.size > policy.maxFileSize) continue;
-        const hash = createHash('sha256').update(fs.readFileSync(resolvedFile)).digest('hex');
-        entries.set(filePath, hash);
-      } catch {
-        entries.set(filePath, '<deleted>');
-      }
-    }
-
-    return entries;
+    return hashWorktreePaths(rootDir, policy, paths, untracked);
   } catch {
     return null;
   }
+}
+
+function hashWorktreePaths(
+  rootDir: string,
+  policy: NormalizedCoveragePolicy,
+  paths: Set<string>,
+  untracked: Set<string>
+): Map<string, string> {
+  const entries = new Map<string, string>();
+  for (const filePath of Array.from(paths).sort()) {
+    if (isCoverageExcludedPath(filePath, policy, !untracked.has(filePath))) continue;
+    const resolvedFile = resolveCachedGraphFilePath(rootDir, filePath);
+    if (!resolvedFile) continue;
+    try {
+      const stat = fs.statSync(resolvedFile);
+      if (!stat.isFile() || stat.size > policy.maxFileSize) continue;
+      const hash = createHash('sha256').update(fs.readFileSync(resolvedFile)).digest('hex');
+      entries.set(filePath, hash);
+    } catch {
+      entries.set(filePath, '<deleted>');
+    }
+  }
+
+  return entries;
 }
 
 function buildGitWorktreeFingerprint(
@@ -4173,6 +4274,11 @@ function buildCoverageAuthorityCaveats(coverage: GraphCoverageStatus): string[] 
   }
   if ((coverage.missingGraphFiles ?? 0) > 0) {
     caveats.push(`graph_missing_${coverage.missingGraphFiles}_selected_candidates`);
+  }
+  if (coverage.skippedFolders) {
+    caveats.push(
+      `Not read, because folders with these names usually hold output: ${coverage.skippedFolders.join(', ')}. If they hold source, absorb again with includeBuildArtifacts: true (for build, out and dist).`
+    );
   }
   return caveats;
 }
@@ -4360,6 +4466,29 @@ async function getCurrentGitCommit(rootDir: string | null | undefined): Promise<
     const { GitChangeDetector } = await loadCodebaseModule();
     const detector = new GitChangeDetector(rootDir);
     return detector.getHeadCommit?.() ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * As `getCurrentGitCommit`, for every question: starting git for this one line costs more than
+ * finding the answer. Reads git's own files when they are laid out the plain way, else asks git.
+ */
+async function readHeadCommit(rootDir: string): Promise<string | null> {
+  return readPlainHead(path.join(rootDir, '.git')) ?? getCurrentGitCommit(rootDir);
+}
+
+function readPlainHead(gitDir: string): string | null {
+  if (process.env.GIT_DIR) return null;
+  try {
+    const commit = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+    const head = fs.readFileSync(path.join(gitDir, 'HEAD'), 'utf-8').trim();
+    if (commit.test(head)) return head;
+    const branch = /^ref: (refs\/heads\/[\w./-]+)$/.exec(head)?.[1];
+    if (!branch || branch.includes('..')) return null;
+    const tip = fs.readFileSync(path.join(gitDir, branch), 'utf-8').trim();
+    return commit.test(tip) ? tip : null;
   } catch {
     return null;
   }
@@ -4588,13 +4717,17 @@ function buildSemanticIndexReadinessReceipt(
     message: graphRagReady
       ? 'HoloGraph cache and HoloEmbed semantic index are ready for this absorb result.'
       : !graphAuthoritative
-        ? 'HoloEmbed completed, but HoloGraph coverage is capped or incomplete, so semantic readiness is withheld for this absorb result.'
+        ? options.graphCoverage?.available === false
+          ? `HoloEmbed completed, but the project's files could not be listed (${options.graphCoverage.error}), so semantic readiness is withheld for this absorb result.`
+          : 'HoloEmbed completed, but HoloGraph coverage is capped or incomplete, so semantic readiness is withheld for this absorb result.'
         : 'HoloGraph cache was updated, but no HoloEmbed semantic index is ready for this absorb result.',
     nextStep: graphRagReady
       ? 'Use holo_semantic_search or holo_ask_codebase with the current GraphRAG index.'
-      : !graphAuthoritative
-        ? 'Rerun holo_absorb_repo without an explicit maxFiles cap (or set maxFiles to the full Git-visible candidate count) before relying on semantic tools.'
-        : 'Run holo_absorb_repo with outputFormat "graph" or "holo" and verify semanticIndexReady before relying on semantic tools.',
+      : !graphAuthoritative && options.graphCoverage?.available === false
+        ? 'Make sure `git status` works in this folder and that respectGitIgnore is not false, then rerun holo_absorb_repo.'
+        : !graphAuthoritative
+          ? 'Rerun holo_absorb_repo without an explicit maxFiles cap (or set maxFiles to the full Git-visible candidate count) before relying on semantic tools.'
+          : 'Run holo_absorb_repo with outputFormat "graph" or "holo" and verify semanticIndexReady before relying on semantic tools.',
     createdAt: new Date().toISOString(),
   };
 }
@@ -4630,25 +4763,6 @@ function buildLocalAdapterRecommendation(
     ],
     note: 'Set --agent/--surface for the active HoloShell seat, or export HOLOSHELL_AGENT_ID/HOLOSHELL_AGENT_SURFACE. Pass the emitted receipt as localCodebaseSnapshotReceipt; if the receipt is hash-only, include matching sourceFiles in the same holo_absorb_repo call.',
   };
-}
-
-function fsyncDirectoryBestEffort(directory: string): void {
-  let descriptor: number | undefined;
-  try {
-    descriptor = fs.openSync(directory, 'r');
-    fs.fsyncSync(descriptor);
-  } catch {
-    // Windows may reject directory handles. File fsync + atomic rename still
-    // preserves process-crash safety; POSIX gets the stronger power-loss fence.
-  } finally {
-    if (descriptor !== undefined) {
-      try {
-        fs.closeSync(descriptor);
-      } catch {
-        // Best-effort durability fence only.
-      }
-    }
-  }
 }
 
 function atomicWriteFileSync(
@@ -4849,10 +4963,6 @@ function saveGraphCache(
   }
 }
 
-function embeddingCacheSha256(buffer: Buffer): string {
-  return createHash('sha256').update(buffer).digest('hex');
-}
-
 function fileHashMapsMatch(
   left: Record<string, string> | undefined,
   right: Record<string, string> | undefined
@@ -4880,13 +4990,10 @@ function readEmbeddingsCacheIdentity(
   try {
     const embeddingsFile = getEmbeddingsFile(rootDir, rootDirs);
     if (!fs.existsSync(embeddingsFile)) return null;
-    const buffer = fs.readFileSync(embeddingsFile);
+    const hash = createHash('sha256');
+    for (const part of readFileParts(embeddingsFile)) hash.update(part);
     const stat = fs.statSync(embeddingsFile);
-    return {
-      sha256: embeddingCacheSha256(buffer),
-      bytes: stat.size,
-      mtimeMs: stat.mtimeMs,
-    };
+    return { sha256: hash.digest('hex'), bytes: stat.size, mtimeMs: stat.mtimeMs };
   } catch {
     return null;
   }
@@ -4898,17 +5005,7 @@ function saveEmbeddingsCache(
   targetPath?: string
 ): EmbeddingCacheIdentity | null {
   try {
-    if (typeof index.serializeBinary === 'function') {
-      const buffer = index.serializeBinary();
-      const embeddingsFile = targetPath ?? getEmbeddingsFile(rootDir);
-      atomicWriteFileSync(embeddingsFile, buffer);
-      const stat = fs.statSync(embeddingsFile);
-      return {
-        sha256: embeddingCacheSha256(buffer),
-        bytes: stat.size,
-        mtimeMs: stat.mtimeMs,
-      };
-    }
+    return atomicWritePartsSync(targetPath ?? getEmbeddingsFile(rootDir), index.binaryParts());
   } catch (err) {
     console.warn(
       `[CacheDebug][codebase] save embeddings miss path=${targetPath ?? getEmbeddingsFile(rootDir)} error=${(err as Error)?.message}`
@@ -5023,14 +5120,10 @@ function publishCacheGeneration(
     } else if (options.reuseCurrentEmbeddings) {
       const currentEmbeddingsFile = getEmbeddingsFile(options.rootDir, options.rootDirs);
       if (fs.existsSync(currentEmbeddingsFile)) {
-        const buffer = fs.readFileSync(currentEmbeddingsFile);
-        atomicWriteFileSync(embeddingsFile, buffer);
-        const stat = fs.statSync(embeddingsFile);
-        embeddingIdentity = {
-          sha256: embeddingCacheSha256(buffer),
-          bytes: stat.size,
-          mtimeMs: stat.mtimeMs,
-        };
+        embeddingIdentity = atomicWritePartsSync(
+          embeddingsFile,
+          readFileParts(currentEmbeddingsFile)
+        );
         publishedEmbeddingsFile = embeddingsFile;
       }
     }
@@ -5172,8 +5265,14 @@ async function loadEmbeddingsCache(
     if (expectedSha256 === null) return null;
     const embeddingsFile = getEmbeddingsFile(rootDir, rootDirs);
     if (!fs.existsSync(embeddingsFile)) return null;
-    const buffer = fs.readFileSync(embeddingsFile);
-    if (expectedSha256 && embeddingCacheSha256(buffer) !== expectedSha256) {
+    const buffer = Buffer.allocUnsafeSlow(fs.statSync(embeddingsFile).size);
+    const hash = createHash('sha256');
+    let loaded = 0;
+    for (const part of readFileParts(embeddingsFile)) {
+      hash.update(part);
+      loaded += part.copy(buffer, loaded);
+    }
+    if (expectedSha256 && hash.digest('hex') !== expectedSha256) {
       console.warn(
         `[CacheDebug][codebase] embeddings generation does not match graph cache — discarding to avoid mixed graph/vector state.`
       );
@@ -5263,18 +5362,14 @@ function readGraphCache(
     const { cacheFile, generationId, graphSha256, graphBytes, embeddingSha256 } = candidate;
     if (!fs.existsSync(cacheFile)) continue;
     try {
-      const raw = fs.readFileSync(cacheFile, 'utf-8');
-      if (
-        graphSha256 &&
-        (Buffer.byteLength(raw, 'utf-8') !== graphBytes ||
-          createHash('sha256').update(raw, 'utf-8').digest('hex') !== graphSha256)
-      ) {
+      const read = readGraphEnvelope(cacheFile);
+      if (graphSha256 && (read.bytes !== graphBytes || read.sha256 !== graphSha256)) {
         console.warn(
           `[CacheDebug][codebase] selected generation ${generationId} graph bytes do not match its manifest`
         );
         continue;
       }
-      const envelope: GraphCacheEnvelope = JSON.parse(raw);
+      const envelope = read.envelope as unknown as GraphCacheEnvelope;
       if (envelope.version !== 1 && envelope.version !== 2) continue;
       const extractorVersion = envelope.extractorVersion ?? 1;
       if (extractorVersion !== GRAPH_EXTRACTOR_VERSION) {
@@ -5581,7 +5676,7 @@ function validateSourceFiles(
 }
 
 function writeSourceFilesToTemp(files: SourceFileEntry[]): string {
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'holoscript-absorb-'));
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), UPLOAD_FOLDER_PREFIX));
   for (const file of files) {
     const filePath = path.join(tmpDir, file.path);
     const dir = path.dirname(filePath);
@@ -5995,7 +6090,8 @@ export const codebaseTools: Tool[] = [
         },
         maxFiles: {
           type: 'number',
-          description: 'Maximum number of files to process. Defaults to 20000.',
+          description:
+            'Maximum number of files to process. Defaults to 20000, or to the number of files in the project when that is up to 40000. A project with more files than this cannot be searched until maxFiles covers them all.',
         },
         maxFileSize: {
           type: 'number',
@@ -6363,7 +6459,7 @@ export const codebaseTools: Tool[] = [
   {
     name: 'holo_resolve_symbol',
     description:
-      'Federated symbol resolution: searches for a symbol across the entire absorbed knowledge mesh.',
+      'Find a symbol by name in the absorbed project and, when a shared server is set up, in the other projects on it.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -6514,6 +6610,10 @@ async function hydrateGraphRAGFromDiskEmbeddings(
     rootDirs
   );
   if (!cachedIndex) return false;
+  // Install only over the graph this process still serves: the awaits above
+  // let another call replace it, and an engine beside a different graph
+  // answers for the wrong one (claude4's round 3 review).
+  if (cachedGraph !== graph) return false;
 
   setGraphRAGState(cachedIndex, new GraphRAGEngine(graph, cachedIndex), {
     rootDir,
@@ -6528,6 +6628,28 @@ function startBackgroundGraphRAGWarm(
   envelope: GraphCacheEnvelope
 ): string | null {
   if (graphRAGWarmInProgress) return graphRAGWarmJobId;
+
+  // The warm publishes `graph` as the cache generation of the envelope's roots,
+  // under the envelope's file hashes and HEAD, which every later caller loads
+  // from disk as trusted. So it publishes only a graph of exactly those roots:
+  // never an inline upload (or any graph) that was scanned from somewhere
+  // else. An upload's own root is its own; claude4's round 3 review of
+  // claudecode/absorb-agent-brief found an upload handed in with the server
+  // workspace's envelope.
+  const graphRootDirs = (graph as { rootDirs?: unknown } | null)?.rootDirs;
+  const envelopeRootDirs = envelope.rootDirs ?? [envelope.rootDir];
+  if (
+    !Array.isArray(graphRootDirs) ||
+    graphRootDirs.length === 0 ||
+    !absorbRootSetsMatch(graphRootDirs as string[], envelopeRootDirs)
+  ) {
+    console.error(
+      `[AbsorbCacheWarm] refused: the graph was not scanned from ${envelopeRootDirs.join(', ')}${
+        isUpload(graph) ? ' (it is an inline upload)' : ''
+      }, so it is not published as that root's cache`
+    );
+    return null;
+  }
 
   const memoryBudget = resolveAbsorbMemoryBudget({});
   if (!memoryBudget.valid) {
@@ -6648,9 +6770,16 @@ function startBackgroundGraphRAGWarm(
           embeddingCacheSha256: published.embeddingIdentity?.sha256 ?? null,
         };
       }
-      setGraphRAGState(idx, new GraphRAGEngine(graph, idx), {
-        rootDir: rootForWarm,
-      });
+      // Install the engine only over the graph this process still serves. The
+      // warm can run for minutes; meanwhile the graph it started from may have
+      // been evicted (another caller's upload) or replaced, and installing it
+      // then would answer every semantic tool from it (claude4's round 2
+      // review). The published generation stays on disk either way.
+      if (cachedGraph === graph) {
+        setGraphRAGState(idx, new GraphRAGEngine(graph, idx), {
+          rootDir: rootForWarm,
+        });
+      }
       trackAbsorbProgress(warmJobId, 'Complete', 100);
     } catch (err) {
       if (isAbsorbCancellation(err, warmJobId)) {
@@ -6681,18 +6810,47 @@ function startBackgroundGraphRAGWarm(
  *   1. Already in memory (cachedGraph set)
  *   2. Disk cache (if younger than 24 h)
  *   3. Nothing available → returns loaded=false
+ *
+ * When loaded, `graph` is the graph this call checked (owner, authority,
+ * freshness), with its `rootDir` and `timestamp`. Callers answer from it and
+ * never reread the shared cachedGraph afterwards: this function awaits (git
+ * HEAD, the coverage walk, a hydrate), and another caller's inline upload can
+ * install itself as cachedGraph meanwhile. Rereading the shared variable after
+ * the await answered tenant B's structural queries from tenant A's upload, as
+ * ask and semantic search did before graph-rag-tools pinned its state.
  */
 async function ensureCachedGraph(options: { warmGraphRAG?: boolean } = {}): Promise<{
   loaded: boolean;
   source: 'memory' | 'disk-cache' | 'none';
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  graph?: any;
+  timestamp?: number;
   ageMs?: number;
   rootDir?: string;
   stale?: boolean;
   coverage?: GraphCoverageStatus;
   graphUnavailableReceipt?: GraphUnavailableReceipt;
+  /**
+   * What the refused graph read, to name what changed. Only for a graph with authority
+   * pins, which a scan of the folder sets: files a caller sent in have none, and their
+   * names are not for whoever asks next.
+   */
+  refusedFileHashes?: Record<string, string>;
   warmJobId?: string;
 }> {
-  if (cachedGraph) {
+  // An inline upload answers only the caller who sent it, whatever snapshot
+  // receipt it carries. Every tool family reaches the graph through here, so the
+  // owner check lives here: anyone else is answered from disk, and the upload
+  // stays for its sender unless the disk has something to put in its place.
+  if (cachedGraph && uploadBelongsToCaller(cachedGraph)) {
+    // Everything below is about THIS graph, captured before the first await.
+    // The awaits (git, coverage, the embedding hydrate) let another call
+    // replace the shared cachedGraph meanwhile, often with an inline upload;
+    // rereading the shared variable after them handed that upload to the warm
+    // with this graph's envelope, which published it as this root's cache
+    // generation (claude4's round 3 review of claudecode/absorb-agent-brief).
+    const servedRootDir = cachedRootDir;
+    const servedProvenance = cacheProvenance;
     const memoryRootDir = cachedRootDir || resolveWorkspaceRoot();
     const workspaceRoot = resolveWorkspaceRoot();
     const memoryGraph = cachedGraph as {
@@ -6734,7 +6892,7 @@ async function ensureCachedGraph(options: { warmGraphRAG?: boolean } = {}): Prom
     const memoryTimestamp = cacheTimestamp;
     const ageMs = memoryTimestamp ? Date.now() - memoryTimestamp : undefined;
     const freshByAge = ageMs === undefined || ageMs < CACHE_MAX_AGE_MS;
-    const currentGitCommitHash = await getCurrentGitCommit(memoryRootDir);
+    const currentGitCommitHash = await readHeadCommit(memoryRootDir);
     const currentWorktreeFingerprint = buildGitWorktreeFingerprint(memoryRootDir, memoryScanPolicy);
     const memoryRootDirs = memoryGraph.rootDirs ?? [memoryRootDir];
     let coverage = memoryGraph.coverageAtScan;
@@ -6766,8 +6924,7 @@ async function ensureCachedGraph(options: { warmGraphRAG?: boolean } = {}): Prom
       !authoritative &&
       memoryRootDirs.length === 1 &&
       freshByAge &&
-      memoryGitCommitHash &&
-      currentGitCommitHash === memoryGitCommitHash &&
+      currentGitCommitHash === (memoryGitCommitHash ?? null) &&
       memoryGraph.worktreeFingerprint &&
       currentWorktreeFingerprint === memoryGraph.worktreeFingerprint &&
       coverage &&
@@ -6808,14 +6965,17 @@ async function ensureCachedGraph(options: { warmGraphRAG?: boolean } = {}): Prom
       }
     }
 
-    if (!authoritative) {
+    if (!authoritative && !isUpload(memoryGraph)) {
       const reason: GraphUnavailableReason =
         coverage && !graphCoverageIsComplete(coverage) ? 'cache_incomplete' : 'cache_stale';
-      cachedGraph = null;
-      cachedRootDir = '';
-      cacheProvenance = null;
-      cacheTimestamp = 0;
-      resetGraphRAGState();
+      // Drop only the graph judged here, not one installed during the checks.
+      if (cachedGraph === memoryGraph) {
+        cachedGraph = null;
+        cachedRootDir = '';
+        cacheProvenance = null;
+        cacheTimestamp = 0;
+        resetGraphRAGState();
+      }
       return {
         loaded: false,
         source: 'none',
@@ -6823,6 +6983,8 @@ async function ensureCachedGraph(options: { warmGraphRAG?: boolean } = {}): Prom
         rootDir: memoryRootDir,
         stale: true,
         ...(coverage && { coverage }),
+        ...(memoryRootDirs.length === 1 &&
+          memoryGraph.rootAuthorityPins?.length && { refusedFileHashes: memoryFileHashes }),
         graphUnavailableReceipt: buildGraphUnavailableReceipt({
           reason,
           requestedPath: memoryRootDir,
@@ -6832,41 +6994,52 @@ async function ensureCachedGraph(options: { warmGraphRAG?: boolean } = {}): Prom
       };
     }
 
-    let warmJobId: string | null = null;
-    if (options.warmGraphRAG === true && !isGraphRAGReady()) {
-      try {
-        const mod = await loadCodebaseModule();
-        const hydrated = await hydrateGraphRAGFromDiskEmbeddings(
-          mod,
-          cachedGraph,
-          cachedRootDir,
-          cacheTimestamp,
-          (cachedGraph as { embeddingCacheSha256?: string | null }).embeddingCacheSha256,
-          memoryRootDirs
-        );
-        if (!hydrated) {
-          const envelope = loadGraphCache(
-            memoryRootDir,
-            memoryRootDirs.length > 1 ? memoryRootDirs : undefined
+    // Sent-in files are not a project, so a project question skips them for the
+    // index on disk. They stay for their sender's own search and ask.
+    if (authoritative) {
+      let warmJobId: string | null = null;
+      // Hydrate and warm only the graph validated above, and only while this
+      // process still serves it.
+      if (options.warmGraphRAG === true && !isGraphRAGReady() && cachedGraph === memoryGraph) {
+        try {
+          const mod = await loadCodebaseModule();
+          const hydrated = await hydrateGraphRAGFromDiskEmbeddings(
+            mod,
+            memoryGraph,
+            servedRootDir,
+            memoryTimestamp,
+            (memoryGraph as { embeddingCacheSha256?: string | null }).embeddingCacheSha256,
+            memoryRootDirs
           );
-          if (envelope) {
-            warmJobId = startBackgroundGraphRAGWarm(mod, cachedGraph, envelope);
+          if (!hydrated && cachedGraph === memoryGraph) {
+            const envelope = loadGraphCache(
+              memoryRootDir,
+              memoryRootDirs.length > 1 ? memoryRootDirs : undefined
+            );
+            if (envelope) {
+              warmJobId = startBackgroundGraphRAGWarm(mod, memoryGraph, envelope);
+            }
           }
+        } catch (err) {
+          console.warn(`[AbsorbCacheWarm] memory GraphRAG hydrate skipped: ${String(err)}`);
         }
-      } catch (err) {
-        console.warn(`[AbsorbCacheWarm] memory GraphRAG hydrate skipped: ${String(err)}`);
       }
+      // The graph validated above and what was captured with it, never the
+      // shared variables, which another call may have replaced by now.
+      return {
+        loaded: true,
+        source: servedProvenance === 'disk-cache' ? 'disk-cache' : 'memory',
+        graph: memoryGraph,
+        timestamp: memoryTimestamp,
+        ageMs,
+        rootDir: servedRootDir,
+        stale: false,
+        ...(coverage && { coverage }),
+        ...(warmJobId && { warmJobId }),
+      };
     }
-    return {
-      loaded: true,
-      source: cacheProvenance === 'disk-cache' ? 'disk-cache' : 'memory',
-      ageMs,
-      rootDir: cachedRootDir,
-      stale: false,
-      ...(coverage && { coverage }),
-      ...(warmJobId && { warmJobId }),
-    };
   }
+
   // Try disk
   const currentCwd = resolveWorkspaceRoot();
   const envelope = loadGraphCache(currentCwd);
@@ -6963,6 +7136,8 @@ async function ensureCachedGraph(options: { warmGraphRAG?: boolean } = {}): Prom
           rootDir: envelope.rootDir,
           stale: true,
           coverage,
+          ...(declaredDiskRoots.length === 1 &&
+            envelope.rootAuthorityPins?.length && { refusedFileHashes: envelope.fileHashes }),
           graphUnavailableReceipt: buildGraphUnavailableReceipt({
             reason,
             requestedPath: envelope.rootDir,
@@ -6973,17 +7148,26 @@ async function ensureCachedGraph(options: { warmGraphRAG?: boolean } = {}): Prom
       }
       const mod = await loadCodebaseModule();
       const { CodebaseGraph, GraphRAGEngine } = mod;
-      cachedGraph = CodebaseGraph.deserialize(envelope.graphJson);
-      attachGraphCacheMetadata(cachedGraph, envelope);
-      (cachedGraph as { worktreeFingerprint?: string }).worktreeFingerprint =
+      // The graph this call loads, held locally: the awaits below (the
+      // embedding hydrate) let another call replace the shared cachedGraph,
+      // and the warm must be handed this graph with this envelope, never
+      // whatever is shared by then (claude4's round 3 review).
+      const diskGraph = CodebaseGraph.deserialize(envelope.graphJson);
+      attachGraphCacheMetadata(diskGraph, envelope);
+      (diskGraph as { worktreeFingerprint?: string }).worktreeFingerprint =
         envelope.worktreeFingerprint ??
         buildGitWorktreeFingerprint(envelope.rootDir, envelope.scanPolicy) ??
         undefined;
-      (cachedGraph as { coverageAtScan?: GraphCoverageStatus }).coverageAtScan =
+      (diskGraph as { coverageAtScan?: GraphCoverageStatus }).coverageAtScan =
         envelope.coverageAtScan ?? coverage;
       if (cwdFileHashFreshForHeadMismatch && currentGitCommitHash) {
-        (cachedGraph as { gitCommitHash?: string }).gitCommitHash = currentGitCommitHash;
+        (diskGraph as { gitCommitHash?: string }).gitCommitHash = currentGitCommitHash;
       }
+      // Any semantic state installed during the awaits above belongs to some
+      // other graph (an upload that landed meanwhile); left in place it would
+      // sit beside this graph and answer every caller.
+      resetGraphRAGState();
+      cachedGraph = diskGraph;
       cachedRootDir = envelope.rootDir;
       cacheProvenance = 'disk-cache';
       cacheTimestamp = envelope.timestamp;
@@ -7000,15 +7184,15 @@ async function ensureCachedGraph(options: { warmGraphRAG?: boolean } = {}): Prom
         try {
           const hydrated = await hydrateGraphRAGFromDiskEmbeddings(
             mod,
-            cachedGraph,
-            cachedRootDir,
-            cacheTimestamp,
+            diskGraph,
+            envelope.rootDir,
+            envelope.timestamp,
             envelope.embeddingCacheSha256
           );
           if (hydrated) {
             // GraphRAG is ready from the persisted HoloEmbed index.
-          } else {
-            startBackgroundGraphRAGWarm(mod, cachedGraph, envelope);
+          } else if (cachedGraph === diskGraph) {
+            startBackgroundGraphRAGWarm(mod, diskGraph, envelope);
           }
         } catch (err) {
           console.warn(`[AbsorbCacheWarm] GraphRAG warmup skipped: ${String(err)}`);
@@ -7017,6 +7201,8 @@ async function ensureCachedGraph(options: { warmGraphRAG?: boolean } = {}): Prom
       return {
         loaded: true,
         source: 'disk-cache',
+        graph: diskGraph,
+        timestamp: envelope.timestamp,
         ageMs,
         rootDir: envelope.rootDir,
         stale: ageMs >= CACHE_MAX_AGE_MS,
@@ -7034,21 +7220,59 @@ async function ensureCachedGraph(options: { warmGraphRAG?: boolean } = {}): Prom
  * Call this first so a nested package-slice index cannot answer as the
  * workspace language graph.
  */
-export async function refuseNestedWorkspaceSliceForSemanticTools(): Promise<{
-  error: string;
-  hint: string;
-  graphUnavailableReceipt: GraphUnavailableReceipt;
-} | null> {
+export async function refuseNestedWorkspaceSliceForSemanticTools(): Promise<GraphRefusal | null> {
+  // An inline sourceFiles upload never covers its root's Git file set, so the
+  // full authority check in ensureCachedGraph would refuse it, and the uploader's
+  // own ask then found no engine. For the uploader alone, ask only the
+  // nested-slice question. Anyone else goes through ensureCachedGraph, which
+  // checks the owner for every tool family. Git-backed graphs always take the full check, which also
+  // catches a stale graph (claude4's review, 2026-10-08).
+  if (cachedGraph && isOwnUpload(cachedGraph)) {
+    const workspaceRoot = resolveWorkspaceRoot();
+    const memoryRootDirs = (cachedGraph as { rootDirs?: string[] }).rootDirs;
+    const declaredRoots =
+      Array.isArray(memoryRootDirs) && memoryRootDirs.length > 0
+        ? memoryRootDirs
+        : [cachedRootDir || workspaceRoot];
+    if (!isNestedWorkspaceSlice(workspaceRoot, declaredRoots)) return null;
+  }
   const state = await ensureCachedGraph({ warmGraphRAG: false });
   if (state.graphUnavailableReceipt?.reason !== 'cache_root_mismatch') {
     return null;
   }
   resetGraphRAGState();
+  return graphRefusal(state);
+}
+
+/** What a tool replies when it has no graph it may answer from: why, and what to do. */
+function graphRefusal(state: Awaited<ReturnType<typeof ensureCachedGraph>>): GraphRefusal {
+  const { graphUnavailableReceipt: receipt, rootDir, refusedFileHashes: read, coverage } = state;
+  let changes: ChangesSinceRead | undefined;
+  if (receipt && receipt.reason !== 'cache_root_mismatch' && rootDir && read) {
+    const now = buildGraphFileHashFreshnessStatus(rootDir, read);
+    changes = [
+      { what: 'edited', count: now.modifiedFileCount, files: now.modifiedFileSample },
+      { what: 'gone', count: now.deletedFileCount, files: now.deletedFileSample },
+    ];
+    // A capped read leaves files out on purpose.
+    if (!coverage?.cappedByMaxFiles)
+      changes.push({
+        what: 'not read yet',
+        count: coverage?.missingGraphFiles ?? 0,
+        files: coverage?.missingGraphFileSample ?? [],
+      });
+  }
   return {
-    error: ABSORB_CODEBASE_LOAD_ERROR,
+    error: describeGraphUnavailable(receipt, changes),
     hint: ABSORB_HOLO_ABSORB_REPO_HINT,
-    graphUnavailableReceipt: state.graphUnavailableReceipt,
+    ...(receipt && { graphUnavailableReceipt: receipt }),
   };
+}
+
+interface GraphRefusal {
+  error: string;
+  hint: string;
+  graphUnavailableReceipt?: GraphUnavailableReceipt;
 }
 
 /**
@@ -7061,11 +7285,14 @@ export async function refuseNestedWorkspaceSliceForSemanticTools(): Promise<{
 export async function ensureCachedGraphRAGStateFromCodebaseTools(): Promise<{
   loaded: boolean;
   graphRAGReady: boolean;
+  /** Set when the project was read, but may not be answered from. */
+  refusal?: GraphRefusal;
   warmJobId?: string;
 }> {
   const state = await ensureCachedGraph({ warmGraphRAG: true });
   return {
     loaded: state.loaded,
+    ...(state.graphUnavailableReceipt && { refusal: graphRefusal(state) }),
     graphRAGReady: isGraphRAGReady(),
     ...(state.warmJobId && { warmJobId: state.warmJobId }),
     ...(!state.warmJobId && graphRAGWarmJobId && { warmJobId: graphRAGWarmJobId }),
@@ -7084,23 +7311,29 @@ export async function getAuthoritativeGraphForVisualContext(): Promise<{
   timestamp: number;
 } | null> {
   const state = await ensureCachedGraph({ warmGraphRAG: false });
-  if (!state.loaded || !cachedGraph || !cachedRootDir) return null;
+  // The graph ensureCachedGraph checked, not whatever is shared after its awaits.
+  if (!state.loaded || !state.graph || !state.rootDir) return null;
   return {
-    graph: cachedGraph,
-    rootDir: cachedRootDir,
-    timestamp: cacheTimestamp || Date.now(),
+    graph: state.graph,
+    rootDir: state.rootDir,
+    timestamp: state.timestamp || Date.now(),
   };
 }
 
-import * as EngineMod from '../engine/index';
-
-/**
- * Return the engine module shape consumed by the MCP codebase tools.
- * Keeping this wrapper centralizes the dependency while TypeScript verifies
- * that the engine barrel still exports the expected scanner/graph APIs.
- */
+/** The parts of the engine these tools use. Its barrel would drag in the rest (local-weight.test.ts). */
 async function loadCodebaseModule(): Promise<CodebaseModule> {
-  return EngineMod;
+  return {
+    CodebaseScanner,
+    CodebaseGraph,
+    HoloEmitter,
+    CodebaseSceneCompiler,
+    GitChangeDetector,
+    GraphRAGEngine,
+    EmbeddingIndex,
+    createEmbeddingProvider,
+    BrainCoordNodeMapper,
+    readPackageDomains,
+  };
 }
 
 function shouldAutoLoadGraph(name: string, _args: Record<string, unknown>): boolean {
@@ -7195,6 +7428,7 @@ async function runFullScan(
     CodebaseSceneCompiler,
     GitChangeDetector,
     BrainCoordNodeMapper,
+    readPackageDomains,
   } = mod;
 
   const rootDirs = rootDirsRaw && rootDirsRaw.length > 0 ? rootDirsRaw : [];
@@ -7410,7 +7644,7 @@ async function runFullScan(
           scanPlan: scanPlan as ScanPlan,
           targetGitCommitHash: effectiveTargetGitCommitHash,
           targetWorktreeFingerprint: effectiveTargetWorktreeFingerprint,
-          scanPolicyHash: scanPolicyKey(effectiveScanPolicy),
+          scanPolicyHash: checkpointScanPolicyHash(effectiveScanPolicy),
           maxFiles: effectiveMaxFiles,
           workspaceCandidateFiles: coverage.selectedCandidateCount ?? undefined,
           reuseLatest: true,
@@ -7523,7 +7757,7 @@ async function runFullScan(
   // HoloGraph Phase 2: map every symbol to its MNI152 brain coordinate.
   // Populates graph.nodePositions for spatial visualisation + hot/cold routing.
   if (jobId) trackAbsorbProgress(jobId, 'Mapping brain coordinates', 68);
-  const brainMapper = new BrainCoordNodeMapper();
+  const brainMapper = new BrainCoordNodeMapper(readPackageDomains(primaryRootDir));
   brainMapper.populate(graph);
   recordPhaseMetric('brain-coordinate-map');
 
@@ -7563,8 +7797,11 @@ async function runFullScan(
     fileHashes = hashInlineSourceFiles(inlineSourceFiles);
   } else {
     const detector = new GitChangeDetector(primaryRootDir);
-    if (detector.isGitRepo()) {
+    const inGit = detector.isGitRepo();
+    if (inGit) {
       gitCommitHash = effectiveTargetGitCommitHash ?? detector.getHeadCommit() ?? undefined;
+    }
+    if (inGit || isOutsideGit(primaryRootDir)) {
       const hashes = detector.computeFileHashes(scannedFilePaths);
       fileHashes = Object.fromEntries(hashes.map((h: any) => [h.filePath, h.hash]));
     }
@@ -7591,6 +7828,11 @@ async function runFullScan(
   publicationScannedFiles = normalizedGraphFilePaths(primaryRootDir, graph) ?? scannedFilePaths;
   graph.rootSetId = buildRootSetId(rootDirs);
   graph.rootAuthorityPins = rootAuthorityPins;
+  if (inlineSourceFiles) {
+    // Marked once, before the 'stats' branch: both places that install the
+    // graph as cachedGraph must carry it.
+    markAsUpload(graph);
+  }
   recordPhaseMetric('git-hash', {
     filesProcessed: scanResult?.stats?.totalFiles,
     totalFiles: scanPlanReceipt?.totalCandidateFiles,
@@ -7656,6 +7898,8 @@ async function runFullScan(
     const result = {
       rootDir: primaryRootDir,
       stats,
+      ...secretRedactionFields(scanResult?.stats),
+      ...textCoverageFields(graph),
       embeddingPolicy,
       scanPolicy: effectiveScanPolicy,
       scanPlan: scanPlanReceipt,
@@ -7850,7 +8094,7 @@ async function runFullScan(
 
   // Sync with mesh (Phase 9)
   enforceAbsorbJobControl(jobId, 'mesh-sync');
-  await syncWithMesh(graph, primaryRootDir, signal);
+  await onlineParts().shareSymbols?.(graph, primaryRootDir, signal);
   recordPhaseMetric('mesh-sync');
 
   let result: unknown;
@@ -7861,6 +8105,8 @@ async function runFullScan(
     result = {
       rootDir: primaryRootDir,
       stats,
+      ...secretRedactionFields(scanResult?.stats),
+      ...textCoverageFields(graph),
       graphPayload: {
         inline: false,
         stored: true,
@@ -7912,6 +8158,8 @@ async function runFullScan(
 
     result = {
       stats,
+      ...secretRedactionFields(scanResult?.stats),
+      ...textCoverageFields(graph),
       holoSource,
       interactiveScene: scene,
       embeddingPolicy,
@@ -8175,7 +8423,10 @@ async function runIncrementalPatch(
   );
   const filesToRescan = [...changes.added, ...modifiedFiltered.trulyChanged].filter(
     (filePath) =>
-      !isCoverageExcludedPath(filePath, coveragePolicy) && candidateFileIsSelected(filePath)
+      // The census already applied the rules, knowing what git tracks.
+      (selectedCandidateIdentities !== undefined ||
+        !isCoverageExcludedPath(filePath, coveragePolicy)) &&
+      candidateFileIsSelected(filePath)
   );
 
   if (jobId) trackAbsorbProgress(jobId, `Rescanning ${filesToRescan.length} changed files`, 30);
@@ -8317,6 +8568,8 @@ async function runIncrementalPatch(
       patchDurationMs,
       rootDir,
       stats: statsOnlyGraphStats,
+      ...secretRedactionFields(rescanResult?.stats),
+      ...textCoverageFields(graph),
       embeddingPolicy,
       scanPolicy: effectiveScanPolicy,
       gitCommitHash: changes.headCommit,
@@ -8503,7 +8756,7 @@ async function runIncrementalPatch(
   // Sync with mesh if truly changed (Phase 9)
   if (filesToRescan.length > 0) {
     enforceAbsorbJobControl(jobId, 'mesh-sync');
-    await syncWithMesh(graph, rootDir, signal);
+    await onlineParts().shareSymbols?.(graph, rootDir, signal);
   }
 
   enforceAbsorbJobControl(jobId, 'cache-commit');
@@ -8563,6 +8816,8 @@ async function runIncrementalPatch(
     patchDurationMs,
     rootDir,
     stats: graphStats,
+    ...secretRedactionFields(rescanResult?.stats),
+    ...textCoverageFields(graph),
     embeddingPolicy,
     ...(embeddingRefreshReceipt && { embeddingRefresh: embeddingRefreshReceipt }),
     ...(embeddingRefreshFallback && { embeddingRefreshFallback }),
@@ -8739,6 +8994,31 @@ async function handleAbsorb(args: Record<string, unknown>): Promise<unknown> {
     inlineSourceFiles = validation.files;
     const provenanceRoot =
       rootDir || (rootDirsRaw && rootDirsRaw.length > 0 ? rootDirsRaw[0] : undefined);
+    // A named root (rootDir, rootDirs, or a snapshot receipt's roots, which
+    // rootDir/rootDirsRaw fall back to) is resolved against this server's
+    // workspace and the upload is published as that folder's durable cache
+    // generation; after an eviction every caller reloads it from disk without
+    // the uploader's tag, trusted through the uploader's own unsigned receipt.
+    // So only a caller that may name this server's folders may tie an upload to
+    // one (claude4's round 2 review, pre-existing on main). Refusing is the
+    // smaller correct change than a per-upload temp root: the receipt's only
+    // purpose is to name roots, every receipt flow (HoloShell's local adapter)
+    // runs against a local MCP that may name them, and a hosted caller is told
+    // plainly to upload without a root instead of having its roots silently
+    // ignored. The check runs in the request host before any background
+    // dispatch; an isolated worker thread runs as the process's own user.
+    if (
+      (provenanceRoot || (rootDirsRaw && rootDirsRaw.length > 0)) &&
+      !callerMayNameUploadRoots()
+    ) {
+      return {
+        error: 'upload_root_not_allowed',
+        message:
+          'This caller may not tie an upload to a folder on this server (rootDir, rootDirs or a ' +
+          'snapshot receipt names one). Send sourceFiles alone: the upload is analyzed in its own ' +
+          'folder and answers only you.',
+      };
+    }
     if (provenanceRoot) {
       primaryRootDir = path.resolve(provenanceRoot);
       effectiveRootDirs = [primaryRootDir];
@@ -8802,7 +9082,10 @@ async function handleAbsorb(args: Record<string, unknown>): Promise<unknown> {
       errors: scanPolicyResult.errors,
     };
   }
-  const scanPolicy = scanPolicyResult.policy;
+  const scanPolicy =
+    maxFiles === undefined && !fromSourceFiles
+      ? raiseDefaultFileCap(effectiveRootDirs, scanPolicyResult.policy)
+      : scanPolicyResult.policy;
   const languages = scanPolicy.languages;
   const scanPolicyExplicit = scanPolicyArgsProvided(args);
   const maxFilesExplicit = args.maxFiles !== undefined;
@@ -9038,13 +9321,17 @@ async function handleAbsorb(args: Record<string, unknown>): Promise<unknown> {
     const backgroundIsolation = startBackgroundAbsorbJob(
       jobId,
       () => executeAbsorbPlan(plan),
-      buildIsolatedAbsorbWorkerArgs(args, plan, {
-        ...(plan.refreshCheckpoint && {
-          resumeToken: plan.refreshCheckpoint.progressReceipt().resumeToken,
-          __autoGeneratedResumeToken: !plan.explicitResumeToken,
-        }),
-      }),
-      requiresLargeIsolation
+      // A worker hands its index back through the disk, where files sent without a
+      // folder are nobody's project. Read them here, where their sender can use them.
+      tempDir
+        ? undefined
+        : buildIsolatedAbsorbWorkerArgs(args, plan, {
+            ...(plan.refreshCheckpoint && {
+              resumeToken: plan.refreshCheckpoint.progressReceipt().resumeToken,
+              __autoGeneratedResumeToken: !plan.explicitResumeToken,
+            }),
+          }),
+      requiresLargeIsolation && !tempDir
     );
     if (backgroundIsolation === 'isolation-unavailable') {
       return {
@@ -9505,7 +9792,7 @@ async function prepareDurableRefreshCheckpoint(
     scanPlan: scanPlan as ScanPlan,
     targetGitCommitHash,
     targetWorktreeFingerprint,
-    scanPolicyHash: scanPolicyKey(plan.scanPolicy),
+    scanPolicyHash: checkpointScanPolicyHash(plan.scanPolicy),
     maxFiles: plan.maxFiles ?? plan.scanPolicy.maxFiles ?? DEFAULT_SCAN_MAX_FILES,
     workspaceCandidateFiles: coverage.selectedCandidateCount ?? undefined,
     resumeToken: plan.resumeToken,
@@ -9687,7 +9974,10 @@ async function reuseAuthoritativeMultiRootCache(
   const rootDirs = plan.effectiveRootDirs;
   const activeRootDirs = (cachedGraph as { rootDirs?: string[] } | null)?.rootDirs;
   const cacheSwitched =
-    !cachedGraph || !activeRootDirs || !absorbRootSetsMatch(activeRootDirs, rootDirs);
+    !cachedGraph ||
+    isUpload(cachedGraph) ||
+    !activeRootDirs ||
+    !absorbRootSetsMatch(activeRootDirs, rootDirs);
   if (cacheSwitched) {
     resetGraphRAGState();
     cachedGraph = CodebaseGraph.deserialize(envelope.graphJson);
@@ -10182,11 +10472,23 @@ async function executeAbsorbPlan(plan: AbsorbExecutionPlan): Promise<unknown> {
     const zeroChangeGraphAuthoritative = graphCoverageIsComplete(zeroChangeCoverage);
     if (!zeroChangeGraphAuthoritative) resetGraphRAGState();
 
-    // Ensure cached graph is in session memory
-    if (!cachedGraph) {
+    // "Nothing changed" is about THIS root. The graph in memory may be somebody's
+    // upload or another project; answering from it, and publishing it below as
+    // this root's index, would file one project's code under another's name.
+    const memoryRootDirs = (cachedGraph as { rootDirs?: string[] } | null)?.rootDirs;
+    let graph =
+      cachedGraph &&
+      !isUpload(cachedGraph) &&
+      memoryRootDirs &&
+      absorbRootSetsMatch(memoryRootDirs, envelopeRootDirs)
+        ? cachedGraph
+        : null;
+    if (!graph) {
       try {
-        cachedGraph = CodebaseGraph.deserialize(envelope.graphJson);
-        attachGraphCacheMetadata(cachedGraph, envelope);
+        graph = CodebaseGraph.deserialize(envelope.graphJson);
+        attachGraphCacheMetadata(graph, envelope);
+        resetGraphRAGState();
+        cachedGraph = graph;
         cachedRootDir = rootDir;
         cacheProvenance = 'disk-cache';
         cacheTimestamp = envelope.timestamp;
@@ -10257,10 +10559,11 @@ async function executeAbsorbPlan(plan: AbsorbExecutionPlan): Promise<unknown> {
               bindGraphCacheToEmbeddings(rootDir, legacyIdentity);
             }
           }
-          setGraphRAGState(diskIndex, new GraphRAGEngine(cachedGraph, diskIndex), {
-            rootDir,
-            timestamp: envelope.timestamp,
-          });
+          if (cachedGraph === graph)
+            setGraphRAGState(diskIndex, new GraphRAGEngine(graph, diskIndex), {
+              rootDir,
+              timestamp: envelope.timestamp,
+            });
         } else {
           if (jobId)
             trackAbsorbProgress(jobId, 'Building missing embeddings from cached graph', 80);
@@ -10273,7 +10576,7 @@ async function executeAbsorbPlan(plan: AbsorbExecutionPlan): Promise<unknown> {
           try {
             await withPhaseTimeout(
               rebuiltIndex.buildIndex(
-                cachedGraph,
+                graph,
                 jobId
                   ? (batchNum: number, totalBatches: number, symbolsProcessed: number) => {
                       const embeddingProgress =
@@ -10297,7 +10600,7 @@ async function executeAbsorbPlan(plan: AbsorbExecutionPlan): Promise<unknown> {
           enforceAbsorbJobControl(jobId, 'embedding-cache-commit');
           await assertGraphRootSourcePinsCurrent(incrementalSourcePins, sameRootScanPolicy);
           const publishedGeneration = publishCacheGeneration({
-            graph: cachedGraph,
+            graph,
             rootDir,
             rootDirs: envelope.rootDirs ?? [rootDir],
             stats: envelope.stats,
@@ -10313,10 +10616,11 @@ async function executeAbsorbPlan(plan: AbsorbExecutionPlan): Promise<unknown> {
           }
           const embeddingCommitJob = jobId ? absorbJobs.get(jobId) : undefined;
           if (embeddingCommitJob) embeddingCommitJob.cacheCommitted = true;
-          setGraphRAGState(rebuiltIndex, new GraphRAGEngine(cachedGraph, rebuiltIndex), {
-            rootDir,
-            timestamp: envelope.timestamp,
-          });
+          if (cachedGraph === graph)
+            setGraphRAGState(rebuiltIndex, new GraphRAGEngine(graph, rebuiltIndex), {
+              rootDir,
+              timestamp: envelope.timestamp,
+            });
         }
       } catch (err) {
         if (isAbsorbCancellation(err, jobId)) throw err;
@@ -10329,11 +10633,11 @@ async function executeAbsorbPlan(plan: AbsorbExecutionPlan): Promise<unknown> {
     if (envelope.gitCommitHash !== changes.headCommit) {
       enforceAbsorbJobControl(jobId, 'graph-cache-commit');
       await assertGraphRootSourcePinsCurrent(incrementalSourcePins, sameRootScanPolicy);
-      (cachedGraph as { gitCommitHash?: string }).gitCommitHash = changes.headCommit;
-      (cachedGraph as { fileHashes?: Record<string, string> }).fileHashes = envelope.fileHashes;
+      (graph as { gitCommitHash?: string }).gitCommitHash = changes.headCommit;
+      (graph as { fileHashes?: Record<string, string> }).fileHashes = envelope.fileHashes;
       cacheTimestamp = Date.now();
       const publishedGeneration = publishCacheGeneration({
-        graph: cachedGraph,
+        graph,
         rootDir,
         rootDirs: envelope.rootDirs ?? [rootDir],
         stats: envelope.stats,
@@ -10379,6 +10683,7 @@ async function executeAbsorbPlan(plan: AbsorbExecutionPlan): Promise<unknown> {
       filesChanged: 0,
       rootDir,
       stats: envelope.stats,
+      ...textCoverageFields(graph),
       embeddingPolicy: envelope.embeddingPolicy ?? buildGraphRAGEmbeddingPolicyReceipt(),
       scanPolicy: normalizeScanPolicy(envelope.scanPolicy),
       gitCommitHash: changes.headCommit,
@@ -10422,14 +10727,12 @@ async function handleQuery(args: Record<string, unknown>): Promise<unknown> {
   const graphState = await ensureCachedGraph();
   if (!graphState.loaded) {
     return {
-      error: ABSORB_CODEBASE_LOAD_ERROR,
-      hint: ABSORB_HOLO_ABSORB_REPO_HINT,
-      ...(graphState.graphUnavailableReceipt && {
-        graphUnavailableReceipt: graphState.graphUnavailableReceipt,
-      }),
+      ...graphRefusal(graphState),
       ...(graphState.coverage && { coverage: graphState.coverage }),
     };
   }
+  // Only the graph ensureCachedGraph checked answers this call (see there).
+  const graph = graphState.graph;
   const fromCache = graphState.source === 'disk-cache';
   const cacheNote = fromCache
     ? `[auto-loaded from disk cache, ${
@@ -10453,7 +10756,7 @@ async function handleQuery(args: Record<string, unknown>): Promise<unknown> {
   switch (effectiveType) {
     case 'callers': {
       const name = symbolName ?? extractSymbolFromQuery(query);
-      const callers = cachedGraph.getCallersOf(name, symbolOwner);
+      const callers = graph.getCallersOf(name, symbolOwner);
       return {
         query: `callers of ${symbolOwner ? `${symbolOwner}.` : ''}${name}`,
         results: callers,
@@ -10464,7 +10767,7 @@ async function handleQuery(args: Record<string, unknown>): Promise<unknown> {
 
     case 'callees': {
       const name = symbolName ?? extractSymbolFromQuery(query);
-      const callees = cachedGraph.getCalleesOf(name);
+      const callees = graph.getCalleesOf(name);
       return {
         query: `callees of ${name}`,
         results: callees,
@@ -10475,7 +10778,7 @@ async function handleQuery(args: Record<string, unknown>): Promise<unknown> {
 
     case 'imports': {
       const file = filePath ?? extractFileFromQuery(query);
-      const imports = cachedGraph.getImportsOf(file);
+      const imports = graph.getImportsOf(file);
       return {
         query: `imports of ${file}`,
         results: imports,
@@ -10486,7 +10789,7 @@ async function handleQuery(args: Record<string, unknown>): Promise<unknown> {
 
     case 'imported_by': {
       const file = filePath ?? extractFileFromQuery(query);
-      const importedBy = cachedGraph.getImportedBy(file);
+      const importedBy = graph.getImportedBy(file);
       return {
         query: `files that import ${file}`,
         results: importedBy,
@@ -10497,7 +10800,7 @@ async function handleQuery(args: Record<string, unknown>): Promise<unknown> {
 
     case 'symbols': {
       const file = filePath ?? extractFileFromQuery(query);
-      const symbols = cachedGraph.getSymbolsInFile(file);
+      const symbols = graph.getSymbolsInFile(file);
       return {
         query: `symbols in ${file}`,
         results: symbols,
@@ -10512,7 +10815,7 @@ async function handleQuery(args: Record<string, unknown>): Promise<unknown> {
         matchMode,
         truncated,
         results: found,
-      } = cachedGraph.searchSymbolsByName(name, {
+      } = graph.searchSymbolsByName(name, {
         limit: 50,
       });
       return {
@@ -10535,7 +10838,7 @@ async function handleQuery(args: Record<string, unknown>): Promise<unknown> {
           ? 'tropical-min-plus'
           : 'bfs';
         const strategy = traceStrategy ?? inferredStrategy;
-        const chain = cachedGraph.traceCallChain(parts[1], parts[2], maxDepth, {
+        const chain = graph.traceCallChain(parts[1], parts[2], maxDepth, {
           algorithm: strategy,
         });
         return {
@@ -10550,7 +10853,7 @@ async function handleQuery(args: Record<string, unknown>): Promise<unknown> {
     }
 
     case 'communities': {
-      const communities: Map<string, string[]> = cachedGraph.detectCommunities();
+      const communities: Map<string, string[]> = graph.detectCommunities();
       // Cap output: only show file counts + top 10 files per community to prevent token overflow
       const MAX_FILES_PER_COMMUNITY = 10;
       return {
@@ -10572,7 +10875,7 @@ async function handleQuery(args: Record<string, unknown>): Promise<unknown> {
     case 'stats':
       return {
         query: 'stats',
-        result: cachedGraph.getStats(),
+        result: graph.getStats(),
         ...(cacheNote && { cacheNote }),
       };
 
@@ -10602,14 +10905,12 @@ async function handleImpact(args: Record<string, unknown>): Promise<unknown> {
   const graphState = await ensureCachedGraph();
   if (!graphState.loaded) {
     return {
-      error: ABSORB_CODEBASE_LOAD_ERROR,
-      hint: ABSORB_HOLO_ABSORB_REPO_HINT,
-      ...(graphState.graphUnavailableReceipt && {
-        graphUnavailableReceipt: graphState.graphUnavailableReceipt,
-      }),
+      ...graphRefusal(graphState),
       ...(graphState.coverage && { coverage: graphState.coverage }),
     };
   }
+  // Only the graph ensureCachedGraph checked answers this call (see there).
+  const graph = graphState.graph;
   const cacheNote =
     graphState.source === 'disk-cache'
       ? `auto-loaded from disk cache (${
@@ -10646,8 +10947,11 @@ async function handleImpact(args: Record<string, unknown>): Promise<unknown> {
     );
     const maxDepth = boundedImpactInteger(args.maxDepth, IMPACT_DEFAULT_MAX_DEPTH, 0, 256);
     const deadlineMs = boundedImpactInteger(args.deadlineMs, IMPACT_DEFAULT_DEADLINE_MS, 1, 25_000);
+    // A definition whose file cannot be read is not one with no matching
+    // line: say which it is (claude4's round 2 review, P3).
+    let unreadable = 0;
     const startedAt = Date.now();
-    const impact = cachedGraph.getCommunityAwareImpactTraversal(changedFiles, {
+    const impact = graph.getCommunityAwareImpactTraversal(changedFiles, {
       maxAffectedFiles,
       maxDepth,
       deadlineMs,
@@ -10702,7 +11006,7 @@ async function handleImpact(args: Record<string, unknown>): Promise<unknown> {
   }
 
   if (changedSymbol) {
-    const affected: Set<string> = cachedGraph.getSymbolImpact(changedSymbol, symbolOwner);
+    const affected: Set<string> = graph.getSymbolImpact(changedSymbol, symbolOwner);
     return {
       changedSymbol: symbolOwner ? `${symbolOwner}.${changedSymbol}` : changedSymbol,
       affectedFiles: Array.from(affected),
@@ -10740,7 +11044,7 @@ async function handleDetectChanges(args: Record<string, unknown>): Promise<unkno
   const currentGraph = new CodebaseGraph();
   currentGraph.buildFromScanResult(scanResult);
   // HoloGraph Phase 2: populate brain-coord positions on the diff graph too
-  new mod.BrainCoordNodeMapper().populate(currentGraph);
+  new mod.BrainCoordNodeMapper(mod.readPackageDomains(rootDir)).populate(currentGraph);
   const currentStats = currentGraph.getStats();
   const currentFiles = new Set<string>(currentGraph.getFilePaths());
 
@@ -10790,19 +11094,22 @@ async function handleDetectDrift(args: Record<string, unknown>): Promise<unknown
   if (driftRootRefusal) return { error: 'rootDir_not_allowed', message: driftRootRefusal };
   const graphState = await ensureCachedGraph();
   if (!graphState.loaded) {
-    return { error: ABSORB_CODEBASE_LOAD_ERROR, hint: ABSORB_HOLO_ABSORB_REPO_HINT };
+    return graphRefusal(graphState);
   }
 
+  // Only the graph ensureCachedGraph checked answers this call (see there),
+  // taken before the module load below awaits.
+  const graph = graphState.graph;
   const rootDir = args.rootDir as string;
   const mod = await loadCodebaseModule();
   const { GitChangeDetector } = mod;
 
   const detector = new GitChangeDetector(rootDir);
-  const filePaths = cachedGraph.getFilePaths();
+  const filePaths = graph.getFilePaths();
   const currentHashes = detector.computeFileHashes(filePaths);
   const hashMap = Object.fromEntries(currentHashes.map((h: any) => [h.filePath, h.hash]));
 
-  const report = cachedGraph.detectDriftReport(hashMap);
+  const report = graph.detectDriftReport(hashMap);
   const drifted = report.driftedFiles;
   const staleEdges = report.staleEdges ?? [];
 
@@ -10839,9 +11146,34 @@ function graphStatusFileGeneration(filePath: string): string {
   }
 }
 
+/**
+ * The in-memory graph as the current caller may see it, taken once. Another
+ * caller's inline upload is not there for this caller: holo_graph_status used
+ * to report its root, file count and coverage to everyone (the structural and
+ * semantic tools already refused to answer from it).
+ */
+function inMemoryGraphForCaller(): {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  graph: any;
+  rootDir: string;
+  timestamp: number;
+  provenance: typeof cacheProvenance;
+} {
+  if (cachedGraph !== null && uploadBelongsToCaller(cachedGraph)) {
+    return {
+      graph: cachedGraph,
+      rootDir: cachedRootDir,
+      timestamp: cacheTimestamp,
+      provenance: cacheProvenance,
+    };
+  }
+  return { graph: null, rootDir: '', timestamp: 0, provenance: null };
+}
+
 function buildGraphStatusSnapshotKey(currentCwd: string): string {
-  const activeCacheRoot = cachedRootDir || currentCwd;
-  const activeRootDirs = (cachedGraph as { rootDirs?: string[] } | null)?.rootDirs ?? [
+  const own = inMemoryGraphForCaller();
+  const activeCacheRoot = own.rootDir || currentCwd;
+  const activeRootDirs = (own.graph as { rootDirs?: string[] } | null)?.rootDirs ?? [
     activeCacheRoot,
   ];
   const activeRootSetSelection = activeRootDirs.length > 1 ? activeRootDirs : undefined;
@@ -10859,8 +11191,8 @@ function buildGraphStatusSnapshotKey(currentCwd: string): string {
   return [
     currentCwd,
     activeCacheRoot,
-    cachedGraph === null ? 'cold' : 'loaded',
-    cacheTimestamp,
+    own.graph === null ? 'cold' : 'loaded',
+    own.timestamp,
     graphStatusFileGeneration(cachePaths.generationManifestFile),
     graphStatusFileGeneration(selectedGeneration?.graphFile ?? cachePaths.graphFile),
     graphStatusFileGeneration(cachePaths.writerReceiptsDirectory),
@@ -10974,8 +11306,18 @@ function readInMemoryGraphFileCount(graph: unknown): number {
 }
 
 async function computeGraphStatus(currentCwd: string): Promise<GraphStatusSnapshot> {
-  const activeCacheRoot = cachedRootDir || currentCwd;
-  const activeRootDirs = (cachedGraph as { rootDirs?: string[] } | null)?.rootDirs ?? [
+  // The graph this status describes, taken once before any await and through
+  // the owner gate: another caller's inline upload reads as no graph in memory,
+  // so its root, file count, coverage and file names never reach this caller.
+  // Everything below uses these, never the shared variables.
+  const {
+    graph: statusGraph,
+    rootDir: statusRootDir,
+    timestamp: statusTimestamp,
+    provenance: statusProvenance,
+  } = inMemoryGraphForCaller();
+  const activeCacheRoot = statusRootDir || currentCwd;
+  const activeRootDirs = (statusGraph as { rootDirs?: string[] } | null)?.rootDirs ?? [
     activeCacheRoot,
   ];
   const activeRootSetSelection = activeRootDirs.length > 1 ? activeRootDirs : undefined;
@@ -10998,15 +11340,15 @@ async function computeGraphStatus(currentCwd: string): Promise<GraphStatusSnapsh
   const cacheAgeMs = cache.ageMs;
   const diskCacheFreshByAge = cacheAgeMs !== undefined && cacheAgeMs < CACHE_MAX_AGE_MS;
   const inMemoryAgeMs =
-    cachedGraph !== null && cacheTimestamp ? Date.now() - cacheTimestamp : undefined;
+    statusGraph !== null && statusTimestamp ? Date.now() - statusTimestamp : undefined;
   const activeAgeMs = inMemoryAgeMs ?? cacheAgeMs;
   const activeFreshByAge =
-    activeAgeMs === undefined ? cachedGraph !== null : activeAgeMs < CACHE_MAX_AGE_MS;
+    activeAgeMs === undefined ? statusGraph !== null : activeAgeMs < CACHE_MAX_AGE_MS;
 
   // Scope freshness to the current repo root. A cache that was created for a
   // different directory (e.g. a temp absorb scratch dir) is NOT authoritative
   // for the workspace the agent is actually working in.
-  const cacheRootDir = cachedRootDir || cache.rootDir || null;
+  const cacheRootDir = statusRootDir || cache.rootDir || null;
   const declaredAuthorityRoots =
     cache.rootDirs && cache.rootDirs.length > 0
       ? cache.rootDirs
@@ -11039,10 +11381,10 @@ async function computeGraphStatus(currentCwd: string): Promise<GraphStatusSnapsh
   const workspaceGitCommitHash =
     cacheMatchesCwd || diskCacheMatchesCwd ? await getCurrentGitCommit(currentCwd) : null;
   const activeGitCommitHash =
-    ((cachedGraph as { gitCommitHash?: string } | null)?.gitCommitHash ?? cache.gitCommitHash) ||
+    ((statusGraph as { gitCommitHash?: string } | null)?.gitCommitHash ?? cache.gitCommitHash) ||
     null;
   const activeScanPolicy = normalizeScanPolicy(
-    (cachedGraph as { scanPolicy?: GraphScanPolicy } | null)?.scanPolicy ?? cache.scanPolicy
+    (statusGraph as { scanPolicy?: GraphScanPolicy } | null)?.scanPolicy ?? cache.scanPolicy
   );
   const activeRootSetAuthority =
     activeRootDirs.length > 1
@@ -11050,9 +11392,9 @@ async function computeGraphStatus(currentCwd: string): Promise<GraphStatusSnapsh
           {
             rootDir: activeCacheRoot,
             rootDirs: activeRootDirs,
-            rootSetId: (cachedGraph as { rootSetId?: string } | null)?.rootSetId ?? cache.rootSetId,
+            rootSetId: (statusGraph as { rootSetId?: string } | null)?.rootSetId ?? cache.rootSetId,
             rootAuthorityPins:
-              (cachedGraph as { rootAuthorityPins?: GraphRootAuthorityPin[] } | null)
+              (statusGraph as { rootAuthorityPins?: GraphRootAuthorityPin[] } | null)
                 ?.rootAuthorityPins ?? cache.rootAuthorityPins,
             scanPolicy: activeScanPolicy,
           },
@@ -11064,24 +11406,24 @@ async function computeGraphStatus(currentCwd: string): Promise<GraphStatusSnapsh
       ? buildGitWorktreeFingerprint(currentCwd, activeScanPolicy)
       : null;
   const activeWorktreeFingerprint =
-    (cachedGraph as { worktreeFingerprint?: string } | null)?.worktreeFingerprint ??
+    (statusGraph as { worktreeFingerprint?: string } | null)?.worktreeFingerprint ??
     cache.worktreeFingerprint;
   const diskGraphFileCount =
     cache.fileHashCount ??
     Number((cache.stats as { totalFiles?: unknown } | undefined)?.totalFiles ?? 0);
   const inMemoryGraphFileCount =
-    cachedGraph !== null ? readInMemoryGraphFileCount(cachedGraph) : undefined;
+    statusGraph !== null ? readInMemoryGraphFileCount(statusGraph) : undefined;
   const activeGraphFileCount = inMemoryGraphFileCount ?? diskGraphFileCount;
   const activeAndDiskShareCoverage =
-    (cachedGraph === null || cacheProvenance === 'disk-cache') &&
+    (statusGraph === null || statusProvenance === 'disk-cache') &&
     rootMatchesCurrentRepo(cacheRootDir, cache.rootDir ?? currentCwd) &&
     activeGraphFileCount === diskGraphFileCount;
   const activeFileHashes =
-    ((cachedGraph as { fileHashes?: Record<string, string> } | null)?.fileHashes ??
+    ((statusGraph as { fileHashes?: Record<string, string> } | null)?.fileHashes ??
       cache.fileHashes) ||
     undefined;
   const activeCoverage = buildGraphCoverageStatusForRoots(
-    (cachedGraph as { rootDirs?: string[] } | null)?.rootDirs ??
+    (statusGraph as { rootDirs?: string[] } | null)?.rootDirs ??
       cache.rootDirs ??
       [cacheMatchesCwd || diskCacheMatchesCwd ? currentCwd : cacheRootDir].filter(
         (entry): entry is string => Boolean(entry)
@@ -11165,7 +11507,7 @@ async function computeGraphStatus(currentCwd: string): Promise<GraphStatusSnapsh
   const graphRAGFreshByAge =
     graphRAGState.ageMs === null ? graphRAGState.ready : graphRAGState.ageMs < CACHE_MAX_AGE_MS;
   const localGraphCoverageComplete =
-    cachedGraph === null && !cache.exists ? true : activeCoverageComplete;
+    statusGraph === null && !cache.exists ? true : activeCoverageComplete;
 
   // Cross-root authority (see cacheDescribesRealCurrentRepo): a cache is
   // authoritative for its own repo even when rootDir !== the workspace root,
@@ -11201,7 +11543,7 @@ async function computeGraphStatus(currentCwd: string): Promise<GraphStatusSnapsh
         freshByAge: diskCacheFreshByAge,
         coverage: diskCoverage,
       });
-  const noGraphCachePresent = cachedGraph === null && !cache.exists && !cacheRootDir;
+  const noGraphCachePresent = statusGraph === null && !cache.exists && !cacheRootDir;
   const currentGitCommitHash = cacheMatchesCwd
     ? workspaceGitCommitHash
     : activeCrossRootAuthority.currentGitCommitHash;
@@ -11267,12 +11609,12 @@ async function computeGraphStatus(currentCwd: string): Promise<GraphStatusSnapsh
   const graphAuthoritative =
     !nestedWorkspaceSlice &&
     (activeRootSetAuthority
-      ? (cachedGraph !== null || cache.exists) &&
+      ? (statusGraph !== null || cache.exists) &&
         activeFreshByAge &&
         activeCoverageComplete &&
         activeRootSetAuthority.authoritative
       : (cacheMatchesCwd &&
-          (cachedGraph !== null || cache.exists) &&
+          (statusGraph !== null || cache.exists) &&
           activeFreshByAge &&
           activeFileHashFreshness.fresh &&
           (activeGitMatchesHead || activeFileHashFreshForHeadMismatch) &&
@@ -11331,18 +11673,18 @@ async function computeGraphStatus(currentCwd: string): Promise<GraphStatusSnapsh
     ? undefined
     : buildGraphUnavailableReceipt({
         reason:
-          (!cacheMatchesCwd && (cache.exists || cachedGraph !== null)) ||
+          (!cacheMatchesCwd && (cache.exists || statusGraph !== null)) ||
           (!graphRAGMatchesCwd && graphRAGState.ready)
             ? 'cache_root_mismatch'
-            : (cache.exists || cachedGraph !== null || graphRAGState.ready) && !activeFreshByAge
+            : (cache.exists || statusGraph !== null || graphRAGState.ready) && !activeFreshByAge
               ? 'cache_stale'
-              : (cache.exists || cachedGraph !== null) && !activeCoverageComplete
+              : (cache.exists || statusGraph !== null) && !activeCoverageComplete
                 ? 'cache_incomplete'
-                : (cache.exists || cachedGraph !== null || graphRAGState.ready) &&
+                : (cache.exists || statusGraph !== null || graphRAGState.ready) &&
                     (!activeFileHashFreshness.fresh ||
                       (!activeGitMatchesHead && !activeFileHashFreshForHeadMismatch))
                   ? 'cache_stale'
-                  : cache.exists || cachedGraph !== null || graphRAGState.ready
+                  : cache.exists || statusGraph !== null || graphRAGState.ready
                     ? 'cache_stale'
                     : 'cache_missing',
         requestedPath,
@@ -11371,10 +11713,10 @@ async function computeGraphStatus(currentCwd: string): Promise<GraphStatusSnapsh
       );
 
   return {
-    inMemory: cachedGraph !== null,
-    rootDir: cachedRootDir || null,
+    inMemory: statusGraph !== null,
+    rootDir: statusRootDir || null,
     rootDirs: cache.rootDirs ?? activeRootDirs,
-    rootSetId: (cachedGraph as { rootSetId?: string } | null)?.rootSetId ?? cache.rootSetId ?? null,
+    rootSetId: (statusGraph as { rootSetId?: string } | null)?.rootSetId ?? cache.rootSetId ?? null,
     rootSetAuthority: activeRootSetAuthority,
     cacheStorage: {
       layout: activeCachePaths.layout,
@@ -11504,7 +11846,7 @@ async function computeGraphStatus(currentCwd: string): Promise<GraphStatusSnapsh
       freshForCurrentRepo: localGraphLive,
     },
     ...(graphUnavailableReceipt && { graphUnavailableReceipt }),
-    sessionProvenance: cacheProvenance ?? null,
+    sessionProvenance: statusProvenance ?? null,
     localCodebaseSnapshotReceipt: cache.localCodebaseSnapshotReceipt ?? null,
     localCodebaseSnapshot,
     diskCache: cache.exists
@@ -11835,7 +12177,7 @@ function extractFileFromQuery(query: string): string {
 }
 
 /**
- * Handle federated symbol resolution via MCP Orchestrator.
+ * Find a symbol in the loaded graph, then in the operator's other projects when connected.
  */
 async function handleResolveSymbol(args: Record<string, unknown>): Promise<unknown> {
   // Accept `symbolName` (schema) or `symbol` (common shorthand).
@@ -11851,10 +12193,13 @@ async function handleResolveSymbol(args: Record<string, unknown>): Promise<unkno
   //    Previously this handler was federated-only, so a transient orchestrator
   //    outage ("fetch failed") returned zero results despite a fully loaded graph.
   const localResults: Array<Record<string, unknown>> = [];
+  let localProblem: string | undefined;
   try {
     const graphState = await ensureCachedGraph();
-    if (graphState.loaded && cachedGraph) {
-      const { matchMode, results } = cachedGraph.searchSymbolsByName(symbolName, { limit });
+    if (!graphState.loaded) localProblem = graphRefusal(graphState).error;
+    // The graph ensureCachedGraph checked, not whatever is shared after its awaits.
+    if (graphState.loaded && graphState.graph) {
+      const { matchMode, results } = graphState.graph.searchSymbolsByName(symbolName, { limit });
       for (const sym of results) {
         localResults.push({
           repo: graphState.rootDir ?? 'local',
@@ -11873,39 +12218,10 @@ async function handleResolveSymbol(args: Record<string, unknown>): Promise<unkno
   }
 
   // 2. FEDERATED: augment with cross-repo matches from the orchestrator (best-effort).
-  const orchestratorUrl =
-    process.env.MCP_ORCHESTRATOR_URL || 'https://mcp-orchestrator-production-45f9.up.railway.app';
-  const federatedResults: Array<Record<string, unknown>> = [];
+  let federatedResults: Array<Record<string, unknown>> = [];
   let federatedError: string | undefined;
   try {
-    const authHeaders = await resolveMeshAuthHeaders();
-    if (!hasMeshAuthHeaders(authHeaders)) {
-      throw new Error('HoloKey MCP auth unavailable');
-    }
-    const response = await fetchWithTimeout(
-      `${orchestratorUrl}/knowledge/query`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...authHeaders },
-        body: JSON.stringify({ search: symbolName, type: 'pattern', limit }),
-      },
-      MESH_SYNC_TIMEOUT_MS,
-      'federated symbol lookup'
-    );
-    if (!response.ok) throw new Error(`Orchestrator error: ${response.status}`);
-    const data = (await response.json()) as { results: any[] };
-    for (const r of data.results || []) {
-      federatedResults.push({
-        repo: r.workspace_id,
-        filePath: r.metadata?.filePath,
-        type: r.metadata?.symbolType,
-        // Doors audit 2026-09-15: a federated row can be a priced knowledge
-        // entry. The caller is authenticated, not entitled: teaser only.
-        content: isPremiumRow(r) ? premiumTeaser(r.content) : r.content,
-        relevance: r.relevance,
-        source: 'federated',
-      });
-    }
+    federatedResults = (await onlineParts().findSymbolElsewhere?.(symbolName, limit)) ?? [];
   } catch (err) {
     federatedError = `${err}`;
   }
@@ -11918,7 +12234,10 @@ async function handleResolveSymbol(args: Record<string, unknown>): Promise<unkno
       symbolName,
       results: [],
       ...(federatedError && { federatedError }),
-      hint: 'No local match; ensure the graph is absorbed (holo_graph_status) or the symbol name is correct.',
+      ...(localProblem && { localProblem }),
+      hint: localProblem
+        ? 'This project was not searched, so the name may well be in it. See localProblem.'
+        : 'No local match; ensure the graph is absorbed (holo_graph_status) or the symbol name is correct.',
     };
   }
 
@@ -11927,89 +12246,8 @@ async function handleResolveSymbol(args: Record<string, unknown>): Promise<unkno
     results,
     counts: { local: localResults.length, federated: federatedResults.length },
     ...(federatedError && { federatedError }),
+    ...(localProblem && { localProblem }),
   };
-}
-
-/**
- * Sync codebase symbols with the MCP Orchestrator for federated discovery.
- */
-export async function syncWithMesh(
-  graph: any,
-  rootDir: string,
-  signal?: AbortSignal
-): Promise<void> {
-  if (signal?.aborted) {
-    if (signal.reason instanceof Error) throw signal.reason;
-    throw new Error('Mesh sync cancelled');
-  }
-  const orchestratorUrl =
-    process.env.MCP_ORCHESTRATOR_URL || 'https://mcp-orchestrator-production-45f9.up.railway.app';
-  const workspaceId = rootDir.split(/[/\\]/).pop() || 'unknown';
-
-  const symbols = graph.getAllSymbols().filter((s: any) => s.visibility === 'public');
-  const entries = symbols.slice(0, 1000).map((s: any) => {
-    const sourceKey = `${workspaceId}:${s.filePath ?? ''}:${s.line ?? ''}:${s.type ?? ''}:${s.name}`;
-    const sourceHash = createHash('sha256').update(sourceKey).digest('hex').slice(0, 16);
-    const signature = s.signature || '(no signature recorded)';
-    const docComment = s.docComment || 'No doc comment recorded.';
-
-    return {
-      id: `symbol-${workspaceId}-${sourceHash}`,
-      workspace_id: workspaceId,
-      type: 'pattern',
-      content: [
-        `HoloScript code symbol ${s.name} is exported from ${s.filePath}.`,
-        `Symbol kind: ${s.type}. Language: ${s.language || 'unknown'}. Signature: ${signature}.`,
-        'This entry preserves codebase-intelligence symbol discovery in the mesh knowledge store.',
-        'The orchestrator stores code symbols as pattern knowledge entries; filter metadata.entryClass=symbol for symbol-specific use.',
-        `Documentation: ${docComment}`,
-      ].join('\n'),
-      metadata: {
-        entryClass: 'symbol',
-        symbolName: s.name,
-        symbolType: s.type,
-        filePath: s.filePath,
-        line: s.line,
-        language: s.language,
-        repo: workspaceId,
-      },
-    };
-  });
-
-  if (entries.length === 0) return;
-
-  try {
-    const authHeaders = await resolveMeshAuthHeaders();
-    if (!hasMeshAuthHeaders(authHeaders)) {
-      console.warn('[MeshSync] HoloKey MCP auth unavailable; skipping orchestrator sync');
-      return;
-    }
-    const response = await fetchWithTimeout(
-      `${orchestratorUrl}/knowledge/sync`,
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...authHeaders,
-        },
-        body: JSON.stringify({
-          workspace_id: workspaceId,
-          entries,
-        }),
-      },
-      MESH_SYNC_TIMEOUT_MS,
-      'mesh knowledge sync',
-      signal
-    );
-
-    if (response.ok) {
-    } else {
-      console.warn(`[MeshSync] Orchestrator sync failed: ${response.status}`);
-    }
-  } catch (err) {
-    if (signal?.aborted) throw err;
-    console.warn(`[MeshSync] Could not reach orchestrator: ${err}`);
-  }
 }
 
 // =============================================================================

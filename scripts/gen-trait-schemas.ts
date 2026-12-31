@@ -26,11 +26,21 @@ import {
   mergeTraitSchemas,
   type TraitUiIssue,
 } from '../packages/core/src/compiler/identity/deriveTraitSchema';
+import { LOCOMOTION_MODES } from '../packages/core/src/traits/locomotion/LocomotionActions';
 import type { TraitSchema } from '../packages/core/src/compiler/identity/ConfabulationValidator';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
 const TRAITS_DIR = path.join(ROOT, 'packages', 'core', 'src', 'traits');
+/** @locomotion's list of movement styles is LOCOMOTION_MODES, written into its .holo here, never by hand. */
+const LOCOMOTION = path.join(TRAITS_DIR, 'locomotion.holo');
+writeFileSync(
+  LOCOMOTION,
+  readFileSync(LOCOMOTION, 'utf8').replace(
+    /(mode: enum\()[^)]*(\))/,
+    (_, open, close) => open + LOCOMOTION_MODES.map((mode) => `"${mode}"`).join(' | ') + close
+  )
+);
 const OUT = path.join(
   ROOT,
   'packages',

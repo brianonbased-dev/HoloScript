@@ -11,7 +11,7 @@ Each use case is implemented in **4 formats** for full coverage:
 | -------------- | ----------------------------------------------- | ------------------------------------------ |
 | `.holo`        | Declarative scene compositions                  | `examples/novel-use-cases/`                |
 | `.hsplus`      | Behavioral contracts (modules + state machines) | `examples/novel-use-cases/`                |
-| `.hs`          | Procedural pipelines (connect wiring)           | `examples/novel-use-cases/`                |
+| `.hs`          | The decision: typed, same answer every time     | `examples/novel-use-cases/`                |
 | `.scenario.ts` | Living-spec vitest tests                        | `packages/studio/src/__tests__/scenarios/` |
 
 The matrix below means the file exists for that lane. Parser support is tracked separately in [`../examples-health.matrix.json`](../examples-health.matrix.json) and [`../../docs/examples-health/examples-health-matrix.md`](../../docs/examples-health/examples-health-matrix.md). Several high-value story files here are intentionally labeled **aspirational grammar** until the parser accepts the full v5 autonomous ecosystem syntax.
@@ -61,9 +61,9 @@ Declares **WHAT** exists: entities, templates, panels, environment, spatial grou
 
 Defines **HOW** things behave: `module` with `exports`, `@state_machine` with guarded transitions, `@on_event` reactive handlers. Each file contains 1-3 modules and 1-2 agent types.
 
-### `.hs` — Procedural Pipelines
+### `.hs` — The Decision
 
-Expresses sequential **PROCESS** flow: `object` stages with `function` blocks, `connect A.event -> B.fn` wiring between stages, `execute fn() every Nms` periodic execution.
+Holds what the use case **DECIDES**: typed functions that give the same answer every time. `main` works one case, so each file runs: `holoscript run examples/novel-use-cases/08-healthspan-twin.hs`.
 
 ### `.scenario.ts` — Living-Spec Tests
 

@@ -15,7 +15,7 @@
 import { useRef, useMemo } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import type { R3FNode } from '@holoscript/core';
-import { SHADER_PRESETS, createShaderTrait } from '@holoscript/core';
+import { SHADER_PRESETS, createShaderTrait } from '@holoscript/core/compiler/scene-render-helpers';
 import * as THREE from 'three';
 import { getGeometry } from '../utils/materialUtils';
 

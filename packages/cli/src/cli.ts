@@ -32,6 +32,7 @@ import {
   holoCompositionToHeadlessAst,
   normalizeHeadlessSceneProperties,
 } from './holo-headless-world-projection';
+import { loadModels } from './scene-models';
 
 /**
  * Minimal structural shape for parse errors emitted by the various parsers
@@ -905,6 +906,7 @@ async function main(): Promise<void> {
               message: diagnostic.message,
               code: diagnostic.code,
               severity: diagnostic.severity,
+              suggestion: diagnostic.suggestion,
             })
           );
 
@@ -965,47 +967,16 @@ async function main(): Promise<void> {
             message: typeof e === 'string' ? e : e.message,
           }));
         } else {
-          if (options.verbose) console.log(`\x1b[2m[TRACE] Detecting .hs file type...\x1b[0m`);
-          const { parsePipeline, HoloScriptCodeParser } = await import('@holoscript/core');
-          // Stricter pipeline detection: check for `pipeline` keyword at the
-          // start of a non-comment line. isPipelineSource() uses a loose regex
-          // that matches "pipeline" inside comments (e.g. "// richer pipeline block").
-          const contentNoComments = content.replace(/\/\/[^\n]*/g, '');
-          const isPipeline = /^[ \t]*pipeline\s+["']?\w/m.test(contentNoComments);
-          if (isPipeline) {
-            // Delegate pipeline { source/transform/validate/filter/sink } files to PipelineParser
-            if (options.verbose)
-              console.log(
-                `\x1b[2m[TRACE] Pipeline source detected — using PipelineParser...\x1b[0m`
-              );
-            const result = parsePipeline(content);
-            parseResult = result;
-            if (options.verbose)
-              console.log(
-                `\x1b[2m[TRACE] Pipeline parse complete. Success: ${result.success}\x1b[0m`
-              );
-            success = result.success;
-            errorList = result.errors.map(
-              (e: { message: string; line?: number; block?: string }) => ({
-                line: e.line,
-                column: undefined,
-                message: e.block ? `[${e.block}] ${e.message}` : e.message,
-              })
-            );
-          } else {
-            if (options.verbose)
-              console.log(`\x1b[2m[TRACE] Importing HoloScriptCodeParser...\x1b[0m`);
-            if (options.verbose)
-              console.log(`\x1b[2m[TRACE] Parser imported. Initializing...\x1b[0m`);
-            const parser = new HoloScriptCodeParser();
-            if (options.verbose) console.log(`\x1b[2m[TRACE] Starting parse...\x1b[0m`);
-            const result = parser.parse(content);
-            parseResult = result;
-            if (options.verbose)
-              console.log(`\x1b[2m[TRACE] Parse complete. Success: ${result.success}\x1b[0m`);
-            success = result.success ?? false;
-            errorList = result.errors;
-          }
+          // `.hs` is what the Rust/WASM reader says it is (docs/FORMATS.md), so parse and
+          // validate give one answer.
+          const { validate_detailed: validateHsDetailed } = await import('@holoscript/wasm/node');
+          const { validateCanonicalSource } = await import('@holoscript/core');
+          const result = validateCanonicalSource(
+            { source: content, surface: 'hs' },
+            { validateHsDetailed }
+          );
+          success = result.valid;
+          errorList = result.errors;
         }
 
         // Custom Validations (Shared with LSP)
@@ -1044,7 +1015,7 @@ async function main(): Promise<void> {
           return results;
         };
 
-        const astRoot = isHolo ? parseResult.ast?.objects : parseResult.ast;
+        const astRoot = isHolo ? parseResult?.ast?.objects : parseResult?.ast;
         const allNodes = Array.isArray(astRoot)
           ? findNodes(astRoot)
           : astRoot
@@ -1082,6 +1053,7 @@ async function main(): Promise<void> {
             console.log(`\x1b[33m✓ Validation passed with ${errorList.length} warnings:\x1b[0m`);
             errorList.forEach((err) => {
               console.log(`  Line ${err.line}:${err.column}: ${err.message}`);
+              if (err.suggestion) console.log(`    ${err.suggestion}`);
             });
           } else {
             console.log(`\x1b[32m✓ Validation successful!\x1b[0m\n`);
@@ -1091,6 +1063,7 @@ async function main(): Promise<void> {
           console.error(`\x1b[31mValidation failed with ${errorList.length} errors:\x1b[0m`);
           errorList.forEach((err) => {
             console.error(`  Line ${err.line}:${err.column}: ${err.message}`);
+            if (err.suggestion) console.error(`    ${err.suggestion}`);
           });
           process.exit(1);
         }
@@ -1100,6 +1073,19 @@ async function main(): Promise<void> {
         );
         process.exit(1);
       }
+      break;
+    }
+
+    case 'test': {
+      const { hsTestCommand } = await import('./hs/test-command');
+      process.exit(
+        await hsTestCommand(options.input ?? '.', {
+          filter: options.filter,
+          json: options.json,
+          maxSteps: options.maxSteps,
+          secondEngine: options.secondEngine,
+        })
+      );
       break;
     }
 
@@ -1983,12 +1969,17 @@ async function main(): Promise<void> {
         'r3f',
         'playcanvas',
         'usd',
+        'glb',
+        'gltf',
         'usdz',
         '3dgs',
         'vrr',
         'multi-layer',
         'flat-semantic',
         'web-2d',
+        // native-2d is the replacement the web-2d/flat-semantic refusal names; its branch
+        // below was unreachable while it was missing from this list.
+        'native-2d',
         'scm-dag',
         'uaal',
         'physics',
@@ -1998,6 +1989,7 @@ async function main(): Promise<void> {
         'pathtrace-cpu',
         'media',
         'physics-sim',
+        'canvas2d-game',
       ];
 
       if (!validTargets.includes(target)) {
@@ -2056,7 +2048,7 @@ async function main(): Promise<void> {
         const { compilePipelineSourceToNode } = await import('@holoscript/core/compiler/index');
         if (!isPipelineSource(content)) {
           console.error(
-            '\x1b[31mError: --target node currently expects a pipeline .hs source (pipeline "Name" { ... }).\x1b[0m'
+            '\x1b[31mError: --target node currently expects a pipeline (pipeline "Name" { ... }).\x1b[0m'
           );
           process.exit(1);
         }
@@ -2129,6 +2121,14 @@ async function main(): Promise<void> {
         const isHolo = filePath.endsWith('.holo');
         const isHsplus = filePath.endsWith('.hsplus');
         let ast: any;
+
+        if (isHolo && /\bcut\b/.test(content)) {
+          const { parseHolo } = await import('@holoscript/core');
+          const { lostCuts } = await import('@holoscript/core/compiler/index');
+          const { ast: scene } = parseHolo(content);
+          for (const lost of scene ? lostCuts(scene, target) : [])
+            process.stderr.write(`\x1b[33m⚠ ${lost}\x1b[0m\n`);
+        }
 
         if (isHolo) {
           if (options.verbose)
@@ -2505,7 +2505,7 @@ async function main(): Promise<void> {
           }
 
           const { HoloCompositionParser } = await import('@holoscript/core');
-          const { USDZPipeline } = await import('@holoscript/core/compiler');
+          const { USDZPipeline, modelFiles } = await import('@holoscript/core/compiler');
           const compositionParser = new HoloCompositionParser();
           const parseResult = compositionParser.parse(content);
 
@@ -2516,7 +2516,11 @@ async function main(): Promise<void> {
           }
 
           console.log(`\x1b[2m[DEBUG] Compiling to USDZ package...\x1b[0m`);
-          const output = new USDZPipeline().generateUSDZ(parseResult.ast);
+          const modelData = loadModels(modelFiles(parseResult.ast), filePath, options.assets);
+          const pipeline = new USDZPipeline({ modelData });
+          const output = pipeline.generateUSDZ(parseResult.ast);
+          for (const warning of pipeline.warnings as string[])
+            console.error(`\x1b[33m⚠ ${warning}\x1b[0m`);
 
           console.log(`\x1b[32m✓ USDZ compilation successful!\x1b[0m`);
           console.log(`\x1b[2m  Objects: ${parseResult.ast.objects?.length || 0}\x1b[0m`);
@@ -2528,6 +2532,51 @@ async function main(): Promise<void> {
             console.log(`\x1b[32m✓ USDZ written to ${usdzPath}\x1b[0m`);
           } else {
             console.log(Buffer.from(output).toString('base64'));
+          }
+
+          process.exit(0);
+        }
+
+        // A glTF file, whole (.glb) or as text with its data beside it (.gltf)
+        if (target === 'glb' || target === 'gltf') {
+          if (!isHolo) {
+            console.error(`\x1b[31mError: glTF compilation requires .holo files.\x1b[0m`);
+            process.exit(1);
+          }
+
+          const { GLTFPipeline, HoloCompositionParser } = await import('@holoscript/core');
+          const { modelFiles } = await import('@holoscript/core/compiler');
+          const parseResult = new HoloCompositionParser().parse(content);
+
+          if (!parseResult.success || !parseResult.ast) {
+            console.error(`\x1b[31mError parsing for glTF:\x1b[0m`);
+            parseResult.errors.forEach((e: { message: string }) => console.error(`  ${e.message}`));
+            process.exit(1);
+          }
+
+          const asText = options.output ? /\.gltf$/i.test(options.output) : target === 'gltf';
+          const modelData = loadModels(modelFiles(parseResult.ast), filePath, options.assets);
+          const pipeline = new GLTFPipeline({ format: asText ? 'gltf' : 'glb', modelData });
+          const result = pipeline.compile(parseResult.ast, '');
+          for (const warning of result.warnings ?? []) console.error(`\x1b[33m⚠ ${warning}\x1b[0m`);
+
+          if (options.output && asText) {
+            const outputPath = path.resolve(options.output);
+            const binPath = outputPath.replace(/\.gltf$/i, '.bin');
+            const json = result.json as { buffers: { uri?: string }[] };
+            json.buffers[0].uri = encodeURIComponent(path.basename(binPath));
+            writeCompileOutputFile(outputPath, JSON.stringify(json, null, 2));
+            writeCompileOutputFile(binPath, result.buffer ?? new Uint8Array());
+            console.log(`\x1b[32m✓ glTF written to ${outputPath}\x1b[0m`);
+          } else if (options.output) {
+            const outputPath = path.resolve(options.output);
+            const glbPath = /\.glb$/i.test(outputPath) ? outputPath : outputPath + '.glb';
+            writeCompileOutputFile(glbPath, result.binary ?? new Uint8Array());
+            console.log(`\x1b[32m✓ GLB written to ${glbPath}\x1b[0m`);
+          } else if (result.binary) {
+            console.log(Buffer.from(result.binary).toString('base64'));
+          } else {
+            console.log(JSON.stringify(result.json ?? {}, null, 2));
           }
 
           process.exit(0);
@@ -3354,7 +3403,8 @@ ${browserJs}
           }
 
           const { HoloCompositionParser } = await import('@holoscript/core');
-          const { SceneIRCompiler, emitSceneIRTsx } = await import('@holoscript/core/compiler');
+          const { SceneIRCompiler, emitSceneIRTsx, emitSceneWindowTsx } =
+            await import('@holoscript/core/compiler');
           const compositionParser = new HoloCompositionParser();
           const parseResult = compositionParser.parse(content);
 
@@ -3372,6 +3422,39 @@ ${browserJs}
 
           console.log(`\x1b[32m✓ R3F compilation successful!\x1b[0m`);
           console.log(`\x1b[2m  Objects: ${parseResult.ast.objects?.length || 0}\x1b[0m`);
+
+          // --format window: a live 3D window. The file gives the camera, background and lights;
+          // the scene arrives later as the component's `scene` prop (read like native-2d's --format).
+          const r3fFormat = process.argv.includes('--format')
+            ? process.argv[process.argv.indexOf('--format') + 1]
+            : undefined;
+          if (r3fFormat !== undefined && r3fFormat !== 'window') {
+            console.error(
+              `\x1b[31mError: R3F --format takes "window" (a live 3D window), or leave it out for a baked scene. Got ${JSON.stringify(r3fFormat)}.\x1b[0m`
+            );
+            process.exit(1);
+          }
+          if (r3fFormat === 'window') {
+            const backgroundProp = parseResult.ast.environment?.properties?.find(
+              (p: { key?: string }) => p.key === 'background'
+            ) as { value?: unknown } | undefined;
+            const tsx = emitSceneWindowTsx(output, {
+              sourcePath,
+              componentName: parseResult.ast.name ?? 'SceneWindow',
+              background:
+                typeof backgroundProp?.value === 'string' ? backgroundProp.value : undefined,
+            });
+            if (options.output) {
+              const outputPath = path.resolve(options.output);
+              const tsxPath = outputPath.endsWith('.tsx') ? outputPath : outputPath + '.tsx';
+              writeCompileOutputFile(tsxPath, tsx);
+              console.log(`\x1b[32mR3F live window written to ${tsxPath}\x1b[0m`);
+            } else {
+              console.log('\n--- R3F Live Window Output ---\n');
+              console.log(tsx);
+            }
+            process.exit(0);
+          }
 
           if (options.output) {
             const outputPath = path.resolve(options.output);
@@ -3400,6 +3483,49 @@ ${browserJs}
           process.exit(0);
         }
 
+        // Native 2D canvas GAME target: route through ExportManager, the same
+        // path the MCP tool compile_to_canvas2d_game uses (Canvas2DGameCompiler).
+        if (target === 'canvas2d-game') {
+          if (!isHolo) {
+            console.error(`\x1b[31mError: canvas2d-game compilation requires .holo files.\x1b[0m`);
+            process.exit(1);
+          }
+
+          const { HoloCompositionParser, getExportManager } = await import('@holoscript/core');
+          const compositionParser = new HoloCompositionParser();
+          const parseResult = compositionParser.parse(content);
+
+          if (!parseResult.success || !parseResult.ast) {
+            console.error(`\x1b[31mError parsing for canvas2d-game:\x1b[0m`);
+            parseResult.errors.forEach((e: CliParseError) => console.error(`  ${e.message}`));
+            process.exit(1);
+          }
+
+          const exportResult = await getExportManager().export('canvas2d-game', parseResult.ast, {
+            useCircuitBreaker: false,
+            throwOnError: true,
+          });
+
+          if (!exportResult.success || typeof exportResult.output !== 'string') {
+            console.error(
+              `\x1b[31mcanvas2d-game compilation failed: ${exportResult.error?.message ?? 'no HTML output'}\x1b[0m`
+            );
+            process.exit(1);
+          }
+
+          if (options.output) {
+            const outputPath = path.resolve(options.output);
+            const finalPath = outputPath.endsWith('.html') ? outputPath : outputPath + '.html';
+            writeCompileOutputFile(finalPath, exportResult.output);
+            process.stderr.write(`\x1b[32m✓ canvas2d-game output written to ${finalPath}\x1b[0m\n`);
+          } else {
+            process.stdout.write(exportResult.output);
+          }
+
+          process.stderr.write(`\x1b[32m✓ canvas2d-game compilation successful!\x1b[0m\n`);
+          process.exit(0);
+        }
+
         // Special handling for Native 2D target
         if (target === 'native-2d') {
           if (!isHolo) {
@@ -3407,7 +3533,9 @@ ${browserJs}
             process.exit(1);
           }
 
-          const { HoloCompositionParser, Native2DCompiler } = await import('@holoscript/core');
+          // Native2DCompiler is exported from core's compiler entry, not its root entry.
+          const { HoloCompositionParser } = await import('@holoscript/core');
+          const { Native2DCompiler } = await import('@holoscript/core/compiler/index');
           const compositionParser = new HoloCompositionParser();
           const parseResult = compositionParser.parse(content);
 
@@ -5883,6 +6011,7 @@ async function watchFile(options: ReturnType<typeof parseArgs>): Promise<void> {
         console.log('\x1b[31mParse errors:\x1b[0m');
         parseResult.errors.forEach((err) => {
           console.log(`  Line ${err.line}:${err.column}: ${err.message}`);
+          if (err.suggestion) console.log(`    ${err.suggestion}`);
         });
         return;
       }

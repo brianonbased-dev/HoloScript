@@ -86,14 +86,14 @@ composition "SpaceStation" {
       // Viewport 1 — front (recessed inset for bevel simulation)
       object "Viewport1Recess" {
         geometry: "cube"
-        position: [0, 0, 2.0]
+        position: [0, 0, 1.0]
         scale: [0.6, 0.6, 0.05]
         color: "#1a1a2a"
         material: { metalness: 0.3, roughness: 0.8 }
       }
       object "Viewport1" {
         geometry: "sphere"
-        position: [0, 0, 2.05]
+        position: [0, 0, 1.05]
         scale: [0.5, 0.5, 0.1]
         color: "#113355"
         material: { emissive: "#113355", emissiveIntensity: 0.5, metalness: 0.1, roughness: 0.0 }
@@ -102,14 +102,14 @@ composition "SpaceStation" {
       // Viewport 2 — rear
       object "Viewport2Recess" {
         geometry: "cube"
-        position: [0, 0, -2.0]
+        position: [0, 0, -1.0]
         scale: [0.6, 0.6, 0.05]
         color: "#1a1a2a"
         material: { metalness: 0.3, roughness: 0.8 }
       }
       object "Viewport2" {
         geometry: "sphere"
-        position: [0, 0, -2.05]
+        position: [0, 0, -1.05]
         scale: [0.5, 0.5, 0.1]
         color: "#113355"
         material: { emissive: "#113355", emissiveIntensity: 0.5 }
@@ -118,14 +118,14 @@ composition "SpaceStation" {
       // Viewport 3 — right
       object "Viewport3Recess" {
         geometry: "cube"
-        position: [2.0, 0, 0]
+        position: [1.0, 0, 0]
         scale: [0.05, 0.6, 0.6]
         color: "#1a1a2a"
         material: { metalness: 0.3, roughness: 0.8 }
       }
       object "Viewport3" {
         geometry: "sphere"
-        position: [2.05, 0, 0]
+        position: [1.05, 0, 0]
         scale: [0.1, 0.5, 0.5]
         color: "#113355"
         material: { emissive: "#113355", emissiveIntensity: 0.5 }
@@ -134,14 +134,14 @@ composition "SpaceStation" {
       // Viewport 4 — left
       object "Viewport4Recess" {
         geometry: "cube"
-        position: [-2.0, 0, 0]
+        position: [-1.0, 0, 0]
         scale: [0.05, 0.6, 0.6]
         color: "#1a1a2a"
         material: { metalness: 0.3, roughness: 0.8 }
       }
       object "Viewport4" {
         geometry: "sphere"
-        position: [-2.05, 0, 0]
+        position: [-1.05, 0, 0]
         scale: [0.1, 0.5, 0.5]
         color: "#113355"
         material: { emissive: "#113355", emissiveIntensity: 0.5 }
@@ -150,7 +150,7 @@ composition "SpaceStation" {
       // Top viewport dome
       object "TopDome" {
         geometry: "sphere"
-        position: [0, 1.95, 0]
+        position: [0, 0.95, 0]
         scale: [0.4, 0.2, 0.4]
         color: "#113355"
         material: { emissive: "#113355", emissiveIntensity: 0.3, metalness: 0.2 }
@@ -306,45 +306,45 @@ composition "SpaceStation" {
 
       object "PanelU1" using "SolarMatte" {
         geometry: "cube"
-        position: [0, 2.8, 0]
+        position: [0, -0.7, 0]
         scale: [3.0, 0.05, 1.2]
         color: "#1a2744"
       }
       // Panel grid detail lines
       object "PanelU1Grid1" {
         geometry: "cube"
-        position: [0, 2.8, 0.3]
+        position: [0, -0.7, 0.3]
         scale: [2.8, 0.06, 0.02]
         color: "#0e1a30"
       }
       object "PanelU1Grid2" {
         geometry: "cube"
-        position: [0, 2.8, -0.3]
+        position: [0, -0.7, -0.3]
         scale: [2.8, 0.06, 0.02]
         color: "#0e1a30"
       }
       object "PanelU1Grid3" {
         geometry: "cube"
-        position: [0, 2.8, 0]
+        position: [0, -0.7, 0]
         scale: [0.02, 0.06, 1.1]
         color: "#0e1a30"
       }
 
       object "PanelU2" using "SolarMatte" {
         geometry: "cube"
-        position: [0, 4.2, 0]
+        position: [0, 0.7, 0]
         scale: [3.0, 0.05, 1.2]
         color: "#1a2744"
       }
       object "PanelU2Grid1" {
         geometry: "cube"
-        position: [0, 4.2, 0.3]
+        position: [0, 0.7, 0.3]
         scale: [2.8, 0.06, 0.02]
         color: "#0e1a30"
       }
       object "PanelU2Grid2" {
         geometry: "cube"
-        position: [0, 4.2, -0.3]
+        position: [0, 0.7, -0.3]
         scale: [2.8, 0.06, 0.02]
         color: "#0e1a30"
       }
@@ -359,38 +359,38 @@ composition "SpaceStation" {
 
       object "PanelD1" using "SolarMatte" {
         geometry: "cube"
-        position: [0, -2.8, 0]
+        position: [0, 0.7, 0]
         scale: [3.0, 0.05, 1.2]
         color: "#1a2744"
       }
       object "PanelD1Grid1" {
         geometry: "cube"
-        position: [0, -2.8, 0.3]
+        position: [0, 0.7, 0.3]
         scale: [2.8, 0.06, 0.02]
         color: "#0e1a30"
       }
       object "PanelD1Grid2" {
         geometry: "cube"
-        position: [0, -2.8, -0.3]
+        position: [0, 0.7, -0.3]
         scale: [2.8, 0.06, 0.02]
         color: "#0e1a30"
       }
 
       object "PanelD2" using "SolarMatte" {
         geometry: "cube"
-        position: [0, -4.2, 0]
+        position: [0, -0.7, 0]
         scale: [3.0, 0.05, 1.2]
         color: "#1a2744"
       }
       object "PanelD2Grid1" {
         geometry: "cube"
-        position: [0, -4.2, 0.3]
+        position: [0, -0.7, 0.3]
         scale: [2.8, 0.06, 0.02]
         color: "#0e1a30"
       }
       object "PanelD2Grid2" {
         geometry: "cube"
-        position: [0, -4.2, -0.3]
+        position: [0, -0.7, -0.3]
         scale: [2.8, 0.06, 0.02]
         color: "#0e1a30"
       }
@@ -409,7 +409,8 @@ composition "SpaceStation" {
       // Docking collar ring
       object "DockingCollarOuter" {
         geometry: "ring"
-        position: [0, 1.5, 0]
+        position: [0, -0.75, 0]
+        rotation: [90, 0, 0]
         scale: [0.85, 0.85, 0.08]
         color: "#555555"
         material: { metalness: 0.9, roughness: 0.1 }
@@ -418,7 +419,7 @@ composition "SpaceStation" {
       // Docking guide lights (red beacons)
       object "DockingLight" using "BeaconRed" {
         geometry: "icosahedron"
-        position: [0, 1.5, 0]
+        position: [0, -0.8, 0]
         scale: [0.15, 0.15, 0.15]
         color: "#ff3300"
       }

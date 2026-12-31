@@ -1,13 +1,8 @@
 import axios from 'axios';
 import * as crypto from 'crypto';
 import type { Tool } from '@modelcontextprotocol/sdk/types.js';
-import {
-  assertReentrantToolAuthorized,
-  getToolRiskLevel,
-  getToolScopes,
-  type ToolRiskLevel,
-} from '../security/tool-scopes';
-import type { SigningContext } from '../holomesh/identity/signing-middleware';
+import { connection, type ToolRiskLevel } from './connections';
+import type { SigningContext } from './identity/signing-middleware';
 
 const TOOL_MANIFEST_PROTOCOL = 'holomesh.tool_manifest.v1';
 const TOOL_INVOCATION_PROTOCOL = 'holomesh.tool_invocation.v1';
@@ -358,7 +353,7 @@ export function buildMeshToolManifest(
     typeof args.id === 'string' && args.id.trim()
       ? normalizeTag(args.id)
       : deriveToolId(name, endpoint, capabilityTags);
-  const targetRisk = getToolRiskLevel(endpoint.toolName);
+  const targetRisk = connection('toolRules').riskLevel(endpoint.toolName);
   const maxRisk = typeof args.max_risk === 'string' ? (args.max_risk as ToolRiskLevel) : targetRisk;
   const inputSchema =
     args.input_schema && typeof args.input_schema === 'object'
@@ -385,7 +380,7 @@ export function buildMeshToolManifest(
     endpoint,
     allowTransitiveInvocation,
     maxRisk,
-    scopes: getToolScopes(endpoint.toolName),
+    scopes: connection('toolRules').scopes(endpoint.toolName),
     serviceVersion,
     actorSessionHandoff,
     crossMcpReceiptEnvelope,
@@ -555,18 +550,11 @@ async function defaultLocalInvoker(
   }
   // The shared re-entry check (#407), which asks isTrustedLocalCaller (#474): no context is the
   // local user only on the stdio server; on the hosted server it is nobody, checked against no scopes.
-  assertReentrantToolAuthorized(toolName, signingCtx, 'Mesh-invoked tool');
-  // index.ts's own dispatch registry (categories like selfImproveTools) sits in front of
-  // handlers.ts's handleTool and covers tools handleTool alone does not recognize;
-  // _handleSingleToolLogic falls back to handleTool itself for everything else, so this
-  // reaches the same tools handleTool did plus the ones only index.ts's registry knows.
-  // executeReentrantTool, not _handleSingleToolLogic directly: the dispatcher answers in
-  // MCP envelopes, and a mesh caller reads the tool's own result, as it did from handleTool.
-  // Handing it the envelope made every result look foreign (twin-earth-federation's canary
-  // read result.success as undefined) and let a failed tool report success: true
-  // (task_1790624609802_798r). A failure now throws, as a direct call's does.
-  const { executeReentrantTool } = await import('../index');
-  return executeReentrantTool(toolName, args, signingCtx);
+  connection('toolRules').assertAuthorized(toolName, signingCtx, 'Mesh-invoked tool');
+  // The server's own dispatcher, so this reaches every tool a direct call does and gives
+  // back the tool's own result. A failed tool throws, as a direct call's does
+  // (task_1790624609802_798r).
+  return connection('runTool')(toolName, args, signingCtx);
 }
 
 export async function invokePublishedMeshTool(
@@ -588,7 +576,7 @@ export async function invokePublishedMeshTool(
       manifestId: manifest.id,
     };
   }
-  const risk = getToolRiskLevel(manifest.endpoint.toolName);
+  const risk = connection('toolRules').riskLevel(manifest.endpoint.toolName);
   if (!options.allowHighRisk && (risk === 'high' || risk === 'critical')) {
     return {
       success: false,

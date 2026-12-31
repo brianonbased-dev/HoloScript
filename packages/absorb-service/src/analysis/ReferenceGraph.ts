@@ -21,7 +21,24 @@ import type {
   HoloTemplate,
   HoloImport,
   HoloSpatialGroup,
-} from '@holoscript/core';
+} from '@holoscript/core/parser/HoloCompositionTypes';
+import type {
+  SymbolType,
+  SymbolLocation,
+  SymbolProvenance,
+  SymbolDefinition,
+  SymbolReference,
+  ReferenceContext,
+} from '../engine/types';
+
+export type {
+  SymbolType,
+  SymbolLocation,
+  SymbolProvenance,
+  SymbolDefinition,
+  SymbolReference,
+  ReferenceContext,
+};
 
 /**
  * Structural equivalent of `@holoscript/core`'s internal `SourceRange`.
@@ -67,115 +84,6 @@ function asSymbolProvenance(
     provenanceHash: prov.provenanceHash,
   };
 }
-
-/**
- * Symbol types
- */
-export type SymbolType =
-  | 'orb'
-  | 'template'
-  | 'function'
-  | 'property'
-  | 'variable'
-  | 'parameter'
-  | 'import'
-  | 'export'
-  | 'composition'
-  // External language symbols (codebase absorption)
-  | 'class'
-  | 'interface'
-  | 'enum'
-  | 'struct'
-  | 'trait'
-  | 'method'
-  | 'field'
-  | 'constant'
-  | 'type_alias'
-  | 'module'
-  | 'namespace'
-  | 'package';
-
-/**
- * Source location — raw AST-range preserved without loss.
- *
- * This is the provenance-semiring anchor (A3 artifact). Byte-precise
- * ranges flow from `parseHolo()` through the graph to downstream
- * consumers (DPO splitter, self-improvement pipeline) so extractions
- * can be verified against the original source.
- */
-export interface SymbolLocation {
-  start: { line: number; column: number };
-  end?: { line: number; column: number };
-}
-
-/**
- * Cryptographic provenance (CRSEC/X402).
- *
- * Populated when a `.hsplus` or `.holo` source is signed or
- * gated by X402 — lets consumers attest that a graph node came
- * from an authenticated derivation.
- */
-export interface SymbolProvenance {
-  author?: string;
-  timestamp?: number;
-  provenanceHash?: string;
-}
-
-/**
- * Symbol definition
- */
-export interface SymbolDefinition {
-  name: string;
-  type: SymbolType;
-  filePath: string;
-  line: number;
-  column: number;
-  endLine?: number;
-  endColumn?: number;
-  parent?: string;
-  isExported?: boolean;
-  isEntryPoint?: boolean;
-  /**
-   * Native AST location object — preserves byte-precise ranges for the
-   * provenance semiring. Populated when the definition originates from
-   * `parseHolo()` (see `buildFromHoloComposition`).
-   */
-  loc?: SymbolLocation;
-  /**
-   * Cryptographic provenance metadata (CRSEC/X402). Optional.
-   */
-  provenance?: SymbolProvenance;
-  metadata?: Record<string, unknown>;
-}
-
-/**
- * Symbol reference
- */
-export interface SymbolReference {
-  name: string;
-  type: SymbolType;
-  filePath: string;
-  line: number;
-  column: number;
-  context: ReferenceContext;
-  resolvedTo?: string;
-}
-
-/**
- * Reference context - where the reference occurs
- */
-export type ReferenceContext =
-  | 'template-usage'
-  | 'function-call'
-  | 'property-access'
-  | 'variable-read'
-  | 'variable-write'
-  | 'import'
-  | 'export'
-  | 'child-reference'
-  | 'trait-config'
-  | 'spread'
-  | 'interpolation';
 
 /**
  * Graph node representing a symbol

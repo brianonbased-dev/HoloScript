@@ -5,8 +5,12 @@
  */
 
 import type { R3FNode } from '@holoscript/core';
-import { MATERIAL_PRESETS } from '@holoscript/core';
+import { MATERIAL_PRESETS } from '@holoscript/core/compiler/scene-render-helpers';
 import { ProceduralGeometryComponent } from '../components/ProceduralMesh';
+import { traitMapOf } from './traitMap';
+import { gearGeometry, outlineGeometry } from './outlineGeometry';
+import { cutShape } from './cutShape';
+import { hollowBox, hollowWalls } from './hollowBox';
 
 // =============================================================================
 // Geometry Factory
@@ -25,8 +29,8 @@ export function resolveDisplacementPlaneSegments(
   props: Record<string, any>,
   detail: LODDetail
 ): [number, number] | null {
-  const traits = node?.traits;
-  const cfg = traits?.has('displacement')
+  const traits = traitMapOf(node);
+  const cfg = traits.has('displacement')
     ? ((traits.get('displacement') || {}) as Record<string, unknown>)
     : {};
 
@@ -39,7 +43,7 @@ export function resolveDisplacementPlaneSegments(
   const auto =
     cfg.auto_segments === true || props.auto_segments === true || props.autoSegments === true;
 
-  const hasTrait = traits?.has('displacement') === true;
+  const hasTrait = traits.has('displacement');
 
   if (seg == null && !hasTrait && !auto) {
     return null;
@@ -75,14 +79,18 @@ export function getGeometry(
   const radialSegments = num(props.radialSegments, seg);
   const planeW = num(props.width, s);
   const planeH = num(props.height, s);
+  if (props.cut) return cutShape(hsType, props);
   switch (hsType) {
     case 'sphere':
     case 'orb':
       return <sphereGeometry args={[radius, seg, seg]} />;
     case 'cube':
-    case 'box':
-      return <boxGeometry args={[s, s, s]} />;
+    case 'box': {
+      const walls = hollowWalls(props);
+      return walls ? hollowBox(s, walls) : <boxGeometry args={[s, s, s]} />;
+    }
     case 'cylinder':
+    case 'tube':
       return <cylinderGeometry args={[radiusTop, radiusBottom, height, radialSegments]} />;
     case 'pyramid':
       // A 4-sided pyramid is a distinct shape — never smoothed.
@@ -107,10 +115,29 @@ export function getGeometry(
       if (dsp) return <planeGeometry args={[planeW, planeH, dsp[0], dsp[1]]} />;
       return <planeGeometry args={[planeW, planeH]} />;
     }
+    // Solids with flat faces, their corners on a ball.
+    case 'tetrahedron':
+      return <tetrahedronGeometry args={[radius, 0]} />;
+    case 'octahedron':
+      return <octahedronGeometry args={[radius, 0]} />;
+    case 'dodecahedron':
+      return <dodecahedronGeometry args={[radius, 0]} />;
+    case 'icosahedron':
+      return <icosahedronGeometry args={[radius, 0]} />;
     case 'torus':
       return <torusGeometry args={[s * 0.5, s * 0.15, torusTube, seg]} />;
     case 'ring':
       return <ringGeometry args={[s * 0.3, s * 0.5, seg]} />;
+    case 'star':
+    case 'heart':
+    case 'lightning':
+      return outlineGeometry(hsType, s);
+    case 'gear':
+      return gearGeometry(s, props);
+    case 'crystal':
+    case 'gem':
+    case 'diamond':
+      return outlineGeometry('crystal', s);
     case 'capsule':
       return <capsuleGeometry args={[s * 0.3, s * 0.5, detail === 'low' ? 2 : 4, seg / 2]} />;
     // ── Advanced procedural geometry ─────────────────────────
@@ -226,8 +253,8 @@ export function getMaterialProps(
   }
 
   // @displacement trait — mesh displacement scale/bias (depth map wired by hologram pipeline)
-  const traits = node.traits;
-  if (traits?.has('displacement')) {
+  const traits = traitMapOf(node);
+  if (traits.has('displacement')) {
     const cfg = (traits.get('displacement') || {}) as Record<string, unknown>;
     const scale =
       (typeof cfg.scale === 'number' ? cfg.scale : undefined) ??
@@ -266,9 +293,9 @@ export function getMaterialProps(
 // Helpers
 // =============================================================================
 
-/** Check if geometry type should get procedural scale texture */
-export function isScaledBody(hsType: string): boolean {
-  return hsType === 'hull' || hsType === 'metaball' || hsType === 'blob';
+/** A smooth shape gets scales when it is made of `dragon_scale`. Any other keeps the color it was given. */
+export function isScaledBody(hsType: string, matProps: Record<string, any> = {}): boolean {
+  return matProps.userData?.scales === true && ['hull', 'metaball', 'blob'].includes(hsType);
 }
 
 /** Check if a mesh represents fire effects */

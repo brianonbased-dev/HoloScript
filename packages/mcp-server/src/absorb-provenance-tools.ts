@@ -1,6 +1,6 @@
 import type { Tool } from '@modelcontextprotocol/sdk/types.js';
 import { handleCodebaseTool } from '@holoscript/absorb-service/mcp';
-import { resolveSecretWithLease, VaultLeaseError } from './holomesh/identity/vault-lease-registry';
+import { resolveSecretWithLease, VaultLeaseError } from './holomesh-door';
 
 /** Oldest knowledge entry newer than this → staleness `fresh` (vs `stale`). */
 const STALE_AFTER_MS = 7 * 24 * 60 * 60 * 1000;

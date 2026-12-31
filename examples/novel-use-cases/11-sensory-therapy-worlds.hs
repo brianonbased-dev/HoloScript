@@ -1,52 +1,16 @@
-/**
- * Sensory Therapy Persistent Worlds — .hs Process
- * Sequential: profile → configure zones → run session → adapt → milestone check.
- * @version 5.0.0; @format .hs (process)
- */
-environment { skybox: { type: "gradient", top: "#1a0533", bottom: "#4a1a6b" }; ambient_light: 0.3; shadows: true; fog: { color: "#2a1040", density: 0.006 } }
+// Sensory therapy worlds: which sessions are a milestone
+// A session is one when the guest felt more than 0.75 at ease.
+// The scene is in `11-sensory-therapy-worlds.holo`, how it behaves in `11-sensory-therapy-worlds.hsplus`; this is what it decides.
 
-light "AuroraGlow" { type: "directional"; color: "#bbddff"; intensity: 0.5; position: { x: 3, y: 8, z: 5 }; cast_shadows: true }
-
-post_processing { bloom: { enabled: true, intensity: 0.4, threshold: 0.6 }; tone_mapping: { type: "aces", exposure: 0.9 } }
-
-object "profiler" {
-  geometry: "cube"; color: "#aaccff"; position: { x: -6, y: 2, z: 0 }; scale: { x: 0.5, y: 0.5, z: 0.5 }
-  state { profiles: 0 }
-  function create(user_id, light_tol, sound_tol) {
-    state.profiles += 1
-    emit("profile_ready", { user_id: user_id, light: light_tol, sound: sound_tol })
-  }
+function milestones(before: i32, comfort: f64): i32 {
+  if (comfort > 0.75) { return before + 1 }
+  return before
 }
 
-object "zone_configurator" {
-  geometry: "octahedron"; color: "#ffddaa"; position: { x: -2, y: 2, z: 0 }; scale: { x: 0.5, y: 0.5, z: 0.5 }
-  state { configs: 0 }
-  function configure(profile) {
-    state.configs += 1
-    emit("zones_configured", { user_id: profile.user_id, light_level: profile.light * 0.7, sound_level: profile.sound * 0.6 })
-  }
+// 0.6, 0.75 and 0.9: only the last is above it: 1.
+function main(): i32 {
+  var count: i32 = milestones(0, 0.6)
+  count = milestones(count, 0.75)
+  count = milestones(count, 0.9)
+  return count
 }
-
-object "session_runner" {
-  geometry: "sphere"; color: "#aaccff"; position: { x: 2, y: 2, z: 0 }; scale: { x: 0.5, y: 0.5, z: 0.5 }
-  state { sessions: 0 }
-  function run(config) {
-    state.sessions += 1
-    const comfort = 0.4 + Math.random() * 0.5
-    emit("session_done", { user_id: config.user_id, comfort: comfort, duration: 15 + Math.floor(Math.random() * 15) })
-  }
-}
-
-object "milestone_checker" {
-  geometry: "torus"; color: "#2ecc71"; position: { x: 6, y: 2, z: 0 }; scale: { x: 0.5, y: 0.3, z: 0.5 }
-  state { milestones: 0; avg_comfort: 0; count: 0 }
-  function check(session) {
-    state.count += 1
-    state.avg_comfort = (state.avg_comfort * (state.count - 1) + session.comfort) / state.count
-    if (session.comfort > 0.75) { state.milestones += 1; emit("milestone_reached", { user_id: session.user_id, level: state.milestones }) }
-  }
-}
-
-connect profiler.profile_ready -> zone_configurator.configure
-connect zone_configurator.zones_configured -> session_runner.run
-connect session_runner.session_done -> milestone_checker.check

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { absorbArgsHavePageExtract, foldObservedPageIntoAbsorbArgs } from './absorb-page-extract';
+import { getActiveGraph, handleKnowledgeExtractionTool } from './knowledge-extraction-tools';
 
 const OBSERVE = {
   operation: 'observe',
@@ -44,6 +45,23 @@ describe('foldObservedPageIntoAbsorbArgs', () => {
       sourceFiles: ['observed-page.holo', 'observed-page.md'],
       holoPartial: false,
     });
+  });
+
+  it('hands the page to the knowledge tool, which it does not load', async () => {
+    await foldObservedPageIntoAbsorbArgs({
+      markdown: '# Fire Drill\n\nWalk out.',
+      title: 'Safety',
+    });
+    expect(getActiveGraph()?.findSymbolsByName('Fire_Drill')).toHaveLength(1);
+    const { content } = await handleKnowledgeExtractionTool('absorb_extract_knowledge', {});
+    expect(JSON.parse(content[0].text)).toMatchObject({ success: true });
+  });
+
+  it('says when a scene on the page could be read only in part', async () => {
+    const folded = await foldObservedPageIntoAbsorbArgs({
+      markdown: 'composition "Shop" { object {',
+    });
+    expect(folded).toMatchObject({ ok: true, pageExtract: { holoPartial: true } });
   });
 
   it('rejects mixing a page extract with a repo root', async () => {

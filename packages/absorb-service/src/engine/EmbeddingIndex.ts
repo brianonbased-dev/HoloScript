@@ -7,9 +7,14 @@
  * @version 1.0.0
  */
 
-import type { ExternalSymbolDefinition } from './types';
+import type { ExternalSymbolDefinition, TextChunk } from './types';
+import { excerpt } from './text-chunks';
+import type { FileFingerprint, HybridSearchOptions } from './SearchIndex';
 import type { CodebaseGraph } from './CodebaseGraph';
 import type { EmbeddingProvider } from './providers/EmbeddingProvider';
+import { FilePicker } from './file-picker';
+import type { ProjectWords } from './is-it-here';
+import { onlineParts } from './online-port';
 import { fuseHybridScore, HybridLexicalIndex, type HybridMatchKind } from './HybridRetrieval';
 import * as path from 'path';
 import * as os from 'os';
@@ -21,6 +26,7 @@ const __filename_esm = fileURLToPath(import.meta.url);
 const __dirname_esm = path.dirname(__filename_esm);
 
 function resolveEmbeddingWorkerFile(): string | null {
+  const name = onlineParts().embeddingWorker ?? 'embedding-worker';
   const currentExt = path.extname(__filename_esm).toLowerCase();
   const extensions =
     currentExt === '.cjs'
@@ -36,7 +42,7 @@ function resolveEmbeddingWorkerFile(): string | null {
 
   for (const extension of extensions) {
     for (const directory of directories) {
-      const candidate = path.join(directory, `embedding-worker${extension}`);
+      const candidate = path.join(directory, `${name}${extension}`);
       if (fs.existsSync(candidate)) return candidate;
     }
   }
@@ -102,6 +108,31 @@ export interface IndexedSymbol {
   text: string;
   /** Embedding vector */
   embedding: Float32Array;
+  /** Its length, worked out at the first search and not saved */
+  norm?: number;
+}
+
+/** A length-prefixed JSON text, padded so that the next part starts 4-byte aligned. */
+function jsonPart(value: unknown): Buffer {
+  const json = Buffer.from(JSON.stringify(value), 'utf-8');
+  const length = Math.ceil(json.length / 4) * 4;
+  const part = Buffer.alloc(4 + length, 0x20);
+  part.writeUInt32LE(length, 0);
+  json.copy(part, 4);
+  return part;
+}
+
+function vectorNorm(vector: Float32Array): number {
+  let sum = 0;
+  for (let i = 0; i < vector.length; i++) sum += vector[i] * vector[i];
+  return Math.sqrt(sum);
+}
+
+function cosine(a: Float32Array, normA: number, b: Float32Array, normB: number): number {
+  if (normA === 0 || normB === 0) return 0;
+  let dot = 0;
+  for (let i = 0; i < a.length; i++) dot += a[i] * b[i];
+  return dot / (normA * normB);
 }
 
 export interface EmbeddingRefreshReceipt {
@@ -132,7 +163,16 @@ export interface SearchResult {
   exactMatch?: boolean;
   /** Stable diagnostic for agents and benchmark ablations. */
   matchKind?: HybridMatchKind;
+  /** For a text passage: the lines that best match the question */
+  excerpt?: TextChunk;
+  /** For code: further lines of the same file that match the question */
+  moreLines?: TextChunk[];
+  /** For a text passage: other files that hold the very same passage */
+  alsoIn?: string[];
 }
+
+/** Share of a short question's words that a result must hold to count as an answer. */
+const MIN_RELEVANCE = 0.2;
 
 interface GraphTextContext {
   graph: CodebaseGraph;
@@ -289,9 +329,15 @@ const DEFAULT_GRAPH_TEXT_TERMS: Record<GraphTextTerm, boolean> = {
 // EMBEDDING INDEX
 // =============================================================================
 
+/** Whole code files are entries too, but they are not counted as symbols. */
+function isSymbol(symbol: ExternalSymbolDefinition): boolean {
+  return !symbol.words;
+}
+
 export class EmbeddingIndex {
   private entries: IndexedSymbol[] = [];
   private lexicalIndex?: HybridLexicalIndex;
+  private filePicker?: FilePicker;
   private provider: EmbeddingProvider;
   private batchSize: number;
   private useWorkers: boolean;
@@ -359,6 +405,7 @@ export class EmbeddingIndex {
   ): Promise<void> {
     this.entries = [];
     this.lexicalIndex = undefined;
+    this.filePicker = undefined;
     this.startTime = Date.now(); // Reset timer for ETA calculation
 
     const symbols = this.getIndexableSymbols(graph);
@@ -387,7 +434,7 @@ export class EmbeddingIndex {
     onProgress?: (batchNum: number, totalBatches: number, symbolsProcessed: number) => void
   ): Promise<EmbeddingRefreshReceipt> {
     const previousEntries = this.entries;
-    const previousSymbols = previousEntries.length;
+    const previousSymbols = this.size;
     // Exact embedding texts are overwhelmingly unique. Keep the common case as
     // one map value and allocate an array only for a real text collision.
     const reusableByText = new Map<string, IndexedSymbol | IndexedSymbol[]>();
@@ -427,7 +474,7 @@ export class EmbeddingIndex {
             text,
             embedding: reused.embedding,
           };
-          reusedSymbols += 1;
+          if (isSymbol(batchSymbols[index])) reusedSymbols += 1;
         } else {
           pendingTexts.push(text);
           pendingIndexes.push(index);
@@ -443,13 +490,13 @@ export class EmbeddingIndex {
         }
         for (let index = 0; index < embeddings.length; index++) {
           const batchIndex = pendingIndexes[index];
+          if (isSymbol(batchSymbols[batchIndex])) embeddedSymbols += 1;
           batchEntries[batchIndex] = {
             symbol: batchSymbols[batchIndex],
             text: pendingTexts[index],
             embedding: new Float32Array(embeddings[index]),
           };
         }
-        embeddedSymbols += embeddings.length;
       }
 
       nextEntries.push(...(batchEntries as IndexedSymbol[]));
@@ -471,19 +518,19 @@ export class EmbeddingIndex {
       }
     }
 
+    const totalSymbols = symbols.filter(isSymbol).length;
     this.entries = nextEntries;
     this.lexicalIndex = undefined;
+    this.filePicker = undefined;
     return {
       kind: 'EmbeddingRefreshReceipt',
       previousSymbols,
-      totalSymbols: symbols.length,
+      totalSymbols,
       reusedSymbols,
       embeddedSymbols,
       retiredSymbols: Math.max(0, previousSymbols - reusedSymbols),
       reuseRatio:
-        symbols.length === 0
-          ? 1
-          : Math.round((reusedSymbols / symbols.length) * 1_000_000) / 1_000_000,
+        totalSymbols === 0 ? 1 : Math.round((reusedSymbols / totalSymbols) * 1_000_000) / 1_000_000,
       batchCount: totalBatches,
     };
   }
@@ -699,20 +746,27 @@ export class EmbeddingIndex {
    *
    * The pure-vector search() methods remain available for honest ablations.
    */
-  async searchHybrid(query: string, topK = 10): Promise<SearchResult[]> {
-    return this.searchHybridWithFilters(query, topK);
+  async searchHybrid(
+    query: string,
+    topK = 10,
+    options: HybridSearchOptions = {}
+  ): Promise<SearchResult[]> {
+    return this.searchHybridWithFilters(query, topK, undefined, options);
   }
 
   async searchHybridWithFilters(
     query: string,
     topK: number,
-    filters?: { language?: string; type?: string; file?: string }
+    filters?: { language?: string; type?: string; file?: string },
+    options: HybridSearchOptions = {}
   ): Promise<SearchResult[]> {
     if (this.entries.length === 0 || topK <= 0) return [];
 
     const [queryEmbedding] = await this.getEmbeddings([query]);
     const queryVec = new Float32Array(queryEmbedding);
     const lexicalScores = this.getLexicalIndex().score(query);
+    const queryNorm = vectorNorm(queryVec);
+    const passageScore = this.getLexicalIndex().passageScorer(query);
     const scored: Array<{
       idx: number;
       score: number;
@@ -729,7 +783,8 @@ export class EmbeddingIndex {
       if (filters?.type && sym.type !== filters.type) continue;
       if (filters?.file && !sym.filePath.includes(filters.file)) continue;
 
-      const vectorScore = this.cosineSimilarity(queryVec, entry.embedding);
+      entry.norm ??= vectorNorm(entry.embedding);
+      const vectorScore = cosine(queryVec, queryNorm, entry.embedding, entry.norm);
       const lexical = lexicalScores.get(i) ?? {
         score: 0,
         exactMatch: false,
@@ -737,7 +792,12 @@ export class EmbeddingIndex {
       };
       scored.push({
         idx: i,
-        score: fuseHybridScore(vectorScore, lexical.score, lexical.exactMatch),
+        score: fuseHybridScore(
+          vectorScore,
+          lexical.score,
+          lexical.exactMatch,
+          Boolean(sym.text ?? sym.words)
+        ),
         vectorScore,
         lexicalScore: lexical.score,
         exactMatch: lexical.exactMatch,
@@ -745,15 +805,24 @@ export class EmbeddingIndex {
       });
     }
 
+    this.putBestPassageFirst(scored);
     scored.sort((a, b) => {
       if (a.exactMatch !== b.exactMatch) return a.exactMatch ? -1 : 1;
       if (b.score !== a.score) return b.score - a.score;
       return b.vectorScore - a.vectorScore;
     });
 
-    return this.pickDiverseTopResults(scored, topK).map((item) => {
+    const { kept, copies } = this.foldCopies(scored, options.fingerprint);
+    const top = this.pickDiverseTopResults(kept, topK);
+    const shown = options.includeWeak ? top : this.dropWeakResults(query, top);
+    options.onWeak?.(top.length - shown.length);
+    return shown.map((item) => {
       const entry = this.entries[item.idx];
+      const { line, text } = entry.symbol;
+      const alsoIn = copies.get(item.idx);
       return {
+        ...(alsoIn && { alsoIn }),
+        ...(text && { excerpt: excerpt({ line, text }, passageScore) }),
         symbol: entry.symbol,
         score: Math.round(item.score * 10_000) / 10_000,
         file: entry.symbol.filePath,
@@ -771,6 +840,7 @@ export class EmbeddingIndex {
    */
   async addSymbols(symbols: ExternalSymbolDefinition[], graph?: CodebaseGraph): Promise<void> {
     this.lexicalIndex = undefined;
+    this.filePicker = undefined;
     const graphTextContext = this.createGraphTextContext(graph);
     const texts = this.symbolsToTexts(symbols, graphTextContext);
 
@@ -798,11 +868,12 @@ export class EmbeddingIndex {
   removeSymbols(filePath: string): void {
     this.entries = this.entries.filter((e) => e.symbol.filePath !== filePath);
     this.lexicalIndex = undefined;
+    this.filePicker = undefined;
   }
 
   /** Number of indexed symbols */
   get size(): number {
-    return this.entries.length;
+    return this.entries.filter(({ symbol }) => isSymbol(symbol)).length;
   }
 
   // ── Serialization ──────────────────────────────────────────────────────
@@ -825,77 +896,85 @@ export class EmbeddingIndex {
     return JSON.stringify(data);
   }
 
-  /**
-   * Serialize to a compact binary format for efficient disk caching.
-   * Format: [4-byte meta length][JSON metadata][Float32 embeddings buffer]
-   *
-   * For 84K symbols × 1536-dim OpenAI embeddings:
-   *   - JSON serialize: ~1 GB (unusable)
-   *   - Binary serialize: ~520 MB metadata + embeddings (fast to load)
-   */
-  serializeBinary(): Buffer {
-    const dimension = this.entries[0]?.embedding.length ?? 0;
-    const metadata = {
-      version: 2,
-      format: 'binary',
-      model: this.provider.name,
-      dimension,
-      count: this.entries.length,
-      entries: this.entries.map((e) => ({
-        symbol: e.symbol,
-        text: e.text,
-      })),
-    };
-    const metaJson = JSON.stringify(metadata);
-    const unpaddedMetaBuffer = Buffer.from(metaJson, 'utf-8');
-    const metadataPadding = (4 - ((4 + unpaddedMetaBuffer.length) % 4)) % 4;
-    const metaBuffer =
-      metadataPadding === 0
-        ? unpaddedMetaBuffer
-        : Buffer.concat([unpaddedMetaBuffer, Buffer.alloc(metadataPadding, 0x20)]);
-
-    // Allocate the final payload once. The previous three-buffer path kept the
-    // embedding buffer and its Buffer.concat copy live together, adding a full
-    // index-sized memory spike at the cache publication boundary.
-    const totalFloats = this.entries.length * dimension;
-    const output = Buffer.allocUnsafe(4 + metaBuffer.length + totalFloats * 4);
-    output.writeUInt32LE(metaBuffer.length, 0);
-    metaBuffer.copy(output, 4);
-    let offset = 4 + metaBuffer.length;
-    for (const entry of this.entries) {
-      for (let i = 0; i < entry.embedding.length; i++) {
-        output.writeFloatLE(entry.embedding[i], offset);
-        offset += 4;
-      }
-    }
-    return output;
+  /** The whole binary form in one buffer. To save a large index, write `binaryParts()` instead. */
+  serializeBinary(entriesPerChunk?: number): Buffer {
+    return Buffer.concat([...this.binaryParts(entriesPerChunk)]);
   }
 
   /**
-   * Deserialize from binary format.
+   * The compact binary form, piece by piece, so that saving neither needs a
+   * second index-sized buffer nor meets the size limits of a single write
+   * (2 GiB) or a single string (512 MiB).
+   *
+   * Up to `entriesPerChunk` entries (version 2):
+   *   [4-byte length][JSON with entries][floats]
+   * Above that (version 3), so that no JSON text grows with the project:
+   *   [4-byte length][JSON with chunk count] then per chunk [4-byte length][JSON entries], [floats]
+   * Every JSON part is padded with spaces, which keeps the floats 4-byte aligned.
+   */
+  *binaryParts(entriesPerChunk = 50_000): Generator<Buffer> {
+    const dimension = this.entries[0]?.embedding.length ?? 0;
+    const count = this.entries.length;
+    const describe = (entries: IndexedSymbol[]) =>
+      entries.map(({ symbol, text }) => ({ symbol, text }));
+    const header = { format: 'binary', model: this.provider.name, dimension, count };
+
+    if (count <= entriesPerChunk) {
+      yield jsonPart({ version: 2, ...header, entries: describe(this.entries) });
+    } else {
+      yield jsonPart({ version: 3, ...header, chunks: Math.ceil(count / entriesPerChunk) });
+      for (let start = 0; start < count; start += entriesPerChunk) {
+        yield jsonPart(describe(this.entries.slice(start, start + entriesPerChunk)));
+      }
+    }
+
+    const vectorsPerPart = 1024;
+    for (let start = 0; start < count; start += vectorsPerPart) {
+      const group = this.entries.slice(start, start + vectorsPerPart);
+      const floats = new Float32Array(group.length * dimension);
+      group.forEach((entry, i) => floats.set(entry.embedding, i * dimension));
+      yield Buffer.from(floats.buffer);
+    }
+  }
+
+  /**
+   * Deserialize from binary format, version 2 or 3.
    */
   static deserializeBinary(buffer: Buffer, options?: EmbeddingIndexOptions): EmbeddingIndex {
-    const metaLength = buffer.readUInt32LE(0);
-    const metaJson = buffer.subarray(4, 4 + metaLength).toString('utf-8');
-    const metadata = JSON.parse(metaJson);
+    let position = 0;
+    const readJson = () => {
+      const end = position + 4 + buffer.readUInt32LE(position);
+      const value = JSON.parse(buffer.toString('utf-8', position + 4, end));
+      position = end;
+      return value;
+    };
+    const metadata = readJson();
+    const described: Array<{ symbol: ExternalSymbolDefinition; text: string }> =
+      metadata.entries ?? [];
+    for (let chunk = 0; chunk < (metadata.chunks ?? 0); chunk++) {
+      for (const entry of readJson()) described.push(entry);
+    }
+    if (described.length !== metadata.count) {
+      throw new Error(
+        `EmbeddingIndex.deserializeBinary: ${described.length} entries, expected ${metadata.count}. Cache is corrupt.`
+      );
+    }
 
     const index = new EmbeddingIndex(options);
     const dimension = metadata.dimension;
-    const count = metadata.entries.length;
-    const payloadStart = 4 + metaLength;
+    const count = described.length;
 
     // Hand every entry a `.subarray()` view over one contiguous float payload.
-    // Cache writers align the payload, and large readFileSync buffers normally
-    // preserve that alignment, so the common path avoids a second index-sized
-    // allocation. Legacy unaligned caches take one compatibility copy.
+    // Cache writers align the payload, so the common path avoids a second
+    // index-sized allocation. Legacy unaligned caches take one compatibility copy.
     const payloadBytes = count * dimension * 4;
-    const available = buffer.length - payloadStart;
+    const available = buffer.length - position;
     if (available < payloadBytes) {
       throw new Error(
         `EmbeddingIndex.deserializeBinary: payload truncated (need ${payloadBytes} bytes, have ${available}). Cache is corrupt.`
       );
     }
-    const payloadByteOffset = buffer.byteOffset + payloadStart;
+    const payloadByteOffset = buffer.byteOffset + position;
     let allFloats: Float32Array;
     if (payloadByteOffset % Float32Array.BYTES_PER_ELEMENT === 0) {
       allFloats = new Float32Array(buffer.buffer, payloadByteOffset, count * dimension);
@@ -905,15 +984,13 @@ export class EmbeddingIndex {
       allFloats = new Float32Array(aligned);
     }
 
-    index.entries = metadata.entries.map(
-      (e: { symbol: ExternalSymbolDefinition; text: string }, i: number) => ({
-        symbol: e.symbol,
-        text: e.text,
-        // Zero-copy view into the shared contiguous buffer. cosineSimilarity and
-        // serializeBinary only read via [i]/.length, so a subarray view is safe.
-        embedding: allFloats.subarray(i * dimension, (i + 1) * dimension),
-      })
-    );
+    index.entries = described.map(({ symbol, text }, i) => ({
+      symbol,
+      text,
+      // Zero-copy view into the shared contiguous buffer. Searching and saving
+      // only read it, so a subarray view is safe.
+      embedding: allFloats.subarray(i * dimension, (i + 1) * dimension),
+    }));
 
     return index;
   }
@@ -932,6 +1009,39 @@ export class EmbeddingIndex {
     }));
 
     return index;
+  }
+
+  private picker(): FilePicker {
+    return (this.filePicker ??= new FilePicker(this.entries.map(({ symbol }) => symbol)));
+  }
+
+  /** In how many files of the whole project each word stands. */
+  projectWords(): ProjectWords {
+    return this.picker().words();
+  }
+
+  /** The files most worth reading for a question, best first, one result each. */
+  pickFiles(
+    query: string,
+    max: number,
+    filters?: { language?: string; file?: string },
+    fingerprint?: FileFingerprint
+  ): SearchResult[] {
+    return this.picker()
+      .pick(query, max, filters, fingerprint)
+      .map(({ entry, score, alsoIn }) => {
+        const { symbol } = this.entries[entry];
+        const share = Math.round(score * 10_000) / 10_000;
+        return {
+          ...(alsoIn && { alsoIn }),
+          symbol,
+          score: share,
+          file: symbol.filePath,
+          type: symbol.type,
+          lexicalScore: share,
+          matchKind: 'lexical',
+        };
+      });
   }
 
   // ── Private ────────────────────────────────────────────────────────────
@@ -962,10 +1072,10 @@ export class EmbeddingIndex {
 
     const fileNodes: ExternalSymbolDefinition[] = [];
     for (const filePath of graph.getFilePaths()) {
-      if (graph.getSymbolsInFile(filePath).length > 0) continue;
       const file = graph.getFile(filePath);
+      if (!file?.words && graph.getSymbolsInFile(filePath).length > 0) continue;
       const basename = filePath.replace(/\\/g, '/').split('/').pop() ?? filePath;
-      fileNodes.push({
+      const fileNode: ExternalSymbolDefinition = {
         name: basename,
         type: 'file',
         language: file?.language ?? 'plaintext',
@@ -977,7 +1087,13 @@ export class EmbeddingIndex {
         signature: `file ${filePath}`,
         docComment: file?.docComment,
         lineCount: file?.loc,
-      });
+        ...(file?.words && { words: file.words }),
+      };
+      if (file?.textChunks?.length) {
+        for (const { line, text } of file.textChunks) fileNodes.push({ ...fileNode, line, text });
+      } else {
+        fileNodes.push(fileNode);
+      }
     }
 
     return fileNodes.length > 0 ? [...symbols, ...fileNodes] : symbols;
@@ -1014,6 +1130,9 @@ export class EmbeddingIndex {
    * must live in the text channel for NL queries to overlap it.
    */
   private symbolToText(sym: ExternalSymbolDefinition, context?: GraphTextContext): string {
+    // A passage speaks for itself; hints and graph terms would only dilute it.
+    if (sym.text) return `file ${sym.filePath}\n${sym.text}`;
+
     const parts: string[] = [sym.language, sym.type];
 
     if (sym.owner) {
@@ -1052,6 +1171,84 @@ export class EmbeddingIndex {
     return symbols.map((symbol) => this.symbolToText(symbol, context));
   }
 
+  /**
+   * A result list shows one passage per file, so it must be the one whose words
+   * match best. Vector scores alone barely tell passages of one file apart.
+   */
+  private putBestPassageFirst(
+    scored: Array<{ idx: number; score: number; vectorScore: number; lexicalScore: number }>
+  ): void {
+    const bestByFile = new Map<string, (typeof scored)[number]>();
+    const passages = scored.filter((item) => this.entries[item.idx].symbol.text);
+    for (const item of passages) {
+      const { filePath } = this.entries[item.idx].symbol;
+      const best = bestByFile.get(filePath);
+      if (
+        !best ||
+        item.lexicalScore > best.lexicalScore ||
+        (item.lexicalScore === best.lexicalScore && item.vectorScore > best.vectorScore)
+      ) {
+        bestByFile.set(filePath, item);
+      }
+    }
+    for (const item of passages) {
+      const best = bestByFile.get(this.entries[item.idx].symbol.filePath);
+      if (best && best !== item) item.score = Math.min(item.score, best.score - 0.0001);
+    }
+  }
+
+  /**
+   * Vectors always return something, also for a question the project cannot
+   * answer. So: when no result shares enough of the question's words, return
+   * none; otherwise drop weak passages, and code that shares no word at all.
+   * Code gets the lower bar because its names say less than its question does.
+   */
+  private dropWeakResults<T extends { idx: number; exactMatch: boolean }>(
+    query: string,
+    results: T[]
+  ): T[] {
+    const relevance = this.getLexicalIndex().relevanceScorer(query);
+    if (!relevance) return results;
+    const judged = results.map((item) => {
+      const { symbol } = this.entries[item.idx];
+      return {
+        item,
+        isPassage: Boolean(symbol.text),
+        value: item.exactMatch ? 1 : relevance(symbol),
+      };
+    });
+    if (!judged.some(({ value }) => value >= MIN_RELEVANCE)) return [];
+    return judged
+      .filter(({ value, isPassage }) => (isPassage ? value >= MIN_RELEVANCE : value > 0))
+      .map(({ item }) => item);
+  }
+
+  /** The same passage, or code in copies of a file, is one result that names the other files. */
+  private foldCopies<T extends { idx: number }>(
+    ranked: T[],
+    fingerprint?: FileFingerprint
+  ): { kept: T[]; copies: Map<number, string[]> } {
+    const firstByText = new Map<string, number>();
+    const copies = new Map<number, string[]>();
+    const kept = ranked.filter(({ idx }) => {
+      const { text, filePath, type, name, line, column } = this.entries[idx].symbol;
+      const whole = text ? undefined : fingerprint?.(filePath);
+      const same = text || (whole && [whole, type, name, line, column].join('\0'));
+      if (!same) return true;
+      const first = firstByText.get(same);
+      if (first === undefined) {
+        firstByText.set(same, idx);
+        return true;
+      }
+      const others = copies.get(first) ?? [];
+      if (filePath !== this.entries[first].symbol.filePath && !others.includes(filePath)) {
+        copies.set(first, [...others, filePath]);
+      }
+      return false;
+    });
+    return { kept, copies };
+  }
+
   private pickDiverseTopResults<T extends { idx: number; score: number }>(
     scored: T[],
     topK: number
@@ -1071,6 +1268,8 @@ export class EmbeddingIndex {
 
     for (const item of scored) {
       if (selectedIndexes.has(item.idx)) continue;
+      // A code file as a whole adds nothing once something in it is listed.
+      if (this.entries[item.idx].symbol.words) continue;
       selected.push(item);
       if (selected.length >= topK) return selected;
     }
@@ -1302,21 +1501,7 @@ export class EmbeddingIndex {
     return this.provider.getEmbeddings(texts);
   }
 
-  /**
-   * Cosine similarity between two vectors.
-   */
-  private cosineSimilarity(vecA: Float32Array, vecB: Float32Array): number {
-    let dotProduct = 0;
-    let normA = 0;
-    let normB = 0;
-
-    for (let i = 0; i < vecA.length; i++) {
-      dotProduct += vecA[i] * vecB[i];
-      normA += vecA[i] * vecA[i];
-      normB += vecB[i] * vecB[i];
-    }
-
-    if (normA === 0 || normB === 0) return 0;
-    return dotProduct / (Math.sqrt(normA) * Math.sqrt(normB));
+  private cosineSimilarity(a: Float32Array, b: Float32Array): number {
+    return cosine(a, vectorNorm(a), b, vectorNorm(b));
   }
 }

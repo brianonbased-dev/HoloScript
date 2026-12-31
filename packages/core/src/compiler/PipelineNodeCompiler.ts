@@ -5,6 +5,22 @@
  */
 
 import {
+  MAPPING_RUNTIME_JS,
+  MAPPING_RUNTIME_PYTHON,
+  mappingTerms,
+} from '../parser/PipelineMapping';
+import {
+  CONDITION_RUNTIME_JS,
+  CONDITION_RUNTIME_PYTHON,
+  ROUTE_RUNTIME_JS,
+  holdsJs,
+  holdsPython,
+  routingJs,
+  routingPython,
+  sinkRecordsJs,
+  sinkRecordsPython,
+} from '../parser/PipelineConditions';
+import {
   parsePipeline,
   type Pipeline,
   type PipelineFilter,
@@ -13,6 +29,16 @@ import {
   type PipelineSink,
   type PipelineSource,
 } from '../parser/PipelineParser';
+import {
+  howJs,
+  howPython,
+  onError,
+  requestsJs,
+  requestsPython,
+  seconds,
+  sinkJs,
+  sinkPython,
+} from '../parser/PipelineRequests';
 import { checkPipelineServers } from '../parser/PipelineServerPolicy';
 
 export interface PipelineNodeCompilerOptions {
@@ -64,7 +90,7 @@ function emitSource(source: PipelineSource): string {
   switch (source.type) {
     case 'rest':
     case 'stream':
-      return `await fetchJSON(${json(source.endpoint || '')}, { method: ${json(source.method || 'GET')} })`;
+      return `await fetchJSON(request, ${json(source.endpoint || '')}, { method: ${json(source.method || 'GET')} })`;
     case 'filesystem':
       return `await readJSONArray(${json(source.path || '')})`;
     case 'list':
@@ -72,6 +98,13 @@ function emitSource(source: PipelineSource): string {
     default:
       return unsupportedNodeThrow('source', source.type, source.name);
   }
+}
+
+function mappedValue(from: string): string {
+  const terms = mappingTerms(from) ?? [];
+  return terms.length === 1 && 'path' in terms[0]
+    ? `getPathValue(item, ${json(from)})`
+    : `mappedValue(item, ${json(terms)})`;
 }
 
 function emitFieldMappingTransform(t: PipelineTransform): string {
@@ -92,8 +125,7 @@ function emitFieldMappingTransform(t: PipelineTransform): string {
 
   const mapExpr = valueMappings
     .map(
-      (m) =>
-        `${json(m.to)}: applyTransforms(getPathValue(item, ${json(m.from)}), ${json(m.transforms || [])})`
+      (m) => `${json(m.to)}: applyTransforms(${mappedValue(m.from)}, ${json(m.transforms || [])})`
     )
     .join(',\n      ');
 
@@ -107,7 +139,7 @@ function emitTransform(t: PipelineTransform): string {
   }
 
   if (t.type === 'http') {
-    return `data = await Promise.all(data.map(async (item) => ({ ...item, _http: await fetchJSON(${json(t.url || '')}, { method: ${json(t.method || 'GET')} }) })));`;
+    return `data = await Promise.all(data.map(async (item) => ({ ...item, _http: await fetchJSON(request, ${json(t.url || '')}, { method: ${json(t.method || 'GET')} }${howJs({ seconds: seconds(t.timeout) })}) })));`;
   }
 
   if (t.type === 'mcp') {
@@ -122,7 +154,7 @@ function emitTransform(t: PipelineTransform): string {
 }
 
 function emitFilter(f: PipelineFilter): string {
-  return `data = data.filter((item) => evalCondition(item, ${json(f.where)}));`;
+  return `data = data.filter((item) => ${holdsJs('item', f.where)});`;
 }
 
 function emitValidate(v: PipelineValidate): string {
@@ -130,7 +162,7 @@ function emitValidate(v: PipelineValidate): string {
   return `data = data.filter((item) => validateItem(item, ${fields}));`;
 }
 
-function emitSink(sink: PipelineSink): string {
+function emitSink(sink: PipelineSink, pipeline: Pipeline): string {
   switch (sink.type) {
     case 'stdout':
       return `console.log(${json(`[${sink.name}]`)}, data);`;
@@ -138,7 +170,7 @@ function emitSink(sink: PipelineSink): string {
       return `await writeOutput(${json(sink.path || './pipeline-output.jsonl')}, data, ${json(sink.format || 'jsonl')}, ${json(Boolean(sink.append))});`;
     case 'rest':
     case 'webhook':
-      return `await postJSON(${json(sink.endpoint || '')}, data, { method: ${json(sink.method || 'POST')} });`;
+      return `await postJSON(request, ${json(sink.endpoint || '')}, data, { method: ${json(sink.method || 'POST')} }${howJs({ retry: onError(sink, pipeline)?.retry })});`;
     case 'mcp':
       return `console.warn(${json(`[${sink.name}] mcp sink requires host integration: ${sink.server || ''}/${sink.tool || ''}`)});`;
     default:
@@ -150,11 +182,11 @@ function emitPythonSource(source: PipelineSource): string {
   switch (source.type) {
     case 'rest':
     case 'stream':
-      return `datasets[${json(source.name)}] = await fetch_json(${json(source.endpoint || '')}, method=${json(source.method || 'GET')})`;
+      return `datasets[${json(source.name)}] = await fetch_json(${json(source.endpoint || '')}, method=${json(source.method || 'GET')}, ends=ends)`;
     case 'filesystem':
       return `datasets[${json(source.name)}] = await read_json_array(${json(source.path || '')})`;
     case 'list':
-      return `datasets[${json(source.name)}] = ${json(source.items || [])}`;
+      return `datasets[${json(source.name)}] = json.loads(${json(JSON.stringify(source.items || []))})`;
     default:
       return unsupportedPythonRaise('source', source.type, source.name);
   }
@@ -162,14 +194,25 @@ function emitPythonSource(source: PipelineSource): string {
 
 function emitPythonFieldMappingTransform(t: PipelineTransform): string {
   const mappings = t.mappings || [];
-  const mappingLines = mappings
+  const lines = mappings
+    .filter((m) => m.from.endsWith('[]'))
     .map(
       (m) =>
-        `${json(m.to)}: apply_transforms(item.get(${json(m.from)}), ${json(m.transforms || [])}),`
+        `data = [{**item, ${json(m.to)}: apply_transforms(value, ${json(m.transforms || [])})} for item in data for value in unwrap_path_values(item, ${json(m.from)})]`
+    );
+  const mappingLines = mappings
+    .filter((m) => !m.from.endsWith('[]'))
+    .map(
+      (m) =>
+        `${json(m.to)}: apply_transforms(mapped_value(item, json.loads(${json(JSON.stringify(mappingTerms(m.from)))})), ${json(m.transforms || [])}),`
     )
     .join('\n                ');
+  if (!mappingLines) return lines.join('\n    ');
 
-  return `data = [\n        {\n            ${mappingLines}\n        }\n        for item in data\n    ]`;
+  lines.push(
+    `data = [\n        {\n            ${mappingLines}\n        }\n        for item in data\n    ]`
+  );
+  return lines.join('\n    ');
 }
 
 function emitPythonTransform(t: PipelineTransform): string {
@@ -193,7 +236,7 @@ function emitPythonTransform(t: PipelineTransform): string {
 }
 
 function emitPythonFilter(f: PipelineFilter): string {
-  return `data = [item for item in data if eval_condition(item, ${json(f.where)})]`;
+  return `data = [item for item in data if ${holdsPython('item', f.where)}]`;
 }
 
 function emitPythonValidate(v: PipelineValidate): string {
@@ -201,15 +244,20 @@ function emitPythonValidate(v: PipelineValidate): string {
   return `data = [item for item in data if validate_item(item, ${fields})]`;
 }
 
-function emitPythonSink(sink: PipelineSink): string {
+function emitPythonSink(sink: PipelineSink, pipeline: Pipeline): string {
+  const { records, when } = sinkRecordsPython(sink, pipeline);
+  return when + emitPythonSinkOf(sink, pipeline, records);
+}
+
+function emitPythonSinkOf(sink: PipelineSink, pipeline: Pipeline, records: string): string {
   switch (sink.type) {
     case 'stdout':
-      return `print(${json(`[${sink.name}]`)}, data)`;
+      return `print(${json(`[${sink.name}]`)}, ${records})`;
     case 'filesystem':
-      return `await write_output(${json(sink.path || './pipeline-output.jsonl')}, data, ${json(sink.format || 'jsonl')}, ${json(Boolean(sink.append))})`;
+      return `await write_output(${json(sink.path || './pipeline-output.jsonl')}, ${records}, ${json(sink.format || 'jsonl')}, ${sink.append ? 'True' : 'False'})`;
     case 'rest':
     case 'webhook':
-      return `await post_json(${json(sink.endpoint || '')}, data, method=${json(sink.method || 'POST')})`;
+      return `await post_json(${json(sink.endpoint || '')}, ${records}, method=${json(sink.method || 'POST')}, ends=ends${howPython(onError(sink, pipeline)?.retry)})`;
     case 'mcp':
       return `print(${json(`[${sink.name}] mcp sink requires host integration: ${sink.server || ''}/${sink.tool || ''}`)})`;
     default:
@@ -320,7 +368,10 @@ export function compilePipelineToNode(
   const transformBlocks = pipeline.transforms.map((t) => emitTransform(t)).join('\n  ');
   const filterBlocks = pipeline.filters.map((f) => emitFilter(f)).join('\n  ');
   const validateBlocks = pipeline.validates.map((v) => emitValidate(v)).join('\n  ');
-  const sinkBlocks = pipeline.sinks.map((s) => emitSink(s)).join('\n  ');
+  const sinkBlocks = pipeline.sinks
+    .map((s) => sinkJs(s, pipeline, sinkRecordsJs(s, pipeline, 'data', emitSink(s, pipeline))))
+    .join('\n')
+    .replace(/\n/g, '\n  ');
 
   return `/**
  * Generated by HoloScript PipelineNodeCompiler
@@ -399,26 +450,28 @@ function normalizeOutputPath(rawPath, format) {
   return path.join(resolved, format === 'json' ? 'pipeline-output.json' : 'pipeline-output.jsonl');
 }
 
-async function fetchJSON(url, init) {
+${requestsJs(pipeline)}
+
+async function fetchJSON(request, url, init, how) {
   const resolvedUrl = resolveTemplate(url);
   if (!resolvedUrl) return [];
-  const res = await fetch(resolvedUrl, init);
+  const res = await request(resolvedUrl, init, how);
   if (!res.ok) throw new Error(\`Request failed: \${res.status} \${res.statusText}\`);
   const body = await res.json();
   return Array.isArray(body) ? body : [body];
 }
 
-async function postJSON(url, data, init) {
+async function postJSON(request, url, data, init, how) {
   const resolvedUrl = resolveTemplate(url, { data });
   if (!resolvedUrl) {
     console.warn('[PipelineNodeCompiler] skipping empty webhook/rest sink endpoint');
     return;
   }
-  const res = await fetch(resolvedUrl, {
+  const res = await request(resolvedUrl, {
     ...init,
     headers: { 'content-type': 'application/json', ...(init?.headers || {}) },
     body: JSON.stringify(data),
-  });
+  }, how);
   if (!res.ok) throw new Error(\`Request failed: \${res.status} \${res.statusText}\`);
 }
 
@@ -443,34 +496,15 @@ function applyTransforms(value, transforms) {
   return v;
 }
 
-function getPathValue(item, pathExpr) {
-  const cleanPath = String(pathExpr || '').replace(/\\[\\]$/, '');
-  if (!cleanPath) return item;
-  return cleanPath.split('.').reduce((acc, part) => {
-    if (acc == null || typeof acc !== 'object') return undefined;
-    return acc[part];
-  }, item);
-}
+${MAPPING_RUNTIME_JS.trim()}
 
-function unwrapPathValues(item, pathExpr) {
-  const value = getPathValue(item, pathExpr);
-  if (Array.isArray(value)) return value;
-  if (value == null) return [];
-  return [value];
-}
+${CONDITION_RUNTIME_JS.trim()}
 
-function evalCondition(item, condition) {
-  try {
-    const fn = new Function('item', \`with (item) { return (\${condition}); }\`);
-    return Boolean(fn(item));
-  } catch {
-    return false;
-  }
-}
+${ROUTE_RUNTIME_JS.trim()}
 
 function validateItem(item, fields) {
   for (const f of fields) {
-    const val = item[f.field];
+    const val = getPathValue(item, f.field);
     const rules = f.rules || [];
     if (rules.includes('required') && (val === undefined || val === null || val === '')) return false;
     if (rules.includes('integer') && val !== undefined && !Number.isInteger(val)) return false;
@@ -490,7 +524,7 @@ async function writeOutput(rawPath, data, format, append) {
     return;
   }
 
-  const lines = data.map((d) => JSON.stringify(d)).join('\\n') + '\\n';
+  const lines = data.map((d) => JSON.stringify(d) + '\\n').join('');
   if (append) await fs.appendFile(outputPath, lines);
   else await fs.writeFile(outputPath, lines);
 }
@@ -500,6 +534,7 @@ export async function runPipeline() {
   // the operator has not allowed — before the first request or file write.
   announcePipelineIo();
   assertPipelineEnvAllowed();
+  const request = requests();
   const datasets = {};
   ${sourceBlocks}
 
@@ -508,6 +543,7 @@ export async function runPipeline() {
   ${transformBlocks}
   ${filterBlocks}
   ${validateBlocks}
+  ${routingJs(pipeline, 'data')}
   ${sinkBlocks}
 
   return { count: data.length, data };
@@ -535,13 +571,16 @@ export function compilePipelineToPython(
   const transformBlocks = pipeline.transforms.map((t) => emitPythonTransform(t)).join('\n    ');
   const filterBlocks = pipeline.filters.map((f) => emitPythonFilter(f)).join('\n    ');
   const validateBlocks = pipeline.validates.map((v) => emitPythonValidate(v)).join('\n    ');
-  const sinkBlocks = pipeline.sinks.map((s) => emitPythonSink(s)).join('\n    ');
+  const sinkBlocks = pipeline.sinks
+    .map((s) => sinkPython(s, pipeline, emitPythonSink(s, pipeline)))
+    .join('\n')
+    .replace(/\n/g, '\n    ');
 
   const schedulerBlock = pipeline.schedule
     ? `scheduler = AsyncIOScheduler()\n    scheduler.add_job(run_pipeline, trigger=CronTrigger.from_crontab(${json(pipeline.schedule)}))\n    scheduler.start()\n    print(${json(`[${pipeline.name}] scheduled: ${pipeline.schedule}`)})\n\n    try:\n        while True:\n            await asyncio.sleep(3600)\n    except (KeyboardInterrupt, SystemExit):\n        scheduler.shutdown()`
     : 'await run_pipeline()';
 
-  return `"""\nGenerated by HoloScript PipelinePythonCompiler\nSource pipeline: ${pipeline.name}\nOutput module: ${moduleName}\n\nRuntime deps:\n  pip install apscheduler\n"""\n\nimport asyncio\nimport json\nfrom urllib.request import Request, urlopen\nfrom urllib.error import HTTPError, URLError\nfrom apscheduler.schedulers.asyncio import AsyncIOScheduler\nfrom apscheduler.triggers.cron import CronTrigger\n\n\ndef _request_json(url: str, method: str = 'GET', payload=None):\n    if not url:\n        return []\n\n    data = None\n    headers = {'Content-Type': 'application/json'}\n    if payload is not None:\n        data = json.dumps(payload).encode('utf-8')\n\n    req = Request(url, data=data, method=method, headers=headers)\n    try:\n        with urlopen(req, timeout=30) as res:\n            body = res.read().decode('utf-8')\n            parsed = json.loads(body) if body else []\n            return parsed if isinstance(parsed, list) else [parsed]\n    except (HTTPError, URLError, TimeoutError) as err:\n        raise RuntimeError(f'Request failed: {err}')\n\n\nasync def fetch_json(url: str, method: str = 'GET'):\n    return await asyncio.to_thread(_request_json, url, method, None)\n\n\nasync def post_json(url: str, payload, method: str = 'POST'):\n    return await asyncio.to_thread(_request_json, url, method, payload)\n\n\nasync def read_json_array(file_path: str):\n    if not file_path:\n        return []\n\n    def _read():\n        with open(file_path, 'r', encoding='utf-8') as f:\n            parsed = json.load(f)\n            return parsed if isinstance(parsed, list) else [parsed]\n\n    return await asyncio.to_thread(_read)\n\n\ndef apply_transforms(value, transforms):\n    v = value\n    for t in transforms:\n        if t == 'trim()' and isinstance(v, str):\n            v = v.strip()\n        elif t == 'titleCase()' and isinstance(v, str):\n            v = ' '.join(part.capitalize() for part in v.split(' '))\n        elif t.startswith('multiply(') and t.endswith(')') and isinstance(v, (int, float)):\n            try:\n                factor = float(t[len('multiply('):-1])\n            except ValueError:\n                factor = 1.0\n            v = v * factor\n    return v\n\n\ndef eval_condition(item, condition: str):\n    try:\n        return bool(eval(condition, {'__builtins__': {}}, dict(item)))\n    except Exception:\n        return False\n\n\ndef validate_item(item, fields):\n    for f in fields:\n        key = f.get('field')\n        rules = f.get('rules', [])\n        val = item.get(key) if isinstance(item, dict) else None\n\n        if 'required' in rules and (val is None or val == ''):\n            return False\n        if 'integer' in rules and val is not None and not isinstance(val, int):\n            return False\n        if 'string' in rules and val is not None and not isinstance(val, str):\n            return False\n\n    return True\n\n\nasync def write_output(path: str, data, fmt: str, append: bool):\n    if fmt == 'json':\n        text = json.dumps(data, indent=2)\n        mode = 'a' if append else 'w'\n\n        def _write_json():\n            with open(path, mode, encoding='utf-8') as f:\n                f.write(text + ('\\n' if append else ''))\n\n        await asyncio.to_thread(_write_json)\n        return\n\n    lines = ''.join(json.dumps(d) + '\\n' for d in data)\n    mode = 'a' if append else 'w'\n\n    def _write_jsonl():\n        with open(path, mode, encoding='utf-8') as f:\n            f.write(lines)\n\n    await asyncio.to_thread(_write_jsonl)\n\n\nasync def run_pipeline():\n    datasets = {}\n    ${sourceBlocks}\n\n    data = []\n    for records in datasets.values():\n        if isinstance(records, list):\n            data.extend(records)\n        else:\n            data.append(records)\n\n    ${transformBlocks}\n    ${filterBlocks}\n    ${validateBlocks}\n    ${sinkBlocks}\n\n    return {'count': len(data), 'data': data}\n\n\nasync def main():\n    ${schedulerBlock}\n\n\nif __name__ == '__main__':\n    asyncio.run(main())\n`;
+  return `"""\nGenerated by HoloScript PipelinePythonCompiler\nSource pipeline: ${pipeline.name}\nOutput module: ${moduleName}\n\nRuntime deps:\n  pip install apscheduler\n"""\n\nimport asyncio\nimport json\nimport re\nimport sys\nimport time\nfrom http.client import HTTPException\nfrom urllib.error import HTTPError\nfrom urllib.parse import urlsplit\nfrom urllib.request import Request, urlopen\nfrom apscheduler.schedulers.asyncio import AsyncIOScheduler\nfrom apscheduler.triggers.cron import CronTrigger\n\n\n${requestsPython(pipeline)}\n\n\nasync def read_json_array(file_path: str):\n    if not file_path:\n        return []\n\n    def _read():\n        with open(file_path, 'r', encoding='utf-8') as f:\n            parsed = json.load(f)\n            return parsed if isinstance(parsed, list) else [parsed]\n\n    return await asyncio.to_thread(_read)\n\n${MAPPING_RUNTIME_PYTHON}\n\ndef apply_transforms(value, transforms):\n    v = value\n    for t in transforms:\n        if t == 'trim()' and isinstance(v, str):\n            v = v.strip()\n        elif t == 'titleCase()' and isinstance(v, str):\n            v = ' '.join(part.capitalize() for part in v.split(' '))\n        elif t.startswith('multiply(') and t.endswith(')') and isinstance(v, (int, float)):\n            try:\n                factor = float(t[len('multiply('):-1])\n            except ValueError:\n                factor = 1.0\n            v = v * factor\n    return v\n\n\n${CONDITION_RUNTIME_PYTHON.trim()}\n\n\ndef validate_item(item, fields):\n    for f in fields:\n        key = f.get('field')\n        rules = f.get('rules', [])\n        val = get_path_value(item, key)\n\n        if 'required' in rules and (val is None or val == ''):\n            return False\n        if 'integer' in rules and val is not None and not isinstance(val, int):\n            return False\n        if 'string' in rules and val is not None and not isinstance(val, str):\n            return False\n\n    return True\n\n\nasync def write_output(path: str, data, fmt: str, append: bool):\n    if fmt == 'json':\n        text = json.dumps(data, indent=2)\n        mode = 'a' if append else 'w'\n\n        def _write_json():\n            with open(path, mode, encoding='utf-8') as f:\n                f.write(text + ('\\n' if append else ''))\n\n        await asyncio.to_thread(_write_json)\n        return\n\n    lines = ''.join(json.dumps(d) + '\\n' for d in data)\n    mode = 'a' if append else 'w'\n\n    def _write_jsonl():\n        with open(path, mode, encoding='utf-8') as f:\n            f.write(lines)\n\n    await asyncio.to_thread(_write_jsonl)\n\n\nasync def run_pipeline():\n    ends = run_ends()\n    datasets = {}\n    ${sourceBlocks}\n\n    data = []\n    for records in datasets.values():\n        if isinstance(records, list):\n            data.extend(records)\n        else:\n            data.append(records)\n\n    ${transformBlocks}\n    ${filterBlocks}\n    ${validateBlocks}\n    ${routingPython(pipeline)}\n    ${sinkBlocks}\n\n    return {'count': len(data), 'data': data}\n\n\nasync def main():\n    ${schedulerBlock}\n\n\nif __name__ == '__main__':\n    asyncio.run(main())\n`;
 }
 
 /**

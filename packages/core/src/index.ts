@@ -108,3 +108,8 @@ export { TRAIT_UI_AFFORDANCES } from './compiler/identity/derived-trait-ui.gener
  * pixels, thermals or comfort.
  */
 export * from './xr';
+
+/** What a program may run on a list, a text or a number, for every runner to ask. */
+export { ownCall } from './runtime/holo-expression';
+/** `Math.floor`, `Date.now`, `round`: the helpers a program may use by name. */
+export { everyday } from './runtime/everyday';

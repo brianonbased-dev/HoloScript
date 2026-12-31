@@ -554,6 +554,9 @@ importers:
       '@holoscript/sdk':
         specifier: workspace:^
         version: link:../holoscript
+      '@holoscript/std':
+        specifier: workspace:^
+        version: link:../std
       '@holoscript/uaal':
         specifier: workspace:*
         version: link:../uaal
@@ -1065,9 +1068,21 @@ importers:
         specifier: ^2.4.2
         version: 2.4.2
     devDependencies:
+      '@types/pngjs':
+        specifier: ^6.0.5
+        version: 6.0.5
       '@types/prompts':
         specifier: ^2.4.9
         version: 2.4.9
+      playwright:
+        specifier: ^1.58.2
+        version: 1.62.1
+      pngjs:
+        specifier: ^7.0.0
+        version: 7.0.0
+      three:
+        specifier: ^0.182.0
+        version: 0.182.0
       tsup:
         specifier: ^8.0.1
         version: 8.5.1(jiti@1.21.7)(postcss@8.5.28)(tsx@4.23.13)(typescript@5.9.3)(yaml@2.9.0)
@@ -2927,6 +2942,12 @@ importers:
       '@holoscript/snn-webgpu':
         specifier: workspace:*
         version: link:../snn-webgpu
+      '@holoscript/std':
+        specifier: workspace:*
+        version: link:../std
+      '@holoscript/uaal':
+        specifier: workspace:*
+        version: link:../uaal
       '@holoscript/ui':
         specifier: workspace:*
         version: link:../ui
@@ -3549,6 +3570,67 @@ importers:
       tsup:
         specifier: ^8.0.1
         version: 8.5.1(jiti@1.21.7)(postcss@8.5.28)(tsx@4.23.13)(typescript@5.9.3)(yaml@2.9.0)
+      typescript:
+        specifier: ~5.9.3
+        version: 5.9.3
+      vitest:
+        specifier: ^4.1.5
+        version: 4.1.11(@opentelemetry/api@1.9.1)(@types/node@24.13.3)(@vitest/coverage-v8@4.1.11)(@vitest/ui@4.1.11)(jsdom@28.1.0(@noble/hashes@2.2.0))(vite@8.2.2(@types/node@24.13.3)(esbuild@0.28.1)(jiti@1.21.7)(terser@5.51.2)(tsx@4.23.13)(yaml@2.9.0))
+
+  packages/studio-fresh:
+    dependencies:
+      '@holoscript/core':
+        specifier: workspace:*
+        version: link:../core
+      '@holoscript/llm-provider':
+        specifier: workspace:*
+        version: link:../llm-provider
+      '@holoscript/r3f-renderer':
+        specifier: workspace:*
+        version: link:../r3f-renderer
+      '@holoscript/wasm':
+        specifier: workspace:*
+        version: link:../compiler-wasm
+      '@react-three/drei':
+        specifier: ^10.7.7
+        version: 10.7.8(@react-three/fiber@9.7.0(@types/react@19.2.14)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(three@0.182.0))(@types/react@19.2.14)(@types/three@0.170.0)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(three@0.182.0)
+      '@react-three/fiber':
+        specifier: ^9.5.0
+        version: 9.7.0(@types/react@19.2.14)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(three@0.182.0)
+      next:
+        specifier: 16.3.8
+        version: 16.3.8(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.62.1)(@types/node@24.13.3)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+      next-auth:
+        specifier: 4.24.15
+        version: 4.24.15(next@16.3.8(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.62.1)(@types/node@24.13.3)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+      pg:
+        specifier: ^8.13.1
+        version: 8.23.0
+      react:
+        specifier: ^19.2.0
+        version: 19.2.8
+      react-dom:
+        specifier: ^19.2.4
+        version: 19.2.8(react@19.2.8)
+      three:
+        specifier: ^0.182.0
+        version: 0.182.0
+    devDependencies:
+      '@types/node':
+        specifier: ^24.10.1
+        version: 24.13.3
+      '@types/pg':
+        specifier: ^8.11.6
+        version: 8.23.1
+      '@types/react':
+        specifier: 19.2.14
+        version: 19.2.14
+      '@types/three':
+        specifier: ^0.170.0
+        version: 0.170.0
+      tsx:
+        specifier: ^4.21.0
+        version: 4.23.13
       typescript:
         specifier: ~5.9.3
         version: 5.9.3

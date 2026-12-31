@@ -3,10 +3,11 @@
  */
 
 import type { R3FNode } from '@holoscript/core';
+import { traitMapOf } from './traitMap';
 
 /** Resolve splat URL from @gaussian_splat trait or node props. */
 export function resolveGaussianSplatSrc(node: R3FNode): string | null {
-  const trait = node.traits?.get('gaussian_splat') as Record<string, unknown> | undefined;
+  const trait = traitMapOf(node).get('gaussian_splat');
   if (trait) {
     const s = trait.source ?? trait.src ?? trait.url;
     if (typeof s === 'string' && s.length > 0) return s;
@@ -19,7 +20,7 @@ export function resolveGaussianSplatSrc(node: R3FNode): string | null {
 
 /** Resolve @web_surface config from a trait or node props. */
 export function resolveWebSurfaceConfig(node: R3FNode): Record<string, unknown> | null {
-  const trait = node.traits?.get('web_surface') as Record<string, unknown> | undefined;
+  const trait = traitMapOf(node).get('web_surface');
   if (trait) return trait;
   const p = node.props;
   if (p.webSurface && typeof p.webSurface === 'object')

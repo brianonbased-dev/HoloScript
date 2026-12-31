@@ -1,6 +1,7 @@
 /* tslint:disable */
 /* eslint-disable */
 export const memory: WebAssembly.Memory;
+export const compile_hs_project: (a: number, b: number, c: number) => void;
 export const compile_to_kotlin: (a: number, b: number, c: number, d: number, e: number) => void;
 export const compile_to_uaal: (a: number, b: number, c: number) => void;
 export const evaluate_trait_handler: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;

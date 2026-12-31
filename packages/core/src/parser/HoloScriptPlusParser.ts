@@ -10,6 +10,7 @@
  * @version 1.0.0
  */
 
+import { TRAIT_ALIAS_CODE, settleTraitAliases } from '../validation/TraitAliases';
 import type {
   ASTProgram,
   HSPlusDirective,
@@ -21,7 +22,6 @@ import type {
   HSPlusTraitSumDirective,
 } from '../types/AdvancedTypeSystem';
 import type { HSPlusFieldMark, HSPlusNode, HSPlusStructField } from '../types/HoloScriptPlus';
-import type { VRTraitName } from '../types';
 import {
   isCognitiveVerb,
   isBrainKeyword,
@@ -34,7 +34,7 @@ import {
   type FrameDeclaration,
 } from '../traits/FrameDeclarationTrait';
 import { isLocomotionReactionTrigger } from '../traits/locomotion/LocomotionActions';
-import type { ReactionCategory } from '../types/base';
+import type { ReactionCategory, VRTraitName } from '../types/base';
 
 export type {
   ASTProgram,
@@ -343,12 +343,15 @@ interface Token {
   line: number;
   column: number;
   offset: number;
+  /** A number with something after it that would be lost, as in `5 kg`, and where that ends. */
+  refused?: { message: string; suggestion: string; end: number };
 }
 
 // =============================================================================
 // SHARED CONSTANTS
 // =============================================================================
 
+import { lostAfter } from './lostAfterNumber';
 import { VR_TRAITS, LIFECYCLE_HOOKS, STRUCTURAL_DIRECTIVES } from '../constants';
 import { analyzeFunctionRegion, scanHsType } from './hsTypeAnnotation';
 import { checkTypedHsFunction, type RustFunctionDiagnostic } from './hsplusRustTypeCheck';
@@ -961,15 +964,27 @@ class Lexer {
     while (this.isAlpha(this.peek()) || this.peek() === '%') {
       value += this.advance();
     }
+    // A colour goes on: #8b5cf6.
+    if (this.source[this.pos - value.length - 1] === '#') {
+      while (this.isIdentifierPart(this.peek()) && this.peek() !== '-') value += this.advance();
+    }
 
-    const token = {
+    const offset = this.pos - value.length;
+    // A unit that touches its number is kept with it (`30s`), and hex is no unit.
+    const number = /^-?\d+(?:\.\d+)?(?:e[+-]?\d+)?/i.exec(value)?.[0] ?? value;
+    const unit = value.slice(number.length);
+    const at = /^x/i.test(unit) ? offset + number.length : this.pos;
+    const lost = lostAfter(this.source, at, number);
+    return {
       type: 'NUMBER' as TokenType,
       value,
       line: this.line,
       column: startColumn,
-      offset: this.pos - value.length,
+      offset,
+      ...(lost && {
+        refused: { message: lost.message, suggestion: lost.suggestion, end: at + lost.after.length },
+      }),
     };
-    return token;
   }
 
   private readExpression(): Token {
@@ -1565,6 +1580,10 @@ export class HoloScriptPlusParser {
       hasVRTraits: this.hasVRTraits,
       hasControlFlow: this.hasControlFlow,
     } as unknown as ASTProgram;
+
+    for (const { message, hint, loc } of settleTraitAliases(ast)) {
+      this.warnings.push({ severity: 'warning', code: TRAIT_ALIAS_CODE, message, suggestion: hint, line: loc?.line ?? 1, column: loc?.column ?? 1 });
+    }
 
     return {
       success: this.errors.length === 0,
@@ -2751,7 +2770,7 @@ export class HoloScriptPlusParser {
     if (name === 'flee_threshold') {
       let value = 0.25;
       if (this.check('NUMBER')) {
-        value = parseFloat(this.advance().value);
+        value = this.takeNumber();
       }
       return { type: 'flee_threshold', value } as unknown as HSPlusDirective;
     }
@@ -2760,7 +2779,7 @@ export class HoloScriptPlusParser {
     if (name === 'patrol_speed') {
       let value: number | string = 1.0;
       if (this.check('NUMBER')) {
-        value = parseFloat(this.advance().value);
+        value = this.takeNumber();
       } else if (this.check('IDENTIFIER')) {
         value = this.advance().value;
       }
@@ -3530,10 +3549,10 @@ export class HoloScriptPlusParser {
           }
           brain.preferredAbility = { name: abilityName, when };
         } else if (dirName === 'flee_threshold') {
-          brain.fleeThreshold = this.check('NUMBER') ? parseFloat(this.advance().value) : 0.25;
+          brain.fleeThreshold = this.check('NUMBER') ? this.takeNumber() : 0.25;
         } else if (dirName === 'patrol_speed') {
           brain.patrolSpeed = this.check('NUMBER')
-            ? parseFloat(this.advance().value)
+            ? this.takeNumber()
             : this.check('IDENTIFIER')
               ? this.advance().value
               : 1.0;
@@ -4498,8 +4517,7 @@ export class HoloScriptPlusParser {
           this.advance();
           timeSign = -1;
         }
-        const timeTok = this.expect('NUMBER', 'Expected numeric time after key');
-        const time = timeSign * Number(timeTok.value);
+        const time = timeSign * this.expectNumber('Expected numeric time after key');
 
         // `{ <value> }` value block.
         this.expect('LBRACE', 'Expected { value block after key time');
@@ -4784,6 +4802,7 @@ export class HoloScriptPlusParser {
       'page',
       'include',
       'react',
+      'vault',
     ];
 
     while (!this.check('RBRACE') && !this.check('EOF')) {
@@ -5204,8 +5223,7 @@ export class HoloScriptPlusParser {
 
           if (this.check('LPAREN')) {
             this.advance();
-            const intervalToken = this.expect('NUMBER', 'Expected interval');
-            interval = parseFloat(intervalToken.value);
+            interval = this.expectNumber('Expected interval');
             this.expect('RPAREN', 'Expected )');
           }
 
@@ -6300,6 +6318,33 @@ export class HoloScriptPlusParser {
     return this.parsePrimary();
   }
 
+  /** Names what would be lost after a number that was just read, and reads over it. */
+  private refuseNumber(token: Token, { message, suggestion, end }: NonNullable<Token['refused']>): number {
+    this.errors.push(
+      createRichError('HSP001', message, token.line, token.column, {
+        source: this.source,
+        suggestion,
+        severity: 'error',
+      })
+    );
+    while (this.current().type !== 'EOF' && this.current().offset < end) this.advance();
+    return parseFloat(token.value);
+  }
+
+  /** The number here, where only a number can stand: a unit has no meaning there. */
+  private takeNumber(): number {
+    const token = this.advance();
+    if (token.refused) return this.refuseNumber(token, token.refused);
+    const number = /^-?\d+(?:\.\d+)?(?:e[+-]?\d+)?/i.exec(token.value)?.[0] ?? token.value;
+    const lost = lostAfter(token.value, number.length, number);
+    return lost ? this.refuseNumber(token, { ...lost, end: 0 }) : parseFloat(token.value);
+  }
+
+  private expectNumber(message: string): number {
+    if (this.check('NUMBER')) return this.takeNumber();
+    return parseFloat(this.expect('NUMBER', message).value);
+  }
+
   /**
    * Parse a primary value (literal, identifier, parenthesis, etc.)
    */
@@ -6313,6 +6358,7 @@ export class HoloScriptPlusParser {
 
     if (token.type === 'NUMBER') {
       this.advance();
+      if (token.refused) return this.refuseNumber(token, token.refused);
       const match = token.value.match(/^(-?\d+(?:\.\d+)?(?:e[+-]?\d+)?)(.*)?$/i);
       if (match) {
         const num = parseFloat(match[1]);

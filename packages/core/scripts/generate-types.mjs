@@ -671,6 +671,7 @@ export interface HoloComposition extends ASTNode {
   state?: any;
   templates: any[];
   objects: any[];
+  panels?: HoloPanel[];
   spatialGroups: any[];
   lights: any[];
   effects?: any;
@@ -701,6 +702,15 @@ export interface HoloTemplate extends ASTNode {
   type: 'Template';
   name: string;
   properties: any[];
+}
+
+export interface HoloPanel extends ASTNode {
+  type: 'Panel';
+  kind: string;
+  label: string;
+  properties: Array<{ key: string; value: any }>;
+  handlers: HoloEventHandler[];
+  parts: HoloPanel[];
 }
 
 export interface HoloObjectDecl extends ASTNode {
@@ -1070,6 +1080,9 @@ export interface GLTFPipelineOptions {
   embedTextures?: boolean;
   generator?: string;
   copyright?: string;
+  textureData?: Record<string, Uint8Array>;
+  /** The 3D models the scene names, by the name it gives them. */
+  modelData?: Record<string, Uint8Array>;
 }
 
 export interface GLTFExportResult {
@@ -1077,6 +1090,7 @@ export interface GLTFExportResult {
   json?: object;
   buffer?: Uint8Array;
   stats: GLTFExportStats;
+  warnings?: string[];
 }
 
 export interface GLTFExportStats {
@@ -1139,6 +1153,8 @@ export interface USDZPipelineOptions {
   exportMaterials?: boolean;
   defaultMaterial?: string;
   textureData?: Record<string, Uint8Array>;
+  /** The 3D models the scene names, by the name it gives them. */
+  modelData?: Record<string, Uint8Array>;
 }
 
 export interface USDMaterial {
@@ -1197,6 +1213,7 @@ export class USDZPipeline {
   constructor(options?: USDZPipelineOptions);
   generateUSDA(composition: HoloComposition): string;
   generateUSDZ(composition: HoloComposition): Uint8Array;
+  warnings: string[];
 }
 
 export function generateUSDA(composition: HoloComposition, options?: USDZPipelineOptions): string;
@@ -3852,6 +3869,17 @@ export class AndroidCompiler { constructor(options?: any); [key: string]: any; }
 export class AndroidXRCompiler { constructor(options?: any); [key: string]: any; }
 export class IOSCompiler { constructor(options?: any); [key: string]: any; }
 export class WebGPUCompiler { constructor(options?: any); [key: string]: any; }
+export type MeaningTarget = 'webgpu' | 'godot';
+export type MeaningCompilers = Record<MeaningTarget, (scene: any) => string>;
+export interface SameMeaningReport {
+  verdict: 'same' | 'different' | 'refused' | 'unreadable';
+  reasons: string[];
+  differences: Array<{ thing: string; fact: string; shows: [string, string] }>;
+  notRead: Array<{ thing: string; word: string; target: MeaningTarget }>;
+  open: Array<{ thing: string; look: 'colour' | 'roughness' | 'metalness' }>;
+  says: string[];
+}
+export function checkSameMeaning(source: string, compilers?: MeaningCompilers): SameMeaningReport;
 export class WASMCompiler { constructor(options?: any); [key: string]: any; }
 export class DTDLCompiler { constructor(options?: any); [key: string]: any; }
 export class MultiLayerCompiler { constructor(options?: any); [key: string]: any; }
@@ -4755,10 +4783,20 @@ export class HoloScriptRuntime {
   execute(ast: any, context?: any): Promise<any>;
   executeProgram(nodes: ASTNode[], depth?: number): Promise<ExecutionResult[]>;
   getContext(): RuntimeContext;
+  executeHoloProgram(statements: any[], scope?: any): Promise<ExecutionResult[]>;
+  registerFunction(name: string, handler: (args: any[]) => any): void;
   registerTrait(name: string, handler: unknown): void;
+  setKeyLender(lender: KeyLender | null): void;
   startVisualizationServer(port?: number): void;
   reset(): void;
 }
+
+// --- key-loan: what a host gives setKeyLender, so a \`borrow\` can run ---
+export function takesKey<Host extends Function>(host: Host): Host;
+export type LoanEnd = 'finished' | 'returned' | 'failed' | 'revoked';
+export interface KeyLoan { use(operation: string): string; end(how: LoanEnd): void | Promise<void>; }
+export interface KeyLoanRequest { readonly ref: string; readonly operations: readonly string[]; readonly seconds: number; }
+export interface KeyLender { lend(request: KeyLoanRequest): Promise<KeyLoan>; revoke?(ref: string): void | Promise<void>; }
 
 export interface RuntimeContext { [key: string]: any; }
 export interface RuntimeOptions { [key: string]: any; }
@@ -6306,6 +6344,19 @@ export interface SceneIRTsxEmitterOptions {
 
 export function emitSceneIRTsx(root: R3FNode, options?: SceneIRTsxEmitterOptions): string;
 
+export interface SceneWindowTsxOptions {
+  componentName?: string;
+  sourcePath?: string;
+  /** Colour behind the scene: the window composition's environment \`background\`. */
+  background?: string;
+}
+
+/** A live 3D window: camera and lights from the window composition, the scene as a \`scene\` prop. */
+export function emitSceneWindowTsx(windowRoot: R3FNode, options?: SceneWindowTsxOptions): string;
+
+/** The scene as plain data that survives JSON (trait maps become plain objects). */
+export function toPlainSceneIR(root: R3FNode): unknown;
+
 export type PerceptualColorPassSource = 'palette' | 'gradient' | 'color_map';
 export interface PerceptualGradientStop { t: number; color: string; }
 export interface PerceptualColorPassOptions {
@@ -6420,6 +6471,8 @@ export const DialectRegistry: {
   readonly size: number;
 };
 export declare function registerBuiltinDialects(): void;
+/** What a target that cannot make holes leaves out, in a sentence. */
+export declare function lostCuts(composition: any, target: string): string[];
 export declare function absorbFMU(input: any): any;
 export declare function streamWorldTiles(composition: any, options?: any): any;
 export class USDPhysicsCompiler extends CompilerBase { constructor(options?: any); compile(ast: any, token: CompilerToken): any; }
@@ -6625,8 +6678,10 @@ export function filterCompositionForPlatform(composition: any, platform: string)
 export function matchesPlatformConstraint(constraint: any, target: CompilePlatformTarget): boolean;
 export function normalizePlatformName(name: string): string;
 
-export class USDZPipeline { [key: string]: any; }
+export class USDZPipeline { constructor(options?: USDZPipelineOptions); [key: string]: any; }
 export interface USDZPipelineOptions { [key: string]: any; }
+export function modelFile(thing: { properties?: unknown }): string | undefined;
+export function modelFiles(scene: object): string[];
 
 export interface QuantumAtom {
   symbol: string;
@@ -7755,6 +7810,13 @@ export declare const DERIVED_TRAIT_CONFLICTS: string[];
  *  design: editors import this instead of DERIVED_TRAIT_SCHEMAS (~590 KB). A trait absent
  *  here declares no affordances and the editor falls back to its own defaults. */
 export declare const TRAIT_UI_AFFORDANCES: Readonly<Record<string, readonly TraitPropertySchema[]>>;
+/** The host function behind \`xs.push\`, \`name.trim\` or \`n.toFixed\`; undefined for any other name. */
+export declare function ownCall(
+  value: unknown,
+  key: string
+): ((...args: unknown[]) => unknown) | undefined;
+/** \`Math.floor\`, \`Date.now\`, \`round\`: the helper a program may use by that name, or undefined. */
+export declare function everyday(name: string): unknown;
 `;
 
 const finalMainDTS =
@@ -7771,6 +7833,10 @@ const files = [
   { path: path.join(distDir, 'index.d.ts'), content: finalMainDTS },
   { path: path.join(distDir, 'testing.d.ts'), content: testingDTS },
   { path: path.join(distDir, 'parser.d.ts'), content: parserDTS },
+  {
+    path: path.join(distDir, 'parser', 'read.d.ts'),
+    content: "export { parse, parseHolo, parseHoloPartial } from '../parser.js';\n",
+  },
   { path: path.join(distDir, 'runtime.d.ts'), content: runtimeDTS },
   { path: path.join(distDir, 'type-checker.d.ts'), content: typeCheckerDTS },
   { path: path.join(distDir, 'debugger.d.ts'), content: debuggerDTS },
@@ -7804,6 +7870,8 @@ const publicSubpathDeclarationAliases = [
   { name: 'traits/sensor-sampling.d.ts', target: './SensorSamplingTrait.js' },
   { name: 'traits/transaction.d.ts', target: './TransactionTrait.js' },
   { name: 'matter/index.d.ts', target: './StagedMatter.js' },
+  { name: 'compiler/scene-render-helpers.d.ts', target: './SceneRenderHelpers.js' },
+  { name: 'compiler/scene-ir.d.ts', target: './SceneIREntry.js' },
 ];
 
 for (const { name, target } of publicSubpathDeclarationAliases) {
