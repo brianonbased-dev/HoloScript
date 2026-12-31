@@ -1,0 +1,11 @@
+// For docs/proposals/planet.md: planet, latitude, start
+// The Moon by name: no air, so the sky is black at noon, the days burn and the nights freeze.
+composition "Moon" {
+  environment {
+    planet: "moon" //~
+    latitude: 0 //~
+    start: "2027-03-20 12:00" //~
+  }
+  object "Floor" { geometry: "box" scale: [6, 0.1, 6] position: [0, -0.05, 0] material: "stone" }
+  object "Ball" @physics { geometry: "sphere" radius: 0.2 position: [0, 5.2, 0] material: "steel" }
+}
