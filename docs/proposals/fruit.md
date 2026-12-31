@@ -1,6 +1,6 @@
 # Fruit: from the molecules out
 
-Status: **the strawberry, dehydration, the glue, browning, the ripening gas, the strawberry's look, Studio's question and the orange are built and not landed; the rest is a plan**, 2026-12-31. Joseph's words: "keep apple but plan fruit", and then: "the problem with fruit is we are not looking at the molecular level and out". It goes on from [decay](./decay.md), whose apple is on main since 2026-12-31.
+Status: **the strawberry, dehydration, the glue, browning, the ripening gas, the strawberry's look, Studio's question, the orange and fruit beside fruit are built and not landed; the rest is a plan**, 2026-12-31. Joseph's words: "keep apple but plan fruit", and then: "the problem with fruit is we are not looking at the molecular level and out". It goes on from [decay](./decay.md), whose apple is on main since 2026-12-31.
 
 ## The answer in short
 
@@ -135,7 +135,7 @@ The first row set two numbers from two sizes, so those two are no proof. The hou
 
 **Guessed:** how wide the bands are, the colours, the dimples and the segments' walls; when it wrinkles; how much it bounces and weighs; how fast it goes soft by itself (from one study in the cold that gives only its softest and firmest). When it freezes and how fast heat goes through were worked out from how much water and sugar an orange usually has.
 
-**Not in it:** how fast it dries differs between studies by ten times, so an orange with no wax may dry much faster than here. Mould opens the skin, so a mouldy one should shrink and end as a dry husk; here it only sags. Nothing goes from a mouldy one to the next, which blue mould does. Its dust does not fly. Up close its dimples stand a little in rows. A cut side does not dry by itself. A yellow or a green one is asked about, or taken for an apple.
+**Not in it:** how fast it dries differs between studies by ten times, so an orange with no wax may dry much faster than here. Mould opens the skin, so a mouldy one should shrink and end as a dry husk; here it only sags. Its dust does not fly. Up close its dimples stand a little in rows. A cut side does not dry by itself. A yellow or a green one is asked about, or taken for an apple.
 
 ## What a scene would say
 
@@ -293,7 +293,7 @@ How much firmness was left, there and here:
 
 **It hardly shows.** A soft apple keeps its shape, in life as here. What changes is how firm it is, and that a soft one gets a bigger bruise.
 
-**Not in it:** the gas does not reach other fruit. It does not change the colour, make it sweeter, or bring the rot sooner. In life it does all of these.
+**Not in it:** it does not change the colour or make it sweeter. In life it does both. What it does to other fruit is under [fruit beside fruit](#fruit-beside-fruit).
 
 ### Browning, the third step inwards
 
@@ -321,9 +321,35 @@ Built on 2026-12-31 for the apple. It is oxidation: in a sound cell what browns 
 - No core and no seeds inside. The strawberry has no pale inside and no bruises: nothing was measured for it here.
 - At most 4 bruises, the widest. Less than a drop of 1 cm leaves none, since nobody measured that.
 
-The sizes are guesses. Rot that goes from one fruit to the next, step 2 of [decay](./decay.md), is worth more after there are two of them.
+The sizes are guesses. Rot that goes from one fruit to the next, step 2 of [decay](./decay.md), is built as well: see [fruit beside fruit](#fruit-beside-fruit).
 
 Before any of it: the apple has to be ruled on and landed, as it is. It is not taken back for this. It becomes what the inside is held against.
+
+## Fruit beside fruit
+
+Built on 2026-12-31. Joseph: "make mould spread, different fruits when put together rot faster as well". Two things do that, and both are in it. No new word: it goes by what lies where. About 70 lines.
+
+**1. Touch.** When the rot of one has come to the place where two touch, it goes on into the other, there. Two days at 20 °C later it shows.
+
+| Rot                      | Goes to                  | From                                                                                                                                                    |
+| ------------------------ | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Grey mould               | strawberry, apple        | goes from fruit to fruit in stores, in nests (search summaries of three apple guides)                                                                   |
+| Blue mould of oranges    | orange                   | "spreads rapidly in packed containers to infect adjacent fruits" ([review](https://pmc.ncbi.nlm.nih.gov/articles/PMC8904086/))                          |
+| Green mould              | one orange in ten        | for the ones beside it that is "rare" (the same). One in ten is **a guess**                                                                             |
+| Blue mould and firm rot of apples | apple           | that they go over by touch as easily as the others is **a guess**                                                                                       |
+
+Two days is **a guess** too: as long as mould takes in a cut orange, where it has it easier. That an orange never gets an apple's rot, and the other way round, is nearly so in life and always so here.
+
+**2. The gas of a ripe apple.** It goes out into the air, and is thicker the nearer. A ripe apple makes 43 to 200 microlitres in an hour for each kilogram, an unripe one 0.022 to 0.35 ([table](https://pmc.ncbi.nlm.nih.gov/articles/PMC6260721/)); 93 went in. Seven centimetres from its middle, in still air, that comes to 0.23 millionths. How it thins out is worked out, not measured. After 30 cm none is counted, which is **a guess** for the air of a room.
+
+- **Other fruit keeps less long in it.** Of 23 kinds that do not ripen by it, each kept as much shorter for each ten times more gas; on average 1.6 times as long at 0.005 as at 0.1, warm and cold ([abstract](https://eurekamag.com/research/003/168/003168427.php), from a search summary). Oranges are named among them. Here ten strawberries lose half of them after 1.6 days round a ripe apple, and after 3.1 by themselves.
+- **A strawberry may mind it more, or not at all.** In one study it kept 9.6 days at 0.005 and 4.1 at 0.1, at 0 °C. In another the gas did not change how fast rot came, at 0 and 5 °C. (Both from search summaries.) What went in lies between.
+- **Another apple ripens sooner.** It has never less gas in it than there is round it. After 12 days beside a ripe one, 92 % of its firmness is left, and 96 % without.
+- Apples do not rot sooner by each other's gas here: how long they keep was measured among apples.
+
+**What does not follow:** any two kinds side by side. An orange beside a strawberry changes neither, as far as was found. It takes a ripe apple, or a mould both can get. Mouldy oranges make the gas too, and a lot of it; no number was found that could be used, so here they make none.
+
+[Fruit put together](../../examples/fruit/together.holo) shows it, to take and change.
 
 ## How it is known to work
 
@@ -347,7 +373,7 @@ Before any of it: the apple has to be ruled on and landed, as it is. It is not t
 - Four pages with more of them are on sites this session cannot open: two universities, one research store and a preprint site.
 - One fruit is one kind. A Gala and a Granny Smith are both `apple`.
 - One amount for the whole fruit, so its middle and its edge are alike. No pips, juice or peel apart from the flesh.
-- Berries in a heap rot faster, because they touch and are squeezed. Not here.
+- Berries in a heap rot faster, because they touch and are squeezed. Here only by the touch.
 - Bread, leaves, vegetables and meat are no fruit. Some of the code would do for them, and the numbers would not.
-- One ripe fruit makes others ripen when they are shut in together. The gas is counted inside each one now, and does not go from one to another yet.
+- One ripe fruit makes others ripen most when they are shut in together. Here the gas goes through open, still air: a bag, a lid or a wind changes nothing.
 - People cannot add a fruit of their own.

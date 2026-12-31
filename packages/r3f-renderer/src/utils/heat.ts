@@ -33,6 +33,7 @@
 import { Box3, Color, CylinderGeometry, Group, Mesh, Quaternion, Vector3, type MeshPhysicalMaterial, type Object3D } from 'three';
 import { dampOn, driesWith } from './damp';
 import { DEW, lidOver, type Lid } from './lid';
+import { gasNear, passRot, type Fruit } from './neighbours';
 import { beginsAt, bruise, foldedAt, nameOf, ownOf, rotOn, showsRot, soundOf, waitsCut, type Rots, type Rotting } from './rot';
 import { FLAME, highOf, Puffs, STEAM } from './steam';
 import { airAt, blownOn, windsIn, type Wind } from './wind';
@@ -374,6 +375,10 @@ export class Heat {
     // One step does for what only warms and cools. A side heats and cools too fast for that, and so does what boils water.
     const steps = all.some((one) => one.skin || one.boils || isPool(one)) ? Math.min(Math.ceil(time / STEP), 100) : 1;
     const shines = all.flatMap((from) => shinesOn(from, all, touch, air));
+    const fruit = all.filter(({ rot }) => rot);
+    const [side, near] = [touch.filter(({ a, b }) => a.rot && b.rot), fruit.map((one) => gasNear(one as Fruit, fruit as Fruit[]))];
+    fruit.forEach(({ rot }, i) => (rot!.near = near[i]));
+    for (const { a, b } of side) (passRot(a as Fruit, b as Fruit), passRot(b as Fruit, a as Fruit));
     this.winds = windsIn(root);
     const gusts = this.winds.length ? all.flatMap((to) => blownOn(this.winds, to, all).map((gust) => ({ ...gust, to }))) : [];
     for (let i = 0; i < steps; i++) {
@@ -751,6 +756,9 @@ export class Heat {
     if (!surface.customProgramCacheKey().startsWith('rot ')) rot.look = showsRot(surface, rot, 2 * roundOf(whole));
     const { told } = rot.look!;
     const dry = Math.min(rot.dried / (0.4 * rots!.water), 1);
+    // One beside it can have given it another rot since.
+    told.rotFrom.value.copy(rot.from).multiply(rot.wide);
+    told.rotMould.value = rot.mould;
     told.rotSpot.value = rot.spot;
     told.rotFolds.value = folds;
     told.rotBrown.value = rot.brown ?? -1;

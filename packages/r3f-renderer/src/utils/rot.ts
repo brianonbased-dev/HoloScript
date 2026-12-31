@@ -55,6 +55,8 @@ export interface Own {
   way: Vector3;
   /** Which rot it gets, and it is only a look: 0 is firm and brown, 1 blue mould, 2 grey mould, and on an orange 3 green and 4 blue. */
   mould: number;
+  /** From 0 to 1: the less, the sooner it takes over the rot of one it touches. */
+  touched: number;
   /** Where in the pattern its folds and patches are cut from, so that no two have the same. */
   pattern: number;
 }
@@ -70,6 +72,8 @@ export interface Rotting extends Own {
   glue: number;
   /** How brown its open side is, 0 to 1. */
   brown?: number;
+  /** The gas of other fruit round it, in millionths of the air. */
+  near?: number;
   /** Where it was hit, from its middle and in its own numbers, how far round that it is broken in metres, and how brown there. */
   bruises?: { at: Vector3; wide: number; brown: number }[];
 }
@@ -93,6 +97,9 @@ export function drawnFrom(name: string): () => number {
 const GAS = { fresh: 0.05, half: 1, most: 200 };
 /** How fast its glue is cut without any gas, next to with plenty. The little in a fresh one adds as much again. */
 const WITHOUT = 1 / 30;
+
+/** How much gas that one sends out, next to the most. */
+export const gasShare = (gas: number): number => gas / GAS.most;
 
 /** Make gas for `works` seconds at 20 °C. It gives back how strongly the gas pulled meanwhile, 0 to 1. */
 function gasOn(one: Rotting, works: number): number {
@@ -121,9 +128,20 @@ export function ownOf(name: string, { waits, spreads, skin, wrinkles, softens, g
     ...(browns && { browns: from('browns', browns) }),
     way: new Vector3(out * Math.cos(round), height, out * Math.sin(round)),
     mould: moulds.filter((upTo) => kind >= upTo).length, // of a hundred apples lost in store: 62, 27 and 9
+    touched: share('touched'),
     pattern: share('pattern') * 50,
   };
 }
+
+/** Whether that kind of fruit can get that rot. */
+export const gets = (mould: number, { moulds = [0.63, 0.91] }: Rots): boolean => mould <= moulds.length && (moulds[mould] ?? 1) > (moulds[mould - 1] ?? 0);
+
+/**
+ * How many times as fast its waiting goes with that much gas of other fruit round it. Of 23 kinds that do not ripen by
+ * it, each kept as much shorter for each ten times more: on average 1.6 times as long at 0.005 as at 0.1. No more is
+ * counted than at 1, though it was measured to 10. How an apple keeps was measured among apples, so that has it already.
+ */
+export const hurriedBy = (near: number, { gas }: Rots): number => (gas ? 1 : 1 / (1 - 0.288 * Math.log10(Math.min(Math.max(near, 0.005), 1) / 0.005)));
 
 /** How long a cut one waits: not at all, or until what fell in the cut takes hold. One that keeps well holds that off longer too. */
 export const waitsCut = (own: Own, { waits, catches = 0 }: Rots): number => (catches * own.waits) / waits[0];
@@ -139,7 +157,7 @@ export const waitsAt = (degrees: number, { between, freezes }: Rots, own: Own) =
   degrees <= freezes || degrees >= between[2] ? 0 : 2 ** ((degrees - 20) / 10) / own.waits;
 
 /** How fast its own enzymes work at that warmth, next to 20 °C. Warmer than 40 °C is no faster. */
-const worksAt = (degrees: number, { freezes }: Rots, warmer = 2) => (degrees <= freezes ? 0 : warmer ** ((Math.min(degrees, 40) - 20) / 10));
+export const worksAt = (degrees: number, { freezes }: Rots, warmer = 2) => (degrees <= freezes ? 0 : warmer ** ((Math.min(degrees, 40) - 20) / 10));
 
 /** Under whole skin little air gets to it: hours pass before a bruise shows, and a cut side is brown by then. */
 const UNDER_SKIN = 1 / 4;
@@ -168,6 +186,8 @@ export function rotOn(one: Rotting, rots: Rots, time: number, degrees: number, a
   const wet = dryOn(one, rots, time, degrees, air, skin, water - (dissolved * water * needs) / (1 - needs));
   // Enzymes need water that is free as well. That they stop where mould does is a guess.
   const works = worksAt(degrees, rots) * wet;
+  // There is never less in it than round it.
+  if (one.gas) one.gas = Math.max(one.gas, one.near ?? 0);
   const pull = one.starts ? WITHOUT + (1 - WITHOUT) * gasOn(one, works) : 1;
   const leaves = Math.min(one.glue, rots.gas?.leaves ?? 0);
   one.glue = leaves + (one.glue - leaves) * 0.5 ** ((worksAt(degrees, rots, rots.gas?.warmer) * wet * pull) / one.softens);
@@ -176,7 +196,7 @@ export function rotOn(one: Rotting, rots: Rots, time: number, degrees: number, a
     if (one.brown !== undefined) one.brown = browner(one.brown, 1);
     for (const hurt of one.bruises ?? []) hurt.brown = browner(hurt.brown, UNDER_SKIN);
   }
-  const each = waitsAt(degrees, rots, one);
+  const each = waitsAt(degrees, rots, one) * hurriedBy(one.near ?? 0, rots);
   const left = one.waited < 1 ? (each ? Math.max(0, wet - (1 - one.waited) / each) : 0) : wet;
   one.waited = Math.min(1, one.waited + each * wet);
   one.spot += one.spreads * spreadAt(degrees, rots.between) * left;
