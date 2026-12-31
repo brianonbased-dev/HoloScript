@@ -2472,6 +2472,8 @@ export class HoloCompositionParser {
         (template.children ??= []).push(this.parseObject());
       } else if (this.isRepeatStart()) {
         (template.children ??= []).push(...this.parseRepeat());
+      } else if (this.isChannelStart()) {
+        (template.channels ??= []).push(this.parseChannelBlock());
       } else if (this.check('STATE') && this.peek(1).type !== 'COLON') {
         template.state = this.parseState();
       } else if ((this.check('ACTION') && this.peek(1).type !== 'COLON') || this.check('ASYNC')) {
@@ -2733,6 +2735,7 @@ export class HoloCompositionParser {
     const properties: HoloObjectProperty[] = [];
     const children: HoloObjectDecl[] = [];
     const subOrbs: HoloSubOrb[] = [];
+    const channels: HoloChannel[] = [];
     const directives: Array<Record<string, unknown>> = [];
     let state: HoloState | undefined;
     const keptHandlers: HoloEventHandler[] = [];
@@ -2752,6 +2755,8 @@ export class HoloCompositionParser {
         children.push(this.parseObject(nestedType));
       } else if (this.isRepeatStart()) {
         children.push(...this.parseRepeat());
+      } else if (this.isChannelStart()) {
+        channels.push(this.parseChannelBlock());
       } else if (this.check('SUB_ORB')) {
         subOrbs.push(this.parseSubOrb());
       } else if ((this.check('ACTION') && this.peek(1).type !== 'COLON') || this.check('ASYNC')) {
@@ -2979,6 +2984,7 @@ export class HoloCompositionParser {
       directives, // Added directives
       children: children.length > 0 ? children : undefined,
       subOrbs: subOrbs.length > 0 ? subOrbs : undefined,
+      ...(channels.length > 0 ? { channels } : {}),
       ...(keptHandlers.length > 0 ? { keptHandlers } : {}),
       // Byte-precise range — provenance semiring anchor (Absorb A3).
       loc: { start: startLoc, end: endLoc },
@@ -3106,6 +3112,7 @@ export class HoloCompositionParser {
     const objects: HoloObjectDecl[] = [];
     const lights: HoloLight[] = [];
     const groups: HoloSpatialGroup[] = [];
+    const channels: HoloChannel[] = [];
     const body: HoloStatement[] = [];
 
     while (!this.check('RBRACE') && !this.isAtEnd()) {
@@ -3116,6 +3123,8 @@ export class HoloCompositionParser {
         objects.push(this.parseObject());
       } else if (this.isRepeatStart()) {
         objects.push(...this.parseRepeat());
+      } else if (this.isChannelStart()) {
+        channels.push(this.parseChannelBlock());
       } else if (this.check('LIGHT')) {
         lights.push(this.parseLight());
       } else if (this.check('SPATIAL_GROUP')) {
@@ -3181,6 +3190,7 @@ export class HoloCompositionParser {
       objects,
       lights: lights.length > 0 ? lights : undefined,
       groups: groups.length > 0 ? groups : undefined,
+      ...(channels.length > 0 ? { channels } : {}),
       body: body.length > 0 ? body : undefined,
     };
   }
@@ -8733,12 +8743,18 @@ export class HoloCompositionParser {
     return topic;
   }
 
+  /** `channel Name`. In front of `:` or a bracket the word is only a name. */
+  private isChannelStart(): boolean {
+    return this.check('HOLO_CHANNEL') && ['IDENTIFIER', 'STRING'].includes(this.peek(1).type);
+  }
+
   /** Parse `channel Name { from: A to: B capacity: N }` */
   private parseChannelBlock(): HoloChannel {
     const startLoc = this.currentLocation();
     this.advance(); // consume HOLO_CHANNEL
 
-    const name = this.check('IDENTIFIER') ? this.expectIdentifier() : 'unnamed';
+    const named = this.check('IDENTIFIER') || this.check('STRING');
+    const name = named ? this.advance().value : 'unnamed';
     const metadata: Record<string, HoloValue> = {};
     let from: string | undefined;
     let to: string | undefined;
@@ -8746,43 +8762,17 @@ export class HoloCompositionParser {
 
     if (this.check('LBRACE')) {
       this.advance();
-      this.skipNewlines();
+      this.skipBlockMemberSeparators();
       while (!this.check('RBRACE') && !this.isAtEnd()) {
-        this.skipNewlines();
-        if (this.check('RBRACE') || this.check('NEWLINE')) {
-          if (!this.check('RBRACE')) this.advance();
-          continue;
-        }
-        // Accept any token as a property key (keywords like 'from'/'to' may not be IDENTIFIER)
-        const key = this.current().value;
-        this.advance();
+        const key = this.advance().value; // any word: `from` and `to` have tokens of their own
         if (this.check('COLON')) this.advance();
-        if (key === 'from') {
-          from = this.check('STRING')
-            ? this.expectString()
-            : this.check('IDENTIFIER')
-              ? this.expectIdentifier()
-              : undefined;
-        } else if (key === 'to') {
-          to = this.check('STRING')
-            ? this.expectString()
-            : this.check('IDENTIFIER')
-              ? this.expectIdentifier()
-              : undefined;
-        } else if (key === 'capacity') {
-          capacity = this.check('NUMBER') ? Number(this.current().value) : undefined;
-          if (capacity !== undefined) this.advance();
-        } else if (
-          this.check('LBRACE') ||
-          this.check('STRING') ||
-          this.check('NUMBER') ||
-          this.check('IDENTIFIER') ||
-          this.check('LBRACKET')
-        ) {
-          metadata[key] = this.parseValue();
-        }
-        if (this.check('COMMA')) this.advance();
-        this.skipNewlines();
+        else this.error(`A setting of channel "${name}" is written like capacity: 5, but "${key}" has no ":" after it`);
+        const value = this.parseValue();
+        if (key === 'from' && typeof value === 'string') from = value;
+        else if (key === 'to' && typeof value === 'string') to = value;
+        else if (key === 'capacity' && typeof value === 'number') capacity = value;
+        else metadata[key] = value;
+        this.skipBlockMemberSeparators();
       }
       this.expect('RBRACE');
     }
