@@ -38,7 +38,7 @@
  */
 
 import type { FrameDeclarationContract } from '@holoscript/agent-protocol/frame-declaration';
-import type { HSPlusNode } from './TraitTypes';
+import type { HSPlusNode } from '../types/HoloScriptPlus';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
