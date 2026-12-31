@@ -5,7 +5,7 @@
 import { plainLine } from './whatChanged';
 
 /** The fruits Studio knows: each is a material of its own (whatStudioShows.ts). */
-export const FRUITS = ['apple', 'strawberry'];
+export const FRUITS = ['apple', 'strawberry', 'orange'];
 
 type Found = { from: number; to: number; name: string; kind?: string; looks: string };
 /** Notes and texts are stepped over, so that only what the scene does is read. */
@@ -18,10 +18,11 @@ function kindIn(name: string): string | undefined {
   return kinds.length === 1 ? kinds.at(0) : undefined;
 }
 
-/** What a thing looks most like: small and red is a strawberry. The sizes are those of a big strawberry and a small apple. */
+/** What a thing looks most like: small and red is a strawberry, and orange an orange. The sizes are those of a big strawberry and a small apple. */
 function looksLike(said: string): string {
   const [, size, across] = /\b(?:radius\s*:\s*([\d.]+)|(?:scale|size)\s*:\s*\[?\s*([\d.]+))/.exec(said) ?? [];
   const [red, green, blue] = (/\bcolor\s*:\s*"#([\da-f]{6})"/i.exec(said)?.at(1) ?? 'ff0000').match(/../g)!.map((two) => parseInt(two, 16));
+  if (red > 1.35 * green && green > 0.4 * red && blue < 0.6 * green) return 'orange';
   return Number(size ?? Number(across) / 2) < 0.025 && red > 1.5 * Math.max(green, blue) ? 'strawberry' : 'apple';
 }
 

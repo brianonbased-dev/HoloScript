@@ -68,8 +68,13 @@ export interface Rots {
   readonly dissolved: number;
   /** Below this its water is held too fast for mould to live on. Pure water is 1. */
   readonly needs: number;
-  /** The share that gets a firm rot, and the share that gets that or blue mould. The rest get grey. As an apple if left out. */
-  readonly moulds?: readonly [number, number];
+  /**
+   * Which rot each gets: the share that gets the first, then the share that gets that or the next, and so on. What
+   * is left gets the one after. They are: firm, blue mould, grey, and on an orange green and blue. As an apple if left out.
+   */
+  readonly moulds?: readonly number[];
+  /** Seconds at 20 °C until mould that fell in a cut takes hold. If left out a cut one rots at once. */
+  readonly catches?: number;
 }
 
 /** How a solid turns to liquid. */
@@ -385,6 +390,35 @@ const MATERIALS: Record<string, Material> = {
     metalness: 0.0,
     subsurface: 0.4,
   },
+  orange: {
+    name: 'orange',
+    density: 950,
+    restitution: 0.3,
+    friction: 0.5,
+    youngsModulus: 6.9e5,
+    conductivity: 0.57,
+    specificHeat: 3750,
+    // Where each is from, and which are guesses, stands in docs/proposals/fruit.md.
+    rots: {
+      waits: [45 * DAY, 1.25],
+      catches: 2.05 * DAY,
+      spreads: [0.0109 / DAY, 1.15],
+      between: [0, 25, 35],
+      freezes: -1.1,
+      skin: [2.4e-10, 1.6],
+      water: 0.87,
+      wrinkles: [0.07, 1.2],
+      softens: [26 * DAY, 1.5],
+      dissolved: 0.0105,
+      needs: 0.9,
+      moulds: [0, 0, 0, 0.9],
+    },
+    hardness: 0.08,
+    albedo: [0.83, 0.25, 0.01],
+    roughness: 0.45,
+    metalness: 0.0,
+    subsurface: 0.3,
+  },
   // Toward "limbs and body" (D.125) — soft, subsurface-heavy matter for later deformation.
   flesh: {
     name: 'flesh',
@@ -458,6 +492,7 @@ const ALIAS: Record<string, string> = {
   granite: 'stone',
   apple: 'apple',
   strawberry: 'strawberry',
+  orange: 'orange',
   flesh: 'flesh',
   skin: 'flesh',
   meat: 'flesh',

@@ -33,7 +33,7 @@
 import { Box3, Color, CylinderGeometry, Group, Mesh, Quaternion, Vector3, type MeshPhysicalMaterial, type Object3D } from 'three';
 import { dampOn, driesWith } from './damp';
 import { DEW, lidOver, type Lid } from './lid';
-import { beginsAt, bruise, foldedAt, nameOf, ownOf, rotOn, showsRot, soundOf, type Rots, type Rotting } from './rot';
+import { beginsAt, bruise, foldedAt, nameOf, ownOf, rotOn, showsRot, soundOf, waitsCut, type Rots, type Rotting } from './rot';
 import { FLAME, highOf, Puffs, STEAM } from './steam';
 import { airAt, blownOn, windsIn, type Wind } from './wind';
 import { OBB } from 'three/examples/jsm/math/OBB.js';
@@ -683,7 +683,7 @@ export class Heat {
     const name = nameOf(mesh);
     const nth = [...this.things.keys()].filter((other) => other !== mesh && nameOf(other) === name).length;
     const own = ownOf(nth ? `${name} ${nth + 1}` : name, rots!);
-    return { ...own, waited: cut ? 1 : 0, spot: 0, dried: 0, glue: 1, ...(cut && own.browns && { brown: 0 }), from: beginsAt(mesh, own.way, cut), wide: mesh.getWorldScale(new Vector3()) };
+    return { ...own, ...(cut && rots!.catches && { waits: waitsCut(own, rots!) }), waited: cut && !rots!.catches ? 1 : 0, spot: 0, dried: 0, glue: 1, ...(cut && own.browns && { brown: 0 }), from: beginsAt(mesh, own.way, cut), wide: mesh.getWorldScale(new Vector3()) };
   }
 
   /** As it was, or anew when the scene changed what it is. */

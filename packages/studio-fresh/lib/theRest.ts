@@ -7,7 +7,7 @@ import { thingsIn } from './whichOne';
 
 const words = (list: string) => new RegExp(`\\b(?:${list})s?\\b`, 'i');
 /** What stands on something, at home. Of anything else, a table would be an odd question. */
-const STANDS = words('bowl|plate|dish|cup|mug|glass|vase|jar|jug|teapot|kettle|bottle|basket|candle|fruit|apple|strawberry|strawberries|cake|book');
+const STANDS = words('bowl|plate|dish|cup|mug|glass|vase|jar|jug|teapot|kettle|bottle|basket|candle|fruit|apple|oranges|an orange(?=\\s*(?:$|[.,!?]|and\\b|in\\b|with\\b))|strawberry|strawberries|cake|book');
 /** What it could stand on or in. Bare ground is neither a table nor a room. */
 const ROUND_IT = words('table|desk|shelf|shelves|counter|bench|stand|tray|blanket|cloth|stool|chair|room|wall|kitchen|cafe|café|shop|market|restaurant|house|garden|park|meadow|field|beach|forest|picnic|outside|outdoors|space');
 const SAID = /\b(?:only|just|nothing else|by itself|on its own|no (?:table|room|background))\b|\bon (?:an?|the|my|some)\b/i;

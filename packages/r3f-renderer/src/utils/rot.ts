@@ -33,7 +33,8 @@ export interface Rots {
   bruises?: number;
   dissolved: number;
   needs: number;
-  moulds?: readonly [number, number];
+  moulds?: readonly number[];
+  catches?: number;
 }
 
 /** What one has of its own. */
@@ -52,14 +53,14 @@ export interface Own {
   browns?: number;
   /** Which way its spot is from its middle, if it has no cut. */
   way: Vector3;
-  /** Which rot it gets, and it is only a look: 0 is firm and brown, 1 blue mould, 2 grey mould. */
+  /** Which rot it gets, and it is only a look: 0 is firm and brown, 1 blue mould, 2 grey mould, and on an orange 3 green and 4 blue. */
   mould: number;
   /** Where in the pattern its folds and patches are cut from, so that no two have the same. */
   pattern: number;
 }
 
 export interface Rotting extends Own {
-  /** How much of its waiting is over, 0 to 1. A cut one does not wait. */
+  /** How much of its waiting is over, 0 to 1. A cut one does not wait, or not as long. */
   waited: number;
   /** How far the rot has gone from where it began, in metres. */
   spot: number;
@@ -104,7 +105,7 @@ function gasOn(one: Rotting, works: number): number {
   return (most / all) * (1 + Math.log((all + half * few * Math.exp(-grows)) / (all + half * few)) / grows);
 }
 
-export function ownOf(name: string, { waits, spreads, skin, wrinkles, softens, gas, browns, moulds: [firm, blue] = [0.63, 0.91] }: Rots): Own {
+export function ownOf(name: string, { waits, spreads, skin, wrinkles, softens, gas, browns, moulds = [0.63, 0.91] }: Rots): Own {
   // Each thing is drawn from a name of its own, so that one more thing to draw changes none of the others.
   const share = (what: string) => drawnFrom(`${name}/${what}`)();
   // Most are near the middle one, and few are far from it. None is further than two in a hundred are.
@@ -119,10 +120,13 @@ export function ownOf(name: string, { waits, spreads, skin, wrinkles, softens, g
     ...(gas && { starts: from('starts', gas.starts), gas: GAS.fresh }),
     ...(browns && { browns: from('browns', browns) }),
     way: new Vector3(out * Math.cos(round), height, out * Math.sin(round)),
-    mould: kind < firm ? 0 : kind < blue ? 1 : 2, // of a hundred apples lost in store: 62, 27 and 9
+    mould: moulds.filter((upTo) => kind >= upTo).length, // of a hundred apples lost in store: 62, 27 and 9
     pattern: share('pattern') * 50,
   };
 }
+
+/** How long a cut one waits: not at all, or until what fell in the cut takes hold. One that keeps well holds that off longer too. */
+export const waitsCut = (own: Own, { waits, catches = 0 }: Rots): number => (catches * own.waits) / waits[0];
 
 /** How fast its spot spreads when it is that warm, next to its fastest. */
 export function spreadAt(degrees: number, [none, best, stops]: Rots['between']): number {
@@ -275,8 +279,12 @@ float rotFold(vec3 p) {
 float rotOff() { return distance(vRotAt, rotFrom) + (rotNoise(vRotAt / rotAcross * 6.0) - 0.5) * 0.14 * rotAcross * min(1.0, rotSpot / (0.1 * rotAcross)); }
 float rotOpen() { return rotBrown < 0.0 ? 0.0 : step(0.5, vFlesh); }
 float rotBad() { return rotSpot > 0.0 ? smoothstep(-0.01 * rotAcross, 0.012 * rotAcross, rotSpot - rotOff()) : 0.0; }
+/** How far behind the edge of the rot, as a share of how wide the fruit is. */
+float rotBehind() { return (rotSpot - rotOff()) / rotAcross; }
 float rotFur() {
   if (rotMould < 0.5) return 0.0;
+  // On an orange it leaves nothing bare.
+  if (rotMould > 2.5) return smoothstep(0.1, 0.16, rotBehind() + 0.04 * rotNoise(vRotAt / rotAcross * 40.0));
   float old = smoothstep(0.1, 0.45, (rotSpot - rotOff()) / rotAcross);
   return old * smoothstep(0.5, 0.62, rotNoise(vRotAt / rotAcross * 7.0 + 54.0) + 0.12 * rotNoise(vRotAt / rotAcross * 60.0) + 0.1 * old);
 }
@@ -300,11 +308,17 @@ const COLOUR = /* glsl */ `
   vec3 aged = rotMould < 0.5 ? vec3(0.109, 0.036, 0.01) : rotMould < 1.5 ? vec3(0.25, 0.096, 0.026) : vec3(0.176, 0.084, 0.036);
   vec3 brown = mix(fresh, aged, old);
   if (rotMould < 0.5) brown *= 1.0 - 0.3 * smoothstep(0.0, 0.15, old) * (1.0 - smoothstep(0.3, 0.8, old)) * (0.5 + 0.5 * cos(rotOff() / rotAcross * 60.0));
+  // An orange's peel goes soft and wet, and keeps some of its colour.
+  if (rotMould > 2.5) brown = mix(diffuseColor.rgb * 0.75, vec3(0.42, 0.17, 0.03), 0.5);
   brown = mix(brown, vec3(0.035, 0.013, 0.006), 0.8 * rotDry * old);
   diffuseColor.rgb = mix(diffuseColor.rgb, brown, bad * 0.96);
   // Mould comes white, and turns blue-green or grey.
   float speck = 0.75 + 0.5 * rotNoise(vRotAt / rotAcross * 90.0);
   vec3 fur = mix(vec3(0.72, 0.72, 0.64), rotMould < 1.5 ? vec3(0.17, 0.28, 0.23) : vec3(0.27, 0.24, 0.19), smoothstep(0.35, 0.8, old));
+  // On an orange a wide white band and then green dust, or a narrow one and then blue.
+  if (rotMould > 2.5) fur = rotMould < 3.5
+    ? mix(vec3(0.8, 0.79, 0.71), vec3(0.17, 0.215, 0.075), smoothstep(0.36, 0.5, rotBehind() + 0.1 * rotNoise(vRotAt / rotAcross * 12.0)))
+    : mix(vec3(0.8, 0.79, 0.71), vec3(0.13, 0.23, 0.26), smoothstep(0.2, 0.28, rotBehind() + 0.05 * rotNoise(vRotAt / rotAcross * 12.0)));
   diffuseColor.rgb = mix(diffuseColor.rgb, fur * speck, rotFur() * 0.92);
   diffuseColor.rgb *= 1.0 - 0.5 * rotFolds * (1.0 - fold);
 }
