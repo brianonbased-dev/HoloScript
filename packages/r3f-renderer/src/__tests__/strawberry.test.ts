@@ -54,7 +54,7 @@ it('a spot spreads as was measured on strawberries', () => {
 
 it('one that lies open loses as much weight as was seen. No number was set by this', () => {
   const lost = (days: number) => {
-    const one: Rotting = { ...ownOf('Berry', rots), skin: rots.skin[0], waited: 0, spot: 0, dried: 0 };
+    const one: Rotting = { ...ownOf('Berry', rots), skin: rots.skin[0], waited: 0, spot: 0, dried: 0, glue: 1 };
     rotOn(one, rots, days * DAY, 20, { temperature: 20, humidity: 90 }, SKIN);
     return one.dried;
   };

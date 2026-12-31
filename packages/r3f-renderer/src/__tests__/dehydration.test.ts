@@ -14,7 +14,7 @@ function madeOf(name: string): { rots: Rots; density: number } {
 }
 const [APPLE, BERRY] = [madeOf('apple'), madeOf('strawberry')];
 const kinds: [string, typeof APPLE, number][] = [['apple', APPLE, 0.04], ['strawberry', BERRY, 0.015]];
-const middle = ({ rots }: typeof APPLE): Rotting => ({ ...ownOf('One', rots), waits: rots.waits[0], spreads: rots.spreads[0], skin: rots.skin[0], waited: 0, spot: 0, dried: 0 });
+const middle = ({ rots }: typeof APPLE): Rotting => ({ ...ownOf('One', rots), waits: rots.waits[0], spreads: rots.spreads[0], skin: rots.skin[0], waited: 0, spot: 0, dried: 0, glue: 1 });
 /** One in the middle of its kind, after so many days in that air. */
 function after(made: typeof APPLE, radius: number, days: number, temperature: number, humidity: number, one = middle(made), steps = 1): Rotting {
   for (let i = 0; i < steps; i++) rotOn(one, made.rots, (days * DAY) / steps, temperature, { temperature, humidity }, 3 / (radius * made.density));
