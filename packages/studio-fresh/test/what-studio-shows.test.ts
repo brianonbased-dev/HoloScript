@@ -472,20 +472,22 @@ describe('being warm', () => {
   });
   it.each([
     ['temperature: 5 clock: 60', []],
+    ['humidity: 40', []],
     ['clock: "fast"', ['the clock "fast"']],
     ['stays_at: true', ['the setting "stays at"']],
   ])('environment { %s }', (words, said) => {
     expect(notShown(scene(`environment { ${words} }\n${ball()}`))).toEqual(said);
   });
   it('the renderer takes them, from a scene as Studio reads it', () => {
-    const read = readScene(scene(`environment { skybox: "day" temperature: 5 clock: 60 }\n${ball('material: "copper" temperature: 400 stays_at: true')}`));
+    const read = readScene(scene(`environment { skybox: "day" temperature: 5 humidity: 30 clock: 60 }\n${ball('material: "copper" temperature: 400 stays_at: true')}`));
     const nodes = (read.ok ? (read.scene as unknown as { children: { id?: string; type: string; props: Record<string, unknown> }[] }) : { children: [] }).children;
-    expect(airOf(nodes.find(({ type }) => type === 'Environment')!.props)).toEqual({ temperature: 5, clock: 60 });
+    expect(airOf(nodes.find(({ type }) => type === 'Environment')!.props)).toEqual({ temperature: 5, clock: 60, humidity: 30, asked: true });
     expect(warmthOf(nodes.find(({ id }) => id === 'Ball')!.props)).toMatchObject({ temperature: 400, stays: true, conductivity: 385 });
   });
   it('the house AI is told, and told what does not happen', () => {
     expect(studioGuide()).toMatch(/only if the request is about heat: temperature: 400/);
     expect(studioGuide()).toMatch(/Ice at 0, gold and copper melt.*"water" boils away at 100 and steams.*Wood above 350 burns.*Nothing else melts, boils or burns/);
+    expect(studioGuide()).toMatch(/humidity: 80 is how damp it is in percent \(50 if not said.*puddle.*ice melts sooner in damp air/);
   });
 });
 

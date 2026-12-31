@@ -12,7 +12,7 @@
  * know about it. The first copy is where the text puts it. "The middle" is the middle of whatever
  * the block is written in. Pure: the objects it is given are left alone.
  */
-import type { HoloObjectDecl, HoloObjectProperty, HoloValue } from './HoloCompositionTypes';
+import type { HoloComposition, HoloObjectDecl, HoloObjectProperty, HoloValue } from './HoloCompositionTypes';
 
 type Three = [number, number, number];
 export interface Repeat {
@@ -92,6 +92,10 @@ export function leansOn({ name, template, properties, loc }: HoloObjectDecl, { c
   return words.filter((word) => !properties.some(({ key }) => key === word)).map((word) => ({ name, template, word, loc: loc?.start }));
 }
 
+/** What a thing in a copy is called where it is written, if that may be a part of a template. The template may come later. */
+const WRITTEN = Symbol('written');
+type Copied = HoloObjectDecl & { [WRITTEN]?: string };
+
 /** Every object in this one, itself first. */
 function* everyObject(object: HoloObjectDecl): Generator<HoloObjectDecl> {
   yield object;
@@ -103,14 +107,57 @@ export function howMany(objects: readonly HoloObjectDecl[]): number {
   return objects.reduce((sum, object) => sum + [...everyObject(object)].length, 0);
 }
 
+/** `name` in what this says, wherever it names another thing. */
+function renamed(value: HoloValue, called: (name: string) => string | undefined): HoloValue {
+  if (typeof value === 'string') return called(value) ?? value;
+  return Array.isArray(value) ? (value.map((one) => renamed(one as HoloValue, called)) as HoloValue) : value;
+}
+
+/**
+ * What a copy changes in a part of its template is called what that part is called, or it would not be found:
+ * the "Trunk" of "Cow 2" is "Trunk", as it is when each cow is typed out. For a whole text, once it is read.
+ */
+export function nameKeptParts(ast: HoloComposition): void {
+  const templates = new Map((ast.templates ?? []).map((one) => [one.name, one]));
+  const all: Copied[] = [];
+  JSON.stringify(ast, (_key, value) => (value?.type === 'Object' && all.push(value), value));
+  /** Gives the parts their names back, and says which those were. */
+  const keep = (object: Copied, parts: readonly HoloObjectDecl[], back: Map<string, string>) => {
+    for (const child of (object.children ?? []) as Copied[]) {
+      const written = child[WRITTEN] ?? child.name;
+      const part = parts.find(({ name }) => name === written);
+      if (!part) continue;
+      if (written !== child.name) back.set(child.name, written);
+      child.name = written;
+      keep(child, [...(templates.get(part.template ?? '')?.children ?? []), ...(part.children ?? [])], back);
+    }
+  };
+  /** What stands on or next to such a part follows it, unless something here is still called that. */
+  const follow = (among: readonly HoloObjectDecl[], back: Map<string, string>) => {
+    if (!back.size) return;
+    const names = new Set(among.map(({ name }) => name));
+    for (const one of among) one.properties = one.properties.map((p) => (BY_NAME.has(p.key) ? { ...p, value: renamed(p.value, (name) => (names.has(name) ? undefined : back.get(name))) } : p));
+  };
+  const every = new Map<string, string>();
+  for (const object of all) {
+    const template = templates.get(object.template ?? '');
+    if (!template) continue;
+    const back = new Map<string, string>();
+    keep(object, template.children ?? [], back);
+    follow([...everyObject(object)], back);
+    for (const [now, written] of back) every.set(now, written);
+  }
+  follow(all, every);
+  for (const one of all) delete one[WRITTEN];
+}
+
 /** The copies, first to last. The name of each ends in its number: "Step 1", "Step 2". */
 export function repeatObjects(objects: readonly HoloObjectDecl[], repeat: Repeat): HoloObjectDecl[] {
   const names = new Set(objects.flatMap((object) => [...everyObject(object)].map(({ name }) => name)));
   return Array.from({ length: repeat.count }, (_, times) => {
     const called = (name: string) => `${name} ${times + 1}`;
-    const follow = (value: HoloValue): HoloValue =>
-      typeof value === 'string' ? (names.has(value) ? called(value) : value) : Array.isArray(value) ? value.map((one) => follow(one as HoloValue)) as HoloValue : value;
-    const copy = (object: HoloObjectDecl, outermost: boolean): HoloObjectDecl => {
+    const follow = (value: HoloValue) => renamed(value, (name) => (names.has(name) ? called(name) : undefined));
+    const copy = (object: Copied, outermost: boolean, made: boolean): HoloObjectDecl => {
       const own = (key: string) => object.properties.filter((p) => p.key === key && p.value !== true).pop();
       const place = asThree(own('position')?.value) ?? [0, 0, 0];
       const turn = asThree(own('rotation')?.value) ?? [0, 0, 0];
@@ -127,13 +174,15 @@ export function repeatObjects(objects: readonly HoloObjectDecl[], repeat: Repeat
         set('position', to, to.some(Boolean) && !object.properties.some(({ key }) => BY_NAME.has(key)));
         set('rotation', round, round.some(Boolean));
       }
+      const madeFrom = made || !!object.template;
       return {
         ...object,
+        ...(made && { [WRITTEN]: object[WRITTEN] ?? object.name }),
         name: called(object.name),
         properties: next,
-        ...(object.children ? { children: object.children.map((child) => copy(child, false)) } : {}),
+        ...(object.children ? { children: object.children.map((child) => copy(child, false, madeFrom)) } : {}),
       };
     };
-    return objects.map((object) => copy(object, true));
+    return objects.map((object) => copy(object, true, false));
   }).flat();
 }

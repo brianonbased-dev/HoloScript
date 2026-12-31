@@ -3420,15 +3420,16 @@ export class SceneIRCompiler {
     }
 
     // Shadows for the whole scene. Kept on the Environment node, for the renderer to follow.
-    const kept: { shadows?: boolean; temperature?: number; clock?: number } =
+    const kept: { shadows?: boolean; temperature?: number; humidity?: number; clock?: number } =
       typeof envProps.shadows === 'boolean'
         ? { shadows: envProps.shadows }
         : SHADOW_STYLES.has(envProps.shadows)
           ? { shadows: true }
           : {};
 
-    // How warm the air is, and how fast heat goes in this scene (r3f-renderer's heat.ts).
+    // How warm and how damp the air is, and how fast heat goes in this scene (r3f-renderer's heat.ts).
     if (typeof envProps.temperature === 'number') kept.temperature = envProps.temperature;
+    if (typeof envProps.humidity === 'number') kept.humidity = envProps.humidity;
     if (typeof envProps.clock === 'number') kept.clock = envProps.clock;
 
     // Environment preset (skybox or preset name)

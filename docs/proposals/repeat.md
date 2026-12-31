@@ -38,6 +38,8 @@ follows it. CAD programs do the same: Onshape's circular pattern asks for a coun
 - The first copy is where the text puts it. "The middle" is the middle of whatever the block is written in.
 - Each copy's name ends in its number: "Tread 1", "Tread 2". In a repeat inside a repeat, the inner number comes first.
 - `on_top_of` and `next_to` inside the block follow their own copy.
+- A part of a template that is changed inside the block keeps its name, so it is changed in every copy: the "Trunk" of "Cow 2" is "Trunk".
+  What is added gets the number. When the template is in another file, the reader cannot tell, and all get the number.
 - It holds objects and more repeats. Anything else is a mistake, named with its line.
 - A whole number from 1 to 1,000, and at most 5,000 things made by repeats in one text, because a text can come from a stranger.
 - A place or a turn that only the thing's template says is a mistake, named with its line: the thing says its own.

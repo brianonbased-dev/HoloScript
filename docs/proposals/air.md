@@ -1,6 +1,6 @@
 # Moving air: a blow dryer, a breath, and a lid on the pot
 
-Status: **wind is built up to its spinning, and waits for a review; the lid is built (Part B); the breath is a plan**, 2026-12-30. Asked for by Joseph: a blow dryer that melts an ice cube and spins it, a person who blows the steam off a pot, and a lid on the pot. It is also the ground that burning, drying and decay will stand on.
+Status: **wind is in up to its spinning (#853, #854), and so is the lid (#856); the breath is a plan**, 2026-12-30. Asked for by Joseph: a blow dryer that melts an ice cube and spins it, a person who blows the steam off a pot, and a lid on the pot. It is also the ground that burning, drying and decay will stand on.
 
 In a scene today the air is still and dry, and it has one temperature ([heat](./heat.md)). All three ideas need the same thing: air that goes somewhere and carries something. So this is one piece of work in two parts, and not three effects.
 
@@ -57,9 +57,9 @@ No new word here either: a lid is a thing that lies on the pot (`on_top_of: "Pot
 - **The lid touches the pot with its rim only**, measured in the same directions. By their boxes it would have been with all of its width, ten times as much.
 - **It keeps in what it can cool away, and no more.** In a 16 cm steel pot, 100 minutes on a low fire took 6 % of the water without a lid and 2 % with one; on a high fire 60 % and 58 %. A lid matters when it simmers.
 - **Water that boils is worked out in steps of at most 10 seconds now.** At `clock: 3000` an open pot lost 38 % where it should lose 60 %.
-- **Not in:** rattling; water dries only by boiling, so below 100 °C a lid keeps nothing in; the pool that ice leaves takes no lid; a lid gives heat to the air from below as well as from its top, so it turns back somewhat more than it should.
+- **Not in:** rattling; the pool that ice leaves takes no lid; a lid gives heat to the air from below as well as from its top, so it turns back somewhat more than it should.
 
-**What to expect.** It boils only a little sooner: in one test about 12 minutes with a lid and 13¼ without, for 4 quarts ([America's Test Kitchen](https://www.americastestkitchen.com/how-tos/6437-boiling-water-faster-in-a-covered-pot)). What a lid mostly does is keep the water in. No test that weighed the water was found. The small gain comes largely from drying below 100 °C, which a scene does not have, so **here a lid would not make a pot boil sooner until `humidity` is in**.
+**What to expect.** It boils only a little sooner: in one test about 12 minutes with a lid and 13¼ without, for 4 quarts ([America's Test Kitchen](https://www.americastestkitchen.com/how-tos/6437-boiling-water-faster-in-a-covered-pot)). What a lid mostly does is keep the water in. No test that weighed the water was found. The small gain comes largely from drying below 100 °C, and with [`humidity`](./humidity.md) it is there: 12 minutes with a lid and 12.7 without.
 
 **It has worked when** a covered pot still has water long after an open one is dry; the water that is left and the steam that got out add up to what was there; and taking the lid off lets the steam rise at once.
 
