@@ -1,6 +1,6 @@
 # Fruit: from the molecules out
 
-Status: **the strawberry, dehydration, the glue, browning, the ripening gas and the strawberry's look are built and not landed; the rest is a plan**, 2026-12-31. Joseph's words: "keep apple but plan fruit", and then: "the problem with fruit is we are not looking at the molecular level and out". It goes on from [decay](./decay.md), whose apple is on main since 2026-12-31.
+Status: **the strawberry, dehydration, the glue, browning, the ripening gas the strawberry's look and Studio's question are built and not landed; the rest is a plan**, 2026-12-31. Joseph's words: "keep apple but plan fruit", and then: "the problem with fruit is we are not looking at the molecular level and out". It goes on from [decay](./decay.md), whose apple is on main since 2026-12-31.
 
 ## The answer in short
 
@@ -130,7 +130,15 @@ The apple and the strawberry work, on the branch they were built on. It is as it
 
 Today `material: "fruit"` gives plastic, and Studio says on the page that it does not show that material.
 
-**In this plan it gets a better answer.** Studio says: "Which fruit? I know apple and strawberry." That is [look first, ask last](./ask-first.md): if the thing is called "Strawberry", it is not asked. A thing called "Fruit" is.
+**In Studio it gets a better answer.** Studio says: "Which fruit is “Snack”? Studio knows apple and strawberry." That is [look first, ask last](./ask-first.md): if the thing is called "Strawberry", or is in or made from one that is, it is not asked. A thing called "Fruit" is. It is one question for all of them, with a button for each fruit, and "Studio picks" when there are more than one: small and red becomes a strawberry, anything else an apple. "A variety of fruit" is not asked about; Studio picks. Built on 2026-12-31.
+
+### The bar: "I want a variety of fruit in a clear glass bowl"
+
+Joseph set it on 2026-12-31. If there is no table and no room, Studio asks. It makes the bowl first, and then says: "Do you want a table, or a whole room as well? You can also type how the rest should look." The buttons are "A table", "A whole room" and "Just this". It is not asked when the words say what is round it, or say "only", nor of things that no one keeps on a table. [The bowl](../../examples/fruit/bowl.holo) is there to take and change, and the house AI is told how to make one.
+
+This and the question about fruit are about 110 lines, in Studio only.
+
+**Not in it:** the real house AI was not tried; a stand-in played its part. Only English, and only a list of words for places and for what stands on a table. A template used by both an apple and a strawberry gets one answer. Fruit made by one `repeat` is all one kind. `material: "glass"` by itself is still tinted purple when it is given no colour, and does not show what is behind it well: the bowl says its own look.
 
 Not chosen, and why:
 
@@ -158,7 +166,7 @@ Joseph, 2026-12-31: first the strawberry to the stage the apple reached, then sm
 2. **Dehydration, for both.** The first step inwards: the water in the cells. See below. Built: 34 lines.
 3. **The glue**, so that they go soft. See below. Built: about 30 lines.
 4. **Leaking**, so that a cut or bruised one browns. See below. Built for the apple: about 80 lines, a third of them its look.
-5. **Studio asks "which fruit?"** About 20 lines, and no new word.
+5. **Studio asks "which fruit?"**, and whether a table or a room should come with it. No new word. Built, see above.
 6. **Orange.** The mould that waits.
 7. **Banana.** Starch to sugar, its peel, and a shape that is not a ball. About 80 lines.
 

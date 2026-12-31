@@ -42,6 +42,8 @@ import { record, type NewChange } from './helpers';
 import { afterwards, planFor, type Last, type Offer } from './askFirst';
 import { useHelpers } from './useHelpers';
 import { plainLine } from './whatChanged';
+import { MSG_REST, theRest } from './theRest';
+import { allFruit, whichFruit } from './whichFruit';
 import { thingsIn } from './whichOne';
 import { useWalk } from './useWalk';
 import { STARTER_CODE, STARTER_SCENE } from './starterWorkspace';
@@ -95,9 +97,11 @@ export function failureFor(httpStatus: number, said: string): { status: BuildSta
 export type BuildOutcome = { status: BuildStatus; message: string; code: string; scene: unknown };
 
 /** The sentence naming what the window will not show. A list Studio cannot read is said too, not skipped. */
-function saidMissing(missing: unknown): string {
+function saidMissing({ missing, code }: { missing?: unknown; code?: unknown }): string {
   if (missing === undefined) return '';
-  if (Array.isArray(missing) && missing.every((item) => typeof item === 'string')) return notShownNote(missing);
+  // Fruit that Studio asks about is not told as missing as well.
+  const asks = typeof code === 'string' && whichFruit(code).offers.length > 0;
+  if (Array.isArray(missing) && missing.every((item) => typeof item === 'string')) return notShownNote(missing.filter((item) => !asks || item !== 'the material "fruit"'));
   return ' Some of it may not show.';
 }
 
@@ -109,7 +113,7 @@ export function noteIn(message: string): string {
 /** What the server's answer means on screen: a built scene only with both its text and its data. */
 export function outcomeOf(ok: boolean, httpStatus: number, body: { code?: unknown; scene?: unknown; missing?: unknown; message?: unknown }): BuildOutcome {
   if (ok && typeof body.code === 'string' && body.code.trim() && isSceneData(body.scene)) {
-    return { status: 'built', message: MSG_BUILT + saidMissing(body.missing), code: body.code, scene: body.scene };
+    return { status: 'built', message: MSG_BUILT + saidMissing(body), code: body.code, scene: body.scene };
   }
   const said = !ok && typeof body.message === 'string' && body.message ? body.message : '';
   return { ...failureFor(ok ? 500 : httpStatus, said), code: '', scene: null };
@@ -128,7 +132,7 @@ export function changeOutcomeOf(
   scene: unknown
 ): BuildOutcome {
   if (ok && typeof body.code === 'string' && body.code.trim() && isSceneData(body.scene)) {
-    return { status: 'built', message: MSG_CHANGED + saidMissing(body.missing), code: body.code, scene: body.scene };
+    return { status: 'built', message: MSG_CHANGED + saidMissing(body), code: body.code, scene: body.scene };
   }
   if (!ok && httpStatus === 401) return { status: 'signin', message: MSG_CHANGE_SIGNIN, code, scene };
   const said = !ok && typeof body.message === 'string' && body.message ? body.message : '';
@@ -144,7 +148,7 @@ export function openOutcomeOf(
   scene: unknown
 ): BuildOutcome {
   if (ok && typeof body.code === 'string' && body.code.trim() && isSceneData(body.scene)) {
-    return { status: 'built', message: MSG_OPENED + saidMissing(body.missing), code: body.code, scene: body.scene };
+    return { status: 'built', message: MSG_OPENED + saidMissing(body), code: body.code, scene: body.scene };
   }
   if (!ok && httpStatus === 401) return { status: 'signin', message: MSG_OPEN_SIGNIN, code, scene };
   const said = !ok && typeof body.message === 'string' && body.message ? body.message : '';
@@ -335,8 +339,12 @@ export function useBuild() {
       const body = (await res.json().catch(() => ({}))) as { code?: unknown; scene?: unknown; missing?: unknown; message?: unknown };
       if (ticket !== latest.current) return;
       const outcome = outcomeOf(res.ok, res.status, body);
-      if (outcome.status === 'built') showMade(outcome, { who: 'You', what: `Built: ${words}` });
-      else show(outcome);
+      if (outcome.status === 'built') {
+        showMade(outcome, { who: 'You', what: `Built: ${words}` });
+        const rest = theRest(words, outcome);
+        setOffers(rest);
+        if (rest.length) setMessage(outcome.message + MSG_REST);
+      } else show(outcome);
     } catch {
       if (ticket !== latest.current) return;
       setStatus('error');
@@ -389,7 +397,6 @@ export function useBuild() {
     [code, scene, show, showMade]
   );
 
-  const pick = useCallback((id: number) => change('', offers.find((offer) => offer.id === id)), [change, offers]);
   useEffect(() => {
     if (offers.length) document.querySelector('[data-offers]')?.scrollIntoView({ block: 'center' });
   }, [offers]);
@@ -408,7 +415,7 @@ export function useBuild() {
 
   /** Opens a scene the visitor, or their own AI agent, already wrote. */
   const openScene = useCallback(
-    async (pasted: string) => {
+    async (pasted: string, what = '') => {
       const text = typeof pasted === 'string' ? pasted.trim() : '';
       if (!text) {
         setMessage(MSG_OPEN_EMPTY);
@@ -428,7 +435,7 @@ export function useBuild() {
         if (ticket !== latest.current) return;
         const outcome = openOutcomeOf(res.ok, res.status, body, had.code, had.scene);
         if (outcome.scene === had.scene) show(outcome);
-        else showMade(outcome, { who: 'You', what: 'Opened a scene' });
+        else showMade(what ? { ...outcome, message: outcome.message.replace(MSG_OPENED, MSG_CHANGED) } : outcome, { who: 'You', what: what || 'Opened a scene' });
       } catch {
         if (ticket !== latest.current) return;
         show({ ...openOutcomeOf(false, 0, { message: MSG_OPEN_OFFLINE }, had.code, had.scene) });
@@ -438,6 +445,17 @@ export function useBuild() {
   );
 
   const view = viewOf(code, scene);
+  // Asked for as long as it is not known, and after whatever was just asked.
+  const fruit = useMemo(() => whichFruit(status === 'built' ? code : ''), [code, status]);
+  const all = offers.length ? offers : fruit.offers;
+  const pick = useCallback((id: number) => {
+    const picked = offers.find((offer) => offer.id === id);
+    if (picked?.words) return change('', picked);
+    // "Just this": it was asked, and stays as it is.
+    if (picked) return void (setOffers([]), setMessage((said) => said.replace(MSG_REST, '')));
+    const kind = fruit.offers.find((offer) => offer.id === id)?.kind;
+    return kind === undefined ? undefined : void openScene(allFruit(code, kind), `Said which fruit: ${kind || 'Studio picks'}`);
+  }, [change, code, fruit, offers, openScene]);
   const signin = status === 'signin' ? 'yes' : '';
   const wayBack = homeOf(status, view);
   const home = saved ? '' : wayBack;
@@ -450,8 +468,8 @@ export function useBuild() {
   const walking = useWalk(single, arrived);
   const controls = useMemo(() => controlChoices(scene), [scene]);
   return {
-    status, message, code, scene, view, signin, home, build, change, openScene, openStarter, openBeach, visit: arrived, ...walking, controls, setControl,
-    offers: { any: offers.length ? 'yes' : '', all: offers }, pick, tapped,
+    status, message: offers.length ? message : message + fruit.say, code, scene, view, signin, home, build, change, openScene, openStarter, openBeach, visit: arrived, ...walking, controls, setControl,
+    offers: { any: all.length ? 'yes' : '', all }, pick, tapped,
     single, canStartOver, helpers: helpers.shown, addHelper: helpers.add, removeHelper: helpers.remove, showCard: helpers.showCard,
     startIdea: helpers.startIdea, dropIdea: helpers.dropIdea, leaveIdea: helpers.leave, lookAt: helpers.look, stopLooking: helpers.stopLooking,
     sayYes: helpers.sayYes, sayNo: helpers.sayNo, goBack: helpers.goBack, copyCard: helpers.copyCard,

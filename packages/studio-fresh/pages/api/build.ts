@@ -45,6 +45,7 @@ import { SESSION_COOKIE } from '../../lib/session';
 import { gatherParts } from '../../lib/gatherParts';
 import { MAX_SCENE_CHARS, readScene } from '../../lib/sceneFromCode';
 import { plainLine } from '../../lib/whatChanged';
+import { namedFruit } from '../../lib/whichFruit';
 import { thingsIn } from '../../lib/whichOne';
 import { notShownNote, studioGuide } from '../../lib/whatStudioShows';
 
@@ -100,14 +101,14 @@ function open(pasted: unknown, res: NextApiResponse<Reply>) {
   const text = typeof pasted === 'string' ? pasted.trim() : '';
   if (!text) return res.status(400).json({ message: OPEN_MSG.empty });
   if (text.length > MAX_SCENE_CHARS) return res.status(400).json({ message: OPEN_MSG.tooLong });
-  const code = gatherParts(text).trim();
+  const code = namedFruit(gatherParts(text).trim());
   const reading = readScene(code, STAND_INS);
   if (reading.ok) return res.status(200).json({ code, scene: reading.scene, missing: reading.missing });
   if (reading.why === 'files') return res.status(400).json({ message: OPEN_MSG.files });
   if (reading.why === 'empty') return res.status(400).json({ message: OPEN_MSG.nothing + notShownNote(reading.missing ?? []) });
   if (reading.wrong) return res.status(400).json({ message: `${reading.file}${reading.line ? `, line ${reading.line}` : ''}: ${reading.wrong}. Nothing was opened.` });
   // Gathering moves lines, so the line is counted in the text as it was pasted.
-  const asPasted = code === text ? reading : readScene(text, STAND_INS);
+  const asPasted = code === namedFruit(text) ? reading : readScene(text, STAND_INS);
   const line = asPasted.ok ? undefined : asPasted.line;
   const where = line ? ` The trouble starts near line ${line}.` : '';
   return res.status(400).json({ message: `Studio couldn't read that as a HoloScript scene.${where} Nothing was opened.` });
@@ -207,7 +208,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse<
     return res.status(503).json({ message: say.unavailable });
   }
 
-  const code = typeof result?.code === 'string' ? result.code.trim() : '';
+  const code = typeof result?.code === 'string' ? namedFruit(result.code.trim(), prompt) : '';
   if (!code) return res.status(502).json({ message: say.noScene });
   // The house AI is told to use no files. It may only keep the ones the visitor's scene came with.
   const reading = readScene(code, hasFiles || readScene(code).ok ? STAND_INS : {});
