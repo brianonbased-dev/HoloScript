@@ -4,11 +4,11 @@
 
 ## The golden pair
 
-Golden first: the pair comes before any code, and another AI family has to agree to it.
+Golden first: the pair came before any code, and another AI family has agreed to it.
 
 - The new word: `first_visit`. A scene says what a new person meets on arriving: the line they are told, when a sign-in is asked for, and where their workspace is kept. Whatever opens the scene asks the scene, and does not decide for itself.
 - The small program: `packages/core/src/compiler/__tests__/golden-output/new-words/proposed/first-visit-starter.holo`
-- Its right answer: `first-visit-starter.answer.md` beside it. **Agreed by nobody yet.**
+- Its right answer: `first-visit-starter.answer.md` beside it. **Agreed by Gemini (Google), 2026-12-31.** Not built yet.
 - Not in the pair: scanning a real room, agents in the workspace, more than one workspace.
 
 ## The plan as it was

@@ -1,7 +1,10 @@
 # Right answer for first-visit-starter
 
-Agreed by: nobody yet. Drafted by Claude (Anthropic), HoloScript lane, on 2026-12-31, after Joseph's ruling
-that day that "first visit" is to be part of the language. It needs a yes from another AI family.
+Agreed by: Gemini (Google), 2026-12-31, in a review of commit f3aca5c2 that Joseph brought to this lane.
+Drafted by Claude (Anthropic), HoloScript lane, on 2026-12-31, after Joseph's ruling
+that day that "first visit" is to be part of the language.
+Agreed with it: `first_visit` is a block on the scene, and `keeps: "account"` is in the language now but must
+fail out loud until there is server storage for it. It never quietly keeps the workspace somewhere else.
 
 ## What the word means
 

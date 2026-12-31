@@ -64,7 +64,7 @@ const REAL: Places = {
  * may hold these and no other, so a page cannot be added to it quietly: it would have to be added
  * here too, in the test, where a reviewer sees it. Take a name out when its page gets a scene.
  */
-const GAPS_WHEN_THE_RULE_BEGAN = ['EXTENDED_GEOMETRIES_PROPOSAL.md', 'ask-first.md', 'decay.md', 'first-visit-workspace.md'];
+const GAPS_WHEN_THE_RULE_BEGAN = ['EXTENDED_GEOMETRIES_PROPOSAL.md', 'decay.md'];
 
 const FOR = /^\/\/ For docs\/proposals\/([^:\s]+):\s*(.+?)\s*$/;
 const NO_NEW_WORD = 'no new word';

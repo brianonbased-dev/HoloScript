@@ -4,11 +4,11 @@
 
 ## The golden pair
 
-Golden first: the pair comes before any code, and another AI family has to agree to it.
+Golden first: the pair came before any code, and another AI family has agreed to it.
 
 - The new word: `ask_first`. A scene, or one thing in it, says which changes need a question before anything is changed. Whoever makes the change keeps to it: Studio, the house AI, an agent, a tool, a running program.
 - The small program: `packages/core/src/compiler/__tests__/golden-output/new-words/proposed/ask-first-kitchen.holo`
-- Its right answer: `ask-first-kitchen.answer.md` beside it. **Agreed by nobody yet.**
+- Its right answer: `ask-first-kitchen.answer.md` beside it. **Agreed by Gemini (Google), 2026-12-31.** Not built yet.
 - Not in the pair: working out which thing somebody means. That stays in Studio until it has a pair of its own.
 
 ## As it is today

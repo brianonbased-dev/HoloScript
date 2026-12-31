@@ -1,7 +1,9 @@
 # Right answer for ask-first-kitchen
 
-Agreed by: nobody yet. Drafted by Claude (Anthropic), HoloScript lane, on 2026-12-31, after Joseph's ruling
-that day that "ask first" is to be part of the language. It needs a yes from another AI family.
+Agreed by: Gemini (Google), 2026-12-31, in a review of commit f3aca5c2 that Joseph brought to this lane.
+Drafted by Claude (Anthropic), HoloScript lane, on 2026-12-31, after Joseph's ruling
+that day that "ask first" is to be part of the language.
+Agreed with it: the word only ever adds questions, and a change of a kind nobody named gets a question.
 
 ## What the word means
 
