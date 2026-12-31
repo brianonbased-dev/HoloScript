@@ -48,8 +48,9 @@
  *
  * Valves modify the effective pipe diameter:
  *   D_eff = D × opening_fraction
- * A fully closed valve (opening=0) sets D_eff to near-zero,
- * producing very high head loss.
+ * A shut valve (opening=0) takes its pipe out of the network: nothing flows in it.
+ * What is then reached from no source gets no water. Its head is its elevation, as in an
+ * empty pipe, and a junction there that asks for water is named in `unserved`.
  *
  * ## Convergence Characteristics
  *
@@ -129,6 +130,8 @@ export interface HydraulicStats {
   maxPressure: number;
   minPressure: number;
   totalDemand: number;
+  /** Junctions that ask for water and are cut off from every source. */
+  unserved: string[];
   solveResult: ConvergenceResult | null;
 }
 
@@ -169,6 +172,9 @@ interface NodeInternal {
 export class HydraulicSolver {
   private config: HydraulicConfig;
   private pipes: PipeInternal[];
+  /** Those that water can flow in: no shut valve on them, and a source at the end of the way. */
+  private open: PipeInternal[] = [];
+  private fed = new Set<number>();
   private nodes: NodeInternal[];
   private nodeMap: Map<string, number>;
   private pipeMap: Map<string, number>;
@@ -225,6 +231,28 @@ export class HydraulicSolver {
 
     this.pressures = new Float32Array(this.nodes.length);
     this.flowRates = new Float32Array(this.pipes.length);
+
+    this.loops = [];
+    this.layOut();
+  }
+
+  /** Which pipes and junctions get water, the loops among them, and a first guess of the flows. */
+  private layOut(): void {
+    const shut = new Set(this.config.valves.filter((v) => v.opening <= 0).map((v) => v.pipe));
+    const notShut = this.pipes.filter((pipe) => !shut.has(pipe.config.id));
+    // A reservoir is a source, and so is a junction that puts water in.
+    const isSource = ({ type, demand }: HydraulicNode) => type === 'reservoir' || (demand ?? 0) < 0;
+    const reached = this.nodes.filter((node) => isSource(node.config)).map((node) => node.index);
+    this.fed = new Set(reached);
+    for (const node of reached) {
+      for (const { fromNode, toNode } of notShut) {
+        const next = fromNode === node ? toNode : toNode === node ? fromNode : node;
+        if (this.fed.has(next)) continue;
+        this.fed.add(next);
+        reached.push(next);
+      }
+    }
+    this.open = notShut.filter((pipe) => this.fed.has(pipe.fromNode));
 
     // Find loops using DFS
     this.loops = this.findLoops();
@@ -349,6 +377,7 @@ export class HydraulicSolver {
     const queue: number[] = [];
 
     for (const node of this.nodes) {
+      node.head = node.config.elevation ?? 0;
       if (node.config.type === 'reservoir') {
         node.head = node.config.head ?? 0;
         visited.add(node.index);
@@ -360,7 +389,7 @@ export class HydraulicSolver {
       const nodeIdx = queue.shift()!;
       const nodeHead = this.nodes[nodeIdx].head;
 
-      for (const pipe of this.pipes) {
+      for (const pipe of this.open) {
         let neighborIdx: number | null = null;
         let sign = 1;
 
@@ -388,10 +417,10 @@ export class HydraulicSolver {
     // Wait, let's just build a fresh spanning tree to satisfy continuity.
     const adj: [number, number, number][][] = Array.from({ length: n }, () => []);
 
-    for (const pipe of this.pipes) {
+    for (const pipe of this.pipes) pipe.flowRate = 0; // initialize all to 0
+    for (const pipe of this.open) {
       adj[pipe.fromNode].push([pipe.toNode, pipe.index, 1]); // 1 = flows out
       adj[pipe.toNode].push([pipe.fromNode, pipe.index, -1]); // -1 = flows in
-      pipe.flowRate = 0; // initialize all to 0
     }
 
     const treeEdges = new Set<number>();
@@ -417,7 +446,7 @@ export class HydraulicSolver {
 
     // Now compute degree internally ONLY counting tree edges
     const degree = new Int32Array(n);
-    for (const pipe of this.pipes) {
+    for (const pipe of this.open) {
       if (treeEdges.has(pipe.index)) {
         degree[pipe.fromNode]++;
         degree[pipe.toNode]++;
@@ -471,7 +500,7 @@ export class HydraulicSolver {
     const adj: [number, number][][] = Array.from({ length: n }, () => []);
     const degree = new Int32Array(n);
 
-    for (const pipe of this.pipes) {
+    for (const pipe of this.open) {
       adj[pipe.fromNode].push([pipe.toNode, pipe.index]);
       adj[pipe.toNode].push([pipe.fromNode, pipe.index]);
       degree[pipe.fromNode]++;
@@ -548,7 +577,7 @@ export class HydraulicSolver {
     if (n === 0) return loops;
 
     const adj: [number, number][][] = Array.from({ length: n }, () => []);
-    for (const pipe of this.pipes) {
+    for (const pipe of this.open) {
       adj[pipe.fromNode].push([pipe.toNode, pipe.index]);
       adj[pipe.toNode].push([pipe.fromNode, pipe.index]);
     }
@@ -581,7 +610,7 @@ export class HydraulicSolver {
     const traversalSign = (pipeIdx: number, fromTraversal: number): number =>
       this.pipes[pipeIdx].fromNode === fromTraversal ? 1 : -1;
 
-    for (const chord of this.pipes) {
+    for (const chord of this.open) {
       if (treeEdges.has(chord.index)) continue;
 
       // pathA[i].pipe = pipe connecting pathA[i-1].node (chord.fromNode side)
@@ -671,19 +700,29 @@ export class HydraulicSolver {
   setValveOpening(id: string, opening: number): void {
     const valve = this.config.valves.find((v) => v.id === id);
     if (valve) {
+      const turned = valve.opening <= 0 !== opening <= 0;
       valve.opening = opening;
       const pipeIdx = this.pipeMap.get(valve.pipe);
       if (pipeIdx !== undefined) {
         const pipe = this.pipes[pipeIdx];
         pipe.effectiveDiameter = pipe.config.diameter * Math.sqrt(Math.max(opening, 0.001));
       }
+      if (turned) this.layOut();
     }
+  }
+
+  /** Junctions that ask for water and get none, because they are cut off from every source. */
+  getUnserved(): string[] {
+    const cutOff = this.nodes.filter(({ index, config }) => !this.fed.has(index) && (config.demand ?? 0) > 0);
+    return cutOff.map(({ config }) => config.id);
   }
 
   setDemand(nodeId: string, demand: number): void {
     const idx = this.nodeMap.get(nodeId);
     if (idx !== undefined) {
+      const wasSource = (this.nodes[idx].config.demand ?? 0) < 0;
       this.nodes[idx].config.demand = demand;
+      if (wasSource !== demand < 0) this.layOut();
     }
   }
 
@@ -711,6 +750,7 @@ export class HydraulicSolver {
       maxPressure: maxP,
       minPressure: minP,
       totalDemand: totalD,
+      unserved: this.getUnserved(),
       solveResult: this.solveResult,
     };
   }
