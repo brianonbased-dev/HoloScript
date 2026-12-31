@@ -167,7 +167,7 @@ describe('PipelineCompiler (parser target)', () => {
 
     const result = compilePipelineSourceToNode(source);
     expect(result.success).toBe(true);
-    expect(result.code).toContain('const Events_resp = await fetch(interpolate(');
+    expect(result.code).toContain('const Events_resp = await request(interpolate(');
     expect(result.code).toContain('EVENTS_URL:-https://api.example.com/events');
     expect(result.code).toContain('const Events_text = await Events_resp.text();');
     expect(result.code).toContain("data: '");
