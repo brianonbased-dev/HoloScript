@@ -1966,10 +1966,10 @@ export class HoloCompositionParser {
       const key = this.expectIdentifier();
       this.expect('COLON');
       const value = this.parseValue();
-      // Skip expression continuations (e.g., trigger_when: GameState.time < 600)
-      while (!this.check('RBRACE') && !this.check('NEWLINE') && !this.isAtEnd()) {
-        this.advance();
-      }
+      this.refuseBrokenNumber();
+      // The rest of an expression, as in trigger_when: GameState.time < 600
+      const ends = this.check(['RBRACE', 'NEWLINE', 'COMMA', 'SEMICOLON', 'EOF']);
+      if (!ends && !this.isPropertyAssignmentStart()) this.passOver();
       properties.push({ type: 'AudioProperty', key, value });
       this.skipNewlines();
     }
@@ -2587,8 +2587,9 @@ export class HoloCompositionParser {
         }
         if (this.check('LBRACE')) {
           // What an animation says is kept, for everything made with the template.
-          const body = blockType === 'animation' ? this.parseBlockTraitConfig() : [];
-          if (blockType !== 'animation') this.skipBlock(); // other property blocks (not code statements)
+          const code = blockType.startsWith('on_') || /^on[A-Z]/.test(blockType);
+          const body = code ? [] : this.parseBlockTraitConfig();
+          if (code) this.skipBlock();
           template.directives!.push({ type: blockType, name: blockName, parameters: [], body });
         }
       } else if (this.isPropertyName() && this.peek(1).type === 'LBRACE') {
@@ -2596,7 +2597,13 @@ export class HoloCompositionParser {
         const blockType = this.parsePropertyKey();
         this.keepHandler(blockType, keptHandlers);
         if (this.check('LBRACE')) {
-          this.skipBlock(); // skip HoloScript property block (not code statements)
+          // physics { mass: 5 }: kept as it is in a thing, for everything made with the template
+          const code = /^(on_|on[A-Z]|lifecycle$)/.test(blockType);
+          if (code) this.skipBlock();
+          else {
+            const value = this.parseValue();
+            template.properties.push({ type: 'TemplateProperty', key: blockType, value });
+          }
           template.directives!.push({
             type: blockType,
             name: '',
@@ -2609,6 +2616,7 @@ export class HoloCompositionParser {
         this.expect('COLON');
         this.keepHandler(key, keptHandlers);
         const value = this.parseValue();
+        this.refuseBrokenNumber();
         template.properties.push({ type: 'TemplateProperty', key, value });
       }
       this.skipBlockMemberSeparators();
@@ -2692,8 +2700,8 @@ export class HoloCompositionParser {
       name = this.expectString();
     } else if (this.isObjectNameToken()) {
       name = this.advance().value;
-    } else if (typeOverride === 'behavior' && this.check('LBRACE')) {
-      name = 'behavior'; // anonymous block name
+    } else if (/^(behavior|spatial_group)$/.test(typeOverride ?? '') && this.check('LBRACE')) {
+      name = typeOverride!; // anonymous block name
     } else {
       this.error(`Expected string or identifier for object name, got ${this.current().type}`);
       name = 'unknown';
@@ -2749,6 +2757,9 @@ export class HoloCompositionParser {
       ) {
         const nestedType = this.check('OBJECT') ? undefined : this.current().value.toLowerCase();
         children.push(this.parseObject(nestedType));
+      } else if (this.check('SPATIAL_GROUP') && this.peek(1).type !== 'COLON') {
+        // A group in a thing is a part that holds the things in it.
+        children.push(this.parseObject('spatial_group'));
       } else if (this.isRepeatStart()) {
         children.push(...this.parseRepeat());
       } else if (this.check('SUB_ORB')) {
@@ -2959,9 +2970,9 @@ export class HoloCompositionParser {
           this.parseValue(); // consume the value
         }
       } else {
-        // Skip unknown tokens silently to prevent infinite loop
-        this.advance();
+        this.passOver();
       }
+      this.refuseBrokenNumber();
       this.skipNewlines();
     }
 
@@ -2983,7 +2994,7 @@ export class HoloCompositionParser {
       loc: { start: startLoc, end: endLoc },
     };
 
-    if (typeOverride) {
+    if (typeOverride && typeOverride !== 'spatial_group') {
       obj.properties.unshift({ type: 'ObjectProperty', key: 'type', value: typeOverride });
     }
 
@@ -3975,7 +3986,7 @@ export class HoloCompositionParser {
       value += `:${this.advance().value}`;
     }
 
-    if (this.match('LESS')) {
+    if (this.isTypeArguments() && this.match('LESS')) {
       value += '<';
       let depth = 1;
       while (depth > 0 && !this.isAtEnd()) {
@@ -4000,6 +4011,22 @@ export class HoloCompositionParser {
     }
 
     return value;
+  }
+
+  /** The `<` of `Map<string, number>`, not the one of `score < 60`: it is closed again. */
+  private isTypeArguments(): boolean {
+    if (!this.check('LESS')) return false;
+    let depth = 0;
+    let braces = 0;
+    for (let i = this.pos; i < this.tokens.length; i++) {
+      const { type } = this.tokens[i];
+      if (type === 'LBRACE') braces++;
+      else if (type === 'RBRACE' && --braces < 0) return false;
+      else if (type === 'NEWLINE' && braces === 0) return false;
+      else if (type === 'LESS') depth++;
+      else if (type === 'GREATER' && --depth === 0) return true;
+    }
+    return false;
   }
 
   private parseHashLiteral(): string {
@@ -4081,6 +4108,8 @@ export class HoloCompositionParser {
   }
 
   private parseObjectValue(): Record<string, HoloValue> {
+    // onClick: { open_panel detail { ... } }: steps, though they look like groups of settings
+    const steps = /^on(_|[A-Z])/.test(this.tokens[this.pos - 3]?.value ?? '');
     this.skipNewlines();
     const obj: Record<string, HoloValue> = {};
     let defaults: Record<string, HoloValue> | undefined;
@@ -4088,11 +4117,16 @@ export class HoloCompositionParser {
       this.skipBlockMemberSeparators();
       if (this.check('RBRACE')) break;
 
-      // Only parse key: value if it looks like a property (identifier followed by colon)
-      if (this.isPropertyAssignmentStart()) {
-        const key = this.parsePropertyKey();
+      if (this.isGroupKeyStart()) {
+        const key = this.isPropertyAssignmentStart()
+          ? this.parsePropertyKey()
+          : this.advance().value;
         this.expect('COLON');
         obj[key] = this.parseValue();
+        // `string[]`, a list of them, in the props of a trait
+        if (typeof obj[key] === 'string' && this.check('LBRACKET') && this.peek(1).type === 'RBRACKET') {
+          obj[key] += this.advance().value + this.advance().value;
+        }
         // Capture the optional `= defaultValue` after type-spec annotations (e.g. in @trait props
         // blocks: `role: enum("a" | "b") = "a"` or `label: string = ""`). The EQUALS token
         // is not a block-member separator so it would confuse the loop if left unconsumed.
@@ -4101,10 +4135,17 @@ export class HoloCompositionParser {
         if (this.match('EQUALS')) {
           (defaults ??= {})[key] = this.parseValue();
         }
-      } else if (this.check('RBRACE')) {
-        break;
-      } else {
-        // Code block content or unknown token — skip with depth tracking
+        this.refuseBrokenNumber();
+      } else if (!steps && this.isNamedOrTraitedPropertyBlockStart()) {
+        // collider sphere { ... }
+        const { key, value } = this.parseNamedOrTraitedPropertyBlock();
+        obj[key] = value;
+      } else if (!steps && this.isPropertyName() && this.peek(1).type === 'LBRACE') {
+        // rigidbody { ... }
+        const key = this.parsePropertyKey();
+        obj[key] = this.parseValue();
+      } else if (Object.keys(obj).length === 0) {
+        // No setting: the steps of a handler. They are read elsewhere, if at all.
         let depth = 1;
         while (depth > 0 && !this.isAtEnd()) {
           if (this.check('LBRACE')) depth++;
@@ -4115,6 +4156,8 @@ export class HoloCompositionParser {
           this.advance();
         }
         break;
+      } else {
+        this.passOver();
       }
       this.skipNewlines();
     }
@@ -4336,6 +4379,77 @@ export class HoloCompositionParser {
     }
 
     return this.tokens[index]?.type === 'COLON';
+  }
+
+  /** `name:` in a group. A colon makes a name of any word, also of one the language uses: `default: 0`. */
+  private isGroupKeyStart(): boolean {
+    if (this.isPropertyAssignmentStart()) return true;
+    const { type, value } = this.current();
+    if (type !== 'STRING' && type !== 'NUMBER' && !/^[A-Za-z_$][\w$-]*$/.test(value)) return false;
+    return this.peek(1).type === 'COLON';
+  }
+
+  /**
+   * Refuses a number that would be read as another one: `mass: 5 + 2` as 5, `mass: 1,200` as 1.
+   * Asked right after the value of a setting.
+   */
+  private refuseBrokenNumber(): void {
+    const number = this.previous();
+    if (number.type !== 'NUMBER' || number.refused) return;
+    const at = this.pos;
+    let message: string;
+    let suggestion: string;
+    if (this.check(['PLUS', 'MINUS', 'STAR', 'SLASH'])) {
+      message = `"${number.value} ${this.restOfSetting()}" is not worked out here: only ${number.value} would be read`;
+      suggestion = 'Write the number it comes to.';
+    } else if (this.isThousands(at)) {
+      let whole = number.value;
+      while (this.isThousands(this.pos)) {
+        this.advance();
+        whole += this.advance().value;
+      }
+      message = `A number with a comma in it is not read whole: only ${number.value} would be read`;
+      suggestion = `Write ${whole}.`;
+    } else return;
+    const end = this.pos;
+    this.pos = at - 1; // the number itself is what is wrong
+    this.error(message, suggestion);
+    this.pos = end;
+  }
+
+  /** `,200` right after `1`: three figures, and no space around the comma. */
+  private isThousands(comma: number): boolean {
+    const [before, , after, next] = this.tokens.slice(comma - 1, comma + 3);
+    return (
+      this.tokens[comma].type === 'COMMA' &&
+      /^\d{1,3}$/.test(before.value) &&
+      after?.type === 'NUMBER' &&
+      /^\d{3}(\.\d+)?$/.test(after.value) &&
+      after.line === before.line &&
+      after.column === before.column + before.value.length + 1 &&
+      next?.type !== 'COLON'
+    );
+  }
+
+  /** Goes past what can not be read up to the end of the setting it stands in, and says so. */
+  private passOver(): void {
+    const loc = this.currentLocation();
+    const rest = this.restOfSetting();
+    this.warnings.push({ message: `"${rest}" is not read`, loc });
+  }
+
+  /** What stands up to the next comma, line or closing bracket, brackets in it taken whole. */
+  private restOfSetting(): string {
+    const words: string[] = [];
+    let depth = 0;
+    while (!this.isAtEnd()) {
+      if (depth === 0 && words.length && this.check(['NEWLINE', 'COMMA', 'SEMICOLON'])) break;
+      if (this.check(['LBRACE', 'LBRACKET', 'LPAREN'])) depth++;
+      else if (this.check(['RBRACE', 'RBRACKET', 'RPAREN']) && --depth < 0 && words.length) break;
+      const { type, value } = this.advance();
+      if (type !== 'NEWLINE') words.push(value);
+    }
+    return words.length > 8 ? `${words.slice(0, 8).join(' ')} ...` : words.join(' ');
   }
 
   private parsePropertyKey(): string {
@@ -4817,6 +4931,7 @@ export class HoloCompositionParser {
         const key = this.parsePropertyKey();
         this.expect('COLON');
         config[key] = this.parseValue();
+        this.refuseBrokenNumber();
       }
 
       this.matchBlockMemberSeparator();

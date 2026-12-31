@@ -173,6 +173,26 @@ composition player {
 }
 ```
 
+### Groups and Numbers
+
+Settings can be put together in a group, which can hold groups of its own. A setting can have any
+word for its name, also one that the language uses, and a number or a text in quotes:
+
+```holo
+physics {
+  collider sphere { radius: 0.75 }
+  friction: 0.7
+}
+sounds: { default: "soft.ogg", 0: "first.ogg" }
+```
+
+Every setting is read. What can not be read is named in a warning, with its line, and the rest is
+read all the same.
+
+- A number is written out: `mass: 7` and `mass: 1200`. `mass: 5 + 2` and `mass: 1,200` are refused,
+  because only the 5 and the 1 would be read.
+- `mass: 520 pounds` is 520. "pounds" is named as not read.
+
 ---
 
 ## Position Formats
