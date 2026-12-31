@@ -24,7 +24,7 @@ composition "BuildScreen" {
   }
 
   object "Root" {
-    @hook { name: "useBuild", import: "../lib/useBuild", returns: "status, message, code, scene, view, signin, home, build, change, offers, pick, tapped, openScene, openStarter, openBeach, visit, walk, standing, startWalking, stopWalking, controls, setControl, back, saved, keptMessage, askingStartOver, openSaved, askStartOver, dontStartOver, startOver, single, canStartOver, helpers, addHelper, removeHelper, showCard, copyCard, startIdea, dropIdea, leaveIdea, lookAt, stopLooking, sayYes, sayNo, goBack" }
+    @hook { name: "useBuild", import: "../lib/useBuild", returns: "status, message, code, scene, view, mending, sayMend, sayNoMend, signin, home, build, change, offers, pick, tapped, openScene, openStarter, openBeach, visit, walk, standing, startWalking, stopWalking, controls, setControl, back, saved, keptMessage, askingStartOver, openSaved, askStartOver, dontStartOver, startOver, single, canStartOver, helpers, addHelper, removeHelper, showCard, copyCard, startIdea, dropIdea, leaveIdea, lookAt, stopLooking, sayYes, sayNo, goBack" }
     @layout { flex: "column", gap: "16px" }
     @theme { className: "fresh-root" }
 
@@ -48,6 +48,29 @@ composition "BuildScreen" {
     object "SceneWindow" {
       @when { state: "single", eq: "scene" }
       @slot { name: "SceneWindow", import: "../lib/SceneWindow", bind: "scene, walk, visit" }
+    }
+    // What the scene offers to change in itself (lib/useMend.ts). It never does so without a yes.
+    object "Mending" {
+      @when { state: "mending", path: "any", eq: "yes" }
+      @theme { className: "fresh-idea fresh-waiting", attributes: "{\"role\":\"group\",\"aria-label\":\"This scene offers to change itself\"}" }
+      object "MendAsk" {
+        @text { variant: "body" }
+        @bind { state: "mending", path: "ask", fallback: "" }
+        @theme { className: "fresh-ask-text", attributes: "{\"role\":\"status\",\"aria-live\":\"polite\",\"data-mend\":\"\"}" }
+      }
+      object "MendAnswers" {
+        @theme { className: "fresh-buttons" }
+        object "MendYes" {
+          @button { content: "Yes, change it", type: "button" }
+          @event { on: "click", handler: "sayMend()" }
+          @theme { className: "fresh-button" }
+        }
+        object "MendNo" {
+          @button { content: "No, leave my scene", type: "button" }
+          @event { on: "click", handler: "sayNoMend()" }
+          @theme { className: "fresh-small" }
+        }
+      }
     }
     object "WalkButton" {
       @when { state: "standing", eq: "looking" }

@@ -41,6 +41,7 @@ import { chooseControl, controlChoices } from './controls';
 import { record, type NewChange } from './helpers';
 import { afterwards, planFor, type Last, type Offer } from './askFirst';
 import { useHelpers } from './useHelpers';
+import { useMend } from './useMend';
 import { plainLine } from './whatChanged';
 import { thingsIn } from './whichOne';
 import { useWalk } from './useWalk';
@@ -446,11 +447,12 @@ export function useBuild() {
   const askingStartOver = startingOver ? 'yes' : '';
   // One scene, or two side by side while an idea is being looked at.
   const single = view && !helpers.looking ? 'scene' : '';
+  const mend = useMend({ code, single: single === 'scene', showMade, setMessage });
   const canStartOver = saved || helpers.anything;
   const walking = useWalk(single, arrived);
   const controls = useMemo(() => controlChoices(scene), [scene]);
   return {
-    status, message, code, scene, view, signin, home, build, change, openScene, openStarter, openBeach, visit: arrived, ...walking, controls, setControl,
+    status, message, code, scene, view, signin, home, build, change, openScene, openStarter, openBeach, visit: arrived, ...walking, controls, setControl, ...mend,
     offers: { any: offers.length ? 'yes' : '', all: offers }, pick, tapped,
     single, canStartOver, helpers: helpers.shown, addHelper: helpers.add, removeHelper: helpers.remove, showCard: helpers.showCard,
     startIdea: helpers.startIdea, dropIdea: helpers.dropIdea, leaveIdea: helpers.leave, lookAt: helpers.look, stopLooking: helpers.stopLooking,

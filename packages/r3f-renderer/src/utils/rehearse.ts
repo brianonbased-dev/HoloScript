@@ -7,7 +7,7 @@
  */
 import { firstState, rehearsed, stateKeeper, type SceneBehavior, type SceneStates, type SceneWork } from '@holoscript/core/compiler/scene-render-helpers';
 import { Group, Mesh } from 'three';
-import { act, holdsIn, type Rehearse } from './behavior';
+import { act, holdsIn, type OfItself } from './behavior';
 import { beatSeconds, Works } from './works';
 
 /** The verdict, how many beats it is for, and why when it is no. */
@@ -89,13 +89,46 @@ export async function rehearse(behavior: SceneBehavior, copy: CopyNode, beats: n
   }
 }
 
-/** What answers a scene's own `rehearse(…)`. A no says why where a developer can see it. */
-export function rehearser(behavior: SceneBehavior, given_up: () => boolean): Rehearse {
-  return async (part, property, value, beats) => {
-    const copy = behavior.copies?.[rehearsed(part, property, value)];
-    if (!copy) throw new Error(`there is no copy with ${value} for "${property}" of "${part}"`);
-    const verdict: Verdict = 'why' in copy ? { holds: false, beats: 0, why: copy.why } : await rehearse(behavior, copy.scene, beats, given_up);
-    console.info(`rehearse "${part}" ${property} ${value}, ${beats} beats: ${verdict.holds ? 'yes' : `no, ${verdict.why}`}`);
-    return verdict.holds;
+/** A change the scene offers to make to itself, and how long a copy with it stayed right. */
+export interface SceneMend {
+  part: string;
+  property: string;
+  value: number;
+  was: number;
+  beats: number;
+}
+
+/**
+ * What answers a scene's own `rehearse(…)` and `mend(…)`. A no says why where a developer can see it.
+ *
+ * `mend` only offers. It is allowed for the change that passed the latest rehearsal of this very
+ * scene, and `offer` is told of it. Another rehearsal takes the offer back (`offer(null)`). Nothing
+ * here can change the scene: whoever is told of the offer does that, when the visitor says yes.
+ */
+export function ofItself(behavior: SceneBehavior, given_up: () => boolean, offer: (mend: SceneMend | null) => void): OfItself {
+  let passed: { key: string; beats: number; was: number } | undefined;
+  let offering = false;
+  return {
+    async rehearse(part, property, value, beats) {
+      const key = rehearsed(part, property, value);
+      const copy = behavior.copies?.[key];
+      if (!copy) throw new Error(`there is no copy with ${value} for "${property}" of "${part}"`);
+      passed = undefined;
+      if (offering) offer(null);
+      offering = false;
+      const verdict: Verdict = 'why' in copy ? { holds: false, beats: 0, why: copy.why } : await rehearse(behavior, copy.scene, beats, given_up);
+      console.info(`rehearse "${part}" ${property} ${value}, ${beats} beats: ${verdict.holds ? 'yes' : `no, ${verdict.why}`}`);
+      if (verdict.holds && 'was' in copy) passed = { key, beats, was: copy.was };
+      return verdict.holds;
+    },
+    may(part, property, value) {
+      const may = passed?.key === rehearsed(part, property, value);
+      if (!may) console.info(`mend "${part}" ${property} ${value}: refused, it did not just pass a rehearsal`);
+      return may;
+    },
+    offer(part, property, value) {
+      offering = true;
+      offer({ part, property, value, was: passed!.was, beats: passed!.beats });
+    },
   };
 }

@@ -24,7 +24,7 @@ import {
 } from '@holoscript/core/compiler/scene-render-helpers';
 import { act, Watch } from '../utils/behavior';
 import { Bell } from '../utils/bell';
-import { rehearser } from '../utils/rehearse';
+import { ofItself, type SceneMend } from '../utils/rehearse';
 import { Works } from '../utils/works';
 
 export interface PointerListener {
@@ -42,14 +42,16 @@ const NOTHING_CHANGED: SceneChanges = {};
 const thingAt = (node: R3FNode, key: string) => key.split('.').reduce<R3FNode>((one, i) => one.children![Number(i)], node);
 
 /** What a scene with a `.hsplus` file keeps track of: as it is drawn, and how a click changes it. */
-function useSceneState(node: R3FNode): { drawn: SceneStates; now: SceneStates; bell: Bell; does(key: string, name: string): void } {
+function useSceneState(node: R3FNode, canvas: HTMLCanvasElement | undefined): { drawn: SceneStates; now: SceneStates; bell: Bell; does(key: string, name: string): void } {
   const life = useMemo(() => {
     const bell = new Bell();
     const open = { closed: false };
-    const rehearse = node.behavior?.copies && rehearser(node.behavior, () => open.closed);
-    const watch = node.behavior?.watch?.does ? new Watch(node.behavior, rehearse) : undefined;
-    return { node, open, rehearse, now: {} as SceneStates, last: Promise.resolve(), bell, works: new Works(undefined, (across) => bell.ring(across)), watch, seen: undefined as SceneStateValues | undefined };
-  }, [node]);
+    // The page around the window is told what the scene offers, and may do it when the visitor says yes.
+    const offer = (mend: SceneMend | null) => void (open.closed || canvas?.dispatchEvent(new CustomEvent('scene-mend', { bubbles: true, detail: mend })));
+    const itself = node.behavior && ofItself(node.behavior, () => open.closed, offer);
+    const watch = node.behavior?.watch?.does ? new Watch(node.behavior, itself) : undefined;
+    return { node, open, itself, now: {} as SceneStates, last: Promise.resolve(), bell, works: new Works(undefined, (across) => bell.ring(across)), watch, seen: undefined as SceneStateValues | undefined };
+  }, [node, canvas]);
   useEffect(() => {
     life.open.closed = false;
     return () => {
@@ -86,7 +88,7 @@ function useSceneState(node: R3FNode): { drawn: SceneStates; now: SceneStates; b
       const keeper = stateKeeper(node, key);
       // One at a time, so that two quick clicks are two actions.
       life.last = life.last
-        .then(() => act(node.behavior!, () => life.now[keeper] ?? firstState(node, keeper), name, {}, life.rehearse))
+        .then(() => act(node.behavior!, () => life.now[keeper] ?? firstState(node, keeper), name, {}, life.itself))
         .then(
           (after) => void (life.now = { ...life.now, [keeper]: after }),
           (stopped) => console.error(`"${name}" stopped, so nothing changed.`, stopped)
@@ -102,7 +104,7 @@ export function useSceneReactions(node: R3FNode): { scene: R3FNode; pointer: Poi
   const reacts = useMemo(() => anyReaction(node), [node]);
   const [seen, setSeen] = useState({ node, changes: NOTHING_CHANGED });
   const changes = seen.node === node ? seen.changes : NOTHING_CHANGED;
-  const { drawn, now, bell, does } = useSceneState(node);
+  const { drawn, now, bell, does } = useSceneState(node, canvas);
   const scene = useMemo(() => sceneWithStates(reacts ? sceneWithChanges(node, changes) : node, drawn, now), [node, reacts, changes, drawn, now]);
 
   const at = useRef<string | null>(null); // the thing the pointer is on

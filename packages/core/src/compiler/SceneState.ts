@@ -25,7 +25,7 @@ export interface SceneBehavior {
   copies?: Record<string, SceneCopy>;
 }
 /** A changed scene, cut down to what moves in it and what it does; or why it cannot be run. */
-export type SceneCopy = { scene: SceneIRNode } | { why: string };
+export type SceneCopy = { scene: SceneIRNode; /** What the number is in the scene itself. */ was: number } | { why: string };
 /** What the copy with one number changed is kept under. */
 export const rehearsed = (part: string, property: string, value: number): string => JSON.stringify([part, property, value]);
 export interface SceneWatch {

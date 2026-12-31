@@ -43,7 +43,7 @@ import { getToken } from 'next-auth/jwt';
 import { minimalClaims, signInState } from '../../lib/auth';
 import { SESSION_COOKIE } from '../../lib/session';
 import { gatherParts } from '../../lib/gatherParts';
-import { MAX_SCENE_CHARS, readScene } from '../../lib/sceneFromCode';
+import { mendedCode, MAX_SCENE_CHARS, readScene } from '../../lib/sceneFromCode';
 import { plainLine } from '../../lib/whatChanged';
 import { thingsIn } from '../../lib/whichOne';
 import { notShownNote, studioGuide } from '../../lib/whatStudioShows';
@@ -113,6 +113,14 @@ function open(pasted: unknown, res: NextApiResponse<Reply>) {
   return res.status(400).json({ message: `Studio couldn't read that as a HoloScript scene.${where} Nothing was opened.` });
 }
 
+/** Changes one number of the scene, when the visitor said yes to what the scene offers. No AI. */
+function mend(code: unknown, change: unknown, res: NextApiResponse<Reply>) {
+  const mended = typeof code === 'string' ? mendedCode(code, change) : null;
+  const reading = mended === null ? null : readScene(mended, STAND_INS);
+  if (mended === null || !reading?.ok) return res.status(400).json({ message: "Studio couldn't make that change. Your scene was not changed." });
+  return res.status(200).json({ code: mended, scene: reading.scene, missing: reading.missing });
+}
+
 /** What the house AI is asked for a change: the whole scene back, with only the asked-for change. */
 export function changeRequest(current: string, words: string, about: readonly string[] = [], after = ''): string {
   const named = about.map((path) => path.split('/').reverse().map((name) => JSON.stringify(name)).join(' in ')).join(', ');
@@ -140,7 +148,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse<
     res.setHeader('Allow', 'POST');
     return res.status(405).json({ message: MSG.method });
   }
-  const body = req.body as { prompt?: unknown; current?: unknown; open?: unknown; about?: unknown; after?: unknown } | undefined;
+  const body = req.body as { prompt?: unknown; current?: unknown; open?: unknown; mend?: unknown; about?: unknown; after?: unknown } | undefined;
   const opening = body?.open !== undefined;
   const changing = body?.current !== undefined;
   const say = opening ? OPEN_MSG : changing ? CHANGE_MSG : MSG;
@@ -153,6 +161,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse<
     }
   }
 
+  if (opening && body?.mend !== undefined) return mend(body.open, body.mend, res);
   if (opening) return open(body?.open, res);
 
   const raw = body?.prompt;

@@ -6,7 +6,7 @@ import { useBuild } from '../lib/useBuild';
 import { useSharing } from '../lib/useShare';
 
 export function BuildScreenComponent() {
-  const { status, message, code, scene, view, signin, home, build, change, offers, pick, tapped, openScene, openStarter, openBeach, visit, walk, standing, startWalking, stopWalking, controls, setControl, back, saved, keptMessage, askingStartOver, openSaved, askStartOver, dontStartOver, startOver, single, canStartOver, helpers, addHelper, removeHelper, showCard, copyCard, startIdea, dropIdea, leaveIdea, lookAt, stopLooking, sayYes, sayNo, goBack } = useBuild();
+  const { status, message, code, scene, view, mending, sayMend, sayNoMend, signin, home, build, change, offers, pick, tapped, openScene, openStarter, openBeach, visit, walk, standing, startWalking, stopWalking, controls, setControl, back, saved, keptMessage, askingStartOver, openSaved, askStartOver, dontStartOver, startOver, single, canStartOver, helpers, addHelper, removeHelper, showCard, copyCard, startIdea, dropIdea, leaveIdea, lookAt, stopLooking, sayYes, sayNo, goBack } = useBuild();
   const { driveOn, driveReady, driveAsking, driveListed, driveLinks, driveMessage, askDrive, dontDrive, showDrive, shareToDrive, copyDrive, deleteFromDrive, sharing, keeps, shareReady, asking, made, newLink, listed, links, shareMessage, askToShare, dontShare, shareScene, deleteLink, copyLink } = useSharing();
   const [prompt, setPrompt] = useState("");
   const [changeText, setChangeText] = useState("");
@@ -39,6 +39,26 @@ export function BuildScreenComponent() {
       <div data-holo-slot="SceneWindow">
           <SceneWindow scene={scene} walk={walk} visit={visit} />
         </div>
+    )}
+{(mending?.any) === "yes" && (
+      <div className="fresh-idea fresh-waiting" role="group" aria-label="This scene offers to change itself">
+        
+        <p className="fresh-ask-text" role="status" aria-live="polite" data-mend="">
+        {mending?.ask ?? ""}
+        
+      </p>
+  <div className="fresh-buttons">
+        
+        <button className="px-4 py-2 rounded-lg font-medium transition-all fresh-button" onClick={() => sayMend()} type="button">
+        {`Yes, change it`}
+        
+      </button>
+  <button className="px-4 py-2 rounded-lg font-medium transition-all fresh-small" onClick={() => sayNoMend()} type="button">
+        {`No, leave my scene`}
+        
+      </button>
+      </div>
+      </div>
     )}
 {(standing) === "looking" && (
       <button id="start-walking" className="px-4 py-2 rounded-lg font-medium transition-all fresh-small" onClick={() => startWalking()} type="button">
