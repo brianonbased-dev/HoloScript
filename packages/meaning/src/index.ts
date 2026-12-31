@@ -9,6 +9,8 @@
  *   affective-harm  — valence→harm derivation over beneficiary + vibe
  *   verifier        — the verifier of record (gradeByResolver — family → resolver dispatch)
  *   uq              — split-conformal coverage (Mondrian) wrapped around the verifier V
+ *   units           — the one table of units a written amount can carry
+ *   amounts         — reading, converting and showing a number with its unit and its doubt
  *
  * The execution VM (stratum ③) and its ABI remain in @holoscript/uaal, which re-exports
  * this surface via shims for backward compatibility.
@@ -26,3 +28,5 @@ export * from './uncertain';
 export * from './lower-unknown';
 export * from './honesty-gate';
 export * from './semantic-closure';
+export * from './units';
+export * from './amounts';
