@@ -2,7 +2,7 @@
 
 **Ruling, 2026-12-31. This is to be a word of the language, not only something Studio does.** Joseph's words: ""ask first" and "first visit" should be apart of the language in every litteral form including studio and ai features if its in the language it ccan be used in many places".
 
-Status of the word: built on a draft branch, 2026-12-31. Not cleared by a reviewer who is not Claude.
+Status of the word: built on a draft branch, 2026-12-31. Gemini (Google) reviewed commit aa567522 that day and asked for changes; they are made, and have not been reviewed again.
 
 ## The word: `ask_first`
 
@@ -28,7 +28,7 @@ A change to a thing is one of these kinds: `look` (colour, material, glow), `siz
 
 `packages/core/src/compiler/SceneAskFirst.ts` holds the one answer to "does this change need a question first?", for any program to use.
 
-**In Studio.** In a scene that says the word, a change of a kind that asks gets a question however clear the request is, and nothing is sent to the house AI until it is answered. If the AI's answer also changes something that asks first, or takes the word out, that is held back and asked about too.
+**In Studio.** In a scene that says the word, a change of a kind that asks gets a question however clear the request is, and nothing is sent to the house AI until it is answered. If the AI's answer also changes something that asks first, or takes an `ask_first` line out, that is held back and asked about too. A request that names a second thing ("make the cup red; shrink the jug") is asked about when either of them asks. What a thing is only measured against or stands by ("next to the vase"), and what is to be left alone, is not asked about.
 
 ## The golden pair
 
@@ -41,16 +41,17 @@ A change to a thing is one of these kinds: `look` (colour, material, glow), `siz
 | Vase | yes | yes | yes | yes | yes |
 | Jug | no | yes | no | yes | yes |
 
-- **One line of the agreed answer was wrong.** It said that asking about every `contents` and `remove` change, in a scene without the word, "is what Studio does today". It is not: Studio takes away the kettle without a question when it is clear which kettle is meant, and a test has held it to that since 2026-12-25 ("look first, ask last"). So a scene that never says `ask_first` is left as it was in Studio. A scene that says it gets the table. Whether Studio should ask in every scene is Joseph's to say.
+- **One line of the agreed answer was wrong.** It said that asking about every `contents` and `remove` change, in a scene without the word, "is what Studio does today". It is not: Studio takes away the kettle without a question when it is clear which kettle is meant, and a test has held it to that since 2026-12-25 ("look first, ask last"). So a scene that never says `ask_first` is left as it was in Studio, and Gemini agrees to the pair with that put right. A scene that says it gets the table. Whether Studio should ask in every scene is Joseph's to say.
 - Not in the pair: working out which thing somebody means. That stays in Studio until it has a pair of its own.
 
 ## What Remains After This Plan
 
-- Reading the kind of a change from plain words is Studio's (`lib/kindOfChange.ts`), in English, by a list of words. It errs towards asking: "make the red jug bigger" is taken for a look as well as a size.
+- Reading the kind of a change from plain words is Studio's (`lib/kindOfChange.ts`), in English, by a list of words. It errs towards asking: "make the red jug bigger" is taken for a look as well as a size. Wording that gets past it is still caught when the AI answers, before anything changes.
 - "Put the cup on the table" counts as moving the cup. That it also changes what is on the table is not asked about.
 - Only Studio keeps to the word. Other tools and agents that change a scene's text can ask the same function, and none of them does yet. A running program that changes a thing does not ask either.
 - Studio does not say that a kind is mistyped; it asks about everything on that thing.
 - The house AI is a stand-in in every test. The real one was not tried.
+- Only the first world of a scene is looked at, as with the rest of what Studio works out about things.
 - A door (`portal`) cannot say the word. Studio says so.
 - `.hsplus` scenes carry the word and are checked. The export warning is for `.holo`.
 

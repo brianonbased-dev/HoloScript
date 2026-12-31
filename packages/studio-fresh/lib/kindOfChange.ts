@@ -34,9 +34,12 @@ const NAME = /^(?:the|my|all|both|every|each)\b[^,]*$|^\p{L}+(?: \d+)?$/u;
 /** Only what to do it to, with the rest said after an "and": "make the cup and the jug red". */
 const BARE = /^\p{L}+ (?:the|my|all|both|every|each) \p{L}+(?: \d+)?$/u;
 
+/** What is to be left as it is: "but leave the vase alone", "don't touch the jug". */
+export const LET_BE = /\b(?:don't|do not|not|never|leave|keep|except(?: for)?|apart from)\b(?:(?!\b(?:and|but|then)\b)[^,.;\n])*/g;
+
 /** The kinds of change `request` asks for. `before` is the words of the change before it, for "do the same". */
 export function kindsOf(request: string, before = ''): string[] {
-  const text = request.toLowerCase().replace(/[’`]/g, "'").replace(/colour/g, 'color').replace(/(?:[^\p{L}\d',.-]|\bplease\b)+/gu, ' ').trim();
+  const text = request.toLowerCase().replace(/[’`]/g, "'").replace(LET_BE, ' ').replace(/colour/g, 'color').replace(/(?:[^\p{L}\d',.-]|\bplease\b)+/gu, ' ').trim();
   const found = new Set<string>();
   let bare = false;
   const parts = text.split(/[,.]|\band\b|\bthen\b|\bbut\b/).map((part) => part.trim()).filter(Boolean);
@@ -56,7 +59,8 @@ export function kindsOf(request: string, before = ''): string[] {
     if (told.includes('remove') || told.includes('contents')) told.forEach((kind) => found.add(kind));
     else if (told.length && (safe || words.length < 4)) told.forEach((kind) => found.add(kind));
     else if (AS_BEFORE.test(part) && before && !safe) kindsOf(before).forEach((kind) => found.add(kind));
-    else if (i && NAME.test(part)) continue;
+    // "the size of the jug", after an "and": what it says itself counts.
+    else if (i && NAME.test(part)) told.forEach((kind) => found.add(kind));
     else if (safe && !i && parts.length > 1 && BARE.test(part)) bare = true;
     else if (safe && !/\b(?:name|rename|call)\b/.test(part)) UNTOLD.forEach((kind) => found.add(kind));
     else found.add(MAY_BE_ANYTHING);
@@ -68,7 +72,12 @@ export function kindsOf(request: string, before = ''): string[] {
 
 const SIZES = new Set(['scale', 'args', 'size', 'radius', 'radiusTop', 'radiusBottom', 'width', 'height', 'depth', 'length', 'scale_parts']);
 const PLACES = new Set(['position', 'rotation', 'animate', 'animSpeed', 'animAmplitude', 'animated']);
-const LOOKS = /colou?r|material|emissive|opacity|rough|metal|glow|transparent|visible|shadow|texture|clearcoat|transmission|ior|side/i;
+/** By their whole names: "inside" is not a side. A setting that is not here may be anything. */
+const LOOKS = new Set([
+  'color', 'baseColor', 'base_color', 'material', 'materialProps', 'roughness', 'metalness', 'metallic', 'opacity', 'transparent',
+  'emissive', 'emissiveIntensity', 'emissive_intensity', 'transmission', 'thickness', 'ior', 'clearcoat', 'clearcoatRoughness', 'wireframe',
+  'visible', 'castShadow', 'castShadows', 'cast_shadows', 'receiveShadow', 'receiveShadows', 'receive_shadows', 'glowing', 'reflective',
+]);
 
 /** Each setting of a thing and what it is, read with no name built at run time (the fence refuses that). */
 function settings(props: unknown): Map<string, string> {
@@ -81,16 +90,29 @@ function settings(props: unknown): Map<string, string> {
   return all;
 }
 
+/** What kind of change an animation makes is told by what it moves. */
+function kindsPlayed(was = '[]', is = '[]'): string[] {
+  type Played = { tracks?: { property?: unknown }[] };
+  const [before, after] = [JSON.parse(was), JSON.parse(is)] as Played[][];
+  const same = (one: Played, others: Played[]) => others.some((other) => JSON.stringify(other) === JSON.stringify(one));
+  const other = [...before.filter((one) => !same(one, after)), ...after.filter((one) => !same(one, before))];
+  return other.flatMap(({ tracks }) => (tracks?.length ? tracks : [{}])).map(({ property }: { property?: unknown }) => {
+    const moved = String(property).split('.')[0];
+    return SIZES.has(moved) ? 'size' : PLACES.has(moved) ? 'place' : LOOKS.has(moved) ? 'look' : MAY_BE_ANYTHING;
+  });
+}
+
 /** The kinds of change there are between a thing as it was and as it is. What is in it is not looked at. */
 export function kindsThatChanged(was: Thing, is: Thing): string[] {
   const [[type, before, ...does], [newType, after, ...doesNow]] = [JSON.parse(was.own), JSON.parse(is.own)] as unknown[][];
   const found = new Set<string>();
   const [old, now] = [settings(before), settings(after)];
   for (const key of new Set([...old.keys(), ...now.keys()])) {
-    if (old.get(key) === now.get(key)) continue;
-    found.add(SIZES.has(key) ? 'size' : PLACES.has(key) ? 'place' : LOOKS.test(key) ? 'look' : MAY_BE_ANYTHING);
+    // Core's own list of traits: each of them is a setting as well.
+    if (old.get(key) === now.get(key) || key === '__unrecognizedTraits') continue;
+    found.add(SIZES.has(key) ? 'size' : PLACES.has(key) ? 'place' : LOOKS.has(key) ? 'look' : MAY_BE_ANYTHING);
   }
-  if (was.plays !== is.plays) found.add('place');
+  for (const kind of kindsPlayed(was.plays, is.plays)) found.add(kind);
   if (type !== newType || JSON.stringify(does) !== JSON.stringify(doesNow)) found.add(MAY_BE_ANYTHING);
   return [...found];
 }

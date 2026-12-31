@@ -196,6 +196,13 @@
         "children": [],
         "traits": {},
         "directives": [],
+        "askFirstSaid": [
+          "look",
+          "size",
+          "place",
+          "contents",
+          "remove"
+        ],
         "askFirst": [
           "look",
           "size",
@@ -220,6 +227,10 @@
         "children": [],
         "traits": {},
         "directives": [],
+        "askFirstSaid": [
+          "size",
+          "contents"
+        ],
         "askFirst": [
           "size",
           "contents",
@@ -228,7 +239,10 @@
       }
     ],
     "traits": {},
-    "directives": []
+    "directives": [],
+    "askFirstSaid": [
+      "remove"
+    ]
   },
   "exports": {
     "unity": {

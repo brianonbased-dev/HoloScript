@@ -77,6 +77,13 @@ describe('the reader and the scene', () => {
     expect(ast.askFirst).toEqual(['remove']);
     expect(ast.objects[0].properties.find(({ key }) => key === 'ask_first')!.value).toBe('any');
   });
+  it('the scene and the thing keep what they said themselves', () => {
+    const root = drawn(read(`ask_first: ["remove"]\n${thing('Jug', 'ask_first: ["size", "contents"]')}\n${thing('Cup')}`));
+    expect(root.askFirstSaid).toEqual(['remove']);
+    const by = (name: string) => root.children!.find(({ id }) => id === name)!;
+    expect(by('Jug').askFirstSaid).toEqual(['size', 'contents']);
+    expect(by('Cup')).not.toHaveProperty('askFirstSaid');
+  });
   it('it is no setting of what is drawn', () => {
     expect(JSON.stringify(drawn(read(`ask_first: "any"\n${thing('Vase', 'ask_first: "any"')}`)))).not.toContain('ask_first');
   });

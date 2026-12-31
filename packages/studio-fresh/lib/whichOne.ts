@@ -6,12 +6,12 @@
  *
  * No AI is asked, nothing is sent, and the same words about the same scene give the same answer.
  */
-type Node = { type?: unknown; id?: unknown; children?: unknown; props?: Record<string, unknown>; askFirst?: unknown; animations?: unknown };
+type Node = { type?: unknown; id?: unknown; children?: unknown; props?: Record<string, unknown>; askFirst?: unknown; askFirstSaid?: unknown; animations?: unknown };
 /**
  * `path` is its name after the names of what it is part of: "Lamp 2/Flame". `asks` is every kind of change to it
  * that gets a question first, when the scene says `ask_first` (core's SceneAskFirst.ts).
  */
-export type Thing = { path: string; name: string; heads: string[]; words: string[]; number: number; at: number[]; reach: number; look: string; colour: string; own: string; asks?: string[]; plays?: string };
+export type Thing = { path: string; name: string; heads: string[]; words: string[]; number: number; at: number[]; reach: number; look: string; colour: string; own: string; asks?: string[]; said?: string[]; plays?: string };
 /** What was tapped or changed last, and all it was picked from when that was a guess. */
 export type Just = { paths: string[]; all?: string[] };
 export type Which =
@@ -49,7 +49,7 @@ const HAS = new RegExp(`\\b(?:${[...TELLS].join('|')})$`);
 /** Said on its own, it is of what was just changed: "bigger", "a bit more". */
 const MORE = /^(?:a |even |much |now |bit |little |too |please |more |less |again |\w+er )*(?:more|less|again|\w+er)(?: please)?$/;
 
-const one = (word: string) => (/(?:ss|us|is)$/.test(word) || word.length < 4 ? word : word.replace(/ies$/, 'y').replace(/(ch|sh|x|ss)es$/, '$1').replace(/ves$/, 'f').replace(/s$/, ''));
+export const one = (word: string) => (/(?:ss|us|is)$/.test(word) || word.length < 4 ? word : word.replace(/ies$/, 'y').replace(/(ch|sh|x|ss)es$/, '$1').replace(/ves$/, 'f').replace(/s$/, ''));
 const wordsOf = (text: string) => text.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/([a-z])(\d)/gi, '$1 $2').toLowerCase().replace(/colour/g, 'color').replace(/\bgrey\b/g, 'gray').match(/[\p{L}]+|\d+/gu) ?? [];
 const lastThe = (words: string[]) => words.reduce((at, word, i) => (THE.has(word) ? i : at), -1);
 const alike = (word: string) => [word, ...SAME.filter(([first]) => first === word).flat()];
@@ -62,6 +62,12 @@ function colourOf(value: unknown): string {
   return COLOURS.reduce((best, next) => (far(next) < far(best) ? next : best))[0];
 }
 const three = (value: unknown, or: number): number[] => (Array.isArray(value) ? value : [value, value, value]).map((n) => (typeof n === 'number' ? n : or));
+
+/** What the scene, or one thing in it, says itself about asking first. */
+export function saidBy(node: unknown): string[] {
+  const said = (node as Node | null)?.askFirstSaid;
+  return Array.isArray(said) ? said.map(String) : [];
+}
 
 /** Everything in the first world with a name, parts too. */
 export function thingsIn(scene: unknown, code = ''): Thing[] {
@@ -76,7 +82,7 @@ export function thingsIn(scene: unknown, code = ''): Thing[] {
     let [path, twins] = [owner + name, 1];
     while (name && things.some((thing) => thing.path === path)) path = `${owner}${name}#${++twins}`;
     const thing: Thing = { path, name, heads: [], words: [], number: 0, at, reach: 0, look: '', colour, own: JSON.stringify([type, props, (node as { whenThen?: unknown }).whenThen, (node as { remembers?: unknown }).remembers]) };
-    if (Array.isArray(node.askFirst)) [thing.asks, thing.plays] = [node.askFirst.map(String), JSON.stringify(node.animations)];
+    if (Array.isArray(node.askFirst)) [thing.asks, thing.said, thing.plays] = [node.askFirst.map(String), saidBy(node), JSON.stringify(node.animations ?? [])];
     if (name && owner !== null && type !== 'Camera') things.push(thing);
     const parts = (Array.isArray(node.children) ? (node.children as Node[]) : []).filter((child) => child && child.type !== 'World');
     const seen = parts.map((child) => visit(child, name ? `${path}/` : owner, at));

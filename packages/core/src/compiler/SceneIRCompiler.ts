@@ -107,6 +107,7 @@ const sceneIRNodePool = new ASTNodePool<R3FNode>(
     delete node.ways;
     delete node.startWay;
     delete node.askFirst;
+    delete node.askFirstSaid;
     delete node.waysLeftOut;
     delete node.controls;
     delete node.controlsLeftOut;
@@ -200,6 +201,8 @@ export interface R3FNode {
   controlsLeftOut?: string[];
   /** Every kind of change to it that is asked about first (SceneAskFirst.ts). Absent when the scene never says so. */
   askFirst?: AskFirstKind[];
+  /** What the scene, or this thing, says about that itself. Absent when it says nothing. */
+  askFirstSaid?: AskFirstKind[];
 }
 
 /**

@@ -77,6 +77,8 @@ export interface SceneIRNode {
   controlsLeftOut?: string[];
   /** Every kind of change to it that is asked about first (SceneAskFirst.ts). Absent when the scene never says so. */
   askFirst?: AskFirstKind[];
+  /** What the scene, or this thing, says about that itself. Absent when it says nothing. */
+  askFirstSaid?: AskFirstKind[];
 }
 
 /**

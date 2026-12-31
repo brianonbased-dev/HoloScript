@@ -54,17 +54,21 @@ interface Node {
   props: Record<string, unknown>;
   children?: Node[];
   askFirst?: AskFirstKind[];
+  askFirstSaid?: AskFirstKind[];
 }
 
 /**
  * Gives every named thing its full list, when the scene says the word anywhere. A scene that never says
- * it is left as it is. The word comes out of the settings, which are what a thing is drawn from.
+ * it is left as it is. The scene and each thing that says the word keep what they said beside that
+ * (`askFirstSaid`), so that a line taken out can be told even where it only names what is always asked. The word comes out of the settings, which are what a thing is drawn from.
  */
 export function settleAskFirst(root: Node, scene?: unknown): void {
   const says = (node: Node): boolean => node.props?.ask_first !== undefined || !!node.children?.some(says);
   if (scene === undefined && !says(root)) return;
   const walk = (node: Node, around: unknown[]) => {
     const own = node.props?.ask_first;
+    const said = bothAskFirst(node === root ? scene : undefined, own);
+    if (said !== undefined) node.askFirstSaid = readAskFirst(said).kinds;
     const all = own === undefined ? around : [...around, own];
     if (own !== undefined) delete node.props.ask_first;
     if (own !== undefined || (node !== root && node.id)) node.askFirst = kindsThatAsk(...all);
