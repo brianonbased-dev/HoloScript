@@ -49,6 +49,8 @@ export interface Rots {
   readonly water: number;
   /** What share of its weight is dried out when it begins to wrinkle. */
   readonly wrinkles: readonly [number, number];
+  /** The share that gets a firm rot, and the share that gets that or blue mould. The rest get grey. As an apple if left out. */
+  readonly moulds?: readonly [number, number];
 }
 
 /** How a solid turns to liquid. */
@@ -330,6 +332,31 @@ const MATERIALS: Record<string, Material> = {
     metalness: 0.0,
     subsurface: 0.3,
   },
+  strawberry: {
+    name: 'strawberry',
+    density: 800,
+    restitution: 0.1,
+    friction: 0.5,
+    youngsModulus: 2.0e5,
+    conductivity: 0.57,
+    specificHeat: 3950,
+    // Where each is from, and which are guesses, stands in docs/proposals/fruit.md.
+    rots: {
+      waits: [3.7 * DAY, 1.6],
+      spreads: [0.0022 / DAY, 1.3],
+      between: [0, 22, 35],
+      freezes: -0.8,
+      skin: [1.7e-9, 1.35],
+      water: 0.91,
+      wrinkles: [0.06, 1.2],
+      moulds: [0, 0],
+    },
+    hardness: 0.05,
+    albedo: [0.55, 0.02, 0.03],
+    roughness: 0.4,
+    metalness: 0.0,
+    subsurface: 0.4,
+  },
   // Toward "limbs and body" (D.125) — soft, subsurface-heavy matter for later deformation.
   flesh: {
     name: 'flesh',
@@ -402,6 +429,7 @@ const ALIAS: Record<string, string> = {
   concrete: 'stone',
   granite: 'stone',
   apple: 'apple',
+  strawberry: 'strawberry',
   flesh: 'flesh',
   skin: 'flesh',
   meat: 'flesh',

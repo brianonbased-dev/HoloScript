@@ -23,6 +23,7 @@ export interface Rots {
   skin: readonly [number, number];
   water: number;
   wrinkles: readonly [number, number];
+  moulds?: readonly [number, number];
 }
 
 /** What one has of its own. */
@@ -61,7 +62,7 @@ export function drawnFrom(name: string): () => number {
   };
 }
 
-export function ownOf(name: string, { waits, spreads, skin, wrinkles }: Rots): Own {
+export function ownOf(name: string, { waits, spreads, skin, wrinkles, moulds: [firm, blue] = [0.63, 0.91] }: Rots): Own {
   // Each thing is drawn from a name of its own, so that one more thing to draw changes none of the others.
   const share = (what: string) => drawnFrom(`${name}/${what}`)();
   // Most are near the middle one, and few are far from it. None is further than two in a hundred are.
@@ -74,7 +75,7 @@ export function ownOf(name: string, { waits, spreads, skin, wrinkles }: Rots): O
   return {
     waits: from('waits', waits), spreads: from('spreads', spreads), skin: from('skin', skin), wrinkles: from('wrinkles', wrinkles),
     way: new Vector3(out * Math.cos(round), height, out * Math.sin(round)),
-    mould: kind < 0.63 ? 0 : kind < 0.91 ? 1 : 2, // of a hundred apples lost in store: 62, 27 and 9
+    mould: kind < firm ? 0 : kind < blue ? 1 : 2, // of a hundred apples lost in store: 62, 27 and 9
     pattern: share('pattern') * 50,
   };
 }

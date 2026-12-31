@@ -37,12 +37,14 @@ describe('material-registry — the reality of matter as data (D.125)', () => {
     expect(resolveMaterial('iron').material.name).toBe('steel');
   });
 
-  it('only an apple rots, and the numbers of it can be used', () => {
-    expect(materialNames().filter((name) => resolveMaterial(name).material.rots)).toEqual(['apple']);
-    const { waits, spreads, between, skin, water } = resolveMaterial('apple').material.rots!;
-    for (const [middle, apart] of [waits, spreads, skin]) expect(middle > 0 && apart > 1).toBe(true);
-    expect([...between].sort((a, b) => a - b)).toEqual([...between]);
-    expect(water).toBeLessThan(1);
+  it('only fruit rots, and the numbers of it can be used', () => {
+    expect(materialNames().filter((name) => resolveMaterial(name).material.rots)).toEqual(['apple', 'strawberry']);
+    for (const fruit of ['apple', 'strawberry']) {
+      const { waits, spreads, between, skin, water } = resolveMaterial(fruit).material.rots!;
+      for (const [middle, apart] of [waits, spreads, skin]) expect(middle > 0 && apart > 1).toBe(true);
+      expect([...between].sort((a, b) => a - b)).toEqual([...between]);
+      expect(water).toBeLessThan(1);
+    }
   });
 
   it('defaults to a REAL material (not a matterless abstraction) and flags it', () => {
