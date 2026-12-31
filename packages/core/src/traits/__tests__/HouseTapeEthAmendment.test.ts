@@ -2114,14 +2114,21 @@ describe('house tape BTC/ETH display consumer', () => {
       'packages/core/src/traits/HouseTapeTrait.ts': [2, 14, 14, 5, 11],
       // Transpiled sibling, types stripped; absent from the repo tree.
       'packages/core/src/traits/HouseTapeTrait.js': [2, 12, 12, 4, 9],
+      // The program a user runs, and its tests over invented prices.
+      'examples/house-price-reader/reader.py': [10, 4, 9, 3, 5],
+      'examples/house-price-reader/test_reader.py': [15, 1, 4, 5, 2],
     };
     // Production code carries the keys, not a fixture: declaration-exempt
     // by exact path only, counts above still exact.
     const declarationExempt = new Set(['packages/core/src/traits/HouseTapeTrait.ts',
-      'packages/core/src/traits/HouseTapeTrait.js']);
+      'packages/core/src/traits/HouseTapeTrait.js',
+      'examples/house-price-reader/reader.py']);
     // The conditions doc names the running reader untouched; provenance-exempt
     // by exact path only, shape keys still zero there.
-    const provenanceExempt = new Set(['docs/house-tape-clerk-conditions-2026-12-17.md']);
+    // Two files under examples trip the word list on function names alone;
+    // exempt by exact path, shape counts above still exact.
+    const provenanceExempt = new Set(['docs/house-tape-clerk-conditions-2026-12-17.md',
+      'examples/house-price-reader/reader.py', 'examples/house-price-reader/test_reader.py']);
     const root = resolve(import.meta.dirname, '../../../../..');
     const SKIP = new Set(['node_modules', 'dist', 'build', 'generated', 'coverage', '.git', 'target']);
     const BINARY = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'ico', 'bmp', 'tif', 'tiff',

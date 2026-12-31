@@ -24,7 +24,7 @@ const LABEL = 'wrapped-BTC pool price (from your reader, unverified)';
 const OUTPUT_LABEL = `${LABEL}, ungraded; not spot, not a contract's settlement`;
 const POOL = 'ethereum:0x1F98431c8aD98523631AE4a59f267346ea31F984';
 
-/** Harbor /health body (reader.py make_handler), v0.5. */
+/** The reader /health body (reader.py make_handler), v0.5. */
 function health(btc: Record<string, unknown> | null, extra: Record<string, unknown> = {}) {
   return {
     ok: true,
