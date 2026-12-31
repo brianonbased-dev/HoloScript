@@ -36,12 +36,73 @@ export function functionsIn(
   });
 }
 
-// ── Python: who uses a function, directly or through others ──────────────────────────────────
+// ── Who uses a function, directly or through others ───────────────────────────────────────────
+
+/** A piece of a project that can use another: a function, a class body, a top-level value. */
+export interface Part {
+  file: string;
+  name: string;
+  kind: 'function' | 'class' | 'value' | 'module' | 'loading';
+  /** The class a method belongs to. */
+  of?: { name: string; methods: ReadonlyMap<string, number> };
+}
+
+/** The parts of a project's code in one language, and which uses which. */
+export class Uses<P extends Part = Part> {
+  protected readonly parts: P[] = [];
+  /** For each part, the parts that use it. */
+  protected readonly users: Set<number>[] = [];
+
+  protected addPart(part: P): number {
+    this.users.push(new Set());
+    return this.parts.push(part) - 1;
+  }
+
+  protected use(target: number, user: number): void {
+    if (target !== user) this.users[target].add(user);
+  }
+
+  /** The parts a name stands for, a class by its methods; empty when this code does not define it. */
+  find(name: string, owner?: string, file?: string): number[] {
+    const found: number[] = [];
+    this.parts.forEach((part, i) => {
+      if (part.kind === 'module' || part.kind === 'loading') return;
+      if (file !== undefined && slashed(part.file) !== slashed(file)) return;
+      const named = part.name === name && (owner === undefined || part.of?.name === owner);
+      if (named || (owner === undefined && part.of?.name === name)) found.push(i);
+    });
+    return found;
+  }
+
+  /** Where the parts are, one line each: `src/app.py: Flask.url_for`. */
+  places(parts: readonly number[]): string[] {
+    const all = parts.map((one) => {
+      const { file, name, of } = this.parts[one];
+      return `${file}: ${of ? `${of.name}.` : ''}${name}`;
+    });
+    return [...new Set(all)];
+  }
+
+  /** Files that use these parts, directly or through others, the closest first. */
+  filesUsing(parts: readonly number[]): string[] {
+    const seen = new Set(parts);
+    const files = new Set<string>();
+    // A set may grow while it is walked, and gives what was added in that order.
+    for (const part of seen)
+      for (const user of this.users[part]) {
+        seen.add(user);
+        files.add(this.parts[user].file);
+      }
+    return [...files];
+  }
+}
+
+// ── Python ───────────────────────────────────────────────────────────────────────────────────
 
 /** Finds the file a Python import names, for imports inside the project. */
 export type ModuleFinder = (fromFile: string, module: string) => string | undefined;
 
-const slashed = (file: string): string => file.replace(/\\/g, '/');
+export const slashed = (file: string): string => file.replace(/\\/g, '/');
 const folderOf = (file: string): string => path.posix.dirname(file);
 
 /** Python names a module from the folder above its outermost package, wherever that folder is. */
@@ -82,7 +143,7 @@ export function pythonModules(files: Iterable<string>): ModuleFinder {
   };
 }
 
-type GraphFiles = Pick<CodebaseGraph, 'getFilePaths' | 'getSymbolsInFile' | 'getImportsOf'>;
+export type GraphFiles = Pick<CodebaseGraph, 'getFilePaths' | 'getSymbolsInFile' | 'getImportsOf'>;
 
 interface PythonClass {
   name: string;
@@ -93,13 +154,8 @@ interface PythonClass {
   body: number;
 }
 
-/** A piece of a project that can use another: a function, a class body, a top-level value. */
-interface Part {
-  file: string;
-  name: string;
-  kind: 'function' | 'class' | 'value' | 'module' | 'loading';
+interface PythonPart extends Part {
   lines: string[];
-  /** The class a method belongs to. */
   of?: PythonClass;
   /** First line of a function. */
   line?: number;
@@ -128,7 +184,7 @@ const COMMON = new Set(
 );
 const SPECIAL = /^__\w+__$/;
 const blank = (text: string): string => text.replace(/[^\n]/g, ' ');
-const list = <K, V>(map: Map<K, V[]>, key: K): V[] => {
+export const list = <K, V>(map: Map<K, V[]>, key: K): V[] => {
   const found = map.get(key) ?? [];
   map.set(key, found);
   return found;
@@ -144,13 +200,11 @@ const codeOnly = (text: string): string =>
  * Read from the names in the code, not by running it: a name built while the program runs
  * (`getattr(app, method)`) is missed, and a use that only some runs reach is counted.
  */
-export class PythonUses {
-  private readonly parts: Part[] = [];
+export class PythonUses extends Uses<PythonPart> {
   private readonly files = new Map<string, PythonFile>();
   private readonly classes = new Map<string, PythonClass[]>();
   private readonly methods = new Map<string, number[]>();
   private readonly children = new Map<PythonClass, PythonClass[]>();
-  private readonly users: Set<number>[];
   private readonly known = new Map<string, Meaning | undefined>();
 
   static async read(
@@ -168,59 +222,17 @@ export class PythonUses {
   }
 
   private constructor(graph: GraphFiles, files: string[], text: Map<string, string>) {
+    super();
     const find = pythonModules(files);
     const codes = new Map(files.map((file) => [file, codeOnly(text.get(file) ?? '')]));
     for (const file of files) this.addFile(graph, file, codes.get(file) ?? '');
-    this.users = this.parts.map(() => new Set<number>());
     for (const file of files) this.addImports(graph, file, codes.get(file) ?? '', find);
     for (const cls of [...this.classes.values()].flat())
       for (const parent of this.parents(cls)) list(this.children, parent).push(cls);
     this.connect();
   }
 
-  /** The parts a name stands for; empty when the project's Python code does not define it. */
-  find(name: string, owner?: string, file?: string): number[] {
-    const found: number[] = [];
-    this.parts.forEach((part, i) => {
-      if (part.kind === 'module' || part.kind === 'loading' || part.name !== name) return;
-      if (owner !== undefined && part.of?.name !== owner) return;
-      if (file !== undefined && slashed(part.file) !== slashed(file)) return;
-      found.push(i);
-    });
-    if (owner === undefined)
-      for (const cls of this.classes.get(name) ?? [])
-        if (file === undefined || slashed(cls.file) === slashed(file))
-          found.push(...cls.methods.values());
-    return found;
-  }
-
-  /** Where the parts are, one line each: `src/app.py: Flask.url_for`. */
-  places(parts: readonly number[]): string[] {
-    const all = parts.map((one) => {
-      const { file, name, of } = this.parts[one];
-      return `${file}: ${of ? `${of.name}.` : ''}${name}`;
-    });
-    return [...new Set(all)];
-  }
-
-  /** Files that use these parts, directly or through others, the closest first. */
-  filesUsing(parts: readonly number[]): string[] {
-    const seen = new Set(parts);
-    const files = new Set<string>();
-    // A set may grow while it is walked, and gives what was added in that order.
-    for (const part of seen)
-      for (const user of this.users[part]) {
-        seen.add(user);
-        files.add(this.parts[user].file);
-      }
-    return [...files];
-  }
-
   // ── What there is ──────────────────────────────────────────────────────────
-
-  private addPart(part: Part): number {
-    return this.parts.push(part) - 1;
-  }
 
   private addFile(graph: GraphFiles, file: string, code: string): void {
     // An import names a thing without using it.
@@ -381,10 +393,6 @@ export class PythonUses {
   }
 
   // ── Who uses what ──────────────────────────────────────────────────────────
-
-  private use(target: number, user: number): void {
-    if (target !== user) this.users[target].add(user);
-  }
 
   /** Python itself calls `__init__`, `__enter__` and the like when an object is used. */
   private useClass(cls: PythonClass, user: number): void {

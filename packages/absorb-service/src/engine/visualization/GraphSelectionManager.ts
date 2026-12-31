@@ -11,7 +11,7 @@
 import type { CodebaseGraph } from '../CodebaseGraph';
 import type { ExternalSymbolDefinition } from '../types';
 import type { SceneComposition, SceneObject, SceneEdge } from './CodebaseSceneCompiler';
-import { makeSymbolObjectId } from '../SymbolObjectId';
+import { makeSymbolObjectId } from '../types';
 
 // =============================================================================
 // TYPES

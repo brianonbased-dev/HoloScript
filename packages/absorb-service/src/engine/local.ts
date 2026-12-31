@@ -229,7 +229,7 @@ export type {
   VisualGraphCitation,
   VisualGraphFocus,
 } from './visualization/GraphSelectionManager';
-export { makeSymbolObjectId, sanitizeHoloId } from './SymbolObjectId';
+export { makeSymbolObjectId, sanitizeHoloId } from './types';
 export { GraphRAGVisualizer } from './visualization/GraphRAGVisualizer';
 export type { RAGSearchResult, ImpactNode } from './visualization/GraphRAGVisualizer';
 export { GraphTooltipGenerator } from './visualization/GraphTooltipGenerator';

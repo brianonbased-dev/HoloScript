@@ -82,7 +82,8 @@ import { GitChangeDetector } from '../engine/GitChangeDetector';
 import { GraphRAGEngine } from '../engine/GraphRAGEngine';
 import { BrainCoordNodeMapper } from '../engine/BrainCoordNodeMapper';
 import { isTooBig } from '../engine/documents';
-import { PythonUses } from '../engine/functions';
+import { PythonUses, type Uses } from '../engine/functions';
+import { ScriptUses } from '../engine/script-uses';
 import { readProjectLines } from '../engine/code-lines';
 import type { ScanResult, SecretRedaction } from '../engine/types';
 import { detectLanguage, getSupportedLanguages } from '../engine/adapters';
@@ -10897,13 +10898,18 @@ async function handleQuery(args: Record<string, unknown>): Promise<unknown> {
   }
 }
 
-const pythonUses = new WeakMap<CodebaseGraph, Promise<PythonUses>>();
+/** The languages whose uses are read from the code itself; for others the call graph answers. */
+const READ_FOR_USES = new Set(['python', 'typescript', 'javascript']);
+const usesOf = new WeakMap<CodebaseGraph, Promise<Uses[]>>();
 /** Read from the files at the first question, and kept as long as the graph is. */
-function pythonUsesOf(graph: CodebaseGraph, rootDir: string): Promise<PythonUses> {
-  const before = pythonUses.get(graph);
+function usesIn(graph: CodebaseGraph, rootDir: string): Promise<Uses[]> {
+  const before = usesOf.get(graph);
   if (before) return before;
-  const uses = PythonUses.read(graph, (file) => readProjectLines(rootDir, file));
-  pythonUses.set(graph, uses);
+  const read = (file: string): Promise<readonly string[]> => readProjectLines(rootDir, file);
+  const uses = Promise.all([PythonUses.read(graph, read), ScriptUses.read(graph, read)]).then(
+    (all) => all.flatMap((one) => one ?? [])
+  );
+  usesOf.set(graph, uses);
   return uses;
 }
 
@@ -11030,15 +11036,20 @@ async function handleImpact(args: Record<string, unknown>): Promise<unknown> {
   }
 
   if (changedSymbol) {
-    const uses = graphState.rootDir ? await pythonUsesOf(graph, graphState.rootDir) : null;
-    const python = uses?.find(changedSymbol, symbolOwner, symbolFile) ?? [];
+    const uses = graphState.rootDir ? await usesIn(graph, graphState.rootDir) : [];
+    const read = uses
+      .map((one) => ({ one, parts: one.find(changedSymbol, symbolOwner, symbolFile) }))
+      .filter(({ parts }) => parts.length > 0);
     const defined = graph
       .findSymbolsByName(changedSymbol)
       .filter((one) => symbolOwner === undefined || one.owner === symbolOwner);
-    const affected = new Set<string>(python.length > 0 ? uses?.filesUsing(python) : []);
-    if (python.length === 0 || defined.some((one) => one.language !== 'python'))
+    const affected = new Set<string>(read.flatMap(({ one, parts }) => one.filesUsing(parts)));
+    if (read.length === 0 || defined.some((one) => !READ_FOR_USES.has(one.language)))
       for (const file of graph.getSymbolImpact(changedSymbol, symbolOwner)) affected.add(file);
-    const known = python.length > 0 || defined.length > 0;
+    const tooMany = defined.some((one) => /^(?:java|type)script$/.test(one.language))
+      ? ScriptUses.tooMany(graph)
+      : undefined;
+    const known = read.length > 0 || defined.length > 0;
     const shown = boundedImpactInteger(
       args.maxAffectedFiles,
       IMPACT_DEFAULT_SYMBOL_FILES,
@@ -11046,7 +11057,9 @@ async function handleImpact(args: Record<string, unknown>): Promise<unknown> {
       IMPACT_DEFAULT_MAX_AFFECTED_FILES
     );
     const places =
-      symbolOwner === undefined && defined.length > 1 ? (uses?.places(python) ?? []) : [];
+      symbolOwner === undefined && defined.length > 1
+        ? read.flatMap(({ one, parts }) => one.places(parts))
+        : [];
     return {
       changedSymbol: symbolOwner ? `${symbolOwner}.${changedSymbol}` : changedSymbol,
       affectedFiles: Array.from(affected).slice(0, shown),
@@ -11061,6 +11074,9 @@ async function handleImpact(args: Record<string, unknown>): Promise<unknown> {
         hint: known
           ? 'No use of it was found. That is not proof that nothing breaks: a use through a name made while the program runs is not seen.'
           : 'This project defines nothing by that name, so this is not a "nothing breaks".',
+      }),
+      ...(tooMany && {
+        notice: `This project has ${tooMany} JavaScript and TypeScript files, too many to read in full, so this answer comes from the calls that were indexed and misses many uses. For a full answer, absorb only the package that defines ${changedSymbol}, or pass changedFiles.`,
       }),
       ...(cacheNote && { cacheNote }),
     };

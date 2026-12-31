@@ -18,7 +18,7 @@ import type { ThemeOptions } from './CodebaseTheme';
 import { EdgeRenderer } from './EdgeRenderer';
 import type { EdgeRenderOptions } from './EdgeRenderer';
 import { InteractiveSceneEnricher } from './InteractiveSceneEnricher';
-import { makeSymbolObjectId, sanitizeHoloId } from '../SymbolObjectId';
+import { makeSymbolObjectId, sanitizeHoloId } from '../types';
 
 // =============================================================================
 // TYPES (re-exported from CodebaseSceneTypes to avoid circular deps)
