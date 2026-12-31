@@ -738,7 +738,8 @@ export class Heat {
     told.rotSpot.value = rot.spot;
     told.rotFolds.value = folds;
     told.rotDry.value = dry;
-    told.rotSoft.value = (1 - soundOf(roundOf(whole), rot.spot)) * (rot.mould ? 1 : 0.6);
+    // One that dried is limp as well.
+    told.rotSoft.value = Math.max((1 - soundOf(roundOf(whole), rot.spot)) * (rot.mould ? 1 : 0.6), 0.4 * folds);
     told.rotDown.value.set(0, -1, 0).applyQuaternion(mesh.getWorldQuaternion(new Quaternion()).invert());
   }
 
