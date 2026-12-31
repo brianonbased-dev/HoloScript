@@ -26,6 +26,7 @@ import { sceneIRRenderableKind } from '../../r3f-renderer/src/components/HoloSce
 import { getGeometry } from '../../r3f-renderer/src/utils/materialUtils';
 import { bodyOf } from '../../r3f-renderer/src/utils/sceneBodies';
 import { airOf, warmthOf } from '../../r3f-renderer/src/utils/heat';
+import { windOf } from '../../r3f-renderer/src/utils/wind';
 import { sceneForWindow } from '../../r3f-renderer/src/utils/sceneForWindow';
 import { SKY_WORDS, skyNamed } from '../../r3f-renderer/src/utils/skies';
 import { readScene } from '../lib/sceneFromCode';
@@ -485,6 +486,24 @@ describe('being warm', () => {
   it('the house AI is told, and told what does not happen', () => {
     expect(studioGuide()).toMatch(/only if the request is about heat: temperature: 400/);
     expect(studioGuide()).toMatch(/Ice at 0, gold and copper melt.*"water" boils away at 100 and steams.*Wood above 350 burns.*Nothing else melts, boils or burns/);
+  });
+});
+
+describe('wind', () => {
+  const SAID = 'direction: [0, 0, 1], strength: 20, radius: 1.5, falloff: "linear"';
+  it.each([
+    [`@wind(${SAID})`, []],
+    ['@wind', []],
+    ['@wind(strength: 4, turbulence: 0.7, gust_frequency: 0.3)', ['wind that comes and goes']],
+    ['@wind(strength: 4, colour: "red")', ['the setting "colour"']],
+  ])('%s', (words, said) => {
+    expect(notShown(scene(ball(words)))).toEqual(said);
+  });
+  it('the renderer takes it, from a scene as Studio reads it, and the house AI is told', () => {
+    const read = readScene(scene(ball(`@wind(${SAID})`)));
+    const nodes = (read.ok ? (read.scene as unknown as { children: { id?: string; props: Record<string, unknown> }[] }) : { children: [] }).children;
+    expect(windOf(nodes.find(({ id }) => id === 'Ball')!.props)).toMatchObject({ way: { x: 0, y: 0, z: 1 }, speed: 20, reach: 1.5, falloff: 'linear' });
+    expect(studioGuide()).toMatch(/only if asked for wind.*@wind\(direction: \[1, 0, 0\], strength: 8, radius: 2, falloff: "linear"\)/);
   });
 });
 

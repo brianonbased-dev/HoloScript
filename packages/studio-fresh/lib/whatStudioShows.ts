@@ -64,6 +64,8 @@ const FALLING_SETTINGS = new Set([
   'type', 'mass', 'friction', 'restitution', 'bounciness', 'enabled', 'gravity', 'useGravity',
   'static', 'isStatic', 'kinematic', 'isKinematic',
 ]);
+/** Blown air (r3f-renderer's wind.ts), and what of it the window does. */
+const WIND_SETTINGS = new Set(['direction', 'strength', 'radius', 'falloff']);
 const FALLING_KINDS = new Set(['dynamic', 'static', 'fixed', 'kinematic', 'none', 'true', 'false', '']);
 /** Asks for what the window does anyway: nothing moves by itself, and a plain surface is matte. */
 const TRUE_ALREADY = new Set(['static', 'matte']);
@@ -168,7 +170,7 @@ export const NOT_YET = new Map<string, string>(
       ['snow', 'snow'],
       ['weather', 'weather'],
       ['clouds', 'clouds volumetric_clouds'],
-      ['wind', 'wind'],
+      ['wind that comes and goes', 'turbulence turbulence_frequency pulse pulse_frequency gust_chance gust_multiplier gust_frequency gust_strength'],
       ['time of day', 'time_of_day'],
       ['fog written this way', 'fog volumetric_fog'],
       ['a sky written this way', 'skybox sky preset background'],
@@ -378,6 +380,12 @@ export function notShown(code: string, goes = false): string[] {
       at = end;
     } else if (name === 'animated' && config.length > 2 && (place === 'object' || place === 'text')) return; // sceneFromCode.ts names one that cannot play
     else if (FALLING.has(name) && place === 'object') falling(name, config);
+    else if (name === 'wind' && place === 'object') {
+      config.forEach(({ kind, text }, i) => {
+        const next = config.at(i + 1);
+        if ((kind === 'word' || kind === 'text') && next?.kind === 'mark' && next.text === ':' && !WIND_SETTINGS.has(text)) missing(text, 'the setting');
+      });
+    }
     else if (ASKS_TO_REACT.has(name)) asksToReact.set(name, ASKS_TO_REACT.get(name)!);
     else if (!TRAITS.has(name) && !TRUE_ALREADY.has(name)) missing(name, 'the ability');
   };
@@ -605,6 +613,7 @@ export function studioGuide(): string {
     '- camera "perspective" { position: [0, 6, 8] look_at: [0, 1, 0] } only if asked where to look from',
     `- material: ${MATERIALS.join(', ')} (with @physics it decides the weight, how it bounces and how it slides, so leave mass, friction and restitution out unless asked; give color too)`,
     '- only if the request is about heat: temperature: 400 on an object, in degrees Celsius, and stays_at: true with it on what keeps its heat, such as a stove or a fire. Heat goes to what it touches and into the air, and above 500 a thing with a material glows by itself. Give those things a material, but not a flame: that keeps the colour you give it. In environment, temperature: 5 is the air, and clock: 60 makes heat go 60 times faster than real life, only if asked. Ice at 0, gold and copper melt, get smaller and leave a pool; material: "water" boils away at 100 and steams. Write clock: 60 if somebody wants to see it happen. Wood above 350 burns: it gets black, has flames, is used up, and heats what is in its flames or near it. One thick cold log goes out by itself, so put three close together. For a fire that lasts give it stays_at: true. Nothing else melts, boils or burns',
+    '- only if asked for wind, a fan or a blow dryer: @wind(direction: [1, 0, 0], strength: 8, radius: 2, falloff: "linear") on the object that it comes out of. strength is metres a second: a breath 3, a fan 5, a blow dryer 20. radius is how many metres it goes. It goes straight on, as wide as that object, so put the object in line with what it blows at. It does not move things yet. With temperature: 100 stays_at: true on the object the air is hot, and melts ice sooner. It bends steam and flames, and does not blow a fire out',
     `- animate: ${MOTIONS.join(', ')}, with animSpeed`,
     `- lights: ${LIGHTS.join(', ')}`,
     '- @physics on an object that should fall when the scene opens and be pushed along when someone walks into it, or @physics(mass: 2, restitution: 0.7) where restitution is how much it bounces, 0 to 1. Only spheres roll; other shapes never tip over. Put something solid under it.',

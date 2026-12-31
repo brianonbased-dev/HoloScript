@@ -7,6 +7,7 @@
 
 import { bodyOf } from '../utils/sceneBodies';
 import { warmthOf } from '../utils/heat';
+import { windOf } from '../utils/wind';
 import { drawParts } from '../utils/drawParts';
 import { useRef, Suspense, useContext, useEffect } from 'react';
 import type { R3FNode } from '@holoscript/core';
@@ -96,6 +97,7 @@ export function MeshNode({
   const partsSize = sizeOfParts(props);
   const moving = hasMovingPlace(node);
   const body = bodyOf(props, moving);
+  const wind = windOf(props);
 
   // Draft mode: either explicit prop or assetMaturity === 'draft'
   const isDraft =
@@ -182,7 +184,7 @@ export function MeshNode({
   );
 
   return (
-    <group ref={meshRef} userData={props.holds || props.works ? { ...(props.holds ? { holds: body, warmth: warmthOf(props), nodeId: node.id, sceneKey: props.sceneKey, viewable: props.viewable } : {}), ...(props.works ? { works: props.works, key: props.sceneKey, moves: true } : {}) } : undefined}>
+    <group ref={meshRef} userData={props.holds || props.works || wind ? { ...(props.holds ? { holds: body, warmth: warmthOf(props), nodeId: node.id, sceneKey: props.sceneKey, viewable: props.viewable } : {}), ...(props.works ? { works: props.works, key: props.sceneKey, moves: true } : {}), ...(wind ? { wind } : {}) } : undefined}>
       {!props.holds && <mesh
         ref={drawnRef}
         position={position}
