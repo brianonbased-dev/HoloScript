@@ -180,9 +180,20 @@ describe('each cause does its own, and nothing else', () => {
     const [dry, usual, damp, full] = [0, 50, 90, 100].map((humidity) => after(50, { humidity }));
     expect(dry.sound).toBeLessThan(1);
     for (const one of [usual, damp, full]) expect(one.sound).toBe(dry.sound);
-    expect((1 - usual.left) / (1 - dry.left)).toBeCloseTo(0.5, 1);
-    expect((1 - damp.left) / (1 - dry.left)).toBeCloseTo(0.1, 1);
+    // Half as dry, half as fast, while it has nearly all of its water: a rotten one leaks, and runs low.
+    const [dried, half, tenth] = [0, 50, 90].map((humidity) => after(10, { humidity })).map(({ sound, left }) => (expect(sound).toBe(1), 1 - left));
+    expect(half / dried).toBeCloseTo(0.5, 1);
+    expect(tenth / dried).toBeCloseTo(0.1, 1);
+    expect([dry, usual, damp, full].map(({ left }) => left)).toEqual([dry, usual, damp, full].map(({ left }) => left).sort((a, b) => a - b));
     expect(full.left).toBeCloseTo(1, 9);
+  });
+  it('a rotten one is drawn much smaller than a sound one, and being drawn smaller does nothing to the rot', () => {
+    const [bitten, sound] = [apple('One apple', 'cut { geometry: "box" scale: [0.02, 0.02, 0.02] position: [0, 0, 0.04] }'), apple()];
+    const heat = run(new Scene().add(bitten), 45);
+    run(new Scene().add(sound), 45, {}, new Heat());
+    expect(heat.sound(bitten)).toBeLessThan(0.02);
+    expect(bitten.scale.x / sound.scale.x).toBeLessThan(0.95);
+    for (const days of [55, 60]) for (const humidity of [20, 70]) expect(after(days, { humidity }).sound).toBe(after(days, { humidity: 100 }).sound);
   });
   it('in a day it loses as much as goes through that much skin', () => {
     const lost = ((1 - after(1).left) * 1000) / APPLE.density;

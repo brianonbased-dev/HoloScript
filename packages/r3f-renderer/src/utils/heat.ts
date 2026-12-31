@@ -385,7 +385,7 @@ export class Heat {
       for (const one of all) {
         one.dried = 0;
         if (!one.rot) continue;
-        rotOn(one.rot, one.rots!, time / steps, one.now, air, 3 / (roundOf(one.whole) * one.rots!.weighs));
+        rotOn(one.rot, one.rots!, time / steps, one.now, air, 3 / (roundOf(one.whole) * one.rots!.weighs), 2 * roundOf(one.whole));
         one.left = 1 - (one.rot.dried * one.rots!.weighs) / 1000;
       }
       const before = lidded.map(({ water }) => water.left);
@@ -714,7 +714,8 @@ export class Heat {
       const [side, top] = sidesOf(shape);
       const drawn = one?.said === said ? one.drawn : 1;
       let room = Math.max(volumeOf(shape) || (side / 2) * THIN, 1e-12);
-      const whole = Math.max(room / (drawn || 1), one?.said === said ? one.whole : 0);
+      const [seen, had] = [room / (drawn || 1), one?.said === said ? one.whole : 0];
+      const whole = seen > had * (1 + 1e-9) ? seen : had; // more than it is out by from being drawn smaller
       if (rest && drawn) room = whole * drawn;
       const pool = shape !== mesh && warmth.melts?.boils;
       const takes = Math.max(room * (pool ? pool.holds : warmth.holds), 1e-6);
