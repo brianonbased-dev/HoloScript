@@ -1,0 +1,433 @@
+{
+  "scene": "when-then-ball",
+  "words": [
+    "on_click",
+    "on_hover_enter",
+    "on_hover_exit"
+  ],
+  "read": {
+    "mistakes": [],
+    "warnings": []
+  },
+  "checked": {
+    "passes": true,
+    "mistakes": [],
+    "warnings": []
+  },
+  "written": {
+    "type": "Composition",
+    "name": "Ball",
+    "templates": [],
+    "objects": [
+      {
+        "type": "Object",
+        "name": "Ball",
+        "properties": [
+          {
+            "type": "ObjectProperty",
+            "key": "geometry",
+            "value": "sphere"
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "color",
+            "value": "#cc3333"
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "position",
+            "value": [
+              0,
+              0.5,
+              0
+            ]
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "on_click",
+            "value": {
+              "type": "EventHandler",
+              "parameters": [],
+              "body": []
+            }
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "on_hover_enter",
+            "value": {
+              "type": "EventHandler",
+              "parameters": [],
+              "body": []
+            }
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "on_hover_exit",
+            "value": {
+              "type": "EventHandler",
+              "parameters": [],
+              "body": []
+            }
+          }
+        ],
+        "traits": [],
+        "directives": [],
+        "keptHandlers": [
+          {
+            "type": "EventHandler",
+            "event": "on_click",
+            "parameters": [],
+            "body": [
+              {
+                "type": "Assignment",
+                "target": "this.color",
+                "operator": "=",
+                "value": {
+                  "type": "Literal",
+                  "value": "#2255cc"
+                }
+              }
+            ]
+          },
+          {
+            "type": "EventHandler",
+            "event": "on_hover_enter",
+            "parameters": [],
+            "body": [
+              {
+                "type": "Assignment",
+                "target": "this.scale",
+                "operator": "=",
+                "value": {
+                  "type": "Literal",
+                  "value": 1.2
+                }
+              }
+            ]
+          },
+          {
+            "type": "EventHandler",
+            "event": "on_hover_exit",
+            "parameters": [],
+            "body": [
+              {
+                "type": "Assignment",
+                "target": "this.scale",
+                "operator": "=",
+                "value": {
+                  "type": "Literal",
+                  "value": 1
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "Object",
+        "name": "Bell",
+        "properties": [
+          {
+            "type": "ObjectProperty",
+            "key": "geometry",
+            "value": "cone"
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "position",
+            "value": [
+              2,
+              0.5,
+              0
+            ]
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "on_click",
+            "value": {
+              "type": "EventHandler",
+              "parameters": [],
+              "body": []
+            }
+          }
+        ],
+        "traits": [],
+        "directives": [],
+        "keptHandlers": [
+          {
+            "type": "EventHandler",
+            "event": "on_click",
+            "parameters": [],
+            "body": [
+              {
+                "type": "ExpressionStatement",
+                "expression": {
+                  "type": "CallExpression",
+                  "callee": {
+                    "type": "Identifier",
+                    "name": "ring"
+                  },
+                  "arguments": [
+                    {
+                      "type": "Literal",
+                      "value": 3
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "spatialGroups": [],
+    "lights": [],
+    "imports": [],
+    "timelines": [],
+    "audio": [],
+    "zones": [],
+    "transitions": [],
+    "conditionals": [],
+    "iterators": [],
+    "npcs": [],
+    "quests": [],
+    "abilities": [],
+    "dialogues": [],
+    "stateMachines": [],
+    "achievements": [],
+    "talentTrees": [],
+    "shapes": [],
+    "spawnGroups": [],
+    "waypointSets": [],
+    "constraints": [],
+    "terrains": [],
+    "domainBlocks": [],
+    "norms": [],
+    "metanorms": [],
+    "spawnPoints": [],
+    "triggers": [],
+    "lootTables": [],
+    "worldChunks": [],
+    "worldLayers": [],
+    "dungeonInstances": [],
+    "worldShards": [],
+    "movementPaths": [],
+    "reactionTriggers": [],
+    "policyPacks": []
+  },
+  "drawn": {
+    "type": "group",
+    "props": {},
+    "id": "Ball",
+    "children": [
+      {
+        "type": "ambientLight",
+        "props": {
+          "intensity": 0.4,
+          "color": "#ffffff"
+        },
+        "children": [],
+        "traits": {},
+        "directives": []
+      },
+      {
+        "type": "directionalLight",
+        "props": {
+          "intensity": 1,
+          "position": [
+            5,
+            10,
+            5
+          ],
+          "castShadow": true,
+          "shadow-mapSize": [
+            2048,
+            2048
+          ],
+          "color": "#ffffff"
+        },
+        "children": [],
+        "traits": {},
+        "directives": []
+      },
+      {
+        "type": "mesh",
+        "props": {
+          "color": "#cc3333",
+          "position": [
+            0,
+            0.5,
+            0
+          ],
+          "on_click": {
+            "type": "EventHandler",
+            "parameters": [],
+            "body": []
+          },
+          "on_hover_enter": {
+            "type": "EventHandler",
+            "parameters": [],
+            "body": []
+          },
+          "on_hover_exit": {
+            "type": "EventHandler",
+            "parameters": [],
+            "body": []
+          },
+          "hsType": "sphere",
+          "args": [
+            0.5,
+            32,
+            32
+          ]
+        },
+        "id": "Ball",
+        "children": [],
+        "traits": {},
+        "directives": [],
+        "whenThen": [
+          {
+            "on": "click",
+            "then": [
+              {
+                "of": "this",
+                "look": "color",
+                "to": {
+                  "is": "#2255cc"
+                }
+              }
+            ]
+          },
+          {
+            "on": "hover_enter",
+            "then": [
+              {
+                "of": "this",
+                "look": "scale",
+                "to": {
+                  "is": [
+                    1.2,
+                    1.2,
+                    1.2
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "on": "hover_exit",
+            "then": [
+              {
+                "of": "this",
+                "look": "scale",
+                "to": {
+                  "is": [
+                    1,
+                    1,
+                    1
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "mesh",
+        "props": {
+          "position": [
+            2,
+            0.5,
+            0
+          ],
+          "on_click": {
+            "type": "EventHandler",
+            "parameters": [],
+            "body": []
+          },
+          "hsType": "cone",
+          "args": [
+            0.5,
+            0,
+            1,
+            4
+          ]
+        },
+        "id": "Bell",
+        "children": [],
+        "traits": {},
+        "directives": [],
+        "whenThenLeftOut": [
+          "click"
+        ]
+      }
+    ],
+    "traits": {},
+    "directives": []
+  },
+  "exports": {
+    "unity": {
+      "becomes": "different with the word",
+      "warnings": [],
+      "onlyWithTheWord": {
+        "lines": 130,
+        "sha256": "c9e60b489b2db061"
+      },
+      "onlyWithoutIt": []
+    },
+    "godot": {
+      "becomes": "different with the word",
+      "warnings": [],
+      "onlyWithTheWord": {
+        "lines": 89,
+        "sha256": "48b4526c7375efce"
+      },
+      "onlyWithoutIt": []
+    },
+    "usd": {
+      "becomes": "the same with and without the word",
+      "warnings": []
+    },
+    "usdz": {
+      "becomes": "the same with and without the word",
+      "warnings": []
+    },
+    "urdf": {
+      "becomes": "the same with and without the word",
+      "warnings": []
+    },
+    "sdf": {
+      "becomes": "the same with and without the word",
+      "warnings": []
+    },
+    "mjcf": {
+      "becomes": "the same with and without the word",
+      "warnings": []
+    },
+    "webgpu": {
+      "becomes": "the same with and without the word",
+      "warnings": []
+    },
+    "visionos": {
+      "becomes": "different with the word",
+      "warnings": [],
+      "onlyWithTheWord": [
+        "            let BallEventHandlers = [\"on_click\", \"on_hover_enter\", \"on_hover_exit\"]",
+        "            _ = BallEventHandlers",
+        "            Ball.components.set(InputTargetComponent())",
+        "            // on_click wired through targeted SwiftUI/RealityView gestures",
+        "            // on_hover_enter wired through targeted SwiftUI/RealityView gestures",
+        "            // on_hover_exit wired through targeted SwiftUI/RealityView gestures",
+        "            let BellEventHandlers = [\"on_click\"]",
+        "            _ = BellEventHandlers",
+        "            Bell.components.set(InputTargetComponent())",
+        "            // on_click wired through targeted SwiftUI/RealityView gestures"
+      ],
+      "onlyWithoutIt": []
+    },
+    "openxr": {
+      "becomes": "the same with and without the word",
+      "warnings": []
+    }
+  }
+}

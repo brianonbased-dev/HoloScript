@@ -1,0 +1,178 @@
+{
+  "scene": "heat-breakfast",
+  "shown": [
+    {
+      "name": "Stove",
+      "shape": "BoxGeometry",
+      "corners": 24,
+      "faces": 12,
+      "cubicMetres": 0.036,
+      "middle": [
+        0,
+        0.05,
+        0
+      ],
+      "size": [
+        0.6,
+        0.1,
+        0.6
+      ],
+      "colour": "#8888cc",
+      "seen": true
+    },
+    {
+      "name": "Pan",
+      "shape": "CylinderGeometry",
+      "corners": 196,
+      "faces": 128,
+      "cubicMetres": 0.001405,
+      "middle": [
+        0,
+        0.11,
+        0
+      ],
+      "size": [
+        0.3,
+        0.02,
+        0.3
+      ],
+      "colour": "#8888cc",
+      "seen": true
+    },
+    {
+      "name": "Ice",
+      "shape": "BoxGeometry",
+      "corners": 24,
+      "faces": 12,
+      "cubicMetres": 0.000027,
+      "middle": [
+        0,
+        0.135,
+        0
+      ],
+      "size": [
+        0.03,
+        0.03,
+        0.03
+      ],
+      "colour": "#d6eaf8",
+      "seen": true
+    },
+    {
+      "name": "Cup",
+      "shape": "CylinderGeometry",
+      "corners": 196,
+      "faces": 128,
+      "cubicMetres": 0.000449,
+      "middle": [
+        1,
+        0.045,
+        0
+      ],
+      "size": [
+        0.08,
+        0.09,
+        0.08
+      ],
+      "colour": "#8888cc",
+      "seen": true
+    }
+  ],
+  "air": {
+    "temperature": 25,
+    "clock": 60,
+    "humidity": 50
+  },
+  "warmth": {
+    "after 60 s": {
+      "Stove": {
+        "degrees": 400,
+        "sideDegrees": 400,
+        "left": 1,
+        "seen": true,
+        "glows": null
+      },
+      "Pan": {
+        "degrees": 300.73,
+        "sideDegrees": 300.73,
+        "left": 1,
+        "seen": true,
+        "glows": null
+      },
+      "Ice": {
+        "degrees": 0,
+        "sideDegrees": 0,
+        "left": 0.6394,
+        "seen": true,
+        "glows": null
+      },
+      "Cup": {
+        "degrees": 88.76,
+        "sideDegrees": 88.76,
+        "left": 1,
+        "seen": true,
+        "glows": null
+      }
+    },
+    "after 600 s": {
+      "Stove": {
+        "degrees": 400,
+        "sideDegrees": 400,
+        "left": 1,
+        "seen": true,
+        "glows": null
+      },
+      "Pan": {
+        "degrees": 384.8,
+        "sideDegrees": 384.8,
+        "left": 1,
+        "seen": true,
+        "glows": null
+      },
+      "Ice": {
+        "degrees": 100,
+        "sideDegrees": 100,
+        "left": 0,
+        "seen": false,
+        "glows": null
+      },
+      "Cup": {
+        "degrees": 79.43,
+        "sideDegrees": 79.43,
+        "left": 1,
+        "seen": true,
+        "glows": null
+      }
+    },
+    "after 3600 s": {
+      "Stove": {
+        "degrees": 400,
+        "sideDegrees": 400,
+        "left": 1,
+        "seen": true,
+        "glows": null
+      },
+      "Pan": {
+        "degrees": 384.81,
+        "sideDegrees": 384.81,
+        "left": 1,
+        "seen": true,
+        "glows": null
+      },
+      "Ice": {
+        "degrees": 100,
+        "sideDegrees": 100,
+        "left": 0,
+        "seen": false,
+        "glows": null
+      },
+      "Cup": {
+        "degrees": 54.85,
+        "sideDegrees": 54.85,
+        "left": 1,
+        "seen": true,
+        "glows": null
+      }
+    }
+  }
+}

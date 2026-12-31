@@ -1,0 +1,81 @@
+{
+  "scene": "scale-parts-towers",
+  "shown": [
+    {
+      "name": "Tower",
+      "shape": "BoxGeometry",
+      "corners": 24,
+      "faces": 12,
+      "cubicMetres": 4,
+      "middle": [
+        0,
+        2,
+        0
+      ],
+      "size": [
+        1,
+        4,
+        1
+      ],
+      "colour": "#8888cc",
+      "seen": true
+    },
+    {
+      "name": "Clock",
+      "shape": "SphereGeometry",
+      "corners": 1089,
+      "faces": 1984,
+      "cubicMetres": 0.064874,
+      "middle": [
+        0,
+        2.4,
+        0.5
+      ],
+      "size": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "colour": "#8888cc",
+      "seen": true
+    },
+    {
+      "name": "Stretched",
+      "shape": "BoxGeometry",
+      "corners": 24,
+      "faces": 12,
+      "cubicMetres": 4,
+      "middle": [
+        3,
+        2,
+        0
+      ],
+      "size": [
+        1,
+        4,
+        1
+      ],
+      "colour": "#8888cc",
+      "seen": true
+    },
+    {
+      "name": "Clock",
+      "shape": "SphereGeometry",
+      "corners": 1089,
+      "faces": 1984,
+      "cubicMetres": 0.259494,
+      "middle": [
+        3,
+        3.6,
+        0.5
+      ],
+      "size": [
+        0.5,
+        2,
+        0.5
+      ],
+      "colour": "#8888cc",
+      "seen": true
+    }
+  ]
+}

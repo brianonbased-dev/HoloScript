@@ -1,0 +1,370 @@
+{
+  "scene": "places-table",
+  "words": [
+    "on_top_of",
+    "next_to"
+  ],
+  "read": {
+    "mistakes": [],
+    "warnings": []
+  },
+  "checked": {
+    "passes": true,
+    "mistakes": [],
+    "warnings": []
+  },
+  "written": {
+    "type": "Composition",
+    "name": "Places",
+    "templates": [],
+    "objects": [
+      {
+        "type": "Object",
+        "name": "Table",
+        "properties": [
+          {
+            "type": "ObjectProperty",
+            "key": "geometry",
+            "value": "box"
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "position",
+            "value": [
+              2,
+              0.5,
+              0
+            ]
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "scale",
+            "value": [
+              2,
+              1,
+              1
+            ]
+          }
+        ],
+        "traits": [],
+        "directives": []
+      },
+      {
+        "type": "Object",
+        "name": "Lamp",
+        "properties": [
+          {
+            "type": "ObjectProperty",
+            "key": "geometry",
+            "value": "sphere"
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "on_top_of",
+            "value": "Table"
+          }
+        ],
+        "traits": [],
+        "directives": []
+      },
+      {
+        "type": "Object",
+        "name": "Chair",
+        "properties": [
+          {
+            "type": "ObjectProperty",
+            "key": "geometry",
+            "value": "box"
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "next_to",
+            "value": "Table"
+          }
+        ],
+        "traits": [],
+        "directives": []
+      },
+      {
+        "type": "Object",
+        "name": "Dog",
+        "properties": [
+          {
+            "type": "ObjectProperty",
+            "key": "geometry",
+            "value": "capsule"
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "next_to",
+            "value": [
+              "Table",
+              "left"
+            ]
+          }
+        ],
+        "traits": [],
+        "directives": []
+      },
+      {
+        "type": "Object",
+        "name": "Shade",
+        "properties": [
+          {
+            "type": "ObjectProperty",
+            "key": "geometry",
+            "value": "cone"
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "on_top_of",
+            "value": "Lamp"
+          }
+        ],
+        "traits": [],
+        "directives": []
+      }
+    ],
+    "spatialGroups": [],
+    "lights": [],
+    "imports": [],
+    "timelines": [],
+    "audio": [],
+    "zones": [],
+    "transitions": [],
+    "conditionals": [],
+    "iterators": [],
+    "npcs": [],
+    "quests": [],
+    "abilities": [],
+    "dialogues": [],
+    "stateMachines": [],
+    "achievements": [],
+    "talentTrees": [],
+    "shapes": [],
+    "spawnGroups": [],
+    "waypointSets": [],
+    "constraints": [],
+    "terrains": [],
+    "domainBlocks": [],
+    "norms": [],
+    "metanorms": [],
+    "spawnPoints": [],
+    "triggers": [],
+    "lootTables": [],
+    "worldChunks": [],
+    "worldLayers": [],
+    "dungeonInstances": [],
+    "worldShards": [],
+    "movementPaths": [],
+    "reactionTriggers": [],
+    "policyPacks": []
+  },
+  "drawn": {
+    "type": "group",
+    "props": {},
+    "id": "Places",
+    "children": [
+      {
+        "type": "ambientLight",
+        "props": {
+          "intensity": 0.4,
+          "color": "#ffffff"
+        },
+        "children": [],
+        "traits": {},
+        "directives": []
+      },
+      {
+        "type": "directionalLight",
+        "props": {
+          "intensity": 1,
+          "position": [
+            5,
+            10,
+            5
+          ],
+          "castShadow": true,
+          "shadow-mapSize": [
+            2048,
+            2048
+          ],
+          "color": "#ffffff"
+        },
+        "children": [],
+        "traits": {},
+        "directives": []
+      },
+      {
+        "type": "mesh",
+        "props": {
+          "position": [
+            2,
+            0.5,
+            0
+          ],
+          "scale": [
+            2,
+            1,
+            1
+          ],
+          "hsType": "box",
+          "args": [
+            1,
+            1,
+            1
+          ]
+        },
+        "id": "Table",
+        "children": [],
+        "traits": {},
+        "directives": []
+      },
+      {
+        "type": "mesh",
+        "props": {
+          "on_top_of": "Table",
+          "hsType": "sphere",
+          "args": [
+            0.5,
+            32,
+            32
+          ],
+          "position": [
+            2,
+            1.5,
+            0
+          ]
+        },
+        "id": "Lamp",
+        "children": [],
+        "traits": {},
+        "directives": []
+      },
+      {
+        "type": "mesh",
+        "props": {
+          "next_to": "Table",
+          "hsType": "box",
+          "args": [
+            1,
+            1,
+            1
+          ],
+          "position": [
+            3.6,
+            0.5,
+            0
+          ]
+        },
+        "id": "Chair",
+        "children": [],
+        "traits": {},
+        "directives": []
+      },
+      {
+        "type": "mesh",
+        "props": {
+          "next_to": [
+            "Table",
+            "left"
+          ],
+          "hsType": "capsule",
+          "args": [
+            0.3,
+            0.5,
+            4,
+            16
+          ],
+          "position": [
+            0.6,
+            0.55,
+            0
+          ]
+        },
+        "id": "Dog",
+        "children": [],
+        "traits": {},
+        "directives": []
+      },
+      {
+        "type": "mesh",
+        "props": {
+          "on_top_of": "Lamp",
+          "hsType": "cone",
+          "args": [
+            0.5,
+            0,
+            1,
+            4
+          ],
+          "position": [
+            2,
+            2.5,
+            0
+          ]
+        },
+        "id": "Shade",
+        "children": [],
+        "traits": {},
+        "directives": []
+      }
+    ],
+    "traits": {},
+    "directives": []
+  },
+  "exports": {
+    "unity": {
+      "becomes": "the same with and without the word",
+      "warnings": []
+    },
+    "godot": {
+      "becomes": "the same with and without the word",
+      "warnings": []
+    },
+    "usd": {
+      "becomes": "the same with and without the word",
+      "warnings": []
+    },
+    "usdz": {
+      "becomes": "the same with and without the word",
+      "warnings": []
+    },
+    "urdf": {
+      "becomes": "the same with and without the word",
+      "warnings": []
+    },
+    "sdf": {
+      "becomes": "the same with and without the word",
+      "warnings": []
+    },
+    "mjcf": {
+      "becomes": "the same with and without the word",
+      "warnings": []
+    },
+    "webgpu": {
+      "becomes": "different with the word",
+      "warnings": [],
+      "onlyWithTheWord": [
+        "holoGraphObjects.push({ id: \"Lamp\", name: \"Lamp\", geometry: \"sphere\", traits: [] ... (408 characters, sha256 3e517aa67515d2cd)",
+        "holoGraphObjects.push({ id: \"Chair\", name: \"Chair\", geometry: \"box\", traits: [], ... (404 characters, sha256 9a16b4dbd2964758)",
+        "holoGraphObjects.push({ id: \"Dog\", name: \"Dog\", geometry: \"capsule\", traits: [], ... (413 characters, sha256 bf59481ccd309192)",
+        "holoGraphObjects.push({ id: \"Shade\", name: \"Shade\", geometry: \"cone\", traits: [] ... (407 characters, sha256 4d8f48d4177e4e6f)"
+      ],
+      "onlyWithoutIt": [
+        "holoGraphObjects.push({ id: \"Lamp\", name: \"Lamp\", geometry: \"sphere\", traits: [] ... (388 characters, sha256 9d6a2e520719d760)",
+        "holoGraphObjects.push({ id: \"Chair\", name: \"Chair\", geometry: \"box\", traits: [], ... (386 characters, sha256 528c57ed5f10f8c3)",
+        "holoGraphObjects.push({ id: \"Dog\", name: \"Dog\", geometry: \"capsule\", traits: [], ... (386 characters, sha256 31328f1078dc1b98)",
+        "holoGraphObjects.push({ id: \"Shade\", name: \"Shade\", geometry: \"cone\", traits: [] ... (388 characters, sha256 cf15042cd9509d28)"
+      ]
+    },
+    "visionos": {
+      "becomes": "not saved, it is a fault",
+      "fault": "visionos takes on_top_of for something that happens, as on_click is, because both begin with on_: the lamp is made a thing to press, and is not put on the table"
+    },
+    "openxr": {
+      "becomes": "the same with and without the word",
+      "warnings": []
+    }
+  }
+}

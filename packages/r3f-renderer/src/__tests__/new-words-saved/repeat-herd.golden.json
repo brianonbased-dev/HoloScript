@@ -1,0 +1,290 @@
+{
+  "scene": "repeat-herd",
+  "shown": [
+    {
+      "name": "Cow 1 / Trunk",
+      "shape": "CapsuleGeometry",
+      "corners": 170,
+      "faces": 288,
+      "cubicMetres": 0.243784,
+      "middle": [
+        0,
+        0,
+        0
+      ],
+      "size": [
+        0.6,
+        1.1,
+        0.6
+      ],
+      "colour": "#aa7744",
+      "seen": true
+    },
+    {
+      "name": "Cow 1 / Spot",
+      "shape": "SphereGeometry",
+      "corners": 1089,
+      "faces": 1984,
+      "cubicMetres": 0.004152,
+      "middle": [
+        0,
+        0.3,
+        0
+      ],
+      "size": [
+        0.2,
+        0.2,
+        0.2
+      ],
+      "colour": "#000000",
+      "seen": true
+    },
+    {
+      "name": "Cow 1 / Head",
+      "shape": "SphereGeometry",
+      "corners": 1089,
+      "faces": 1984,
+      "cubicMetres": 0.033215,
+      "middle": [
+        0.7,
+        0.3,
+        0
+      ],
+      "size": [
+        0.4,
+        0.4,
+        0.4
+      ],
+      "colour": "#ffffff",
+      "seen": true
+    },
+    {
+      "name": "Cow 1 / Bell 1",
+      "shape": "SphereGeometry",
+      "corners": 1089,
+      "faces": 1984,
+      "cubicMetres": 0.000519,
+      "middle": [
+        0.7,
+        0,
+        0
+      ],
+      "size": [
+        0.1,
+        0.1,
+        0.1
+      ],
+      "colour": "#ffd166",
+      "seen": true
+    },
+    {
+      "name": "Cow 2 / Trunk",
+      "shape": "CapsuleGeometry",
+      "corners": 170,
+      "faces": 288,
+      "cubicMetres": 0.243784,
+      "middle": [
+        2,
+        0,
+        0
+      ],
+      "size": [
+        0.6,
+        1.1,
+        0.6
+      ],
+      "colour": "#aa7744",
+      "seen": true
+    },
+    {
+      "name": "Cow 2 / Spot",
+      "shape": "SphereGeometry",
+      "corners": 1089,
+      "faces": 1984,
+      "cubicMetres": 0.004152,
+      "middle": [
+        2,
+        0.3,
+        0
+      ],
+      "size": [
+        0.2,
+        0.2,
+        0.2
+      ],
+      "colour": "#000000",
+      "seen": true
+    },
+    {
+      "name": "Cow 2 / Head",
+      "shape": "SphereGeometry",
+      "corners": 1089,
+      "faces": 1984,
+      "cubicMetres": 0.033215,
+      "middle": [
+        2.7,
+        0.3,
+        0
+      ],
+      "size": [
+        0.4,
+        0.4,
+        0.4
+      ],
+      "colour": "#ffffff",
+      "seen": true
+    },
+    {
+      "name": "Cow 2 / Bell 2",
+      "shape": "SphereGeometry",
+      "corners": 1089,
+      "faces": 1984,
+      "cubicMetres": 0.000519,
+      "middle": [
+        2.7,
+        0,
+        0
+      ],
+      "size": [
+        0.1,
+        0.1,
+        0.1
+      ],
+      "colour": "#ffd166",
+      "seen": true
+    },
+    {
+      "name": "Cow 3 / Trunk",
+      "shape": "CapsuleGeometry",
+      "corners": 170,
+      "faces": 288,
+      "cubicMetres": 0.243784,
+      "middle": [
+        4,
+        0,
+        0
+      ],
+      "size": [
+        0.6,
+        1.1,
+        0.6
+      ],
+      "colour": "#aa7744",
+      "seen": true
+    },
+    {
+      "name": "Cow 3 / Spot",
+      "shape": "SphereGeometry",
+      "corners": 1089,
+      "faces": 1984,
+      "cubicMetres": 0.004152,
+      "middle": [
+        4,
+        0.3,
+        0
+      ],
+      "size": [
+        0.2,
+        0.2,
+        0.2
+      ],
+      "colour": "#000000",
+      "seen": true
+    },
+    {
+      "name": "Cow 3 / Head",
+      "shape": "SphereGeometry",
+      "corners": 1089,
+      "faces": 1984,
+      "cubicMetres": 0.033215,
+      "middle": [
+        4.7,
+        0.3,
+        0
+      ],
+      "size": [
+        0.4,
+        0.4,
+        0.4
+      ],
+      "colour": "#ffffff",
+      "seen": true
+    },
+    {
+      "name": "Cow 3 / Bell 3",
+      "shape": "SphereGeometry",
+      "corners": 1089,
+      "faces": 1984,
+      "cubicMetres": 0.000519,
+      "middle": [
+        4.7,
+        0,
+        0
+      ],
+      "size": [
+        0.1,
+        0.1,
+        0.1
+      ],
+      "colour": "#ffd166",
+      "seen": true
+    },
+    {
+      "name": "Bessie / Trunk",
+      "shape": "CapsuleGeometry",
+      "corners": 170,
+      "faces": 288,
+      "cubicMetres": 0.243784,
+      "middle": [
+        0,
+        0,
+        3
+      ],
+      "size": [
+        0.6,
+        1.1,
+        0.6
+      ],
+      "colour": "#ffffff",
+      "seen": true
+    },
+    {
+      "name": "Bessie / Spot",
+      "shape": "SphereGeometry",
+      "corners": 1089,
+      "faces": 1984,
+      "cubicMetres": 0.004152,
+      "middle": [
+        0,
+        0.3,
+        3
+      ],
+      "size": [
+        0.2,
+        0.2,
+        0.2
+      ],
+      "colour": "#cc2222",
+      "seen": true
+    },
+    {
+      "name": "Bessie / Head",
+      "shape": "SphereGeometry",
+      "corners": 1089,
+      "faces": 1984,
+      "cubicMetres": 0.033215,
+      "middle": [
+        0.7,
+        0.3,
+        3
+      ],
+      "size": [
+        0.4,
+        0.4,
+        0.4
+      ],
+      "colour": "#ffffff",
+      "seen": true
+    }
+  ]
+}

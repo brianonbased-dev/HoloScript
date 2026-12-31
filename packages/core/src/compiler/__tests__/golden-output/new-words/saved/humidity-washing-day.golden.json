@@ -1,0 +1,407 @@
+{
+  "scene": "humidity-washing-day",
+  "words": [
+    "humidity"
+  ],
+  "read": {
+    "mistakes": [],
+    "warnings": []
+  },
+  "checked": {
+    "passes": true,
+    "mistakes": [],
+    "warnings": []
+  },
+  "written": {
+    "type": "Composition",
+    "name": "Washing day",
+    "templates": [],
+    "objects": [
+      {
+        "type": "Object",
+        "name": "Floor",
+        "properties": [
+          {
+            "type": "ObjectProperty",
+            "key": "geometry",
+            "value": "box"
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "scale",
+            "value": [
+              3,
+              0.1,
+              3
+            ]
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "position",
+            "value": [
+              0,
+              0.05,
+              0
+            ]
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "material",
+            "value": "stone"
+          }
+        ],
+        "traits": [],
+        "directives": []
+      },
+      {
+        "type": "Object",
+        "name": "Puddle",
+        "properties": [
+          {
+            "type": "ObjectProperty",
+            "key": "geometry",
+            "value": "cylinder"
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "radius",
+            "value": 0.2
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "height",
+            "value": 0.003
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "material",
+            "value": "water"
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "on_top_of",
+            "value": "Floor"
+          }
+        ],
+        "traits": [],
+        "directives": []
+      },
+      {
+        "type": "Object",
+        "name": "Can",
+        "properties": [
+          {
+            "type": "ObjectProperty",
+            "key": "geometry",
+            "value": "cylinder"
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "radius",
+            "value": 0.03
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "height",
+            "value": 0.12
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "position",
+            "value": [
+              1,
+              0.16,
+              0
+            ]
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "material",
+            "value": "steel"
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "temperature",
+            "value": 2
+          }
+        ],
+        "traits": [],
+        "directives": []
+      }
+    ],
+    "spatialGroups": [],
+    "lights": [],
+    "imports": [],
+    "timelines": [],
+    "audio": [],
+    "zones": [],
+    "transitions": [],
+    "conditionals": [],
+    "iterators": [],
+    "npcs": [],
+    "quests": [],
+    "abilities": [],
+    "dialogues": [],
+    "stateMachines": [],
+    "achievements": [],
+    "talentTrees": [],
+    "shapes": [],
+    "spawnGroups": [],
+    "waypointSets": [],
+    "constraints": [],
+    "terrains": [],
+    "domainBlocks": [],
+    "norms": [],
+    "metanorms": [],
+    "spawnPoints": [],
+    "triggers": [],
+    "lootTables": [],
+    "worldChunks": [],
+    "worldLayers": [],
+    "dungeonInstances": [],
+    "worldShards": [],
+    "movementPaths": [],
+    "reactionTriggers": [],
+    "policyPacks": [],
+    "environment": {
+      "type": "Environment",
+      "properties": [
+        {
+          "type": "EnvironmentProperty",
+          "key": "skybox",
+          "value": "day"
+        },
+        {
+          "type": "EnvironmentProperty",
+          "key": "temperature",
+          "value": 20
+        },
+        {
+          "type": "EnvironmentProperty",
+          "key": "humidity",
+          "value": 40
+        },
+        {
+          "type": "EnvironmentProperty",
+          "key": "clock",
+          "value": 600
+        }
+      ]
+    }
+  },
+  "drawn": {
+    "type": "group",
+    "props": {},
+    "id": "Washing day",
+    "children": [
+      {
+        "type": "ambientLight",
+        "props": {
+          "intensity": 0.4,
+          "color": "#ffffff"
+        },
+        "children": [],
+        "traits": {},
+        "directives": []
+      },
+      {
+        "type": "directionalLight",
+        "props": {
+          "intensity": 1,
+          "position": [
+            5,
+            10,
+            5
+          ],
+          "castShadow": true,
+          "shadow-mapSize": [
+            2048,
+            2048
+          ],
+          "color": "#ffffff"
+        },
+        "children": [],
+        "traits": {},
+        "directives": []
+      },
+      {
+        "type": "Environment",
+        "props": {
+          "background": true,
+          "preset": "day",
+          "temperature": 20,
+          "humidity": 40,
+          "clock": 600
+        },
+        "children": [],
+        "traits": {},
+        "directives": []
+      },
+      {
+        "type": "mesh",
+        "props": {
+          "scale": [
+            3,
+            0.1,
+            3
+          ],
+          "position": [
+            0,
+            0.05,
+            0
+          ],
+          "madeOf": {
+            "name": "stone",
+            "density": 2600,
+            "restitution": 0.35,
+            "friction": 0.7,
+            "youngsModulus": 50000000000,
+            "conductivity": 2.8,
+            "specificHeat": 790
+          },
+          "materialProps": {
+            "roughness": 0.85,
+            "metalness": 0,
+            "color": "#808080"
+          },
+          "hsType": "box",
+          "args": [
+            1,
+            1,
+            1
+          ]
+        },
+        "id": "Floor",
+        "children": [],
+        "traits": {},
+        "directives": []
+      },
+      {
+        "type": "mesh",
+        "props": {
+          "size": 0.4,
+          "height": 0.003,
+          "madeOf": {
+            "name": "water",
+            "density": 1000,
+            "restitution": 0,
+            "friction": 0.05,
+            "youngsModulus": 10000,
+            "conductivity": 0.6,
+            "specificHeat": 4186,
+            "boils": {
+              "at": 100,
+              "takes": 2256000
+            }
+          },
+          "materialProps": {
+            "roughness": 0,
+            "metalness": 0,
+            "transmission": 0.9,
+            "ior": 1.33,
+            "transparent": true,
+            "color": "#006994"
+          },
+          "on_top_of": "Floor",
+          "hsType": "cylinder",
+          "args": [
+            0.2,
+            0.2,
+            0.4,
+            32
+          ],
+          "position": [
+            0,
+            0.1015,
+            0
+          ]
+        },
+        "id": "Puddle",
+        "children": [],
+        "traits": {},
+        "directives": []
+      },
+      {
+        "type": "mesh",
+        "props": {
+          "size": 0.06,
+          "height": 0.12,
+          "position": [
+            1,
+            0.16,
+            0
+          ],
+          "madeOf": {
+            "name": "steel",
+            "density": 7850,
+            "restitution": 0.6,
+            "friction": 0.6,
+            "youngsModulus": 200000000000,
+            "conductivity": 50,
+            "specificHeat": 490
+          },
+          "materialProps": {
+            "roughness": 0.28,
+            "metalness": 1
+          },
+          "temperature": 2,
+          "hsType": "cylinder",
+          "args": [
+            0.03,
+            0.03,
+            0.06,
+            32
+          ]
+        },
+        "id": "Can",
+        "children": [],
+        "traits": {},
+        "directives": []
+      }
+    ],
+    "traits": {},
+    "directives": []
+  },
+  "exports": {
+    "unity": {
+      "becomes": "the same with and without the word",
+      "warnings": []
+    },
+    "godot": {
+      "becomes": "the same with and without the word",
+      "warnings": []
+    },
+    "usd": {
+      "becomes": "the same with and without the word",
+      "warnings": []
+    },
+    "usdz": {
+      "becomes": "the same with and without the word",
+      "warnings": []
+    },
+    "urdf": {
+      "becomes": "the same with and without the word",
+      "warnings": []
+    },
+    "sdf": {
+      "becomes": "the same with and without the word",
+      "warnings": []
+    },
+    "mjcf": {
+      "becomes": "the same with and without the word",
+      "warnings": []
+    },
+    "webgpu": {
+      "becomes": "the same with and without the word",
+      "warnings": []
+    },
+    "visionos": {
+      "becomes": "the same with and without the word",
+      "warnings": []
+    },
+    "openxr": {
+      "becomes": "the same with and without the word",
+      "warnings": []
+    }
+  }
+}

@@ -1,0 +1,18 @@
+// cut: take one shape out of another (docs/proposals/cut.md).
+// A jar that is open at the top, a wall with a named door and a window, and one cut that cannot be
+// made (a ring is none of the shapes a cut may have), which is to be said and the thing drawn whole.
+composition "Cuts" {
+  object "Jar" {
+    geometry: "cylinder" radiusTop: 0.0519 radiusBottom: 0.0416 height: 0.147 position: [0, 0.0735, 0]
+    cut { geometry: "cylinder" radiusTop: 0.0492 radiusBottom: 0.039 height: 0.142 position: [0, 0.0025, 0] } //~
+  }
+  object "Wall" {
+    geometry: "cube" scale: [3, 2, 0.2] position: [3, 1, 0]
+    cut "door" { geometry: "cube" scale: [0.9, 1.8, 0.2] position: [-0.8, -0.1, 0] } //~
+    cut { geometry: "sphere" radius: 0.3 position: [0.8, 0.3, 0] } //~
+  }
+  object "Block" {
+    geometry: "cube" position: [-2, 0.5, 0]
+    cut { geometry: "torus" radius: 0.3 } //~
+  }
+}

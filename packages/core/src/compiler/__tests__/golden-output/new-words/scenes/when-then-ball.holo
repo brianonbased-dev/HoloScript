@@ -1,0 +1,14 @@
+// when this, then that (docs/proposals/when-this-then-that.md). No new word: what is in the
+// brackets of on_click, on_hover_enter and on_hover_exit is kept, and what cannot be read is skipped.
+composition "Ball" {
+  object "Ball" {
+    geometry: "sphere" color: "#cc3333" position: [0, 0.5, 0]
+    on_click() { this.color = "#2255cc" } //~
+    on_hover_enter() { this.scale = 1.2 } //~
+    on_hover_exit() { this.scale = 1 } //~
+  }
+  object "Bell" {
+    geometry: "cone" position: [2, 0.5, 0]
+    on_click() { ring(3) } //~
+  }
+}
