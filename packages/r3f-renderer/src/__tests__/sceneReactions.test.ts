@@ -308,9 +308,14 @@ export function below(level: i32): bool { return level < 3 }
     }
     expect(heard).toEqual([0, 1, 1, 1, 1, 2]);
   });
-  it('tells it once when the scene opens wrong', async () => {
+  it('tells it once when the scene opens wrong, and again only after it has been right', async () => {
     const page = await open();
-    await page.show(joined(5));
-    expect(await alarms(page)).toBe(1);
+    await page.show(joined(4));
+    const heard = [await alarms(page)];
+    for (const what of ['Tap', 'Drain', 'Drain', 'Drain', 'Tap']) {
+      await page.send([what, 'onClick']);
+      heard.push(await alarms(page));
+    }
+    expect(heard).toEqual([1, 1, 1, 1, 1, 2]);
   });
 });

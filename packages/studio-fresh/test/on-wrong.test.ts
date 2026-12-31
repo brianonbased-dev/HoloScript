@@ -88,6 +88,18 @@ describe('what must stay true', () => {
     expect(await watch.stopped({ ...state, beats: 91, blows: 3 })).toEqual(['strikes the minute', 'few blows']);
     expect(await watch.stopped({ ...state, beats: 150, blows: 3 })).toEqual([]);
   });
+  it('is told once, by name, when it is wrong from the first look, then not again until it has been right', async () => {
+    const { behavior } = read(two);
+    const watch = new Watch(behavior);
+    let state = { ...behavior.state, beats: 0 };
+    const heard: unknown[] = [];
+    for (const blows of [3, 3, 9, 0, 0, 3, 3]) {
+      state = { ...state, blows, said: '' };
+      await watch.look(state, () => state, (after) => void (state = after));
+      heard.push([state.alarms, state.said]);
+    }
+    expect(heard).toEqual([[1, 'few blows'], [1, ''], [1, ''], [1, ''], [1, ''], [2, 'few blows'], [2, '']]);
+  });
   it('that gives no yes or no is said once, and no answer is made up', async () => {
     const said = vi.spyOn(console, 'error').mockImplementation(() => {});
     const { behavior } = read(change('{ struck_right(state.beats, state.blows) }', '{ state.beats + 1 }'));
