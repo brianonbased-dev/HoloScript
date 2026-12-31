@@ -211,7 +211,7 @@ export function LODMeshNode({ node, distances: legacyDistances, lodConfig }: LOD
       : undefined;
 
   const matProps = getMaterialProps(node, { detail: 'high' });
-  const proceduralMaps = useProceduralTexture(isScaledBody(hsType) ? 'scaleFull' : null, {
+  const proceduralMaps = useProceduralTexture(isScaledBody(hsType, matProps) ? 'scaleFull' : null, {
     size: 512,
     tiling: [3, 3],
   });

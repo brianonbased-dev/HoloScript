@@ -434,6 +434,14 @@ export function collectUsedExtensions(gltf: Record<string, unknown>): string[] {
     }
   }
 
+  // An animation can change what is not a node: a material, say.
+  const animations = gltf.animations as
+    | Array<{ channels: Array<{ target: { extensions?: Record<string, unknown> } }> }>
+    | undefined;
+  for (const { channels } of animations ?? [])
+    for (const { target } of channels)
+      Object.keys(target.extensions ?? {}).forEach((ext) => extensions.add(ext));
+
   // Check root extensions
   if (gltf.extensions) {
     Object.keys(gltf.extensions as object).forEach((ext) => extensions.add(ext));

@@ -154,6 +154,10 @@ declare module '@holoscript/absorb-service/mcp' {
   export const graphRagToolHandler: (toolName: string, params: unknown) => Promise<unknown>;
   export const setGraphRAGState: unknown;
   export const isGraphRAGReady: unknown;
+  export function runAsCaller<T>(
+    caller: { principal?: string; mayNameFolders: boolean },
+    fn: () => T
+  ): T;
 }
 
 declare module '@holoscript/absorb-service/credits' {

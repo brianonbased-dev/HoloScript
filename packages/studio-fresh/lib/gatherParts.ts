@@ -100,6 +100,8 @@ export function sameName(a: string, b: string): boolean {
 
 /** The scene with its parts put in it, or the text as it was when there is nothing to gather. */
 export function gatherParts(text: string): string {
+  // A scene with a file of actions is joined to it where it is read (core's SceneFiles.ts).
+  if (/^\/\/ *[\w./-]+\.hsplus\b/m.test(text)) return text;
   const read = outline(text);
   const scene = read?.compositions.at(0);
   if (!read || !scene || read.compositions.length < 2) return text;

@@ -167,6 +167,7 @@ function expressionType(
       if (childEvidence.status === 'rejected') {
         return { type: 'unknown', evidence: childEvidence };
       }
+      if (expression.joinsText) return { type: 'string', evidence: childEvidence };
       if (left.type === 'unknown' || right.type === 'unknown') {
         return {
           type: 'unknown',
@@ -294,6 +295,19 @@ function expressionType(
             ),
           };
     }
+    case 'FunctionExpression': {
+      // Its own names hide the ones around it, and what they hold is known only when it runs.
+      const inner = new Map(scope);
+      for (const name of expression.parameters) inner.delete(name);
+      const body = expressionType(expression.body, inner, context).evidence;
+      return {
+        type: 'unknown',
+        evidence:
+          body.status === 'rejected'
+            ? body
+            : deferred('HS-HOLO-TYPE-FUNCTION-001', 'a small function has no declared type'),
+      };
+    }
     case 'BindExpression': {
       if (expression.source.startsWith('state.')) {
         const type = context.state.get(expression.source.slice('state.'.length));
@@ -403,6 +417,12 @@ function assignmentEvidence(
   let targetType: BehaviorType;
   let targetKind: 'state' | 'local';
 
+  if (statement.place) {
+    return deferred(
+      'HS-HOLO-TYPE-EXTERNAL-TARGET-001',
+      'the item this assigns to is only known at run time'
+    );
+  }
   if (statement.target.startsWith('state.')) {
     targetType = context.state.get(statement.target.slice('state.'.length)) ?? 'unknown';
     targetKind = 'state';
@@ -653,6 +673,30 @@ function validateStatements(
         evidence = combineEvidence(bodyEvidence);
         break;
       }
+      case 'BorrowStatement': {
+        const lentScope = new Map(scope);
+        lentScope.set(statement.name, 'unknown');
+        allEvidence.push(
+          ...validateStatements(
+            statement.body,
+            `${constructId}/body`,
+            lentScope,
+            context,
+            evidenceByConstruct
+          )
+        );
+        evidence = deferred(
+          'HS-HOLO-TYPE-BORROW-001',
+          'borrow needs a lender at run time, and there is none yet'
+        );
+        break;
+      }
+      case 'RevokeStatement':
+        evidence = deferred(
+          'HS-HOLO-TYPE-REVOKE-001',
+          'revoke needs a lender at run time, and there is none here'
+        );
+        break;
       case 'AnimateStatement':
         evidence = deferred(
           'HS-HOLO-TYPE-ANIMATE-001',

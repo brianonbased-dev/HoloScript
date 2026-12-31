@@ -20,7 +20,7 @@
  */
 
 import type { HoloExpression, SourceLocation } from '../HoloCompositionTypes';
-import type { Token, TokenType } from './tokens';
+import type { EmbeddedSource, Token, TokenType } from './tokens';
 
 // =============================================================================
 // STRUCTURAL INTERFACE — no circular dep on HoloCompositionParser
@@ -45,6 +45,8 @@ export interface ExpressionParserApi {
   currentLocation(): SourceLocation;
   error(message: string, suggestion?: string): void;
   expressionToString(expr: HoloExpression): string;
+  /** Reads the one expression in a `${...}` of a text in backticks. */
+  parseEmbedded(embedded: EmbeddedSource): HoloExpression;
   /** Static-domain token set — accessed via the parser's static property */
   DOMAIN_TOKENS: Set<TokenType>;
 }
@@ -132,7 +134,55 @@ export function isKeywordAsIdentifier(api: ExpressionParserApi): boolean {
 // =============================================================================
 
 export function parseExpression(api: ExpressionParserApi): HoloExpression {
-  return parseConditionalExpr(api);
+  const length = functionHeadLength(api);
+  return length > 0 ? parseFunction(api, length) : parseConditionalExpr(api);
+}
+
+/** How many tokens `x =>`, `() =>` or `(a, b) =>` takes here; 0 when no function starts here. */
+function functionHeadLength(api: ExpressionParserApi): number {
+  const isName = (at: number) =>
+    api.peek(at).type === 'IDENTIFIER' || isKeywordAsIdentifierType(api, api.peek(at).type);
+  const isArrow = (at: number) => api.peek(at).type === 'ARROW';
+  if (isName(0)) return isArrow(1) ? 2 : 0;
+  if (api.peek(0).type !== 'LPAREN') return 0;
+  let at = 1;
+  while (isName(at)) {
+    at++;
+    if (api.peek(at).type !== 'COMMA') break;
+    at++;
+  }
+  return api.peek(at).type === 'RPAREN' && isArrow(at + 1) ? at + 2 : 0;
+}
+
+function parseFunction(api: ExpressionParserApi, headLength: number): HoloExpression {
+  const start = api.currentLocation();
+  const parameters: string[] = [];
+  for (let i = 0; i < headLength; i++) {
+    const token = api.advance();
+    if (!['LPAREN', 'RPAREN', 'COMMA', 'ARROW'].includes(token.type)) parameters.push(token.value);
+  }
+  api.skipNewlines();
+  let body: HoloExpression = { type: 'Literal', value: null };
+  if (api.check('LBRACE')) {
+    api.error(
+      'A small function gives one expression, and this one holds steps',
+      'Use a loop for steps: for x in list { ... }. To give an object, put it in brackets: x => ({ ... })'
+    );
+    let open = 0;
+    do {
+      const { type } = api.advance();
+      if (type === 'LBRACE') open++;
+      if (type === 'RBRACE') open--;
+    } while (open > 0 && !api.isAtEnd());
+  } else {
+    body = parseExpression(api);
+  }
+  return {
+    loc: { start, end: api.currentLocation() },
+    type: 'FunctionExpression',
+    parameters,
+    body,
+  };
 }
 
 function parseConditionalExpr(api: ExpressionParserApi): HoloExpression {
@@ -256,8 +306,9 @@ function parsePostfixExpr(api: ExpressionParserApi): HoloExpression {
     } else if (api.match('LBRACKET')) {
       const index = parseExpression(api);
       api.expect('RBRACKET');
-      const property = api.expressionToString(index);
-      expr = { type: 'MemberExpression', object: expr, property, computed: true };
+      const property =
+        index.type === 'Literal' ? String(index.value) : api.expressionToString(index);
+      expr = { type: 'MemberExpression', object: expr, property, computed: true, index };
     } else if (api.match('LPAREN')) {
       const args = parseArgumentList(api);
       expr = { type: 'CallExpression', callee: expr, arguments: args };
@@ -281,6 +332,11 @@ function parsePostfixExpr(api: ExpressionParserApi): HoloExpression {
   }
 
   return expr;
+}
+
+/** Whether a[b] stands anywhere in `a.b.c`. */
+export function hasIndex(expr: HoloExpression): boolean {
+  return expr.type === 'MemberExpression' && (expr.computed || hasIndex(expr.object));
 }
 
 function parseArgumentList(api: ExpressionParserApi): HoloExpression[] {
@@ -311,6 +367,9 @@ function parsePrimaryExpr(api: ExpressionParserApi): HoloExpression {
     };
   }
   if (api.match('STRING')) {
+    const { parts, unended } = api.previous();
+    if (unended) api.error('This text never ends: its closing ` is missing');
+    if (parts) return joinParts(api, parts, startLoc);
     return {
       loc: { start: startLoc, end: api.currentLocation() },
       type: 'Literal',
@@ -369,6 +428,27 @@ function parsePrimaryExpr(api: ExpressionParserApi): HoloExpression {
     type: 'Literal',
     value: null,
   };
+}
+
+/** A text with values in it is its texts and values joined by `+`. The first is a text, always. */
+function joinParts(
+  api: ExpressionParserApi,
+  parts: NonNullable<Token['parts']>,
+  start: SourceLocation
+): HoloExpression {
+  const loc = { start, end: api.currentLocation() };
+  return parts
+    .map((part): HoloExpression =>
+      typeof part === 'string' ? { loc, type: 'Literal', value: part } : api.parseEmbedded(part)
+    )
+    .reduce((left, right) => ({
+      loc,
+      type: 'BinaryExpression',
+      operator: '+',
+      left,
+      right,
+      joinsText: true,
+    }));
 }
 
 function parseArrayExpression(api: ExpressionParserApi): HoloExpression {

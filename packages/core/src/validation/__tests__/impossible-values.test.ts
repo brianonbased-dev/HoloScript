@@ -1,5 +1,5 @@
 /**
- * HS1012, impossible values, and the opt-in refusal of unknown traits on parseHolo.
+ * HS1014, impossible values, and the opt-in refusal of unknown traits on parseHolo.
  *
  * Planted from the Gemini research handoff (Handoff Brief Task 1, Verification Specs Step 1, and
  * the Engine doc's drop-ball-v1 test scene): a misspelled trait and a mass of -5 used to read as a
@@ -18,7 +18,7 @@ import {
 import { ConfabulationValidator } from '../../compiler/identity/ConfabulationValidator';
 
 const codes = (list: { code?: string }[]) => list.map((d) => d.code);
-const hs1012 = (list: { code?: string }[]) => list.filter((d) => d.code === 'HS1012');
+const hs1014 = (list: { code?: string }[]) => list.filter((d) => d.code === 'HS1014');
 
 const CLEAN = `composition "T" {
   object "cube" {
@@ -97,10 +97,10 @@ describe('fault (a): a misspelled trait', () => {
 });
 
 describe('fault (b): a negative mass in a trait', () => {
-  it('parseHolo refuses @physics(mass: -5) with HS1012 at "mass"', () => {
+  it('parseHolo refuses @physics(mass: -5) with HS1014 at "mass"', () => {
     const r = parseHolo(NEG_MASS_TRAIT);
     expect(r.success).toBe(false);
-    const e = hs1012(r.errors);
+    const e = hs1014(r.errors);
     expect(e).toHaveLength(1);
     expect(e[0].message).toMatch(/mass.*-5.*minimum is 0/);
     expect(e[0].loc).toEqual({ line: 4, column: 14 });
@@ -109,7 +109,7 @@ describe('fault (b): a negative mass in a trait', () => {
   it('the canonical validator (CLI validate, MCP validate_holoscript, LSP) refuses it too', () => {
     const v = validateCanonicalSource({ source: NEG_MASS_TRAIT, surface: 'holo' });
     expect(v.valid).toBe(false);
-    expect(hs1012(v.errors).map((d) => [d.line, d.column])).toEqual([[4, 14]]);
+    expect(hs1014(v.errors).map((d) => [d.line, d.column])).toEqual([[4, 14]]);
   });
 });
 
@@ -118,25 +118,25 @@ describe('fault (c): both inside a scene block', () => {
     const r = parseHolo(BOTH_IN_SCENE);
     expect(r.success).toBe(false);
     expect(codes(r.warnings)).toContain('HS1006');
-    expect(hs1012(r.errors).map((d) => d.loc)).toEqual([{ line: 5, column: 16 }]);
+    expect(hs1014(r.errors).map((d) => d.loc)).toEqual([{ line: 5, column: 16 }]);
     const v = validateCanonicalSource({ source: BOTH_IN_SCENE, surface: 'holo' });
     expect(v.valid).toBe(false);
     expect(codes(v.warnings)).toContain('HS1006');
-    expect(hs1012(v.errors)).toHaveLength(1);
+    expect(hs1014(v.errors)).toHaveLength(1);
   });
 });
 
 describe('fault (d): a plain "mass: -5 kg" property', () => {
-  it('parseHolo refuses it with HS1012 at "mass"', () => {
+  it('parseHolo refuses it with HS1014 at "mass"', () => {
     const r = parseHolo(PLAIN_MASS);
     expect(r.success).toBe(false);
-    expect(hs1012(r.errors).map((d) => d.loc)).toEqual([{ line: 3, column: 5 }]);
+    expect(hs1014(r.errors).map((d) => d.loc)).toEqual([{ line: 3, column: 5 }]);
   });
 
   it('the canonical validator refuses it too', () => {
     const v = validateCanonicalSource({ source: PLAIN_MASS, surface: 'holo' });
     expect(v.valid).toBe(false);
-    expect(hs1012(v.errors)).toHaveLength(1);
+    expect(hs1014(v.errors)).toHaveLength(1);
   });
 });
 
@@ -148,7 +148,7 @@ describe("fault (e): Gemini's drop-ball-v1 seed", () => {
       { line: 7, column: 5 },
     ]);
     expect(r.success).toBe(false);
-    expect(hs1012(r.errors).map((d) => d.loc)).toEqual([{ line: 8, column: 5 }]);
+    expect(hs1014(r.errors).map((d) => d.loc)).toEqual([{ line: 8, column: 5 }]);
   });
 });
 
@@ -157,10 +157,18 @@ describe('.hsplus through the canonical validator', () => {
     const bad = 'object Cube {\n  @physics(mass: -5)\n}\n';
     const v = validateCanonicalSource({ source: bad, surface: 'hsplus' });
     expect(v.valid).toBe(false);
-    expect(hs1012(v.errors).map((d) => [d.line, d.column])).toEqual([[2, 12]]);
+    expect(hs1014(v.errors).map((d) => [d.line, d.column])).toEqual([[2, 12]]);
     const good = validateCanonicalSource({ source: bad.replace('-5', '1'), surface: 'hsplus' });
-    expect(hs1012(good.errors)).toEqual([]);
+    expect(hs1014(good.errors)).toEqual([]);
   });
+});
+
+it('a mass with its unit is refused for the unit, at its own line', () => {
+  const v = validateCanonicalSource({ source: PLAIN_MASS.replace('-5', '5'), surface: 'holo' });
+  expect(v.valid).toBe(false);
+  expect(v.errors.map(({ message, line }) => [message, line])).toEqual([
+    ['"5 kg" is not a number: "kg" would be lost', 3],
+  ]);
 });
 
 describe('clean controls stay clean', () => {
@@ -168,7 +176,7 @@ describe('clean controls stay clean', () => {
     ['the clean cube', CLEAN],
     ['mass 0 (a static body)', CLEAN.replace('mass: 1', 'mass: 0')],
     ['a fractional mass', CLEAN.replace('mass: 1', 'mass: 2.5')],
-    ['a plain positive mass', PLAIN_MASS.replace('-5', '5')],
+    ['a plain positive mass', PLAIN_MASS.replace('-5 kg', '5')],
     ['a mass given as a name, not a number', CLEAN.replace('mass: 1', 'mass: "heavy"')],
     [
       'negative numbers where the schema allows them',
@@ -179,20 +187,20 @@ describe('clean controls stay clean', () => {
   for (const [name, src] of ok) {
     it(name, () => {
       const r = parseHolo(src);
-      expect(hs1012(r.errors)).toEqual([]);
+      expect(hs1014(r.errors)).toEqual([]);
       expect(r.success).toBe(true);
       expect(checkImpossibleValues(r.ast)).toEqual([]);
     });
   }
 
   it('the code is stable', () => {
-    expect(IMPOSSIBLE_VALUE_CODE).toBe('HS1012');
+    expect(IMPOSSIBLE_VALUE_CODE).toBe('HS1014');
   });
 
   it('other out-of-range trait values use the same check (opacity > 1)', () => {
     const r = parseHolo(CLEAN.replace('@grabbable', '@transparent(opacity: 1.5)'));
     expect(r.success).toBe(false);
-    expect(hs1012(r.errors)[0].message).toMatch(/opacity.*1\.5.*maximum is 1/);
+    expect(hs1014(r.errors)[0].message).toMatch(/opacity.*1\.5.*maximum is 1/);
   });
 });
 
@@ -235,24 +243,24 @@ describe('unusual is not impossible: these exist in reality, so the scene opens 
       const src = CLEAN.replace('@grabbable\n    @physics(mass: 1)', trait);
       expect(src).toContain(trait);
       const r = parseHolo(src);
-      expect(hs1012(r.errors)).toEqual([]);
+      expect(hs1014(r.errors)).toEqual([]);
       expect(r.success).toBe(true);
-      const w = hs1012(r.warnings);
+      const w = hs1014(r.warnings);
       expect(w).toHaveLength(1);
       expect(w[0].message).toContain(`"${property}"`);
       expect(w[0].loc?.line).toBe(3);
       const v = validateCanonicalSource({ source: src, surface: 'holo' });
       expect(v.valid).toBe(true);
-      expect(hs1012(v.errors)).toEqual([]);
-      expect(hs1012(v.warnings)).toHaveLength(1);
+      expect(hs1014(v.errors)).toEqual([]);
+      expect(hs1014(v.warnings)).toHaveLength(1);
     });
   }
 
   it('.hsplus: a backwards animation is a warning there too', () => {
     const source = 'object Cube {\n  @animated(speed: -0.4)\n}\n';
     const v = validateCanonicalSource({ source, surface: 'hsplus' });
-    expect(hs1012(v.errors)).toEqual([]);
-    expect(hs1012(v.warnings)).toHaveLength(1);
+    expect(hs1014(v.errors)).toEqual([]);
+    expect(hs1014(v.warnings)).toHaveLength(1);
   });
 });
 
@@ -274,8 +282,8 @@ describe('impossible stays refused, one case for each kind of bound', () => {
       const src = CLEAN.replace('@grabbable\n    @physics(mass: 1)', trait);
       const r = parseHolo(src);
       expect(r.success).toBe(false);
-      expect(hs1012(r.errors)).toHaveLength(1);
-      expect(hs1012(r.warnings)).toEqual([]);
+      expect(hs1014(r.errors)).toHaveLength(1);
+      expect(hs1014(r.warnings)).toEqual([]);
     });
   }
 
@@ -296,5 +304,97 @@ describe('impossible stays refused, one case for each kind of bound', () => {
     );
     expect(bounds.filter((b) => !ranged.includes(b))).toEqual([]);
     expect(ranged.filter((r) => !bounds.includes(r)).sort()).toEqual(USUAL_ONLY);
+  });
+});
+
+describe('what is only so or not so', () => {
+  const hot = (words: string, wrap = (thing: string) => thing) =>
+    `composition "T" {\n${wrap(`object "Stove" {\n  geometry: "box"\n  ${words}\n}`)}\n}`;
+  const said = (text: string) => {
+    const read = parseHolo(text);
+    expect(hs1014(read.errors)).toEqual([]);
+    return hs1014(read.warnings) as {
+      message: string;
+      suggestion?: string;
+      loc?: { line: number; column: number };
+    }[];
+  };
+
+  it('stays_at: 400 is named where it stands, with what to write, and the scene still opens', () => {
+    const [one, ...more] = said(hot('stays_at: 400'));
+    expect(more).toEqual([]);
+    expect(one.message).toBe(
+      'Property "stays_at" has value 400 but takes only true or false, so it does nothing (HS1014).'
+    );
+    expect(one.suggestion).toBe('Write temperature: 400 and stays_at: true.');
+    expect(one.loc).toEqual({ line: 4, column: 3 });
+    expect(parseHolo(hot('stays_at: 400')).success).toBe(true);
+  });
+  it.each([
+    ['0.5', 'is in percent, so that is almost no damp at all', 'Write humidity: 50 if you mean 50 percent.'],
+    ['120', 'is from 0 to 100', 'Write humidity: 100.'],
+    ['-5', 'is from 0 to 100', 'Write humidity: 0.'],
+  ])('so is humidity: %s of an environment', (value, odd, hint) => {
+    const air = (words: string) =>
+      said(`composition "S" {\n  environment {\n    skybox: "day"\n    ${words}\n  }\n}`);
+    const [one, ...more] = air(`humidity: ${value}`);
+    expect(more).toEqual([]);
+    expect(one.message).toBe(`Property "humidity" has value ${value} but ${odd} (HS1014).`);
+    expect(one.suggestion).toBe(hint);
+    expect(one.loc).toEqual({ line: 4, column: 5 });
+  });
+  it.each(['0', '1', '40', '100'])('and humidity: %s is not', (value) => {
+    expect(said(`composition "S" { environment { humidity: ${value} } }`)).toEqual([]);
+  });
+  it('nor one of a sensor, which may count as it likes', () => {
+    expect(said(hot('humidity: 0.5'))).toEqual([]);
+  });
+  it.each(['stays_at: "yes"', 'stays_at: 0', 'stays_at: "true"', 'stays_at: [1]'])(
+    'so is %s',
+    (words) => {
+      expect(said(hot(words))).toHaveLength(1);
+    }
+  );
+  it.each([
+    'stays_at: true',
+    'stays_at: false',
+    'temperature: 400',
+    'temperature: 400 stays_at: true',
+  ])('and %s is not', (words) => {
+    expect(said(hot(words))).toEqual([]);
+  });
+  it.each([
+    ['a template', (thing: string) => `template "Hob" {\n${thing}\n}`],
+    ['another object', (thing: string) => `object "Kitchen" {\n${thing}\n}`],
+    ['a scene block', (thing: string) => `scene "s" {\n${thing}\n}`],
+  ])('it is found inside %s', (_where, wrap) => {
+    expect(said(hot('stays_at: 400', wrap))).toHaveLength(1);
+  });
+  it.each(['holo', 'hsplus'] as const)(
+    'the canonical validator says the same once, as a warning, in .%s',
+    (surface) => {
+      const { valid, warnings } = validateCanonicalSource({
+        source: hot('stays_at: 400'),
+        surface,
+      });
+      expect(valid).toBe(true);
+      expect(
+        (hs1014(warnings) as { line?: number; column?: number }[]).map(({ line, column }) => [
+          line,
+          column,
+        ])
+      ).toEqual([[4, 3]]);
+      expect(
+        hs1014(validateCanonicalSource({ source: hot('stays_at: true'), surface }).warnings)
+      ).toEqual([]);
+    }
+  );
+  it('what is worked out later is left alone', () => {
+    expect(
+      hs1014(
+        validateCanonicalSource({ source: hot('stays_at: props.hot'), surface: 'hsplus' }).warnings
+      )
+    ).toEqual([]);
+    expect(said(hot('stays_at: ${isHot}'))).toEqual([]);
   });
 });

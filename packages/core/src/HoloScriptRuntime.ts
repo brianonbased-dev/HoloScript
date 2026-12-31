@@ -54,6 +54,7 @@ import {
   executeHoloStatement as executeHoloStatementPure,
   type HoloStatementContext,
 } from './runtime/holo-statement-executor';
+import { callHost, type KeyLender } from './runtime/key-loan';
 // W1-T4 slice 31: debug executor extracted to ./runtime/debug-executor
 import {
   executeDebug as executeDebugPure,
@@ -202,6 +203,8 @@ import {
 // FIFO) is preserved by a module-level cache inside the pure module.
 import {
   evaluateHoloExpression as evaluateHoloExpressionPure,
+  readKey,
+  refuseShared,
   type HoloExpressionContext,
 } from './runtime/holo-expression';
 // Engine modules (moved from core in A.011 extraction).
@@ -394,6 +397,8 @@ export class HoloScriptRuntime implements IParentRuntime {
   // Enhanced runtime state
   private currentScope: Scope;
   private callStack: string[] = [];
+  /** How many small functions, such as `x => x + 1`, have started and not ended. */
+  private readonly runningFunctions = { count: 0 };
   private eventHandlers: Map<string, EventHandler[]> = new Map();
   private animations: Map<string, Animation> = new Map();
   private uiElements: Map<string, UIElementState> = new Map();
@@ -404,6 +409,7 @@ export class HoloScriptRuntime implements IParentRuntime {
   >;
   private traitHandlers: Map<VRTraitName, TraitHandler<unknown>> = new Map();
   private extensionRegistry: ExtensionRegistry;
+  private keyLender: KeyLender | null = null;
 
   constructor(
     _importLoader?: ImportLoader,
@@ -733,7 +739,9 @@ export class HoloScriptRuntime implements IParentRuntime {
     const builtin = this.builtinFunctions.get(name);
     if (builtin) {
       try {
-        const result = await builtin(args);
+        const result = (await callHost(name, builtin, args, (real) =>
+          builtin(real)
+        )) as HoloScriptValue;
         return {
           success: true,
           output: result,
@@ -762,7 +770,9 @@ export class HoloScriptRuntime implements IParentRuntime {
         // We need to unwrap or call it correctly.
         // Wait, initBuiltins wraps it as: ((...spreadArgs: unknown[]) => fn(spreadArgs))
         // So we should call it as func(...args)
-        const result = await (func as Function)(...args);
+        const result = (await callHost(name, func as Function, args, (real) =>
+          (func as Function)(...real)
+        )) as HoloScriptValue;
         return {
           success: true,
           output: result,
@@ -814,6 +824,7 @@ export class HoloScriptRuntime implements IParentRuntime {
 
       return {
         success: results.every((r) => r.success),
+        error: results.find((r) => !r.success)?.error,
         output: returnValue as HoloScriptValue,
         hologram: func.hologram,
         spatialPosition: func.position,
@@ -834,6 +845,7 @@ export class HoloScriptRuntime implements IParentRuntime {
       const parts = name.split('.');
       const objName = parts[0];
       const propPath = parts.slice(1);
+      propPath.forEach(refuseShared);
 
       let obj = this.getVariable(objName, scopeOverride);
       if (obj === undefined || typeof obj !== 'object' || obj === null) {
@@ -888,7 +900,7 @@ export class HoloScriptRuntime implements IParentRuntime {
 
       for (let i = 1; i < parts.length && value !== undefined; i++) {
         if (typeof value === 'object' && value !== null) {
-          value = (value as Record<string, HoloScriptValue>)[parts[i]];
+          value = readKey(value, parts[i]);
         } else {
           return undefined;
         }
@@ -1139,6 +1151,14 @@ export class HoloScriptRuntime implements IParentRuntime {
   registerFunction(name: string, handler: (args: HoloScriptValue[]) => HoloScriptValue): void {
     this.builtinFunctions.set(name, handler);
     logger.info(`Host function registered: ${name}`);
+  }
+
+  /**
+   * Who lends the keys a `borrow` asks for. Until the host gives one, no `borrow` block runs.
+   * A lent key goes only to a function marked with `takesKey` (runtime/key-loan.ts).
+   */
+  setKeyLender(lender: KeyLender | null): void {
+    this.keyLender = lender;
   }
 
   /**
@@ -1498,6 +1518,7 @@ export class HoloScriptRuntime implements IParentRuntime {
   private buildHoloStatementContext(): HoloStatementContext {
     return {
       currentScope: this.currentScope,
+      keyLender: this.keyLender,
       getVariable: (name, scope) => this.getVariable(name, scope),
       setVariable: (name, value, scope) => {
         this.setVariable(name, value, scope);
@@ -1537,6 +1558,7 @@ export class HoloScriptRuntime implements IParentRuntime {
       getVariable: (name, scope) => this.getVariable(name, scope),
       setVariable: (name, value, scope) => this.setVariable(name, value, scope),
       callFunction: (name, args) => this.callFunction(name, args),
+      running: this.runningFunctions,
     };
   }
 

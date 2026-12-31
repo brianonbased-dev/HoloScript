@@ -6,6 +6,8 @@
  */
 
 import { bodyOf } from '../utils/sceneBodies';
+import { warmthOf } from '../utils/heat';
+import { windOf } from '../utils/wind';
 import { drawParts } from '../utils/drawParts';
 import { useRef, Suspense, useContext, useEffect } from 'react';
 import type { R3FNode } from '@holoscript/core';
@@ -14,7 +16,9 @@ import { FireEmbers, useKeyframeAnimation } from './ProceduralMesh';
 import { getGeometry, getMaterialProps, isScaledBody, isFireMesh } from '../utils/materialUtils';
 import { ReactionsContext } from './SceneReactions';
 import { SurroundingsContext } from './SceneSurroundings';
+import { useSceneAnimations } from '../hooks/useSceneAnimations';
 import { useSceneMotion } from '../hooks/useSceneMotion';
+import { hasMovingPlace, sizeOfParts } from '../utils/playing';
 import { useHoloTextures, hasTextures } from '../hooks/useHoloTextures';
 import { useProceduralTexture } from '../hooks/useProceduralTexture';
 
@@ -79,6 +83,8 @@ export function MeshNode({
   draftColor = '#88aaff',
 }: MeshNodeProps) {
   const meshRef = useRef<any>(null);
+  const drawnRef = useRef<any>(null);
+  const partsRef = useRef<any>(null);
   const pointer = useContext(ReactionsContext);
 
   const { props } = node;
@@ -87,6 +93,11 @@ export function MeshNode({
   const position = props.position || [0, 0, 0];
   const rotation = props.rotation || [0, 0, 0];
   const scale = props.scale || [1, 1, 1];
+  const size3 = typeof scale === 'number' ? [scale, scale, scale] : scale;
+  const partsSize = sizeOfParts(props);
+  const moving = hasMovingPlace(node);
+  const body = bodyOf(props, moving);
+  const wind = windOf(props);
 
   // Draft mode: either explicit prop or assetMaturity === 'draft'
   const isDraft =
@@ -113,8 +124,8 @@ export function MeshNode({
     matProps.envMap = surroundings;
   }
 
-  // Generate procedural scale texture + normal map for hull/metaball meshes
-  const proceduralMaps = useProceduralTexture(isScaledBody(hsType) ? 'scaleFull' : null, {
+  // Generate procedural scale texture + normal map where the scene asks for scales
+  const proceduralMaps = useProceduralTexture(isScaledBody(hsType, matProps) ? 'scaleFull' : null, {
     size: 512,
     tiling: [3, 3],
   });
@@ -124,6 +135,9 @@ export function MeshNode({
 
   // animate: "bounce" | "spin" | "sway", at animSpeed
   useSceneMotion(meshRef, props);
+
+  // animation "open" { … }, on the thing itself and what is part of it
+  useSceneAnimations(node, props.holds ? partsRef : drawnRef, partsRef, matProps);
 
   // Has fire effects? (skip in draft mode)
   const hasFire = !isDraft && isFireMesh(node) && (props.emissiveIntensity ?? 0) > 1.0;
@@ -170,12 +184,13 @@ export function MeshNode({
   );
 
   return (
-    <group ref={meshRef} userData={props.holds ? { holds: bodyOf(props), nodeId: node.id, sceneKey: props.sceneKey, viewable: props.viewable } : undefined}>
+    <group ref={meshRef} userData={props.holds || props.works || wind ? { ...(props.holds ? { holds: body, warmth: warmthOf(props), nodeId: node.id, sceneKey: props.sceneKey, viewable: props.viewable } : {}), ...(props.works ? { works: props.works, key: props.sceneKey, moves: true } : {}), ...(wind ? { wind } : {}) } : undefined}>
       {!props.holds && <mesh
+        ref={drawnRef}
         position={position}
         rotation={rotation}
-        scale={typeof scale === 'number' ? [scale, scale, scale] : scale}
-        userData={{ nodeId: node.id, sceneKey: props.sceneKey, body: bodyOf(props), bounces: props.animate === 'bounce', viewable: props.viewable }}
+        scale={size3}
+        userData={{ nodeId: node.id, sceneKey: props.sceneKey, body, warmth: warmthOf(props), bounces: props.animate === 'bounce', viewable: props.viewable, onePiece: props.onePiece, ...(moving && { rest: { position, rotation, scale: size3 } }) }}
         castShadow={props.sceneShadow?.cast ?? false}
         receiveShadow={props.sceneShadow?.receive ?? false}
         onClick={(e: any) => {
@@ -249,9 +264,15 @@ export function MeshNode({
       </mesh>}
       {/* Fire ember particles */}
       {hasFire && <FireEmbers position={position} />}
-      {/* Parts are placed from what they belong to, and turn with it. A size is its own. */}
+      {/* Parts are placed from what they belong to, and turn with it. A size is its own, but for scale_parts. */}
       {childMeshes && childMeshes.length > 0 && (
-        <group position={position} rotation={props.partsTurn ?? [0, 0, 0]}>
+        <group
+          ref={partsRef}
+          position={position}
+          rotation={props.partsTurn ?? [0, 0, 0]}
+          scale={partsSize}
+          userData={moving ? { rest: { position, rotation: props.partsTurn ?? [0, 0, 0], scale: partsSize } } : undefined}
+        >
           {childMeshes}
         </group>
       )}

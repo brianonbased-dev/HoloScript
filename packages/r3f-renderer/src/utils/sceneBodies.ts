@@ -5,11 +5,12 @@
  *   `@collidable(false)` or `physics: false`   you go through it, and so does what falls
  *   `@physics`                                 it falls, with mass, friction and restitution
  *   `@physics(type: "static")`                 it stays where it is
+ *   `material: "steel"`                       its weight, bounce and grip, where `@physics` does not say
  *
  * MeshNode writes the answer on each mesh it draws; Falling and Walker read it from there, so what
  * they bump into is what is on the screen.
  */
-import { Box3, Matrix4, Mesh, type BufferGeometry, type Object3D, type TorusGeometry } from 'three';
+import { Box3, Matrix4, Mesh, Vector3, type BufferGeometry, type Object3D, type TorusGeometry } from 'three';
 import { readSceneMotion } from '@holoscript/core/compiler/scene-render-helpers';
 
 export interface SceneBody {
@@ -20,9 +21,15 @@ export interface SceneBody {
   friction: number;
   /** How much of its speed it keeps when it bounces, 0 to 1. Null when the scene does not say. */
   bounce: number | null;
+  /** Of what it is made of, in pascals: the softer of two decides how they bounce. 0 is always the softer. */
+  stiffness: number;
+  /** Kilos in a cubic metre. Null when its weight is said, or what it is made of is not. */
+  density: number | null;
 }
 
 type Said = Record<string, unknown>;
+/** Harder than anything there is. */
+const HARD = 1e15;
 const STAYS = new Set(['static', 'fixed', 'kinematic', 'none']);
 
 function number(value: unknown, least: number, most: number): number | null {
@@ -33,7 +40,8 @@ function settings(value: unknown): Said {
   return value && typeof value === 'object' && !Array.isArray(value) ? (value as Said) : {};
 }
 
-export function bodyOf(props: Record<string, unknown>): SceneBody {
+/** `animated` where it has an animation that moves it (playing.ts). */
+export function bodyOf(props: Record<string, unknown>, animated = false): SceneBody {
   // `physics: { … }` on the thing says the same as `@physics(…)`; the compiler keeps them apart.
   const written = settings(props.physics);
   const said: Said = { ...settings(props.rigidBody), ...written };
@@ -45,13 +53,21 @@ export function bodyOf(props: Record<string, unknown>): SceneBody {
     [said.static, said.isStatic, said.kinematic, said.isKinematic].includes(true) ||
     [said.gravity, said.useGravity].includes(false);
   // A thing with a movement of its own keeps to it.
-  const moves = !!props.keyframes || !!readSceneMotion(props);
+  const moves = animated || !!props.keyframes || !!readSceneMotion(props);
+  // The compiler writes the numbers of the stuff it is made of.
+  const made = settings(props.madeOf);
+  const mass = number(said.mass, 0.001, 100_000);
+  const [bounce, itsBounce] = [said.restitution ?? said.bounciness, made.restitution].map((n) => number(n, 0, 0.95));
+  const falls = asked && !off && !stays && !moves;
   return {
     solid: !off,
-    falls: asked && !off && !stays && !moves,
-    mass: number(said.mass, 0.001, 100_000) ?? 1,
-    friction: number(said.friction, 0, 2) ?? 0.5,
-    bounce: number(said.restitution ?? said.bounciness, 0, 0.95),
+    falls,
+    mass: mass ?? 1,
+    friction: number(said.friction ?? made.friction, 0, 2) ?? 0.5,
+    bounce: bounce ?? itsBounce,
+    // What stays and does not say leaves the bounce to the other.
+    stiffness: bounce === null ? (number(made.youngsModulus, 1, HARD) ?? (falls ? 0 : HARD)) : 0,
+    density: mass === null ? number(made.density, 1, 30_000) : null,
   };
 }
 
@@ -101,6 +117,18 @@ export function placeOf({ mesh, falls, whole }: DrawnBody): Matrix4 {
   if (!holder) return mesh.matrixWorld.clone();
   const place = holder.matrixWorld.clone().invert().multiply(mesh.matrixWorld);
   return holder.parent ? place.premultiply(holder.parent.matrixWorld) : place;
+}
+
+/** How much room it takes up, in cubic metres: of a hollow thing, only its walls. */
+export function volumeOf({ geometry, matrixWorld }: Mesh): number {
+  const [at, index] = [geometry.getAttribute('position'), geometry.index];
+  const [a, b, c] = [new Vector3(), new Vector3(), new Vector3()];
+  let six = 0;
+  for (let i = 0; i < (index ?? at).count; i += 3) {
+    [a, b, c].forEach((corner, k) => corner.fromBufferAttribute(at, index ? index.getX(i + k) : i + k));
+    six += a.dot(b.cross(c));
+  }
+  return Math.abs((six / 6) * matrixWorld.determinant());
 }
 
 /** The box a solid thing fits in, there. */

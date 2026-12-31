@@ -1,6 +1,6 @@
 /** Things that look the same are drawn in one go, and are otherwise as they were. */
 import { describe, expect, it } from 'vitest';
-import { BoxGeometry, BufferGeometry, DirectionalLight, Float32BufferAttribute, Frustum, Group, InstancedMesh, Matrix4, Mesh, MeshPhysicalMaterial, PerspectiveCamera, Raycaster, Scene, SphereGeometry, Vector3 } from 'three';
+import { BoxGeometry, BufferGeometry, DirectionalLight, Float32BufferAttribute, Frustum, Group, InstancedMesh, Matrix4, Mesh, MeshPhysicalMaterial, PerspectiveCamera, Raycaster, Scene, SphereGeometry, Texture, Vector3 } from 'three';
 import { DrawnTogether } from '../utils/drawnTogether';
 
 function thing(x: number, looks: object = {}, shape: BufferGeometry = new BoxGeometry(1, 1, 1)) {
@@ -86,6 +86,13 @@ describe('things drawn together', () => {
     ray.setFromCamera({ x: 0, y: 0 } as never, camera);
     const hits = new Set(ray.intersectObject(scene, true).map(({ object }) => object));
     expect([...hits].map(({ position, type }) => [type, position.x])).toEqual([['Mesh', 3]]);
+  });
+  it('do not have their pictures written out to be told apart', () => {
+    const picture = new Texture();
+    picture.toJSON = () => {
+      throw new Error('all of its dots');
+    };
+    expect(world(thing(0, { envMap: picture }), thing(1, { envMap: picture })).drawn()).toHaveLength(1);
   });
   it('are left as they were when the scene goes away', () => {
     const [a, b] = [thing(0), thing(1)];

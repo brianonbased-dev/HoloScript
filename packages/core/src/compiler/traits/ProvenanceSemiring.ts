@@ -21,6 +21,7 @@
  * @version 2.0.0
  */
 
+import type { ProvenanceContext } from '../../types/base';
 import { strategyToSemiring } from './Semiring';
 
 // =============================================================================
@@ -276,10 +277,16 @@ function tieBreakLeaf(x: ProvenanceLeaf, y: ProvenanceLeaf): ProvenanceLeaf {
  */
 function contextOverLeaves(leaves: ProvenanceLeaf[]): ProvenanceContext | undefined {
   let best = leaves[0];
-  let bestWeight = authorityWeight(best.context?.authorityLevel ?? 0, best.context?.reputationScore);
+  let bestWeight = authorityWeight(
+    best.context?.authorityLevel ?? 0,
+    best.context?.reputationScore
+  );
   for (let i = 1; i < leaves.length; i += 1) {
     const leaf = leaves[i];
-    const weight = authorityWeight(leaf.context?.authorityLevel ?? 0, leaf.context?.reputationScore);
+    const weight = authorityWeight(
+      leaf.context?.authorityLevel ?? 0,
+      leaf.context?.reputationScore
+    );
     if (weight > bestWeight || (weight === bestWeight && tieBreakLeaf(best, leaf) === leaf)) {
       best = leaf;
       bestWeight = weight;
@@ -373,16 +380,7 @@ function insertLeaf(leaves: ProvenanceLeaf[], leaf: ProvenanceLeaf): void {
   leaves.splice(lo, 0, placing);
 }
 
-export interface ProvenanceContext {
-  /** Authority weight (e.g., Founder=100, Agent=50, Guest=0) */
-  authorityLevel: number;
-  agentId?: string;
-  /** Stable operation identifier for deterministic CRDT tie-breaking. */
-  opId?: string;
-  sourceType?: 'user' | 'agent' | 'system';
-  /** Optional reputation score from HoloMesh (0-100) — threads reputation into algebra */
-  reputationScore?: number;
-}
+export type { ProvenanceContext };
 
 /** One trait's own contribution to a merged value: the leaf a merging strategy folds over. */
 export interface ProvenanceLeaf {
@@ -759,7 +757,9 @@ export class ProvenanceSemiring {
               `got ${JSON.stringify(a.value)} and ${JSON.stringify(b.value)}`
           );
         }
-        return mergeCanonical(a, b, '⊕max', (x, y) => vecComponentMax(x as VectorValue, y as VectorValue));
+        return mergeCanonical(a, b, '⊕max', (x, y) =>
+          vecComponentMax(x as VectorValue, y as VectorValue)
+        );
       }
 
       case 'vec-component-min': {
@@ -769,7 +769,9 @@ export class ProvenanceSemiring {
               `got ${JSON.stringify(a.value)} and ${JSON.stringify(b.value)}`
           );
         }
-        return mergeCanonical(a, b, '⊕min', (x, y) => vecComponentMin(x as VectorValue, y as VectorValue));
+        return mergeCanonical(a, b, '⊕min', (x, y) =>
+          vecComponentMin(x as VectorValue, y as VectorValue)
+        );
       }
 
       case 'vec-component-sum': {

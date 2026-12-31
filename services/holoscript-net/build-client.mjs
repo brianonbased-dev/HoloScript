@@ -119,9 +119,83 @@ const browserExternalModules = [
   'tunnel-rat',
 ];
 
+const nodeShimUrl = '/native/assets/node-fs-shim.js';
 const shimImportMapEntries = [...nodeShimModules, ...nodeProtocolShimModules]
-  .map((moduleName) => `        "${moduleName}": "/native/assets/node-fs-shim.js"`)
+  .map((moduleName) => `        "${moduleName}": "${nodeShimUrl}"`)
   .join(',\n');
+
+// A browser links the page script before it runs any of it. Every bare name the script imports at
+// load must be in the module map, and every name it asks of a Node-only module must be exported by
+// the stand-in those modules are mapped to (src/empty-module.ts, which is served as it is written,
+// so it must stay plain JavaScript). One miss and the visitor gets a blank page, while this build
+// still reports success. So link the built script here and fail instead.
+// Not checked: the names asked of the libraries the map takes from a CDN. Their pinned versions are
+// not the ones installed here, so only a browser, or a copy of those versions, can tell.
+async function assertPageLinks(html) {
+  const mapSource = html.match(/<script type="importmap"[^>]*>([\s\S]*?)<\/script>/);
+  if (!mapSource) throw new Error('[build] index.html has no module map');
+  let mapImports;
+  try {
+    mapImports = JSON.parse(mapSource[1]).imports ?? {};
+  } catch (error) {
+    throw new Error(`[build] The module map in index.html is not valid JSON, so the page would be blank in a browser: ${error.message}`);
+  }
+  const mapKeys = Object.keys(mapImports);
+  const mapTarget = (name) => {
+    if (Object.hasOwn(mapImports, name)) return mapImports[name];
+    const prefix = mapKeys.find((key) => key.endsWith('/') && name.startsWith(key));
+    return prefix === undefined ? undefined : mapImports[prefix] + name.slice(prefix.length);
+  };
+  const standIn = _path.resolve(__dirname, 'src/empty-module.ts');
+  const problems = new Set();
+
+  try {
+    await esbuild.build({
+      entryPoints: ['dist/client/main.js'],
+      bundle: true,
+      write: false,
+      format: 'esm',
+      logLevel: 'silent',
+      // The stand-in reaches the browser as it is written, so read it as plain JavaScript here too.
+      loader: { '.ts': 'js' },
+      plugins: [
+        {
+          name: 'page-link-check',
+          setup(pluginBuild) {
+            pluginBuild.onResolve({ filter: /.*/ }, (args) => {
+              if (args.kind === 'entry-point') return undefined;
+              // Only imports made at load are linked up front; an import() is resolved when it runs.
+              if (args.kind !== 'import-statement') return { path: args.path, external: true };
+              // A file beside the page script: esbuild looks for it on disk, where the server serves it from.
+              if (args.path.startsWith('./') || args.path.startsWith('../')) return undefined;
+              // A served path or a full address: the browser fetches these without the module map.
+              if (args.path.startsWith('/') || /^(?:https?|data|blob):/.test(args.path)) return { path: args.path, external: true };
+              const target = mapTarget(args.path);
+              if (target === undefined) problems.add(`"${args.path}" is imported by the page script but is not in the module map`);
+              else if (target === nodeShimUrl) return { path: standIn };
+              return { path: args.path, external: true };
+            });
+          },
+        },
+      ],
+    });
+  } catch (error) {
+    if (!Array.isArray(error?.errors)) throw error;
+    for (const failure of error.errors) {
+      const inStandIn = failure.location && _path.resolve(failure.location.file) === standIn;
+      problems.add((inStandIn ? `src/empty-module.ts:${failure.location.line}: ` : '') + failure.text);
+    }
+  }
+
+  if (problems.size > 0) {
+    throw new Error(
+      `[build] The page would be blank in a browser. ${problems.size} problem(s) in what the page script imports at load:\n` +
+        [...problems].map((problem) => `  - ${problem}`).join('\n') +
+        '\nAdd the missing entry to the module map in build-client.mjs, or the missing export to src/empty-module.ts, which must stay plain JavaScript.',
+    );
+  }
+  console.log(`[build] page script links: ${mapKeys.length} module map entries, stand-in exports complete (names asked of CDN libraries are not checked)`);
+}
 
 async function build() {
   console.log('Building spatial client with esbuild...');
@@ -206,6 +280,7 @@ async function build() {
         "postprocessing": "https://esm.sh/postprocessing@6.39.1?deps=three@0.160.0",
         "lucide-react": "https://esm.sh/lucide-react@0.314.0?deps=react@18.2.0",
         "zustand": "https://esm.sh/zustand@4.5.0?deps=react@18.2.0",
+        "zustand/middleware": "https://esm.sh/zustand@4.5.0/middleware?deps=react@18.2.0",
         "tunnel-rat": "https://esm.sh/tunnel-rat@0.1.2?deps=react@18.2.0",
 ${shimImportMapEntries}
       }
@@ -223,6 +298,8 @@ ${shimImportMapEntries}
   // Update script src from /src/main.tsx to /main.js
   html = html.replace('src="/src/main.tsx"', 'src="/main.js"');
   
+  await assertPageLinks(html);
+
   fs.writeFileSync('dist/client/index.html', html);
 
   const shimDir = _path.join('dist/client', 'native/assets');

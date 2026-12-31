@@ -55,7 +55,7 @@ and locking exist on the coordinator's machine; these rows should reuse them, no
 | 15 | snow | renderer |
 | 16 | clouds | renderer |
 | 17 | weather | renderer |
-| 18 | wind | renderer |
+| 18 | wind that comes and goes | renderer |
 | 19 | time of day | renderer |
 
 ## Step 4 and other scene building

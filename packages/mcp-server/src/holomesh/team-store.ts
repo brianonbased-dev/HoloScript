@@ -17,6 +17,7 @@
 
 import type { Pool, PoolClient } from 'pg';
 import type { Team, TeamMessage } from './types';
+import { combine, copyJson, saveOnto, updateInPlace } from './team-changes';
 import { nextEntries, type RoomEntry } from './room-record';
 import { allTeamMessagesById, mergeTeamMessagesById } from './team-message-union';
 import {
@@ -72,7 +73,8 @@ CREATE TABLE IF NOT EXISTS holomesh_room_record (
 
 export interface TeamStoreBackend {
   get(teamId: string): Promise<Team | undefined>;
-  set(teamId: string, team: Team): Promise<void>;
+  /** Save a team. `onto` turns the saved team into the new one; without it `team` replaces it. */
+  set(teamId: string, team: Team, onto?: (stored: Team) => Team): Promise<Team | void>;
   /** Add or update messages without touching the rest of the team. Returns the saved list. */
   mergeMessages(teamId: string, messages: TeamMessage[]): Promise<TeamMessage[]>;
   /** The room record after line `after`. Absent when the record is kept elsewhere. */
@@ -132,6 +134,16 @@ async function withTimeout<T>(operation: Promise<T>, timeoutMs: number): Promise
 
 type TeamWithMessages = Team & { messages?: TeamMessage[] };
 
+function savedMessages(team: TeamWithMessages): TeamMessage[] | undefined {
+  return Array.isArray(team.messages) ? team.messages : undefined;
+}
+
+/** A team without its messages. Those are combined on their own, by id. */
+function withoutMessages(team: Team): Team {
+  const { messages: _messages, ...rest } = team as TeamWithMessages;
+  return rest as Team;
+}
+
 class TeamMessagesNotSavedError extends Error {
   constructor(teamId: string) {
     super(`messages not saved: team ${teamId} is not in the team store`);
@@ -173,8 +185,6 @@ export class InMemoryTeamStoreBackend implements TeamStoreBackend {
 export class PostgresTeamStoreBackend implements TeamStoreBackend {
   private pool: Pool;
   private ready: Promise<void> | null = null;
-  /** Last pending write per team, so this server's writes land in the order they were made. */
-  private readonly pending = new Map<string, Promise<unknown>>();
 
   constructor(pool: Pool) {
     this.pool = pool;
@@ -211,35 +221,36 @@ export class PostgresTeamStoreBackend implements TeamStoreBackend {
     return result.rows[0].data as Team;
   }
 
-  async set(teamId: string, team: Team): Promise<void> {
-    await this.inOrder(teamId, () =>
-      this.withLockedRow(teamId, true, async (client, stored) => {
-        const own = (team as TeamWithMessages).messages;
-        await this.record(client, teamId, stored, own);
-        const messages = mergeTeamMessagesById(stored, own);
-        const data = messages.length > 0 ? { ...team, messages } : team;
-        await client.query(
-          'UPDATE holomesh_teams SET data = $2::jsonb, updated_at = NOW() WHERE id = $1',
-          [teamId, JSON.stringify(data)]
-        );
-      })
-    );
+  async set(teamId: string, team: Team, onto: (stored: Team) => Team = () => team): Promise<Team> {
+    return this.withLockedRow(teamId, true, async (client, row) => {
+      const stored = savedMessages(row);
+      const own = (team as TeamWithMessages).messages;
+      // A row without an id was only made to have something to lock.
+      const next = row.id ? onto(row) : team;
+      await this.record(client, teamId, stored, own);
+      const messages = mergeTeamMessagesById(stored, own);
+      const data = stored || own ? { ...next, messages } : next;
+      await client.query(
+        'UPDATE holomesh_teams SET data = $2::jsonb, updated_at = NOW() WHERE id = $1',
+        [teamId, JSON.stringify(data)]
+      );
+      return data;
+    });
   }
 
   async mergeMessages(teamId: string, messages: TeamMessage[]): Promise<TeamMessage[]> {
-    return this.inOrder(teamId, () =>
-      this.withLockedRow(teamId, false, async (client, stored) => {
-        await this.record(client, teamId, stored, messages);
-        const merged = mergeTeamMessagesById(stored, messages);
-        await client.query(
-          `UPDATE holomesh_teams
-           SET data = jsonb_set(data, '{messages}', $2::jsonb, true), updated_at = NOW()
-           WHERE id = $1`,
-          [teamId, JSON.stringify(merged)]
-        );
-        return merged;
-      })
-    );
+    return this.withLockedRow(teamId, false, async (client, row) => {
+      const stored = savedMessages(row);
+      await this.record(client, teamId, stored, messages);
+      const merged = mergeTeamMessagesById(stored, messages);
+      await client.query(
+        `UPDATE holomesh_teams
+         SET data = jsonb_set(data, '{messages}', $2::jsonb, true), updated_at = NOW()
+         WHERE id = $1`,
+        [teamId, JSON.stringify(merged)]
+      );
+      return merged;
+    });
   }
 
   /**
@@ -296,32 +307,19 @@ export class PostgresTeamStoreBackend implements TeamStoreBackend {
 
   /** The room record stays: it is what shows that a team existed and what it said. */
   async delete(teamId: string): Promise<void> {
-    await this.inOrder(teamId, async () => {
-      await this.ensureReady();
-      await this.pool.query('DELETE FROM holomesh_teams WHERE id = $1', [teamId]);
-    });
-  }
-
-  private inOrder<T>(teamId: string, write: () => Promise<T>): Promise<T> {
-    const result = (this.pending.get(teamId) ?? Promise.resolve()).then(write);
-    const settled = result
-      .catch(() => undefined)
-      .then(() => {
-        if (this.pending.get(teamId) === settled) this.pending.delete(teamId);
-      });
-    this.pending.set(teamId, settled);
-    return result;
+    await this.ensureReady();
+    await this.pool.query('DELETE FROM holomesh_teams WHERE id = $1', [teamId]);
   }
 
   /**
-   * Run one change while holding the team's row lock. Every server saves the
-   * whole team from its own cached copy, so without the lock the last save
-   * silently removes messages another server stored in between.
+   * Run one change while holding the team's row lock. Without it, two
+   * servers could both start from the same saved team and the last save would
+   * silently remove what the other one stored.
    */
   private async withLockedRow<T>(
     teamId: string,
     createIfMissing: boolean,
-    change: (client: PoolClient, storedMessages: TeamMessage[] | undefined) => Promise<T>
+    change: (client: PoolClient, stored: Team) => Promise<T>
   ): Promise<T> {
     await this.ensureReady();
     const client = await this.pool.connect();
@@ -340,12 +338,11 @@ export class PostgresTeamStoreBackend implements TeamStoreBackend {
         );
       }
       const { rows } = await client.query(
-        `SELECT data->'messages' AS messages FROM holomesh_teams WHERE id = $1 FOR UPDATE`,
+        'SELECT data FROM holomesh_teams WHERE id = $1 FOR UPDATE',
         [teamId]
       );
       if (rows.length === 0) throw new TeamMessagesNotSavedError(teamId);
-      const stored = Array.isArray(rows[0].messages) ? rows[0].messages : undefined;
-      const result = await change(client, stored);
+      const result = await change(client, rows[0].data as Team);
       await client.query('COMMIT');
       failed = false;
       return result;
@@ -378,17 +375,24 @@ export class PostgresTeamStoreBackend implements TeamStoreBackend {
  * code (`teamStore.get(id)`, `teamStore.set(id, team)`, etc.) works without
  * modification.
  *
- * For performance, we keep an in-memory cache (`local`) and write-through to
- * the backend on mutation. On read, we always consult the backend FIRST when
- * Postgres is active, so cross-instance writes are visible immediately.
+ * `local` holds one live object per team. Requests change it directly and then
+ * save. `getFresh` and a finished save bring in what other servers saved, into
+ * that same object, so a request that is still running never holds an old copy.
  *
- * Trade-off: one DB round-trip per `get()`. At the current scale
- * (≈1 team, <300 tasks) this is negligible (<5ms).
+ * With PostgreSQL each save sends only the change made since the save before it
+ * (team-changes.ts). A save that fails is taken back here too, so that nobody
+ * sees a change its sender was told had failed.
  */
 export class TeamStore {
   readonly [Symbol.toStringTag] = 'TeamStore';
   private backend: TeamStoreBackend;
   private local: Map<string, Team> = new Map();
+  /** PostgreSQL only. `saved`: the row as last seen. `sent`: that, with this server's waiting saves. */
+  private known: Map<string, { saved?: Team; sent?: Team }> = new Map();
+  /** Last step per team. Reads and saves of one team run one after another. */
+  private readonly steps = new Map<string, Promise<unknown>>();
+  /** A read that has not started yet, for every request that asks meanwhile. */
+  private readonly nextRead = new Map<string, Promise<Team | undefined>>();
   private readonly usePostgres: boolean;
 
   constructor(backend: TeamStoreBackend, usePostgres: boolean) {
@@ -400,15 +404,87 @@ export class TeamStore {
     return this.usePostgres;
   }
 
-  // Internal: sync local cache after backend read
-  private async syncFromBackend(teamId: string): Promise<Team | undefined> {
-    const team = await this.backend.get(teamId);
-    if (team) {
-      this.local.set(teamId, team);
-    } else {
-      this.local.delete(teamId);
+  private inOrder<T>(teamId: string, step: () => Promise<T>): Promise<T> {
+    const result = (this.steps.get(teamId) ?? Promise.resolve()).then(step);
+    const settled = result
+      .catch(() => undefined)
+      .then(() => {
+        if (this.steps.get(teamId) === settled) this.steps.delete(teamId);
+      });
+    this.steps.set(teamId, settled);
+    return result;
+  }
+
+  private read(teamId: string): Promise<Team | undefined> {
+    const waiting = this.nextRead.get(teamId);
+    if (waiting) return waiting;
+    const read = this.inOrder(teamId, async () => {
+      if (this.nextRead.get(teamId) === read) this.nextRead.delete(teamId);
+      const team = await this.backend.get(teamId);
+      if (!team) {
+        this.local.delete(teamId);
+        this.known.delete(teamId);
+        return undefined;
+      }
+      this.bringIn(teamId, this.known.get(teamId)?.saved, team);
+      return this.local.get(teamId);
+    });
+    this.nextRead.set(teamId, read);
+    return read;
+  }
+
+  /** The row went from `before` to `now`. Changes made here and not saved yet stay. */
+  private bringIn(teamId: string, before: Team | undefined, now: Team): void {
+    const saved = withoutMessages(now);
+    const live = this.local.get(teamId) as TeamWithMessages | undefined;
+    if (!live) {
+      this.local.set(teamId, copyJson(now));
+      this.known.set(teamId, { saved, sent: saved });
+      return;
     }
-    return team;
+    const messages = mergeTeamMessagesById(savedMessages(now), live.messages);
+    this.rebase(teamId, before, saved);
+    if (messages.length > 0 || live.messages) live.messages = messages;
+    this.known.get(teamId)!.saved = saved;
+  }
+
+  /** Apply the step from `from` to `to` below everything that came after it. */
+  private rebase(teamId: string, from: Team | undefined, to: Team | undefined): void {
+    const live = this.local.get(teamId) as TeamWithMessages;
+    const known = this.known.get(teamId) ?? {};
+    const own = withoutMessages(live);
+    const { messages } = live;
+    updateInPlace(live as never, combine(from, own, to ?? {}) as never);
+    if (messages) live.messages = messages;
+    known.sent = combine(from, known.sent ?? from, to ?? {}) as Team;
+    this.known.set(teamId, known);
+  }
+
+  /** Save what changed here since the last save. */
+  private save(teamId: string): Promise<void> {
+    const live = this.local.get(teamId) as TeamWithMessages;
+    const known = this.known.get(teamId) ?? {};
+    const sent = known.sent;
+    const ours = copyJson(withoutMessages(live));
+    known.sent = ours;
+    this.known.set(teamId, known);
+    return this.inOrder(teamId, async () => {
+      // Until the row has been seen once, everything here counts as a change.
+      const saved = this.known.get(teamId)?.saved;
+      const before = saved && sent;
+      const team = { ...ours, messages: live.messages } as Team;
+      let now: Team | void;
+      try {
+        now = await this.backend.set(teamId, team, (stored) =>
+          saveOnto(before, ours, withoutMessages(stored))
+        );
+      } catch (error) {
+        if (before && this.local.has(teamId)) this.rebase(teamId, ours, before);
+        throw error;
+      }
+      if (!this.local.has(teamId)) return;
+      this.bringIn(teamId, combine(before, ours, saved ?? {}) as Team, now ?? team);
+    });
   }
 
   // Map interface methods
@@ -416,31 +492,25 @@ export class TeamStore {
     return this.local.size;
   }
 
+  /** This server's copy. A request calls `getFresh` (or `reloadTeam`) first to see other servers. */
   get(teamId: string): Team | undefined {
-    if (this.usePostgres) {
-      // Postgres path: always hit backend for freshness.
-      // This is synchronous-looking but the returned value may be from cache
-      // if the caller previously awaited a mutation in the same tick.
-      // For correctness in multi-instance, we re-fetch on next tick via
-      // the async path exposed by reloadTeam().
-      //
-      // NOTE: existing code reads teamStore synchronously. To avoid a
-      // massive refactor, we return the cached value here and rely on
-      // reloadTeam() being called at request boundaries (see board-routes.ts).
-      return this.local.get(teamId);
-    }
     return this.local.get(teamId);
   }
 
   /** Async get that hits the backend every time. Use at request boundaries. */
   async getFresh(teamId: string): Promise<Team | undefined> {
-    return this.syncFromBackend(teamId);
+    if (this.usePostgres) return this.read(teamId);
+    const team = await this.backend.get(teamId);
+    if (team) this.local.set(teamId, team);
+    else this.local.delete(teamId);
+    return team;
   }
 
   set(teamId: string, team: Team): this {
     this.local.set(teamId, team);
     // Fire-and-forget write-through to backend
-    this.backend.set(teamId, team).catch((e) => {
+    const write = this.usePostgres ? this.save(teamId) : this.backend.set(teamId, team);
+    write.catch((e) => {
       console.error('[TeamStore] backend write failed:', e);
     });
     return this;
@@ -452,7 +522,9 @@ export class TeamStore {
 
   delete(teamId: string): boolean {
     const had = this.local.delete(teamId);
-    this.backend.delete(teamId).catch((e) => {
+    this.known.delete(teamId);
+    const remove = () => this.backend.delete(teamId);
+    (this.usePostgres ? this.inOrder(teamId, remove) : remove()).catch((e) => {
       console.error('[TeamStore] backend delete failed:', e);
     });
     return had;
@@ -460,6 +532,7 @@ export class TeamStore {
 
   clear(): void {
     this.local.clear();
+    this.known.clear();
     // We don't clear the backend — that's a separate explicit operation.
   }
 
@@ -515,7 +588,12 @@ export class TeamStore {
       try {
         const load = this.backend.getAll();
         const all = this.usePostgres ? await withTimeout(load, attemptTimeoutMs) : await load;
-        this.local = all;
+        if (!this.usePostgres) {
+          this.local = all;
+          return;
+        }
+        this.clear();
+        for (const [teamId, team] of all) this.bringIn(teamId, undefined, team);
         return;
       } catch (error) {
         // The wrapper cannot cancel an arbitrary backend Promise. Treat its
@@ -536,7 +614,7 @@ export class TeamStore {
 
   /** Save messages only. The rest of the shared team row is left as it is. */
   async saveMessages(teamId: string, messages: TeamMessage[]): Promise<TeamMessage[]> {
-    const saved = await this.backend.mergeMessages(teamId, messages);
+    const saved = await this.inOrder(teamId, () => this.backend.mergeMessages(teamId, messages));
     const team = this.local.get(teamId) as TeamWithMessages | undefined;
     if (team) team.messages = mergeTeamMessagesById(saved, team.messages);
     return saved;
@@ -550,9 +628,9 @@ export class TeamStore {
   /** Persist a single team immediately (awaitable) */
   async persist(teamId: string): Promise<void> {
     const team = this.local.get(teamId);
-    if (team) {
-      await this.backend.set(teamId, team);
-    }
+    if (!team) return;
+    if (this.usePostgres) await this.save(teamId);
+    else await this.backend.set(teamId, team);
   }
 }
 

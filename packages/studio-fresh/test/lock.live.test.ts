@@ -57,8 +57,9 @@ const SERVER_IN_START = '.next/standalone/packages/studio-fresh/server.js';
 /**
  * Packages the locked folder may hold: Studio, the house AI client it uses, and (since the
  * 3D window, 2026-12-21) core, for its scene parser and compiler, and the 3D renderer.
+ * compiler-wasm (2026-12-30, Estate ruling on the living jar) is the `.hs` reader, which opens its own .wasm file.
  */
-const FOLDER_PACKAGES = ['config', 'core', 'llm-provider', 'r3f-renderer', 'secrets-broker', 'studio-fresh'];
+const FOLDER_PACKAGES = ['compiler-wasm', 'config', 'core', 'llm-provider', 'r3f-renderer', 'secrets-broker', 'studio-fresh'];
 
 const req = createRequire(path.join(PKG, 'package.json'));
 const { encode } = req('next-auth/jwt') as {

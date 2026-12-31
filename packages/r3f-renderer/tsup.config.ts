@@ -15,10 +15,11 @@ export default defineConfig({
   // Things in a scene fall (utils/falling.ts). The engine's physics is taken in here from its source, where
   // each part is its own file, so only the rigid bodies come along. From its built file, or left to the
   // page's own bundler, every visitor downloads its cloth, fluids and soft bodies too.
-  noExternal: [/^@holoscript\/engine\/physics$/],
+  // So are the parts that run a scene's actions and rules (utils/behavior.ts), without the parsers.
+  noExternal: [/^@holoscript\/engine\/(?:physics|runtime\/profiles\/actions)$/, '@holoscript/uaal', /^@holoscript\/std\/uaal-abi$/],
   loader: { '.wgsl': 'text' },
   esbuildOptions(options) {
-    options.alias = { ...options.alias, '@holoscript/engine/physics': '../engine/src/physics/index.ts' };
+    options.alias = { ...options.alias, '@holoscript/engine/physics': '../engine/src/physics/index.ts', '@holoscript/engine/runtime/profiles/actions': '../engine/src/runtime/profiles/DeterministicHsplusActionRuntime.ts', '@holoscript/uaal': '../uaal/src/index.ts', '@holoscript/std/uaal-abi': '../std/src/uaal-abi.ts' };
   },
   external: [
     'react',

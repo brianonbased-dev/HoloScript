@@ -44,7 +44,9 @@ export function settleWorldMode(node: SceneIRNode, hidden = false): void {
   const place: Record<string, unknown> = {};
   if (props.position !== undefined) place.position = props.position;
   if (props.rotation !== undefined) place.rotation = props.rotation;
-  node.children = [{ type: 'group', props: place, children: parts }];
+  // One that follows the state takes its parts along.
+  const bound = node.bound?.position ? { bound: { position: node.bound.position } } : {};
+  node.children = [{ type: 'group', props: place, children: parts, ...bound }];
 }
 
 /** Puts the camera at its distance from what it looks at. What cannot be worked out is left alone. */

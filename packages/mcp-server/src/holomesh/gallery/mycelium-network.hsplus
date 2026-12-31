@@ -581,7 +581,7 @@ object BioluminescentFog {
 object WaterTable {
     type: "plane"
     position: [0, -10, 0]
-    scale: [120, 1, 120]
+    scale: [120, 120, 1]
     rotation: [-90, 0, 0]
 
     @material {

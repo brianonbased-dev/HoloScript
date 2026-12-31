@@ -245,7 +245,7 @@ composition "CrystalCavernCollapse" {
   object "pool_surface" {
     geometry: "plane"
     position: [12, 1.8, 0]
-    scale: [20, 1, 18]
+    scale: [20, 18, 1]
     rotation: [-90, 0, 0]
     material: {
       baseColor: "#0d1a33"

@@ -46,6 +46,19 @@ export const LOCKED_BUILD =
  */
 export const LOCKED_CONFIG = { output: 'standalone' };
 const NOINDEX = [{ key: 'X-Robots-Tag', value: 'noindex' }];
+/**
+ * The one bundling setting (2026-12-30, Estate ruling on the living jar): on the server only, the
+ * `.hs` reader stays outside the bundle, which would lose the .wasm file it opens. Without it the
+ * built Studio opens no scene at all. Any other change it makes to the settings is refused.
+ */
+export const LOCKED_SERVER_EXTERNALS = [{ '@holoscript/wasm/node': 'commonjs @holoscript/wasm/node' }];
+type Webpack = (config: { externals: unknown[] }, options: { isServer: boolean }) => unknown;
+/** What the setting leaves outside, having checked that it changes nothing else. */
+function bundled(webpack: Webpack, isServer: boolean) {
+  const { externals, ...rest } = webpack({ externals: [] }, { isServer }) as { externals: unknown[] };
+  expect(rest).toEqual({});
+  return externals;
+}
 export const LOCKED_HEADERS = [
   { source: '/s/:path*', headers: NOINDEX },
   { source: '/api/shared/:path*', headers: NOINDEX },
@@ -69,10 +82,12 @@ describe('fence part 4: the server lock is set up exactly as proven', () => {
 
   it('uses no build setting but the self-contained folder and the noindex headers', async () => {
     const config = (await import(pathToFileURL(path.join(PKG, 'next.config.mjs')).href)) as {
-      default: { headers: () => Promise<unknown> };
+      default: { headers: () => Promise<unknown>; webpack: Webpack };
     };
-    const { headers, ...rest } = config.default;
+    const { headers, webpack, ...rest } = config.default;
     expect(rest).toEqual(LOCKED_CONFIG);
+    expect(bundled(webpack, true)).toEqual(LOCKED_SERVER_EXTERNALS);
+    expect(bundled(webpack, false)).toEqual([]);
     expect(await headers()).toEqual(LOCKED_HEADERS);
   });
 
@@ -81,7 +96,9 @@ describe('fence part 4: the server lock is set up exactly as proven', () => {
       vi.stubEnv('NODE_ENV', mode);
       try {
         const file = pathToFileURL(path.join(PKG, 'next.config.mjs')).href;
-        const { headers: _, ...rest } = ((await import(`${file}?${mode}`)) as { default: Record<string, unknown> }).default;
+        const { headers: _, webpack, ...rest } = ((await import(`${file}?${mode}`)) as { default: Record<string, unknown> }).default;
+        expect(bundled(webpack as Webpack, true)).toEqual(LOCKED_SERVER_EXTERNALS);
+        expect(bundled(webpack as Webpack, false)).toEqual([]);
         return rest;
       } finally {
         vi.unstubAllEnvs();

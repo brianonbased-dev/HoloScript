@@ -80,12 +80,18 @@ composition "Interaction Traits Showroom" {
     geometry: "cylinder"
     state {
       label: ""
-      press_count: 0
+      pressed: false
     }
+    // Pressed in and lit, until it is pressed again
     onClick: {
-      increment press_count
-      play_audio "click.ogg"
-      animate "press_down" duration 0.1
+      state.pressed = !state.pressed
+      if (state.pressed) {
+        this.color = "#ffd166"
+        this.scale = 0.9
+      } else {
+        this.color = "#f4f1de"
+        this.scale = 1
+      }
     }
   }
 

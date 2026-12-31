@@ -157,6 +157,8 @@ export interface CLIOptions {
   brittneyUrl?: string;
   target?: string;
   projection?: string;
+  /** `compile`: the folder where the 3D models a scene names are */
+  assets?: string;
   watch: boolean;
   split: boolean;
   /** Runtime profile (headless, minimal, standard, vr) */
@@ -505,6 +507,9 @@ export function parseArgs(args: string[]): CLIOptions {
       case '-t':
       case '--target':
         options.target = args[++i];
+        break;
+      case '--assets':
+        options.assets = args[++i];
         break;
       case '--projection':
         options.projection = args[++i];
@@ -947,7 +952,8 @@ Usage: holoscript <command> [options] [input]
   --consent-rules     validate: JSON { "<grant>": ["face","voice","body"] }, the .hs
                       render_likeness result. Without it @face_mesh, @voice_print
                       and @body_scan fail with HS1011
-  -t, --target        Compile target (node, threejs, unity, vrchat, babylon, wasm)
+  -t, --target        Compile target (node, threejs, unity, vrchat, babylon, wasm, glb, gltf, usdz)
+  --assets <dir>      Folder with the 3D models a scene names (compile to glb, gltf or usdz)
   -p, --profile       Runtime profile (headless, minimal, standard, vr)
   --tick-rate <hz>    Tick rate for headless runtime (default: 10)
   --duration <ms>     Duration to run headless (0 = indefinite)
@@ -1083,6 +1089,7 @@ Usage: holoscript <command> [options] [input]
   \x1b[2m# WebAssembly Compilation\x1b[0m
   holoscript compile scene.holo --target wasm      # Generate WAT + bindings
   holoscript compile scene.holo --target wasm -o output.wat
+  holoscript compile scene.holo --target glb -o scene.glb
 
   \x1b[2m# Edge Deployment\x1b[0m
   holoscript package scene.holo --platform linux-arm64   # Package for Raspberry Pi

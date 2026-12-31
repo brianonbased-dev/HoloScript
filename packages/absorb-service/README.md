@@ -146,7 +146,8 @@ Import from the specific sub-path you need:
 | Pipeline         | `@holoscript/absorb-service/pipeline`         | Recursive self-improvement orchestrator                         |
 | Daemon           | `@holoscript/absorb-service/daemon`           | HoloDaemon actions, error taxonomy, prompt profiles             |
 | Self-Improvement | `@holoscript/absorb-service/self-improvement` | GRPO, OPLoRA, DPO, quality scoring, convergence detection       |
-| MCP              | `@holoscript/absorb-service/mcp`              | MCP tool definitions and handlers                               |
+| Local            | `@holoscript/absorb-service/local`            | Absorb and search tools that never open a network connection    |
+| MCP              | `@holoscript/absorb-service/mcp`              | The local tools plus the online ones                            |
 | Credits          | `@holoscript/absorb-service/credits`          | Credit service, pricing, metered LLM                            |
 | Schema           | `@holoscript/absorb-service/schema`           | Drizzle ORM table definitions                                   |
 | Bridge           | `@holoscript/absorb-service/bridge`           | Absorb completion to pipeline trigger                           |
@@ -278,6 +279,7 @@ holo_semantic_search({ query: "compiler", type: "class" })        → only compi
 holo_semantic_search({ query: "validate", type: "function" })     → only validation functions
 holo_semantic_search({ query: "shader", language: "typescript" }) → only TS shader code
 holo_semantic_search({ query: "test helper", file: "__tests__" }) → only test utilities
+holo_semantic_search({ query: "retry limit", whole: true })       → whole passages, about 3x as long
 ```
 
 ### Edge Cases & Tricky Questions

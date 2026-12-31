@@ -1,13 +1,14 @@
 /**
- * The part of a scene that has weight: what falls, and the visitor walking about in it.
- * Moves only what is drawn and the camera. The scene itself is never written to.
+ * The part of a scene that has weight and warmth: what falls, and the visitor walking about in it.
+ * Changes only what is drawn and the camera. The scene itself is never written to.
  */
-import { useEffect, useRef } from 'react';
+import { createElement, useEffect, useMemo, useRef, type ReactElement } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import type { RefObject } from 'react';
 import type { Camera, Object3D, PerspectiveCamera } from 'three';
 import type { Being } from '../utils/being';
 import { Falling } from '../utils/falling';
+import { Heat, type Air } from '../utils/heat';
 import { Doorways } from '../utils/doors';
 import { WIDE, Walker } from '../utils/walker';
 import type { Hands } from '../utils/walkAround';
@@ -117,26 +118,31 @@ interface SceneBodiesProps {
   /** Is the visitor in this world? In one they have left, everything stays as it was. */
   here: boolean;
   falls: boolean;
+  /** What its things warm and cool in. */
+  air: Air;
   walking: { current: Walking | null };
   /** They went through a door, to the world of this name. */
   onDoor?: (to: string) => void;
 }
 
-export function SceneBodies({ root, here, falls, walking, onDoor }: SceneBodiesProps): null {
+export function SceneBodies({ root, here, falls, air, walking, onDoor }: SceneBodiesProps): ReactElement {
   const camera = useThree((state) => state.camera);
   const falling = useRef<Falling | null>(null);
+  const heat = useMemo(() => new Heat(), []);
   useEffect(() => {
     if (!falls) return undefined;
     const mine = (falling.current = new Falling());
     return () => {
       mine.stop();
+      heat.stop();
       falling.current = null;
     };
-  }, [falls]);
+  }, [falls, heat]);
   useFrame((_state, seconds) => {
     const world = root.current;
     if (!world || !here || !(falls || walking.current)) return;
     liveOn(world, seconds, falling.current, walking.current && { ...walking.current, camera });
+    if (falling.current) heat.update(world, Math.min(seconds, LONGEST), air);
     // Somebody goes through a door on their own feet, or on those of the thing they steer.
     const mover = walking.current?.being.mover;
     const to = mover && walking.current?.doorways.through(world, mover.feet);
@@ -145,5 +151,5 @@ export function SceneBodies({ root, here, falls, walking, onDoor }: SceneBodiesP
       onDoor?.(to);
     }
   }, BEFORE_CONTROLS);
-  return null;
+  return createElement('primitive', { object: heat.group, visible: here });
 }

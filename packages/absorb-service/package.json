@@ -53,6 +53,11 @@
       "import": "./dist/self-improvement/index.js",
       "require": "./dist/self-improvement/index.cjs"
     },
+    "./local": {
+      "types": "./dist/local.d.ts",
+      "import": "./dist/local.js",
+      "require": "./dist/local.cjs"
+    },
     "./mcp": {
       "types": "./dist/mcp/index.d.ts",
       "import": "./dist/mcp/index.js",

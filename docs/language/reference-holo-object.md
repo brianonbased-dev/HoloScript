@@ -72,6 +72,22 @@ The looks are `color`, `scale`, `position`, `rotation`, `opacity`, `emissive`, `
 is left out whole, and new Studio says so. See the [proposal](../proposals/when-this-then-that.md)
 for the rules.
 
+The browser runtime runs the steps of `on_click` in full, and also tells the rest of the scene. A click
+or a tap on a thing is the event `click` of that thing, and then of each thing it is inside.
+`event.target` is the name of the one that was clicked and `event.point` is where:
+
+```holo
+object "Panel" {
+  geometry: "box"
+  object "Yes" { geometry: "box"  position: [0, 0, 1] }
+}
+on(Panel, "click") {
+  if (event.target === "Yes") { log("yes") }
+}
+```
+
+A press that moves is a drag and no click. The browser runtime does not follow pointing yet.
+
 
 ## On top of, and next to
 
@@ -92,6 +108,8 @@ object "Dog"   { geometry: "capsule"  next_to: ["Table", "left"] }
 - When it cannot be done (no such name, the name used twice, a circle, off the edge, a thing with no
   known size), it stays where its numbers put it.
 - It is worked out once. If the table moves later, the lamp does not follow.
+- When a thing's height follows a scene's state (`height: bind(state.fill)`), its foot stays where it is and
+  it grows upward. Where its position follows the state as well, that says where its middle is.
 
 The Scene IR compiler does this, for `.holo` files. Exports to other engines do not have it yet.
 

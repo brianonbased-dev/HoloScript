@@ -17,13 +17,23 @@ const BLOCK_STEP = 12;
 const MAX_BLOCK_CHARS = 1200;
 const CODE_FILE = /\.(?:[cm]?[jt]sx?|py|go|rs|java|rb|php|cs|kt|swift)$/;
 
-const isTest = (file: string): boolean => /(^|[/_.-])(tests?|spec|__tests__)([/_.-]|$)/i.test(file);
+export const isTest = (file: string): boolean =>
+  /(^|[/_.-])(tests?|spec|__tests__)([/_.-]|$)/i.test(file);
 
 /** A name next to a plain value: `POOL_SIZE = 10`, `"MAX_PARTS": 1_000`, `set('etag', 'weak')`. */
 const SETTING =
   /[\w$\])'"][^=!<>]*?(?:[=:,]|\?\?|\|\||\breturn)\s*(?:[-+]?\d|["'`]|true\b|false\b|none\b|null\b|[[({]\s*["'`\d]|timedelta\b)/i;
 const SCOPE =
   /^\s{0,4}(?:(?:export|default|async|public|private|static)\s+)*(?:def|class|function|const|interface)\s+(\w+)/;
+const DEFINES =
+  /^\s*(?:(?:export|default|async|public|private|protected|static|abstract|pub|final)\s+)*(?:def|class|function\*?|func|fn|interface|type|struct|enum|trait|const|let|var)\s+([a-z_$][\w$]*)/i;
+const SETS_CONSTANT = /^([A-Z][A-Z\d_]{3,})\s*[:=]/;
+/** The name a line of code defines, if it does. */
+export function definedName(file: string, line: string): string | undefined {
+  if (!CODE_FILE.test(file)) return undefined;
+  return (DEFINES.exec(line) ?? SETS_CONSTANT.exec(line))?.[1];
+}
+
 /** What happens when something is wrong; the condition stands above it and the message below. */
 const TROUBLE = /\b(?:raise|throw|warnings\.warn|console\.(?:warn|error))\b/;
 const TROUBLE_ABOVE = 2;
@@ -38,7 +48,7 @@ interface TellingLine extends TextChunk {
 }
 
 /** Lines that give a name a plain value or raise an error, tests left out. On their own they are findable; inside a block they drown. */
-export function tellingLines(file: string, lines: string[]): TellingLine[] {
+export function tellingLines(file: string, lines: readonly string[]): TellingLine[] {
   if (!CODE_FILE.test(file) || isTest(file)) return [];
   const found: TellingLine[] = [];
   const stem = path.basename(file).replace(/\.\w+$/, '');
@@ -86,7 +96,10 @@ function plainWords(text: string): string {
 }
 
 /** Passages of a file; each starts before the last one ends. */
-export function cutBlocks(file: string, lines: string[]): Array<TextChunk & { file: string }> {
+export function cutBlocks(
+  file: string,
+  lines: readonly string[]
+): Array<TextChunk & { file: string }> {
   const blocks: Array<TextChunk & { file: string }> = [];
   for (let at = 0; at < lines.length; at += BLOCK_STEP) {
     const text = lines

@@ -49,6 +49,11 @@
       "import": "./dist/parser.js",
       "require": "./dist/parser.cjs"
     },
+    "./parser/read": {
+      "types": "./dist/parser/read.d.ts",
+      "import": "./dist/parser/read.js",
+      "require": "./dist/parser/read.cjs"
+    },
     "./parser/*": {
       "types": "./dist/parser/*.d.ts",
       "import": "./dist/parser/*.js",

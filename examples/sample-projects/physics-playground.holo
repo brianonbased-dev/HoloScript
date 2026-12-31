@@ -196,7 +196,7 @@ composition "Physics Playground" {
       color: "#9b59b6"
     }
 
-    // Ball dispenser -- click to spawn a new random ball
+    // Ball dispenser -- each click drops the ball below it again
     object "BallDispenser" @clickable @glowing {
       geometry: "cylinder"
       position: [3.5, 1.5, -2]
@@ -206,8 +206,19 @@ composition "Physics Playground" {
       emissiveIntensity: 0.5
 
       on_click() {
-        spawn using "BouncyBall" at [3.5, 2.5, -2]
+        DispensedBall.visible = true
+        animate "DispensedBall" { animation: "drop" }
       }
+    }
+
+    object "DispensedBall" {
+      geometry: "sphere"
+      position: [3.5, 0.15, -1.4]
+      scale: 0.3
+      color: "#00ffff"
+      visible: false
+
+      animation "drop" { property: "position.y" from: 1.5 to: 0.15 duration: 0.9 easing: "bounce" }
     }
   }
 

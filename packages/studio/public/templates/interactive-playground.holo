@@ -18,9 +18,46 @@ composition "Interactive Playground" {
     scale: [0.8, 0.4, 0.8]
     color: "#ff0000"
     material: "plastic"
-    
-    // Event handler for clicking the button
-    on_click: "trigger_fireworks"
+
+    // Each click sends up three fireworks
+    on_click() {
+      SparkGold.visible = true
+      SparkPink.visible = true
+      SparkBlue.visible = true
+      animate "SparkGold" { animation: "rise" }
+      animate "SparkPink" { animation: "rise" }
+      animate "SparkBlue" { animation: "rise" }
+    }
+  }
+
+  object "SparkGold" @glowing {
+    geometry: "sphere"
+    position: [-3, 0.6, -2]
+    scale: 0.25
+    color: "#ffd166"
+    visible: false
+
+    animation "rise" { property: "position.y" from: 0.6 to: 5 duration: 1.2 easing: "easeOut" }
+  }
+
+  object "SparkPink" @glowing {
+    geometry: "sphere"
+    position: [-3.7, 0.6, -2]
+    scale: 0.25
+    color: "#ff5fa2"
+    visible: false
+
+    animation "rise" { property: "position.y" from: 0.6 to: 4.2 duration: 1.5 easing: "easeOut" }
+  }
+
+  object "SparkBlue" @glowing {
+    geometry: "sphere"
+    position: [-2.3, 0.6, -2]
+    scale: 0.25
+    color: "#5fc8ff"
+    visible: false
+
+    animation "rise" { property: "position.y" from: 0.6 to: 4.6 duration: 1.8 easing: "easeOut" }
   }
 
   object "Button Base" {
@@ -45,8 +82,21 @@ composition "Interactive Playground" {
     color: "#ffaa00"
     material: "emissive"
 
-    // Interaction triggers a spawner
-    on_click: "spawn_physics_sphere"
+    // Each click drops the ball again
+    on_click() {
+      DropBall.visible = true
+      animate "DropBall" { animation: "drop" }
+    }
+  }
+
+  object "DropBall" {
+    geometry: "sphere"
+    position: [2, 0.4, 4]
+    scale: 0.8
+    color: "#ff7755"
+    visible: false
+
+    animation "drop" { property: "position.y" from: 5 to: 0.4 duration: 1.2 easing: "bounce" }
   }
 
   point_light "Main Light" {

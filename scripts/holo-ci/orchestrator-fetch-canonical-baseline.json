@@ -27,7 +27,7 @@
     "examples/gold-game/drive-build.mjs",
     "examples/gold-game/fleet-boot/fleet-manifest.json",
     "examples/hololand/service-dashboard.holo",
-    "examples/pipelines/deploy-monitor.hs",
+    "examples/pipelines/deploy-monitor.hsplus",
     "packages/absorb-service/src/mcp/codebase-tools.ts",
     "packages/absorb-service/src/mcp/oracle-tools.ts",
     "packages/absorb-service/src/self-improvement/run-self-improve.ts",

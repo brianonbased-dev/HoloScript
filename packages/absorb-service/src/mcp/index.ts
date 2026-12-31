@@ -2,6 +2,8 @@
  * MCP Tools module -- Absorb, codebase intelligence, and Graph RAG tools.
  */
 
+import './online';
+
 export { absorbServiceTools, handleAbsorbServiceTool } from './absorb-tools';
 export { absorbTypescriptTools, handleAbsorbTypescriptTool } from './absorb-typescript-tools';
 export {
@@ -39,6 +41,7 @@ export {
   isGraphRAGReady,
   handleGraphRagTool,
 } from './graph-rag-tools';
+export { runAsCaller, type Caller } from './upload-owner';
 export { oracleTools, handleOracleTool } from './oracle-tools';
 export {
   knowledgeExtractionTools,

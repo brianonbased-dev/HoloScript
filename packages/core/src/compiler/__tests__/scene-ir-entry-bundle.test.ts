@@ -27,12 +27,16 @@ const esbuild = createRequire(req.resolve('tsup'))('esbuild') as typeof import('
  * and util come from the compiler's identity layer (hashing, resource names). node:module is the
  * one module loader: HouseTapeTrait loads the TypeScript parser by its fixed name, only when a
  * @house_tape page is compiled; CompilerBase imports that file, which puts it on this path.
+ *
+ * Two more came with joinScene (2026-12-30, Estate ruling on the living jar), through the `.hsplus`
+ * parser: ParseCache hashes text with crypto and does nothing else with it, and hsplusRustTypeCheck
+ * loads one fixed in-house module, @holoscript/wasm/node.
  */
 const BUILTINS_ALLOWED: Record<string, RegExp> = {
-  crypto: /^compiler\//,
+  crypto: /^(?:compiler\/|parser\/ParseCache\.ts$)/,
   path: /^compiler\/identity\//,
   util: /^compiler\/identity\//,
-  module: /^traits\/HouseTapeTrait\.ts$/,
+  module: /^(?:traits\/HouseTapeTrait|parser\/hsplusRustTypeCheck)\.ts$/,
 };
 /** Packages outside core the scene path may contain. */
 const PACKAGES_ALLOWED = new Set(['zod']);
@@ -105,7 +109,9 @@ describe('@holoscript/core/compiler/scene-ir on a server', () => {
     expect(typeof entry.parseHolo).toBe('function');
     expect(typeof entry.SceneIRCompiler).toBe('function');
     expect(typeof entry.toPlainSceneIR).toBe('function');
-    expect(Object.keys(entry).sort()).toEqual(['SceneIRCompiler', 'parseHolo', 'toPlainSceneIR']);
+    // joinScene (2026-12-30, same ruling) joins a scene's text to its own files of actions and rules.
+    expect(typeof entry.joinScene).toBe('function');
+    expect(Object.keys(entry).sort()).toEqual(['SceneIRCompiler', 'joinScene', 'parseHolo', 'toPlainSceneIR']);
   });
 
   it('is built and declared as compiler/scene-ir', () => {

@@ -9,6 +9,7 @@ export default defineConfig({
     'src/materials/index.ts',
     'src/physics/index.ts',
     'src/runtime/index.ts',
+    'src/runtime/profiles/DeterministicHsplusActionRuntime.ts',
     'src/audio/index.ts',
     'src/animation/index.ts',
     'src/navigation/index.ts',

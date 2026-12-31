@@ -45,16 +45,16 @@ describe('deterministic .holo headless world projection', () => {
       },
     });
     expect(first.provenance.sourceHash).toBe(
-      'cbad315946d342ba8460223bc7be80bea4a3ea673044e995c95c13fe565865b8'
+      'f824e82bd64f8205b5f758315c634fe7b11dda9725de6c76eb5541c6d24b5829'
     );
     expect(first.provenance.result.sceneHash).toBe(
-      '561d414988f3dce4dde399c30ab9e72a46d9d80bdfbde7954c0eed7f03a8e68c'
+      '2bf24f080a5ab85e7f0f6dfe99215c905dc12b41b68477b1faa72eb03b45a017'
     );
     expect(first.provenance.result.posePhysicsHash).toBe(
-      'e2cdadc5d52dfb7c4c4327b2b2a8e230690457fed601a0e90f0064fa20c73d6e'
+      '8fa34ef7851755f7cbde217d0dc6cd1d87a4e504c17649900427ac91685178f9'
     );
     expect(first.provenance.provenanceCommitment).toBe(
-      'e0c965a93d48b62d1187b6547f1b9f36d6a2039e189de492bedfc2cf435fb0ab'
+      '52dd035dc81f2e1e126635329daf060eafd9b8ca0c023fbb03f8cc92b2f1ec47'
     );
     expect((first.scene.objects as Array<{ id: string }>).map((object) => object.id)).toEqual([
       'commons',
@@ -80,7 +80,7 @@ describe('deterministic .holo headless world projection', () => {
     });
     expect(bodies.find((body) => body.id === 'commons')).toMatchObject({
       transform: { scale: [12, 0.3, 12] },
-      physics: { massKg: 0, geometry: 'box' },
+      physics: { massKg: 0, geometry: 'cylinder' },
     });
     expect(bodies.find((body) => body.id === 'cistern')).toMatchObject({
       transform: { scale: [2.2, 1.8, 2.2] },

@@ -105,6 +105,7 @@ function open(pasted: unknown, res: NextApiResponse<Reply>) {
   if (reading.ok) return res.status(200).json({ code, scene: reading.scene, missing: reading.missing });
   if (reading.why === 'files') return res.status(400).json({ message: OPEN_MSG.files });
   if (reading.why === 'empty') return res.status(400).json({ message: OPEN_MSG.nothing + notShownNote(reading.missing ?? []) });
+  if (reading.wrong) return res.status(400).json({ message: `${reading.file}${reading.line ? `, line ${reading.line}` : ''}: ${reading.wrong}. Nothing was opened.` });
   // Gathering moves lines, so the line is counted in the text as it was pasted.
   const asPasted = code === text ? reading : readScene(text, STAND_INS);
   const line = asPasted.ok ? undefined : asPasted.line;

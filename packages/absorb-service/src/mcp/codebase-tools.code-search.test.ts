@@ -74,17 +74,18 @@ it('answers from inside code, follows edits and never shows a key', async () => 
   });
   const absorb = (force: boolean) =>
     handleCodebaseTool('holo_absorb_repo', { rootDir: repo, force, outputFormat: 'graph' });
-  const ask = async (query: string) => {
+  const ask = async (query: string, more = {}) => {
     const reply = (await handleGraphRagTool('holo_semantic_search', {
       query,
       useCachedAbsorbIndex: true,
+      ...more,
     })) as {
       results: Array<{
-        type: string;
+        type?: string;
         file: string;
         line: number;
         text?: string;
-        moreLines?: Array<{ line: number; text: string }>;
+        moreLines?: Record<string, string>;
       }>;
     };
     expect(JSON.stringify(reply)).not.toContain(secret);
@@ -93,15 +94,23 @@ it('answers from inside code, follows edits and never shows a key', async () => 
 
   await absorb(true);
   const question = 'how many working days until refunds reach the customer';
-  const [first] = await ask(question);
+  // A short reply holds the line itself and nothing else about it.
+  const [brief] = await ask(question);
+  expect(brief).toMatchObject({
+    file: 'teller.ts',
+    line: 6,
+    text: 'settle(order: string) {\n// Refunds reach the customer within nine working days.\nreturn order;',
+  });
+  expect(Object.keys(brief).filter((key) => key !== 'moreLines')).toEqual(['file', 'line', 'text']);
+  const [first] = await ask(question, { whole: true });
   expect(first).toMatchObject({
     file: 'teller.ts',
     line: 1, // the passage is shown whole, and it starts here
     text: expect.stringContaining('// Refunds reach the customer within nine working days.'),
   });
   // The key's own line matches too: it is shown, with the key masked.
-  const shown = [first, ...(first.moreLines ?? [])];
-  expect(shown.some(({ text }) => text?.includes('REDACTED'))).toBe(true);
+  const shown = [first.text, ...Object.values(first.moreLines ?? {})];
+  expect(shown.some((text) => text?.includes('REDACTED'))).toBe(true);
 
   // Only a word inside the file, in no name or path, leads here.
   const found = await ask('customer refunds');
