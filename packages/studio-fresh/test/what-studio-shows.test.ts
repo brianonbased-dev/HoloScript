@@ -503,7 +503,7 @@ describe('wind', () => {
     const read = readScene(scene(ball(`@wind(${SAID})`)));
     const nodes = (read.ok ? (read.scene as unknown as { children: { id?: string; props: Record<string, unknown> }[] }) : { children: [] }).children;
     expect(windOf(nodes.find(({ id }) => id === 'Ball')!.props)).toMatchObject({ way: { x: 0, y: 0, z: 1 }, speed: 20, reach: 1.5, falloff: 'linear' });
-    expect(studioGuide()).toMatch(/only if asked for wind.*@wind\(direction: \[1, 0, 0\], strength: 8, radius: 2, falloff: "linear"\)/);
+    expect(studioGuide()).toMatch(/only if asked for wind.*@wind\(direction: \[1, 0, 0\], strength: 8, radius: 2, falloff: "linear"\).*at one side it also turns it round/);
   });
 });
 

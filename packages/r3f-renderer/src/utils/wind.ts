@@ -4,7 +4,7 @@
  * and ends `radius` metres further, or gets weaker till there. What stands in it shelters what is behind.
  *
  * The air is as warm as the thing, if that has a `temperature`: heat.ts takes it to what it reaches.
- * steam.ts bends steam and flames with it. How hard it pushes is worked out too, and nothing moves by it yet.
+ * falling.ts pushes and turns things with it, and steam.ts bends steam and flames.
  */
 import { Box3, Matrix4, Ray, Sphere, Vector3, type Object3D } from 'three';
 import type { OBB } from 'three/examples/jsm/math/OBB.js';
