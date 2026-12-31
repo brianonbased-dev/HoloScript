@@ -141,7 +141,7 @@ import type {
 } from './HoloCompositionTypes';
 import { TRAIT_ALIAS_CODE, settleTraitAliases } from '../validation/TraitAliases';
 import { parsePipeline as parsePipelineSource } from './PipelineParser';
-import { MOST_COPIES, MOST_REPEATED, cannotRepeat, howMany, isThree, leansOn, repeatObjects, type Leaning, type Repeat } from './RepeatBlock';
+import { MOST_COPIES, MOST_REPEATED, cannotRepeat, howMany, isThree, leansOn, nameKeptParts, repeatObjects, type Leaning, type Repeat } from './RepeatBlock';
 import { TypoDetector } from './TypoDetector';
 import { ErrorRecovery } from './ErrorRecovery';
 
@@ -327,6 +327,7 @@ export class HoloCompositionParser {
       for (const { message, hint, loc } of settleTraitAliases(ast)) {
         this.warnings.push({ message, suggestion: hint, loc, code: TRAIT_ALIAS_CODE });
       }
+      if (this.repeated) nameKeptParts(ast);
       this.warnings.push(...missingTemplateWarnings(ast));
       for (const { name, template, word, loc } of this.leaning)
         if (ast.templates?.some((one) => one.name === template && one.properties.some(({ key }) => key === word)))
