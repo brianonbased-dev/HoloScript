@@ -33,7 +33,7 @@
 import { Box3, Color, CylinderGeometry, Group, Mesh, Quaternion, Vector3, type MeshPhysicalMaterial, type Object3D } from 'three';
 import { dampOn, driesWith } from './damp';
 import { DEW, lidOver, type Lid } from './lid';
-import { beginsAt, foldedAt, nameOf, ownOf, rotOn, showsRot, soundOf, type Rots, type Rotting } from './rot';
+import { beginsAt, bruise, foldedAt, nameOf, ownOf, rotOn, showsRot, soundOf, type Rots, type Rotting } from './rot';
 import { FLAME, highOf, Puffs, STEAM } from './steam';
 import { airAt, blownOn, windsIn, type Wind } from './wind';
 import { OBB } from 'three/examples/jsm/math/OBB.js';
@@ -516,6 +516,14 @@ export class Heat {
     return one && (one.rot ? soundOf(roundOf(one.whole), one.rot.spot) : 1);
   }
 
+  /** Something hit it, that way of it and that hard (falling.ts). */
+  hit({ mesh, way, joules }: { mesh: Mesh; way: Vector3; joules: number }): void {
+    const one = this.things.get(mesh);
+    if (!one?.rot) return;
+    const its = way.clone().applyQuaternion(mesh.getWorldQuaternion(new Quaternion()).invert());
+    bruise(one.rot, one.rots!, beginsAt(mesh, its), joules, roundOf(one.whole));
+  }
+
   /** How firm it is next to when it was fresh, 1 to 0: by its glue, and where it is rotten that is cut as well. */
   firm(mesh: Object3D): number | undefined {
     const [rot, sound] = [this.things.get(mesh as Mesh)?.rot, this.sound(mesh)];
@@ -675,7 +683,7 @@ export class Heat {
     const name = nameOf(mesh);
     const nth = [...this.things.keys()].filter((other) => other !== mesh && nameOf(other) === name).length;
     const own = ownOf(nth ? `${name} ${nth + 1}` : name, rots!);
-    return { ...own, waited: cut ? 1 : 0, spot: 0, dried: 0, glue: 1, from: beginsAt(mesh, own.way, cut), wide: mesh.getWorldScale(new Vector3()) };
+    return { ...own, waited: cut ? 1 : 0, spot: 0, dried: 0, glue: 1, ...(cut && own.browns && { brown: 0 }), from: beginsAt(mesh, own.way, cut), wide: mesh.getWorldScale(new Vector3()) };
   }
 
   /** As it was, or anew when the scene changed what it is. */
@@ -738,13 +746,18 @@ export class Heat {
     const folds = rot ? foldedAt(rot) : 0;
     // It holds its shape until half of its glue is cut.
     const slack = rot ? Math.max(0, 1 - 2 * rot.glue) : 0;
-    if (!rot || !surface.color || (!rot.spot && !folds && !slack)) return;
+    if (!rot || !surface.color || (!rot.spot && !folds && !slack && !rot.bruises && rot.brown === undefined)) return;
     // The scene can give it another surface at any time.
     if (surface.customProgramCacheKey() !== 'rot') rot.look = showsRot(surface, rot, 2 * roundOf(whole));
     const { told } = rot.look!;
     const dry = Math.min(rot.dried / (0.4 * rots!.water), 1);
     told.rotSpot.value = rot.spot;
     told.rotFolds.value = folds;
+    told.rotBrown.value = rot.brown ?? -1;
+    rot.bruises?.forEach(({ at, wide, brown }, i) => {
+      told.rotHurt.value[i].set(at.x * rot.wide.x, at.y * rot.wide.y, at.z * rot.wide.z, wide);
+      told.rotHurts.value.setComponent(i, brown);
+    });
     told.rotDry.value = dry;
     // One that dried is limp as well, and so is one that went soft.
     told.rotSoft.value = Math.max((1 - soundOf(roundOf(whole), rot.spot)) * (rot.mould ? 1 : 0.6), 0.4 * folds, 0.6 * slack);

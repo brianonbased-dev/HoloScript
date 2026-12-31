@@ -30,6 +30,8 @@ export interface CutThing {
   positions: number[];
   normals: number[];
   indices: number[];
+  /** How many of its corners are of its own faces. The rest, after those, are where something was cut out. */
+  outer: number;
   /** The same thing as solid pieces without a dent, the corners of each, for bumping into. */
   parts: number[][];
 }
@@ -228,6 +230,7 @@ export function cutThing(shape: unknown, said: Said, cuts: Said[]): CutThing | n
   // Its own faces. One level with a side of a cut goes, so nothing thin is left there.
   let faces = body;
   for (const cutter of cutters) faces = faces.flatMap((face) => outside(face, cutter, near, (same) => !same));
+  const outer = faces.reduce((sum, { corners }) => sum + corners.length, 0);
   // The new ones: each cut's own faces where they are in the thing, seen from the other side.
   cutters.forEach((cutter, i) => {
     let walls = cutter.flatMap((face) => inside(face, body, near));
@@ -252,7 +255,7 @@ export function cutThing(shape: unknown, said: Said, cuts: Said[]): CutThing | n
     });
   const size = each(three(said.scale, 1), Math.abs);
   const own = (at: Three) => each(at, (n, k) => n / size[k]);
-  const made: CutThing = { positions: [], normals: [], indices: [], parts: pieces.map((piece) => piece.flatMap(({ corners }) => corners.flatMap(({ at }) => own(at)))) };
+  const made: CutThing = { outer, positions: [], normals: [], indices: [], parts: pieces.map((piece) => piece.flatMap(({ corners }) => corners.flatMap(({ at }) => own(at)))) };
   for (const { corners } of faces) {
     const first = made.positions.length / 3;
     for (const { at, up } of corners) {

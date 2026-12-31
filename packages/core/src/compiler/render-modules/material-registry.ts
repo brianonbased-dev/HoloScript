@@ -51,6 +51,10 @@ export interface Rots {
   readonly wrinkles: readonly [number, number];
   /** Seconds at 20 °C until half of the glue between its cells is cut, and it is half as firm. */
   readonly softens: readonly [number, number];
+  /** Seconds at 20 °C until an open side of it is half as brown as it gets. What does not say shows no browning. */
+  readonly browns?: readonly [number, number];
+  /** Cubic metres of it that break for each joule of a hit, when it is fresh. */
+  readonly bruises?: number;
   /** For each molecule of water in a fresh one, how many of sugar, acid and salt are dissolved in it. They stay when it dries. */
   readonly dissolved: number;
   /** Below this its water is held too fast for mould to live on. Pure water is 1. */
@@ -332,6 +336,8 @@ const MATERIALS: Record<string, Material> = {
       water: 0.84,
       wrinkles: [0.09, 1.2],
       softens: [63 * DAY, 2.1],
+      browns: [DAY / 12, 2],
+      bruises: 1.8e-6,
       dissolved: 0.0152,
       needs: 0.81,
     },

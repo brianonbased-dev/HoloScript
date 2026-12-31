@@ -4,13 +4,14 @@
  *
  *   warmth     how long the fruit waits before it rots, how fast its spot then spreads, and how fast its own
  *              enzymes cut the glue between its cells, which makes it soft
+ *              Where its cells are broken, what is in them meets air and goes brown (oxidation), faster when warm
  *   humidity   how fast water goes out through the skin. It does nothing to the rot until the fruit is so dry
  *              that its water is held too fast by what is dissolved in it. Then the rot stops where it is
  *
  * No two are alike. What each has of its own is drawn from its name and never from chance, so a bowl is the
  * same whenever it is opened, and one more apple changes no other.
  */
-import { Vector3, type IUniform, type Mesh, type MeshPhysicalMaterial, type Object3D } from 'three';
+import { Vector3, Vector4, type IUniform, type Mesh, type MeshPhysicalMaterial, type Object3D } from 'three';
 import { fullAt } from './damp';
 
 /**
@@ -26,6 +27,8 @@ export interface Rots {
   water: number;
   wrinkles: readonly [number, number];
   softens: readonly [number, number];
+  browns?: readonly [number, number];
+  bruises?: number;
   dissolved: number;
   needs: number;
   moulds?: readonly [number, number];
@@ -39,6 +42,8 @@ export interface Own {
   skin: number;
   wrinkles: number;
   softens: number;
+  /** Without one it shows no browning. */
+  browns?: number;
   /** Which way its spot is from its middle, if it has no cut. */
   way: Vector3;
   /** Which rot it gets, and it is only a look: 0 is firm and brown, 1 blue mould, 2 grey mould. */
@@ -56,6 +61,10 @@ export interface Rotting extends Own {
   dried: number;
   /** How much of the glue between its cells is not cut, 1 to 0. */
   glue: number;
+  /** How brown its open side is, 0 to 1. */
+  brown?: number;
+  /** Where it was hit, from its middle and in its own numbers, how far round that it is broken in metres, and how brown there. */
+  bruises?: { at: Vector3; wide: number; brown: number }[];
 }
 
 /** Numbers from 0 to 1 that are always the same for the same name. */
@@ -70,7 +79,7 @@ export function drawnFrom(name: string): () => number {
   };
 }
 
-export function ownOf(name: string, { waits, spreads, skin, wrinkles, softens, moulds: [firm, blue] = [0.63, 0.91] }: Rots): Own {
+export function ownOf(name: string, { waits, spreads, skin, wrinkles, softens, browns, moulds: [firm, blue] = [0.63, 0.91] }: Rots): Own {
   // Each thing is drawn from a name of its own, so that one more thing to draw changes none of the others.
   const share = (what: string) => drawnFrom(`${name}/${what}`)();
   // Most are near the middle one, and few are far from it. None is further than two in a hundred are.
@@ -82,6 +91,7 @@ export function ownOf(name: string, { waits, spreads, skin, wrinkles, softens, m
   const out = Math.sqrt(1 - height * height);
   return {
     waits: from('waits', waits), spreads: from('spreads', spreads), skin: from('skin', skin), wrinkles: from('wrinkles', wrinkles), softens: from('softens', softens),
+    ...(browns && { browns: from('browns', browns) }),
     way: new Vector3(out * Math.cos(round), height, out * Math.sin(round)),
     mould: kind < firm ? 0 : kind < blue ? 1 : 2, // of a hundred apples lost in store: 62, 27 and 9
     pattern: share('pattern') * 50,
@@ -98,8 +108,20 @@ export function spreadAt(degrees: number, [none, best, stops]: Rots['between']):
 export const waitsAt = (degrees: number, { between, freezes }: Rots, own: Own) =>
   degrees <= freezes || degrees >= between[2] ? 0 : 2 ** ((degrees - 20) / 10) / own.waits;
 
-/** Of the halvings of its glue, how many it goes through in a second at that warmth. Warmer than 40 °C is no faster. */
-const cutsAt = (degrees: number, { freezes }: Rots, own: Own) => (degrees <= freezes ? 0 : 2 ** ((Math.min(degrees, 40) - 20) / 10) / own.softens);
+/** How fast its own enzymes work at that warmth, next to 20 °C. Warmer than 40 °C is no faster. */
+const worksAt = (degrees: number, { freezes }: Rots) => (degrees <= freezes ? 0 : 2 ** ((Math.min(degrees, 40) - 20) / 10));
+
+/** Under whole skin little air gets to it: hours pass before a bruise shows, and a cut side is brown by then. */
+const UNDER_SKIN = 1 / 4;
+export const MOST_BRUISES = 4;
+
+/** It was hit there, `radius` being its size: what breaks is a cap of it, and more of it when it is soft. Of too many the smallest is forgotten. */
+export function bruise(one: Rotting, { bruises }: Rots, at: Vector3, joules: number, radius: number): void {
+  if (!bruises || !one.glue) return;
+  const broken = (bruises * joules) / one.glue;
+  const wide = Math.min(radius, ((4 * radius * broken) / Math.PI) ** 0.25);
+  one.bruises = [...(one.bruises ?? []), { at, wide, brown: 0 }].sort((a, b) => b.wide - a.wide).slice(0, MOST_BRUISES);
+}
 
 /** How free its water is, 1 for pure water: the share of its molecules, in the juice that is left, that are water. */
 export function freeOf(dried: number, { water, dissolved }: Rots): number {
@@ -115,7 +137,13 @@ export function rotOn(one: Rotting, rots: Rots, time: number, degrees: number, a
   const { water, dissolved, needs } = rots;
   const wet = dryOn(one, rots, time, degrees, air, skin, water - (dissolved * water * needs) / (1 - needs));
   // Enzymes need water that is free as well. That they stop where mould does is a guess.
-  one.glue *= 0.5 ** (cutsAt(degrees, rots, one) * wet);
+  const works = worksAt(degrees, rots) * wet;
+  one.glue *= 0.5 ** (works / one.softens);
+  if (one.browns) {
+    const browner = (brown: number, share: number) => 1 - (1 - brown) * 0.5 ** ((share * works) / one.browns!);
+    if (one.brown !== undefined) one.brown = browner(one.brown, 1);
+    for (const hurt of one.bruises ?? []) hurt.brown = browner(hurt.brown, UNDER_SKIN);
+  }
   const each = waitsAt(degrees, rots, one);
   const left = one.waited < 1 ? (each ? Math.max(0, wet - (1 - one.waited) / each) : 0) : wet;
   one.waited = Math.min(1, one.waited + each * wet);
@@ -171,6 +199,10 @@ interface Told {
   rotFolds: IUniform<number>;
   rotMould: IUniform<number>;
   rotPattern: IUniform<number>;
+  /** How brown its open side is, less than 0 when none shows. Then each bruise: where, how wide, and how brown. */
+  rotBrown: IUniform<number>;
+  rotHurt: IUniform<Vector4[]>;
+  rotHurts: IUniform<Vector4>;
 }
 interface Look {
   told: Told;
@@ -180,13 +212,15 @@ interface Look {
 const NUMBERS = /* glsl */ `
 uniform vec3 rotFrom; uniform vec3 rotWide; uniform vec3 rotDown;
 uniform float rotAcross; uniform float rotSpot; uniform float rotSoft; uniform float rotDry; uniform float rotFolds; uniform float rotMould; uniform float rotPattern;
-varying vec3 vRotAt;
+uniform float rotBrown; uniform vec4 rotHurt[4]; uniform vec4 rotHurts;
+varying vec3 vRotAt; varying float vFlesh;
 `;
 /** Soft, it sags onto what it stands on and gets wider there. Over the oldest of the rot it sinks in. */
 const SAGS = /* glsl */ `
 #include <begin_vertex>
 {
   vRotAt = position * rotWide;
+  vFlesh = flesh;
   float high = 0.5 * rotAcross - dot(vRotAt, rotDown);
   vec3 to = vRotAt + rotDown * high * 0.22 * rotSoft;
   to += (vRotAt - rotDown * dot(vRotAt, rotDown)) * 0.1 * rotSoft * (1.0 - min(1.0, high / rotAcross));
@@ -211,6 +245,7 @@ float rotFold(vec3 p) {
   return 0.62 * rotPuff(rotNoise(q * vec3(9.0, 1.8, 9.0) + 20.0)) + 0.38 * rotPuff(rotNoise(q * vec3(18.0, 3.4, 18.0) + 24.0));
 }
 float rotOff() { return distance(vRotAt, rotFrom) + (rotNoise(vRotAt / rotAcross * 6.0) - 0.5) * 0.14 * rotAcross * min(1.0, rotSpot / (0.1 * rotAcross)); }
+float rotOpen() { return rotBrown < 0.0 ? 0.0 : step(0.5, vFlesh); }
 float rotBad() { return rotSpot > 0.0 ? smoothstep(-0.01 * rotAcross, 0.012 * rotAcross, rotSpot - rotOff()) : 0.0; }
 float rotFur() {
   if (rotMould < 0.5) return 0.0;
@@ -222,6 +257,14 @@ const COLOUR = /* glsl */ `
 #include <color_fragment>
 {
   float bad = rotBad(), old = clamp((rotSpot - rotOff()) / (0.5 * rotAcross), 0.0, 1.0), fold = rotFold(vRotAt);
+  // Under the skin a bruise is a soft-edged shadow. An open side is pale, and goes brown.
+  float open = rotOpen();
+  for (int i = 0; i < 4; i++) {
+    float far = distance(vRotAt, rotHurt[i].xyz) + (rotNoise(vRotAt / rotAcross * 9.0) - 0.5) * 0.4 * rotHurt[i].w;
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.15, 0.055, 0.016), 0.8 * rotHurts[i] * (1.0 - smoothstep(0.6, 1.05, far / max(rotHurt[i].w, 1e-6))));
+  }
+  float patchy = 1.0 - pow(clamp(1.0 - rotBrown, 0.0, 1.0), 0.7 + 0.45 * rotNoise(vRotAt / rotAcross * 5.0) + 0.2 * rotNoise(vRotAt / rotAcross * 40.0));
+  diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.85, 0.76, 0.49), vec3(0.33, 0.16, 0.05), patchy), open);
   // Old skin goes dull, and darker down in the folds.
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.036, 0.01), 0.35 * rotFolds);
   // Lighter where it is new, darker where it is old. A firm rot has rings.
@@ -240,7 +283,7 @@ const COLOUR = /* glsl */ `
 `;
 const DULL = /* glsl */ `
 #include <roughnessmap_fragment>
-roughnessFactor = mix(roughnessFactor, 0.85, max(min(1.0, 3.0 * rotFolds), max(rotBad() * (rotMould < 0.5 ? 0.9 : 0.4), rotFur())));
+roughnessFactor = mix(roughnessFactor, 0.85, max(max(rotOpen(), min(1.0, 3.0 * rotFolds)), max(rotBad() * (rotMould < 0.5 ? 0.9 : 0.4), rotFur())));
 `;
 const BUMPS = /* glsl */ `
 #include <normal_fragment_maps>
@@ -255,7 +298,7 @@ const BUMPS = /* glsl */ `
 const SHINE = /* glsl */ `
 #include <lights_physical_fragment>
 #ifdef USE_CLEARCOAT
-  material.clearcoat *= 1.0 - max(min(1.0, 2.0 * rotFolds), rotBad());
+  material.clearcoat *= 1.0 - max(max(rotOpen(), min(1.0, 2.0 * rotFolds)), rotBad());
 #endif
 `;
 
@@ -266,10 +309,11 @@ export function showsRot(surface: MeshPhysicalMaterial, { from, wide, mould, pat
   const told: Told = {
     rotFrom: { value: from.clone().multiply(wide) }, rotWide: { value: wide.clone() }, rotDown: { value: new Vector3(0, -1, 0) },
     rotAcross: { value: across }, rotSpot: none(), rotSoft: none(), rotDry: none(), rotFolds: none(), rotMould: { value: mould }, rotPattern: { value: pattern },
+    rotBrown: { value: -1 }, rotHurt: { value: Array.from({ length: MOST_BRUISES }, () => new Vector4(0, 0, 0, 0)) }, rotHurts: { value: new Vector4(0, 0, 0, 0) },
   };
   surface.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, told);
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${NUMBERS}`).replace('#include <begin_vertex>', SAGS);
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\nattribute float flesh;\n${NUMBERS}`).replace('#include <begin_vertex>', SAGS);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${HEAD}`)
       .replace('#include <color_fragment>', COLOUR)
