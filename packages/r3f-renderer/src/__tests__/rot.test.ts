@@ -1,11 +1,12 @@
 /** How an apple rots and dries out. Each thing that it goes by is changed alone here, and what is expected is counted by hand. */
 import { describe, expect, it } from 'vitest';
-import { Mesh, MeshPhysicalMaterial, Object3D, Scene, SphereGeometry } from 'three';
+import { Mesh, MeshPhysicalMaterial, Object3D, Scene, SphereGeometry, Vector3 } from 'three';
 import { parseHolo, SceneIRCompiler } from '@holoscript/core/compiler/scene-ir';
 import { bodyOf } from '../utils/sceneBodies';
 import { fullAt } from '../utils/damp';
+import { DrawnTogether } from '../utils/drawnTogether';
 import { Heat, warmthOf, type Air } from '../utils/heat';
-import { drawnFrom, ownOf, rotOn, soundOf, spreadAt, waitsAt, type Rots, type Rotting } from '../utils/rot';
+import { drawnFrom, foldedAt, ownOf, rotOn, soundOf, spreadAt, waitsAt, type Rots, type Rotting } from '../utils/rot';
 import { windOf } from '../utils/wind';
 
 const DAY = 86_400;
@@ -34,6 +35,7 @@ function run(root: Object3D, days: number, air: Partial<Air> = {}, heat = new He
   for (let done = 0; done < days * DAY - 1; done += 0.1 * now.clock) heat.update(root, 0.1, now);
   return heat;
 }
+const looks = ({ material }: Mesh) => material as MeshPhysicalMaterial;
 /** The day it is no longer all sound, and the day less than a hundredth of it is. */
 function daysOf(mesh: Mesh, air: Partial<Air> = {}, ...more: Mesh[]): [number, number] {
   const [root, heat, days] = [new Scene().add(mesh, ...more), new Heat(), [Infinity, Infinity] as [number, number]];
@@ -48,11 +50,13 @@ function daysOf(mesh: Mesh, air: Partial<Air> = {}, ...more: Mesh[]): [number, n
 describe('no two are alike', () => {
   const twenty = Array.from({ length: 20 }, (_, i) => ownOf(i ? `Apple ${i + 1}` : 'Apple', rots));
   it('each has numbers of its own', () => {
-    for (const of of ['waits', 'spreads', 'skin'] as const) {
+    for (const of of ['waits', 'spreads', 'skin', 'wrinkles'] as const) {
       const all = twenty.map((one) => one[of] / rots[of][0]);
       expect(new Set(all).size).toBe(20);
       expect(Math.max(...all) / Math.min(...all)).toBeGreaterThan(rots[of][1] ** 2);
     }
+    expect(new Set(twenty.map(({ way }) => way.toArray().join())).size).toBe(20);
+    expect(new Set(twenty.map(({ pattern }) => pattern)).size).toBe(20);
   });
   it('of a thousand, half are over the middle one and two in three as near it as was said', () => {
     const many = Array.from({ length: 1000 }, (_, i) => ownOf(`A${i}`, rots));
@@ -74,6 +78,10 @@ describe('no two are alike', () => {
   it('one thing more to draw for each changes none of what is drawn', () => {
     const one = ownOf('One apple', rots);
     expect(ownOf('One apple', { ...rots, waits: [1, 2] })).toEqual({ ...one, waits: expect.any(Number) });
+  });
+  it('of a hundred, 62 get a firm rot, 28 blue mould and the rest grey', () => {
+    const many = Array.from({ length: 1000 }, (_, i) => ownOf(`A${i}`, rots).mould);
+    for (const [kind, share] of [[0, 0.63], [1, 0.28], [2, 0.09]]) expect(many.filter((n) => n === kind).length / 1000).toBeCloseTo(share, 1);
   });
   /** Written down, so that a change to how it is drawn, which would change everybody's bowl, is seen. */
   const FIRST = 0.9330464841332287;
@@ -239,32 +247,84 @@ describe('each cause does its own, and nothing else', () => {
     }
     const wood = thing('It', 'material: "wood"');
     expect(run(new Scene().add(wood), 100).sound(wood)).toBe(1);
+    expect(looks(wood).customProgramCacheKey()).not.toBe('rot');
   });
 });
 
+it('it has no folds until about as much is gone as it says, and they get deeper after', () => {
+  const at = (dried: number) => foldedAt({ dried, wrinkles: 0.09 });
+  expect([at(0), at(0.06), at(0.5)]).toEqual([0, 0, 1]);
+  expect(at(0.09)).toBeGreaterThan(0.02);
+  expect(at(0.2)).toBeGreaterThan(at(0.12));
+  expect(foldedAt({ dried: 0.09, wrinkles: 0.14 })).toBe(0);
+});
 describe('one that is bitten', () => {
   const BITE = 'cut { geometry: "sphere" radius: 0.02 position: [0.04, 0, 0] }';
-  it('does not wait', () => {
+  it('does not wait, and goes from the bite', () => {
     const bitten = apple('One apple', BITE);
     expect(daysOf(bitten)[0]).toBe(1);
+    const [whole, cut] = [apple(), apple('One apple', BITE)];
+    run(new Scene().add(whole), 60);
+    run(new Scene().add(cut), 5);
+    const from = (mesh: Mesh) => shader(mesh).uniforms.rotFrom.value as Vector3;
+    expect(from(cut).x).toBeCloseTo(0.04, 2);
+    expect(from(whole).distanceTo(ownOf('One apple', rots).way.clone().multiplyScalar(0.04))).toBeLessThan(0.006);
   });
 });
 
-describe('what it is in the scene', () => {
-  it('it is smaller by the water that left it, on its foot', () => {
+function shader(mesh: Mesh) {
+  const made = { uniforms: {} as Record<string, { value: unknown }>, vertexShader: '#include <common>\n#include <begin_vertex>', fragmentShader: '#include <common>\n#include <color_fragment>\n#include <normal_fragment_maps>' };
+  looks(mesh).onBeforeCompile(made as never, undefined as never);
+  return made;
+}
+describe('how it looks', () => {
+  it('its spot and folds are what was counted, and it is smaller by the water that left it, on its foot', () => {
     const one = apple();
     const root = new Scene().add(one);
     const heat = run(root, 60);
+    const { uniforms, fragmentShader } = shader(one);
+    expect(uniforms.rotSpot.value).toBeGreaterThan(0);
+    expect(uniforms.rotDry.value).toBeGreaterThan(0);
+    expect(uniforms.rotFolds.value).toBeGreaterThan(0);
+    expect([uniforms.rotMould.value, uniforms.rotPattern.value]).toEqual([ownOf('One apple', rots).mould, ownOf('One apple', rots).pattern]);
+    // Firm rot is not as soft as mould is.
+    expect(uniforms.rotSoft.value).toBeCloseTo(0.6 * (1 - heat.sound(one)!), 9);
+    expect((uniforms.rotDown.value as Vector3).toArray()).toEqual([0, -1, 0]);
+    one.rotation.x = Math.PI; // it lies on its other end now, and sags that way
+    run(root, 0.1, {}, heat);
+    expect((shader(one).uniforms.rotDown.value as Vector3).y).toBeCloseTo(1, 9);
+    one.rotation.x = 0;
+    // Its folds are drawn as big as it is, whether its size is in its shape or in its scale.
+    expect(uniforms.rotAcross.value).toBeCloseTo(0.08, 3);
+    const other = thing('One apple', 'material: "apple"', [0, 0, 0], new SphereGeometry(0.04, 32, 16));
+    other.scale.setScalar(1);
+    run(new Scene().add(other), 60);
+    expect(shader(other).uniforms.rotAcross.value).toBeCloseTo(0.08, 3);
+    expect(fragmentShader).toContain('rotFold(vRotAt)');
     const left = heat.left(one)!;
     expect(left).toBeLessThan(0.95);
     expect((one.scale.x / 0.08) ** 3 / left).toBeCloseTo(1, 1);
     expect(one.position.y - one.scale.y / 2).toBeCloseTo(-0.04, 2);
+  });
+  it('a fresh one is as it was made, and drawn together with others like it', () => {
+    const [one, two] = [apple(), apple('Apple 2', '', [1, 0, 0])];
+    const root = new Scene().add(one, two);
+    run(root, 0.1);
+    expect(looks(one).customProgramCacheKey()).not.toBe('rot');
+    const together = new DrawnTogether(() => root);
+    together.gather();
+    expect(together.group.children).toHaveLength(1);
+    run(root, 60);
+    together.group.updateMatrixWorld();
+    expect(together.group.children).toHaveLength(0);
   });
   it('stopped, or changed by the scene, it is fresh again', () => {
     const one = apple();
     const root = new Scene().add(one);
     const heat = run(root, 60);
     heat.stop();
+    expect(looks(one).customProgramCacheKey()).not.toBe('rot');
+    expect(looks(one).userData.glows).toBeUndefined();
     expect(one.scale.x).toBe(0.08);
     run(root, 60, {}, heat);
     one.position.x = 3;
@@ -280,6 +340,7 @@ describe('what it is in the scene', () => {
     one.userData.warmth = { ...one.userData.warmth, temperature: 15 };
     run(root, 0.1, { humidity: 100 }, heat);
     expect(heat.sound(one)).toBe(1);
+    expect(looks(one).customProgramCacheKey()).not.toBe('rot');
   });
   it('where a scene says neither a warmth nor how damp it is, it stays as it is', () => {
     const one = apple();

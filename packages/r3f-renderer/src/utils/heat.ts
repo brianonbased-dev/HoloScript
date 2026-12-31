@@ -30,10 +30,10 @@
  * Blown air (wind.ts) takes more heat to a side and from it than still air does. It neither feeds a fire nor
  * puts it out, for how much air a fire gets is not worked out.
  */
-import { Box3, Color, CylinderGeometry, Group, Mesh, Vector3, type MeshPhysicalMaterial, type Object3D } from 'three';
+import { Box3, Color, CylinderGeometry, Group, Mesh, Quaternion, Vector3, type MeshPhysicalMaterial, type Object3D } from 'three';
 import { dampOn, driesWith } from './damp';
 import { DEW, lidOver, type Lid } from './lid';
-import { nameOf, ownOf, rotOn, soundOf, type Rots, type Rotting } from './rot';
+import { beginsAt, foldedAt, nameOf, ownOf, rotOn, showsRot, soundOf, type Rots, type Rotting } from './rot';
 import { FLAME, highOf, Puffs, STEAM } from './steam';
 import { airAt, blownOn, windsIn, type Wind } from './wind';
 import { OBB } from 'three/examples/jsm/math/OBB.js';
@@ -225,8 +225,8 @@ interface Warm extends Warmth {
   /** How clear the scene has it, where it is fainter because it got thin. */
   clear?: Pick<MeshPhysicalMaterial, 'opacity' | 'transparent'>;
   charred?: Color;
-  /** Of what rots: how far that has gone. */
-  rot?: Rotting;
+  /** Of what rots: how far that has gone, where in its own numbers it began, and how it shows. */
+  rot?: Rotting & { from: Vector3; wide: Vector3; look?: ReturnType<typeof showsRot> };
   /** How much room all of it takes, where an animation can change its size: that makes it no more and no less. */
   whole: number;
   /** Where and how big the scene has it, where it was put here, and what has melted off it. */
@@ -629,7 +629,7 @@ export class Heat {
   private letGo(one: Warm): void {
     this.dim(one);
     this.clean(one);
-    one.rot = undefined;
+    this.fresh(one);
     if (one.clear) {
       Object.assign(one.mesh.material, one.clear, { needsUpdate: true });
       delete (one.mesh.material as MeshPhysicalMaterial).userData.glows;
@@ -668,7 +668,8 @@ export class Heat {
   private whole(mesh: Mesh, { rots, cut }: Warmth): Warm['rot'] {
     const name = nameOf(mesh);
     const nth = [...this.things.keys()].filter((other) => other !== mesh && nameOf(other) === name).length;
-    return { ...ownOf(nth ? `${name} ${nth + 1}` : name, rots!), waited: cut ? 1 : 0, spot: 0, dried: 0 };
+    const own = ownOf(nth ? `${name} ${nth + 1}` : name, rots!);
+    return { ...own, waited: cut ? 1 : 0, spot: 0, dried: 0, from: beginsAt(mesh, own.way, cut), wide: mesh.getWorldScale(new Vector3()) };
   }
 
   /** As it was, or anew when the scene changed what it is. */
@@ -681,7 +682,7 @@ export class Heat {
       this.letGo(one);
       one = { ...one, left: 1, drawn: 1, was: undefined, put: undefined, pool: undefined, clear: undefined, size: '' };
     }
-    if (one && one.said !== said) (this.clean(one), (one.rot = undefined));
+    if (one && one.said !== said) (this.clean(one), this.fresh(one));
     const shape = one?.left === 0 && one.pool ? one.pool : mesh;
     const { geometry, matrixWorld } = shape;
     if (!geometry.boundingBox) geometry.computeBoundingBox();
@@ -725,7 +726,33 @@ export class Heat {
     surface.opacity = one.clear.opacity * Math.min(1, deep / Math.min(DEEP, deep / one.drawn));
   }
 
+  /** Its spot and its folds, once there are any. */
+  private spoil({ rot, rots, mesh, whole }: Warm): void {
+    const surface = mesh.material as MeshPhysicalMaterial;
+    const folds = rot ? foldedAt(rot) : 0;
+    if (!rot || !surface.color || (!rot.spot && !folds)) return;
+    // The scene can give it another surface at any time.
+    if (surface.customProgramCacheKey() !== 'rot') rot.look = showsRot(surface, rot, 2 * roundOf(whole));
+    const { told } = rot.look!;
+    const dry = Math.min(rot.dried / (0.4 * rots!.water), 1);
+    told.rotSpot.value = rot.spot;
+    told.rotFolds.value = folds;
+    told.rotDry.value = dry;
+    told.rotSoft.value = (1 - soundOf(roundOf(whole), rot.spot)) * (rot.mould ? 1 : 0.6);
+    told.rotDown.value.set(0, -1, 0).applyQuaternion(mesh.getWorldQuaternion(new Quaternion()).invert());
+  }
+
+  private fresh(one: Warm): void {
+    const surface = one.mesh.material as MeshPhysicalMaterial;
+    if (one.rot?.look && surface.customProgramCacheKey() === 'rot') {
+      Object.assign(surface, one.rot.look.before, { needsUpdate: true });
+      delete surface.userData.glows;
+    }
+    one.rot = undefined;
+  }
+
   private show(one: Warm): void {
+    this.spoil(one);
     this.faint(one);
     this.glow(one);
     this.blacken(one);
