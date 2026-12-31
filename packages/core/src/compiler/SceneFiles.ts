@@ -13,7 +13,7 @@
 import { parseHolo } from '../parser/HoloCompositionParser';
 import { HoloScriptPlusParser } from '../parser/HoloScriptPlusParser';
 import type { HoloAction, HoloComposition, HoloStatement } from '../parser/HoloCompositionTypes';
-import { copyWith, numberIn } from './SceneCopies';
+import { copyWith, numberIn, textWith } from './SceneCopies';
 import { FOLLOWS, IN_TRAITS, rehearsed, type SceneBehavior, type SceneStateValue, type SceneWatch } from './SceneState';
 
 /** The `.hs` reader (@holoscript/wasm/node), handed in so that core does not load it. */
@@ -22,12 +22,25 @@ export interface HsReader {
   validate_detailed(text: string): string;
   compile_to_uaal(text: string): string;
 }
-export type JoinedScene = { holo: string; behavior: SceneBehavior } | { wrong: string; file: string; line: number };
+export type JoinedScene =
+  | {
+      holo: string;
+      behavior: SceneBehavior;
+      /**
+       * The whole text with one number of the scene changed: what a `mend` the visitor said yes to
+       * does. Only the scene is written to, never the files that say how it behaves or what right
+       * means. Null when the number cannot be found or changed.
+       */
+      mended(part: string, property: string, value: number): string | null;
+    }
+  | { wrong: string; file: string; line: number };
 
 const NAMED = /^\/\/ *(?:\.\/)?([\w-]+\.(?:hsplus|hs))\b/gm;
 const FROM_PLUS = /import\s*\{[^{}]*\}\s*from\s*["'][^"'\n]*\.hsplus["']/g;
 /** The sums an action can do itself (engine's DeterministicHsplusActionRuntime.ts). */
 const SUMS = new Map([['min', 2], ['max', 2], ['floor', 1], ['abs', 1], ['sqrt', 1], ['sin', 1], ['cos', 1], ['acos', 1]]);
+/** What an action can ask of its own scene, and how much each is told. */
+const OWN = new Map([['rehearse', 4], ['mend', 3]]);
 /** The most changed copies of a scene that are got ready. */
 const MOST_COPIES = 20;
 /** How the machine keeps what a rule was given: each rule begins by doing so. */
@@ -165,8 +178,8 @@ export function joinScene(text: string, hs: HsReader): JoinedScene | null {
       }
       behavior.steps.push(steps);
     }
-    if ('rehearse' in behavior.rules) throw new Wrong(plus.name, lineOf(plus.text, 'rehearse'), '"rehearse" is a word of the language, so a rule needs another name');
-    const takes = new Map([...SUMS, ['rehearse', 4] as const, ...Object.entries(behavior.rules).map(([name, rule]) => [name, rule.takes] as const)]);
+    for (const word of OWN.keys()) if (word in behavior.rules) throw new Wrong(plus.name, lineOf(plus.text, word), `"${word}" is a word of the language, so a rule needs another name`);
+    const takes = new Map([...SUMS, ...OWN, ...Object.entries(behavior.rules).map(([name, rule]) => [name, rule.takes] as const)]);
 
     const said = saidIn(ast.logic);
     for (const word of said.words) known(word, plus.name, plus.text, state, 'state');
@@ -177,6 +190,7 @@ export function joinScene(text: string, hs: HsReader): JoinedScene | null {
         if (line.type === 'IfStatement') return [{ ...line, consequent: whole(line.consequent, depth), alternate: line.alternate && whole(line.alternate, depth) }];
         if (line.type === 'Assignment') return [line];
         const call = line.type === 'ExpressionStatement' && line.expression.type === 'CallExpression' ? line.expression : null;
+        if (call?.callee.type === 'Identifier' && call.callee.name === 'mend') return [{ type: 'IfStatement', condition: call, consequent: [] } as HoloStatement]; // asked, and nothing more
         if (!call || call.callee.type !== 'Identifier' || call.arguments.length) throw new Wrong(plus.name, at, 'an action can set the state, ask "if", and do another action');
         known(call.callee.name, plus.name, plus.text, actions, 'action');
         if (actions.get(call.callee.name)!.parameters.length) throw new Wrong(plus.name, at, `"${call.callee.name}" has to be told something, which only on_wrong can do`);
@@ -185,21 +199,22 @@ export function joinScene(text: string, hs: HsReader): JoinedScene | null {
       });
     const rule = (_key: string, v: any) => {
       if (_key === 'loc') return undefined;
-      return v?.type === 'CallExpression' && (v.callee.name === 'rehearse' || v.callee.name in behavior.rules) ? { ...v, callee: { type: 'MemberExpression', object: { type: 'Identifier', name: 'rules' }, property: v.callee.name, computed: false } } : v;
+      return v?.type === 'CallExpression' && (OWN.has(v.callee.name) || v.callee.name in behavior.rules) ? { ...v, callee: { type: 'MemberExpression', object: { type: 'Identifier', name: 'rules' }, property: v.callee.name, computed: false } } : v;
     };
     /** The changes the scene rehearses. Each is written out in full, so that its copy is got ready here and nothing else can be tried. */
     const changes = new Map<string, [part: string, property: string, value: number]>();
     const noteChanges = (body: HoloStatement[], at: string, asking: string) =>
       JSON.stringify(body, (_key, v) => {
-        if (v?.type !== 'CallExpression' || v.callee.name !== 'rehearse') return v;
-        const wrong = (message: string) => new Wrong(at, lineOf(asking, 'rehearse'), message);
-        if (at === 'the scene') throw wrong('what must stay true cannot rehearse');
+        if (v?.type !== 'CallExpression' || !OWN.has(v.callee.name)) return v;
+        const word: string = v.callee.name;
+        const wrong = (message: string) => new Wrong(at, lineOf(asking, word), message);
+        if (at === 'the scene') throw wrong(`what must stay true cannot ${word}`);
         const [part, property, size] = v.arguments;
         const value = size.type === 'UnaryExpression' && size.operator === '-' ? -size.argument.value : size.value;
         if (typeof part.value !== 'string' || typeof property.value !== 'string' || typeof value !== 'number' || !Number.isFinite(value))
-          throw wrong('rehearse needs a part, one of its settings and a number, written out: rehearse("Wheel", "teeth", 20, 60)');
-        if (!numberIn(holo, part.value, property.value)) throw wrong(`rehearse needs one part called "${part.value}" with a number for "${property.value}"`);
-        changes.set(rehearsed(part.value, property.value, value), [part.value, property.value, value]);
+          throw wrong(`${word} needs a part, one of its settings and a number, written out: ${word}("Wheel", "teeth", 20${word === 'mend' ? '' : ', 60'})`);
+        if (!numberIn(holo, part.value, property.value)) throw wrong(`${word} needs one part called "${part.value}" with a number for "${property.value}"`);
+        if (word === 'rehearse') changes.set(rehearsed(part.value, property.value, value), [part.value, property.value, value]);
         if (changes.size > MOST_COPIES) throw wrong(`a scene can rehearse ${MOST_COPIES} changes`);
         return v;
       });
@@ -242,7 +257,11 @@ export function joinScene(text: string, hs: HsReader): JoinedScene | null {
     });
     const plain = holo.replace(FROM_PLUS, (all) => all.replace(/[^\n]/g, ' '));
     if (changes.size) behavior.copies = Object.fromEntries([...changes].map(([key, change]) => [key, copyWith(plain, behavior, ...change)]));
-    return { holo: plain, behavior };
+    const mended = (part: string, property: string, value: number) => {
+      const scene = textWith(holo, part, property, value);
+      return scene === null ? null : scene + text.slice(holo.length);
+    };
+    return { holo: plain, behavior, mended };
   } catch (error) {
     if (error instanceof Wrong) return { wrong: error.message, file: error.file, line: error.line };
     throw error;

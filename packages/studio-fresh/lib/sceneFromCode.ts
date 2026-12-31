@@ -398,6 +398,14 @@ export function readScene(code: unknown, { standIns = false }: { standIns?: bool
   return { ok: true, scene, missing };
 }
 
+/** The text with one number of the scene changed, letter for letter as it was otherwise; null when it cannot be. The files it follows are never written to. */
+export function mendedCode(code: string, mend: unknown): string | null {
+  const { part, property, value } = (mend ?? {}) as Record<string, unknown>;
+  if (code.length > MAX_SCENE_CHARS || typeof part !== 'string' || typeof property !== 'string' || typeof value !== 'number') return null;
+  const joined = joinScene(code, { compile_to_uaal, parse, validate_detailed });
+  return joined && 'mended' in joined ? joined.mended(part, property, value) : null;
+}
+
 /** The scene data to show, or null when there is none. */
 export function sceneFromCode(code: unknown): unknown | null {
   const reading = readScene(code);

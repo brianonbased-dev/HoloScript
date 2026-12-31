@@ -383,4 +383,23 @@ export function slow_enough(beats: i32, turns: i32): bool { return beats - turns
     geometry.computeBoundingBox();
     expect(Math.round(geometry.boundingBox!.max.y - geometry.boundingBox!.min.y)).toBe(tall);
   });
+  it('is offered to the page around the window by mend, and changes nothing here', async () => {
+    const heals = bell(true).replace('state.lamp = 3 }', 'mend("Wheel", "teeth", 6) }');
+    const { holo, behavior } = joinScene(heals, hs) as Extract<ReturnType<typeof joinScene>, { holo: string }>;
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+    const node = toPlainSceneIR(new SceneIRCompiler({ behavior }).compileComposition(parseHolo(holo).ast!)) as unknown as R3FNode;
+    const before = JSON.stringify(node);
+    const page = await open();
+    await page.show(node);
+    const heard = vi.fn();
+    page.canvas.addEventListener('scene-mend', (event) => heard((event as CustomEvent).detail));
+    await page.pass(1);
+    await page.send(['Button', 'onClick']);
+    await vi.waitFor(() => expect(heard).toHaveBeenCalledTimes(1));
+    expect(heard).toHaveBeenLastCalledWith({ part: 'Wheel', property: 'teeth', value: 6, was: 5, beats: 20 });
+    await page.send(['Button', 'onClick']); // asked again: the first offer is taken back, and it is made anew
+    await vi.waitFor(() => expect(heard).toHaveBeenCalledTimes(3));
+    expect(heard.mock.calls[1]).toEqual([null]);
+    expect(JSON.stringify(node)).toBe(before);
+  });
 });

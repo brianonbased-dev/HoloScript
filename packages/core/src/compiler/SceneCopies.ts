@@ -32,7 +32,7 @@ function without(holo: string, part: string, property: string): { rest: string; 
 }
 
 /** Where a part's number stands in the text. Null when there is not just one such part, or it has no such number. */
-export function numberIn(holo: string, part: string, property: string): { from: number; to: number } | null {
+export function numberIn(holo: string, part: string, property: string): { from: number; to: number; value: number } | null {
   const was = without(holo, part, property);
   if (!was) return null;
   const spots = [...holo.matchAll(new RegExp(`(?<![\\w.])["']?${property.replace(/\W/g, '\\$&')}["']?\\s*:\\s*(-?[\\d.]+(?:e[+-]?\\d+)?)`, 'gi'))].filter((m) => Number(m[1]) === was.value);
@@ -42,7 +42,7 @@ export function numberIn(holo: string, part: string, property: string): { from: 
   for (const { index, 0: all, 1: number } of ordered) {
     const [from, to] = [index + all.length - number.length, index + all.length];
     const now = without(`${holo.slice(0, from)}${was.value + 1}${holo.slice(to)}`, part, property);
-    if (now?.value === was.value + 1 && now.rest === was.rest) return { from, to };
+    if (now?.value === was.value + 1 && now.rest === was.rest) return { from, to, value: was.value };
   }
   return null;
 }
@@ -68,11 +68,12 @@ function hidden({ id, props, children, state, whenThen }: Part): Part {
 }
 
 export function copyWith(holo: string, behavior: SceneBehavior, part: string, property: string, value: number): SceneCopy {
+  const was = numberIn(holo, part, property)?.value;
   const text = textWith(holo, part, property, value);
-  if (text === null) return { why: `"${part}" cannot have ${value} for "${property}"` };
+  if (text === null || was === undefined) return { why: `"${part}" cannot have ${value} for "${property}"` };
   try {
     const scene = toPlainSceneIR(new SceneIRCompiler({ behavior }).compileComposition(parseHolo(text).ast!)) as unknown as Part;
-    return { scene: hidden(scene) as unknown as Extract<SceneCopy, { scene: unknown }>['scene'] };
+    return { was, scene: hidden(scene) as unknown as Extract<SceneCopy, { scene: unknown }>['scene'] };
   } catch (error) {
     // Parts that cannot work together (SceneWorks.ts): the changed scene cannot be run.
     return { why: (error as Error).message };

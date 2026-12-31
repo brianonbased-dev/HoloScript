@@ -39,13 +39,19 @@ export async function decide({ steps, rules }: SceneBehavior, name: string, give
 
 /** Answers `rehearse(part, setting, number, beats)`: does all that must stay true stay true in that changed copy? */
 export type Rehearse = (part: string, property: string, value: number, beats: number) => Promise<boolean>;
+/** What an action can ask of its own scene. `may` says whether a `mend` is allowed now, and `offer` puts it to the visitor. */
+export interface OfItself {
+  rehearse: Rehearse;
+  may(part: string, property: string, value: number): boolean;
+  offer(part: string, property: string, value: number): void;
+}
 
 /**
  * The state after an action. The runtime cannot wait for the machine, and an action that stops
  * changes nothing: so it runs until it needs an answer, gets it, and runs again from the start. The
  * scene goes on meanwhile, so each time it starts from the state as it is `now`.
  */
-export async function act(behavior: SceneBehavior, now: () => SceneStateValues, name: string, args: Record<string, string> = {}, rehearse?: Rehearse): Promise<SceneStateValues> {
+export async function act(behavior: SceneBehavior, now: () => SceneStateValues, name: string, args: Record<string, string> = {}, itself?: OfItself): Promise<SceneStateValues> {
   const known = new Map<string, Answer>();
   for (let asked = 0; asked <= MOST_ASKED; asked++) {
     let next: [string, unknown[]] | undefined;
@@ -54,21 +60,31 @@ export async function act(behavior: SceneBehavior, now: () => SceneStateValues, 
       if (answer === undefined) next = [rule, given];
       return answer;
     };
-    const rules = Object.fromEntries([...Object.keys(behavior.rules), 'rehearse'].map((rule) => [rule, ask(rule)]));
-    const runtime = new DeterministicHsplusActionRuntime({ state: now(), actions: behavior.actions }, { numericBuiltins: true, localBindings: true, hostBindings: { rules } });
+    let offered: [string, string, number] | undefined;
+    const mend = (...given: unknown[]) => {
+      const change = given as [string, string, number];
+      if (!itself) throw new Error('a rehearsal cannot mend');
+      const may = itself.may(...change);
+      if (may) offered = change;
+      return may;
+    };
+    const rules: Record<string, (...given: any[]) => unknown> = Object.fromEntries([...Object.keys(behavior.rules), 'rehearse'].map((rule) => [rule, ask(rule)]));
+    const runtime = new DeterministicHsplusActionRuntime({ state: now(), actions: behavior.actions }, { numericBuiltins: true, localBindings: true, hostBindings: { rules: { ...rules, mend } } });
     try {
-      return runtime.invoke({ kind: 'action', entrypoint: name, scheduleEntryId: name, args } as Parameters<typeof runtime.invoke>[0]).state as SceneStateValues;
+      const after = runtime.invoke({ kind: 'action', entrypoint: name, scheduleEntryId: name, args } as Parameters<typeof runtime.invoke>[0]).state as SceneStateValues;
+      if (offered) itself!.offer(...offered); // only now, when all of the action has happened
+      return after;
     } catch (stopped) {
       if (!next) throw stopped;
-      known.set(JSON.stringify(next), next[0] === 'rehearse' ? await rehearsal(rehearse, next[1]) : await decide(behavior, next[0], next[1] as Answer[]));
+      known.set(JSON.stringify(next), next[0] === 'rehearse' ? await rehearsal(itself, next[1]) : await decide(behavior, next[0], next[1] as Answer[]));
     }
   }
   throw new Error(`"${name}" asks more than ${MOST_ASKED} things`);
 }
 
-function rehearsal(rehearse: Rehearse | undefined, given: unknown[]): Promise<boolean> {
-  if (!rehearse) throw new Error('a rehearsal cannot rehearse');
-  return rehearse(...(given as Parameters<Rehearse>));
+function rehearsal(itself: OfItself | undefined, given: unknown[]): Promise<boolean> {
+  if (!itself) throw new Error('a rehearsal cannot rehearse');
+  return itself.rehearse(...(given as Parameters<Rehearse>));
 }
 
 /** Does one thing that must stay true hold in this state? A rule that gives no yes or no throws. */
@@ -82,7 +98,7 @@ export async function holdsIn(behavior: SceneBehavior, ask: SceneBehavior['actio
 export class Watch {
   private readonly was = new Map<string, boolean>();
   private readonly silent = new Set<string>();
-  constructor(private readonly behavior: SceneBehavior, private readonly rehearse?: Rehearse) {}
+  constructor(private readonly behavior: SceneBehavior, private readonly itself?: OfItself) {}
 
   /** The names of those that were so until now, and are not. One that was wrong before is not told again. */
   async stopped(state: SceneStateValues): Promise<string[]> {
@@ -105,6 +121,6 @@ export class Watch {
   /** The state after a look at it: `on_wrong` is done once for each that has just stopped being so. */
   async look(state: SceneStateValues, now: () => SceneStateValues, keep: (state: SceneStateValues) => void): Promise<void> {
     const { does, told } = this.behavior.watch!;
-    for (const name of await this.stopped(state)) keep(await act(this.behavior, now, does!, told ? { [told]: name } : {}, this.rehearse));
+    for (const name of await this.stopped(state)) keep(await act(this.behavior, now, does!, told ? { [told]: name } : {}, this.itself));
   }
 }

@@ -7,7 +7,7 @@ import { Group, Mesh, Scene } from 'three';
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from '../../r3f-renderer/src/utils/behavior';
-import { rehearse, rehearser } from '../../r3f-renderer/src/utils/rehearse';
+import { ofItself, rehearse } from '../../r3f-renderer/src/utils/rehearse';
 import { Works } from '../../r3f-renderer/src/utils/works';
 import { readScene } from '../lib/sceneFromCode';
 
@@ -34,7 +34,7 @@ const wrong = (code: string) => {
 };
 const answer = async (scene: any, i = 0) => {
   const { behavior } = scene;
-  return (await act(behavior, () => behavior.state, `try${i}`, {}, rehearser(behavior, () => false))).fits;
+  return (await act(behavior, () => behavior.state, `try${i}`, {}, ofItself(behavior, () => false, () => {}))).fits;
 };
 const [worn, pins, far, slow] = [change('teeth: 20 size', 'teeth: 19 size'), change('teeth: 5 size', 'teeth: 10 size'), change('teeth: 20 size', 'teeth: 41 size'), change('teeth: 30 size', 'teeth: 29 size')];
 
@@ -101,7 +101,7 @@ describe('a rehearsal', () => {
     };
     while (state.beats < 200) go();
     const [beats, blows] = [state.beats, state.blows];
-    const waiting = act(scene.behavior, () => state, 'try0', {}, rehearser(scene.behavior, () => false));
+    const waiting = act(scene.behavior, () => state, 'try0', {}, ofItself(scene.behavior, () => false, () => {}));
     expect([state.beats, state.blows]).toEqual([beats, blows]);
     await new Promise((done) => setTimeout(done, 1)); // it has begun
     while (state.beats < 205) go(); // time goes on in the real one
@@ -140,7 +140,7 @@ describe('a rehearsal', () => {
   it('can be asked by "if", and does nothing by itself', async () => {
     const code = change('action noticed', 'action look() { if (rehearse("Strike wheel", "teeth", 20, state.left)) { state.said = "20 would do" } }\n    action noticed', change('left: 100000', 'left: 600', worn));
     const { behavior } = read(code);
-    expect(await act(behavior, () => behavior.state, 'look', {}, rehearser(behavior, () => false))).toEqual({ ...behavior.state, said: '20 would do' });
+    expect(await act(behavior, () => behavior.state, 'look', {}, ofItself(behavior, () => false, () => {}))).toEqual({ ...behavior.state, said: '20 would do' });
   });
 });
 
@@ -150,6 +150,7 @@ describe('a scene that rehearses', () => {
     expect(readScene(code)).toMatchObject({ ok: true, missing: [] });
     expect(readScene(change('  on_wrong(failed) { noticed(failed) }\n', '', code))).toMatchObject({ ok: true, missing: [] });
     const { copies } = read(code).behavior;
+    expect(copies['["Strike wheel","teeth",20]'].was).toBe(20);
     expect(Object.keys(copies)).toEqual(['["Strike wheel","teeth",20]']);
     expect(JSON.stringify(copies).length).toBeLessThan(6000);
     expect(read(files).behavior.copies).toBeUndefined();
