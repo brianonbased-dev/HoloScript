@@ -23,6 +23,24 @@ The bananas are the plainest case. In a fridge an apple keeps longer, and a bana
 
 These pages were opened on 2026-12-31. The first column is theirs; the second was worked out with the apple's code. Humidity in the second row is not known here, and the bananas had been in plastic bags, so neither is ready to be a number in the table.
 
+## The strawberry's numbers so far
+
+Joseph chose it as the next one, 2026-12-31, to be built once the apple has landed. Opened the same day:
+
+| | What was measured | So, to begin with |
+| --- | --- | --- |
+| How long it waits, at 20 °C | 58 of 100 rotten by day 8 ([coating study](https://pmc.ncbi.nlm.nih.gov/articles/PMC13382588/)) | half of them within about a week; an apple takes 143 days |
+| How far apart two are in that | not found | **a guess is needed** |
+| How fast a spot spreads, 20 °C | from a 3 mm wound to 26.1 mm wide in 6 days, grey mould ([a yeast study](https://pmc.ncbi.nlm.nih.gov/articles/PMC10573041/)) | 1.9 mm a day each way, its start with it. **The apple's rule gives 2.2** |
+| The same at 16 °C | from 4 mm to 20.4 in 8 days ([another](https://pmc.ncbi.nlm.nih.gov/articles/PMC6200042/)) | 1.0 mm a day. The apple's rule gives 1.3 |
+| How it goes with warmth | after 5 days, none bad at 4 °C and all of them in many groups at 25 ([a kefir study](https://pmc.ncbi.nlm.nih.gov/articles/PMC13717806/), groups of 11) | faster than twice for 10 °C: with twice, half would still be good |
+| Water through its skin | 4.9 × 10⁻⁹ m/s, from 2.1 to 9.1 over 104 fruits ([skin study](https://pmc.ncbi.nlm.nih.gov/articles/PMC8118533/)) | about 1.9 × 10⁻⁹ in the apple's units if that was at 22 °C: **7 times an apple's**, and 1.35 times more or less |
+| When it is past selling | over 6 % of its weight lost ([a storage study](https://pmc.ncbi.nlm.nih.gov/articles/PMC7500797/), by a search summary); one page says 2.5 to 3 % | when it wrinkles is not the same thing. Not found |
+
+**What that says about the plan:** the rot spreads in it nearly as in an apple. What makes a strawberry a strawberry is that it hardly waits, that its skin lets water out, and that it is small. So the shared rule holds, and one number that is now the same for all (twice as fast for each 10 °C) has to become each fruit's own.
+
+One check does not come out: with this skin a berry of 3 cm would lose about 11 % in 2 days at 25 °C and 50 %, and 5.8 was measured. Those were wrapped in film, so it can still be right. It needs berries that lay open.
+
 ## What a scene would say
 
 ```holo
@@ -65,7 +83,7 @@ Three things no apple does. Each is a rule, and comes only with the fruit that n
 
 ## Order and size
 
-1. **Strawberry.** It fits the rules there are, so it is numbers, a look and tests: about 30 lines of code. It is also the best proof that the sharing works. If it needs a rule of its own, this plan is wrong and stops there.
+1. **Strawberry.** It fits the rules there are, so it is numbers, a look and tests, and one number of the apple's that each then has for itself: about 40 lines of code. It is also the best proof that the sharing works. If it needs a rule of its own, this plan is wrong and stops there.
 2. **Studio asks "which fruit?"** About 20 lines, and no new word.
 3. **Orange.** One rule more, and a mould that comes white and then green.
 4. **Banana.** Two rules more, and a shape that is not a ball. The biggest of them, about 100 lines.
@@ -85,7 +103,7 @@ Before any of it: the apple has to be ruled on and landed.
 
 ## What Remains After This Plan
 
-- No fruit here has all its numbers. For the strawberry: how fast a spot spreads, how it goes with warmth, how far apart two are, and when it shrivels. For the banana: what it does between 5 and 13 °C. The mandarins were cut and given mould, so how long a whole one keeps is not known.
+- No fruit here has all its numbers. For the strawberry: how far apart two are, when it wrinkles, its weight and share of water, and a second store that was watched day by day. For the banana: what it does between 5 and 13 °C. The mandarins were cut and given mould, so how long a whole one keeps is not known.
 - Four pages with more of them are on sites this session cannot open: two universities, one research store and a preprint site.
 - One fruit is one kind. A Gala and a Granny Smith are both `apple`.
 - No pips, juice, peel or flesh inside. A cut fruit is one stuff all through.
