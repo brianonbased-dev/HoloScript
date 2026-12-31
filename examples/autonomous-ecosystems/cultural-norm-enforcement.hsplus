@@ -1,5 +1,5 @@
 /**
- * Cultural Norm Enforcement — .hs Process Example
+ * Cultural Norm Enforcement — .hsplus Process Example
  *
  * Demonstrates norm enforcement as a procedural pipeline. When agents
  * interact in a shared scene, their actions flow through an observation-
@@ -15,7 +15,7 @@
  * This file:   Implements the enforcement PROCESS that runs continuously.
  *
  * @version 5.0.0
- * @format .hs (process)
+ * @format .hsplus (behavior)
  */
 
 environment {

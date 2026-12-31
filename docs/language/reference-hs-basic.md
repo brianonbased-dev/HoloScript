@@ -427,7 +427,7 @@ For templates, trait decorators, brain declarations, module imports, and hot-rel
 
 `.hs` is not only a declarative format — it is the **process and sequential agent logic** layer of HoloScript. Objects can contain functions, coroutines, state blocks, and event handlers. Top-level `execute` and `connect` statements wire agents together and start loops running.
 
-The example below is drawn from `examples/agents/guard-patrol.hs`.
+The example below is drawn from `examples/agents/guard-patrol.hsplus`.
 
 ### Executing Loops
 

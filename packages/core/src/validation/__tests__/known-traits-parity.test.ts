@@ -131,7 +131,7 @@ describe('HS1006 on the canonical validator (CLI, MCP, LSP)', () => {
  * `.hsplus` file it sees different trait uses than the `.hsplus` parser the canonical validator
  * uses (e.g. it reads `@import`/`@if`/`@else` as traits, `@on_update` is a lifecycle hook to the
  * `.hsplus` parser, and it stops early on some `.hsplus`-only syntax). Same known-trait set, different
- * parse. These files, measured 2026-10-15, are where that shows; the list is exact both ways.
+ * parse. These files, measured 2026-12-31, are where that shows; the list is exact both ways.
  * Every `.holo` file must match with no exception.
  */
 const STRICT_HSPLUS_GRAMMAR_GAP = new Set([
@@ -144,6 +144,8 @@ const STRICT_HSPLUS_GRAMMAR_GAP = new Set([
   'examples/autonomous-ecosystems/feedback-driven-npc.hsplus',
   'examples/cryptography/secure-agent-handshake.hsplus',
   'examples/game-state-machine.hsplus',
+  'examples/general/dashboard.hsplus',
+  'examples/general/login-form.hsplus',
   'examples/hsplus/agents/moderator-agent.hsplus',
   'examples/hsplus/agents/researcher-agent.hsplus',
   'examples/hsplus/agents/watcher-agent.hsplus',
@@ -162,6 +164,8 @@ const STRICT_HSPLUS_GRAMMAR_GAP = new Set([
   'examples/traits/networking-synced-persistent-owned.hsplus',
   'examples/traits/physics-object-lifecycle.hsplus',
   'examples/traits/state-reactive-observable-computed-statemachine.hsplus',
+  'examples/v3.1-agent-communication.hsplus',
+  'examples/v3.1-consensus.hsplus',
   'examples/xr/xr-platform-showcase.hsplus',
 ]);
 

@@ -1,5 +1,5 @@
 /**
- * Feedback Optimization Cycle — .hs Process Example
+ * Feedback Optimization Cycle — .hsplus Process Example
  *
  * Demonstrates a closed-loop optimization pipeline where runtime
  * metrics flow through sampling, trend detection, root cause analysis,
@@ -15,7 +15,7 @@
  * This file:   Implements the optimization CYCLE that adapts at runtime.
  *
  * @version 5.0.0
- * @format .hs (process)
+ * @format .hsplus (behavior)
  */
 
 environment {

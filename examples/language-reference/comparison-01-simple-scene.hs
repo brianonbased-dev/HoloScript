@@ -1,69 +1,19 @@
-// Cross-Format Comparison: Simple Scene (.hs format)
-// Same functionality in three formats: .hs, .hsplus, .holo
-// This is the BASIC (.hs) version
+// Cross-Format Comparison: Simple Scene (.hs)
+// The room and its three balls are in the `.holo`, what they do when touched in the `.hsplus`.
+// `.hs` has no scene. It decides: here, whether a ball can be grabbed.
 
-// === SCENE: Interactive VR Room ===
-// Features: 3 grabbable objects, floor, lighting
-
-// Environment
-environment {
-  backgroundColor: "#1a1a2e"
-  ambient: 0.6
-  shadows: true
+// Squared, so that no root is needed.
+function distanceSquared(x: f64, y: f64, z: f64): f64 {
+  return x * x + y * y + z * z
 }
 
-// Floor
-object "Floor" {
-  geometry: "plane"
-  color: "#2a2a3a"
-  width: 20
-  height: 20
-  position: { x: 0, y: 0, z: 0 }
+function canGrab(x: f64, y: f64, z: f64, reach: f64, alreadyHeld: bool): bool {
+  if (alreadyHeld) { return false }
+  return distanceSquared(x, y, z) <= reach * reach
 }
 
-// Red grabbable ball
-object "RedBall" {
-  geometry: "sphere"
-  color: "#ff4444"
-  radius: 0.3
-  position: { x: -1, y: 1, z: -2 }
-  physics: true
-  mass: 1.0
+// 0.6 to the side and 0.8 ahead is 1.0 away, and the arm reaches 1.2: 1.
+function main(): i32 {
+  if (canGrab(0.6, 0.0, 0.8, 1.2, false)) { return 1 }
+  return 0
 }
-
-// Green grabbable ball
-object "GreenBall" {
-  geometry: "sphere"
-  color: "#44ff44"
-  radius: 0.3
-  position: { x: 0, y: 1, z: -2 }
-  physics: true
-  mass: 1.0
-}
-
-// Blue grabbable ball
-object "BlueBall" {
-  geometry: "sphere"
-  color: "#4444ff"
-  radius: 0.3
-  position: { x: 1, y: 1, z: -2 }
-  physics: true
-  mass: 1.0
-}
-
-// Point light
-object "Light" {
-  type: "light"
-  lightType: "point"
-  color: "#ffffff"
-  intensity: 1.0
-  position: { x: 0, y: 3, z: 0 }
-}
-
-// === LIMITATIONS OF .hs FORMAT ===
-// - No VR interaction (grabbable requires .hsplus @decorators)
-// - No templates/reusability (must duplicate ball code 3 times)
-// - No state management
-// - No event handlers
-// - Physics simulation is basic
-// - Good for: Static scenes, prototyping, learning basics

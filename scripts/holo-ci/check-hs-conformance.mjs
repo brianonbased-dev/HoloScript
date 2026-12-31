@@ -6,7 +6,7 @@
  * This gate runs that checker (the native `validate_hs` example, which calls
  * `validate_detailed`) on every `.hs` file in:
  *
- *   examples/native/
+ *   examples/
  *   distributions/systems/conformance/
  *
  * A rejection fails the gate. The allow-list below is the only exception.
@@ -48,7 +48,7 @@ function cargoCandidates() {
   return existsSync(rustup) ? ['cargo', rustup] : ['cargo'];
 }
 
-const ROOTS = ['examples/native', 'distributions/systems/conformance'];
+const ROOTS = ['examples', 'distributions/systems/conformance'];
 
 // Rejections that stay open on purpose. Nothing else belongs here.
 const ALLOW_REJECTION = new Set([

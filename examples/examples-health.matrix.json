@@ -2,9 +2,9 @@
   "version": 1,
   "examples": [
     {
-      "path": "examples/hello-world.hs",
+      "path": "examples/hello-world.holo",
       "status": "supported",
-      "reason": "Baseline .hs quickstart example.",
+      "reason": "Baseline scene quickstart example.",
       "priority": true,
       "linkPolicy": "public-supported"
     },
@@ -25,7 +25,7 @@
     {
       "path": "examples/three-format-showcase/smart-gallery.hs",
       "status": "supported",
-      "reason": "Procedural lane of the three-format showcase parses successfully.",
+      "reason": "What the three-format showcase decides; checks and runs.",
       "priority": true,
       "linkPolicy": "public-supported"
     },
@@ -46,7 +46,7 @@
     {
       "path": "examples/novel-use-cases/05-robot-training-metaverse.hs",
       "status": "supported",
-      "reason": "Verified 2026-07-03: on_error(...) pipeline handler syntax now parses (compiler-wasm grammar work in flight); promoted from aspirational-grammar.",
+      "reason": "What the use case decides; checks and runs.",
       "priority": true,
       "linkPolicy": "public-supported"
     },
@@ -67,7 +67,7 @@
     {
       "path": "examples/novel-use-cases/13-disaster-robotics-swarm.hs",
       "status": "supported",
-      "reason": "Verified 2026-07-03: dotted property expressions in pipeline properties now parse (compiler-wasm grammar work in flight); promoted from aspirational-grammar.",
+      "reason": "What the use case decides; checks and runs.",
       "priority": true,
       "linkPolicy": "public-supported"
     },

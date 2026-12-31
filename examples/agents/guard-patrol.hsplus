@@ -1,15 +1,15 @@
 /**
- * Guard Patrol Agent — .hs Process Example
+ * Guard Patrol Agent — .hsplus Process Example
  *
- * Demonstrates WHY .hs exists: step-by-step procedural behavior
- * that declarative .holo cannot express. Guards follow waypoints,
+ * Demonstrates step-by-step behavior that declarative .holo does not
+ * express. Guards follow waypoints,
  * investigate disturbances, raise alarms, and coordinate responses.
  *
- * .hs captures PROCESS — the sequential logic an agent follows.
- * Compare with .holo (what things ARE) and .hsplus (how things REACT).
+ * .hsplus captures how things BEHAVE — here, the steps an agent follows.
+ * Compare with .holo (what things ARE) and .hs (what is DECIDED).
  *
  * @version 5.0.0
- * @format .hs (process)
+ * @format .hsplus (behavior)
  */
 
 environment {
@@ -139,7 +139,7 @@ object "guard_captain" {
   }
 
   // === CORE PATROL LOOP ===
-  // This is what .hs is for: sequential process that runs step by step
+  // A sequential process that runs step by step
 
   function patrol() {
     // Walk to next waypoint
@@ -244,7 +244,7 @@ object "guard_captain" {
 }
 
 // ============================================================================
-// CONNECTIONS — wiring systems together (unique to .hs)
+// CONNECTIONS — wiring systems together
 // ============================================================================
 // connect statements link objects without tight coupling.
 // The guard doesn't need to know HOW the alarm works — just that it exists.
@@ -255,6 +255,6 @@ connect alarm_bell.alarm_triggered -> guard_captain.state.alert_level = 3
 // ============================================================================
 // EXECUTION — start the patrol loop
 // ============================================================================
-// execute is .hs's way of saying "run this process continuously"
+// execute says "run this process continuously"
 
 execute guard_captain.patrol() repeat forever

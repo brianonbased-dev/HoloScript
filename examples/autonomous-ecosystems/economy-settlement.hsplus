@@ -1,5 +1,5 @@
 /**
- * Economy Batch Settlement — .hs Process Example
+ * Economy Batch Settlement — .hsplus Process Example
  *
  * Demonstrates batch settlement of economic transactions as a
  * sequential pipeline. In a multi-agent economy, transactions
@@ -14,7 +14,7 @@
  * This file:   Implements the settlement PROCESS that runs the economy.
  *
  * @version 5.0.0
- * @format .hs (process)
+ * @format .hsplus (behavior)
  */
 
 environment {

@@ -138,7 +138,7 @@ composition "DisasterRoboticsSwarm" {
     }
 
     action report_sim_result(success, metrics) {
-      if (success) state.sim_rescues += 1
+      if (success) { state.sim_rescues += 1 }
       emit("feedback:update_metric", { name: "victim_detection", value: metrics.detection_rate })
       emit("feedback:update_metric", { name: "navigation_accuracy", value: metrics.nav_accuracy })
     }

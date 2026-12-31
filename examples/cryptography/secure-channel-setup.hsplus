@@ -1,5 +1,5 @@
 /**
- * Secure Channel Setup — .hs Process Example
+ * Secure Channel Setup — .hsplus Process Example
  *
  * Demonstrates cryptographic channel establishment as a sequential
  * process. Two agents negotiate a secure communication channel using
@@ -17,7 +17,7 @@
  * This file:   Implements the channel setup PROCESS step by step.
  *
  * @version 5.0.0
- * @format .hs (process)
+ * @format .hsplus (behavior)
  */
 
 environment {

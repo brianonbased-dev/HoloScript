@@ -317,7 +317,32 @@ describe('holoscript parse on .hs', () => {
   it('answers on a file that used to hang', async () => {
     // `runCli` stops a hung command and reports no exit code. Most of the time here is compiling
     // the CLI from source; the installed command answers in well under a second.
-    const { code } = await parse('examples/novel-use-cases/02-scifi-future-vision.hs');
+    const { code } = await parse('packages/cli/src/__tests__/fixtures/scene-that-hung.hs');
     expect(code).not.toBeNull();
+  });
+});
+
+describe('the examples that decide', () => {
+  // Worked out by hand from the case that each file's `main` describes.
+  it.each([
+    ['novel-use-cases/01-quantum-materials-arena', 2],
+    ['novel-use-cases/02-scifi-future-vision', 1],
+    ['novel-use-cases/03-water-scarcity-swarm', 2],
+    ['novel-use-cases/04-ethical-ai-sandbox', 2],
+    ['novel-use-cases/05-robot-training-metaverse', 2],
+    ['novel-use-cases/06-neurodiverse-therapy', 4],
+    ['novel-use-cases/07-wildfire-response-swarm', 3],
+    ['novel-use-cases/08-healthspan-twin', 2],
+    ['novel-use-cases/09-scifi-cocreation-metaverse', 1],
+    ['novel-use-cases/10-urban-planning-governance', 3],
+    ['novel-use-cases/11-sensory-therapy-worlds', 1],
+    ['novel-use-cases/12-heritage-revival-museum', 1],
+    ['novel-use-cases/13-disaster-robotics-swarm', 80],
+    ['language-reference/comparison-01-simple-scene', 1],
+    ['language-reference/comparison-02-interactive-game', 10],
+    ['three-format-showcase/smart-gallery', 60],
+  ])('%s answers %i', async (name, answer) => {
+    const result = await runHsFile(path.join(repoRoot, `examples/${name}.hs`));
+    expect(result).toMatchObject({ value: answer });
   });
 });

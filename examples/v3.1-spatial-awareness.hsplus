@@ -26,7 +26,8 @@ composition "SpatialAwarenessDemo" {
   // ==========================================================================
 
   // Safe zone - players spawn here
-  zone "SafeZone" {
+  object "SafeZone" {
+    @trigger
     shape: "box"
     bounds: [[-10, 0, -10], [10, 5, 10]]
     type: "safe"
@@ -38,7 +39,8 @@ composition "SpatialAwarenessDemo" {
   }
 
   // Combat arena - PvP enabled
-  zone "CombatArena" {
+  object "CombatArena" {
+    @trigger
     shape: "cylinder"
     center: [50, 0, 50]
     radius: 30
@@ -52,7 +54,8 @@ composition "SpatialAwarenessDemo" {
   }
 
   // Treasure room - guarded area
-  zone "TreasureRoom" {
+  object "TreasureRoom" {
+    @trigger
     shape: "sphere"
     center: [-50, 5, -50]
     radius: 15
@@ -65,7 +68,8 @@ composition "SpatialAwarenessDemo" {
   }
 
   // Danger zone - environmental hazard
-  zone "DangerZone" {
+  object "DangerZone" {
+    @trigger
     shape: "box"
     bounds: [[30, 0, -40], [60, 3, -20]]
     type: "hazard"
@@ -368,7 +372,7 @@ composition "SpatialAwarenessDemo" {
   }
 
   // Spawn some resources
-  spawn_group "Resources" {
+  object "Resources" {
     template: "ResourceNode"
     count: 20
     zone: "SafeZone" // Spawn in safe zone
