@@ -157,16 +157,7 @@ import {
   LIGHT_PRIMITIVES,
 } from './composition/tokens';
 import { HoloLexer } from './composition/lexer';
-import {
-  AMOUNT_SETTINGS,
-  readAmount,
-  readAmountFor,
-  signForWord,
-  unitOfSign,
-  type Amount,
-  type AmountRefusal,
-  type AmountSetting,
-} from '@holoscript/meaning/amounts';
+import type { Amount, AmountRefusal, AmountSetting } from '@holoscript/meaning/amounts';
 import {
   endsSetting,
   isWord,
@@ -353,8 +344,8 @@ export class HoloCompositionParser {
       });
       return { success: false, errors: this.errors, warnings: this.warnings };
     }
-    const { readAmounts = false } = this.options;
-    const lexer = new HoloLexer(source, readAmounts);
+    const { readAmounts } = this.options;
+    const lexer = new HoloLexer(source, !!readAmounts);
     this.tokens = lexer.tokenize();
     this.source = source;
     this.lost = [];
@@ -397,7 +388,7 @@ export class HoloCompositionParser {
         if (ast.templates?.some((one) => one.name === template && one.properties.some(({ key }) => key === word)))
           this.errors.push({ message: `say the ${word} of "${name}" where it is repeated: the one in "${template}" is not looked at`, loc, severity: 'error' });
       if (readAmounts) {
-        this.errors.push(...checkAmounts(ast).map((one) => ({ ...one, severity: 'error' as const })));
+        this.errors.push(...checkAmounts(ast, readAmounts.unitOfSign).map((one) => ({ ...one, severity: 'error' as const })));
         this.nameLost();
       }
 
@@ -4305,7 +4296,7 @@ export class HoloCompositionParser {
     }
     if (!known || !this.startsNumber()) return { value: this.parseValue(place) };
     const setting = key as AmountSetting;
-    const read = readAmountFor(setting, this.source, first.from!);
+    const read = this.options.readAmounts!.readAmountFor(setting, this.source, first.from!);
     if (!read.ok) return { value: this.refuseAmount(read.refused, first) };
     const amount = this.takeAmount(read.amount, read.end, first, place, setting);
     if (!amount) return { value: null };
@@ -4377,7 +4368,7 @@ export class HoloCompositionParser {
         );
         continue;
       }
-      const read = readAmount(this.source, first.from!);
+      const read = this.options.readAmounts!.readAmount(this.source, first.from!);
       if (!read.ok) {
         this.refuseAmount(read.refused, first);
         continue;
@@ -4476,6 +4467,7 @@ export class HoloCompositionParser {
     const next = this.current();
     const between = this.source.slice(end, next.from).replace(/\/\*[^]*?(?:\*\/|$)|\/\/[^\n]*/g, ' ');
     const clean = !/[^\s\ufeff]/.test(between);
+    const { AMOUNT_SETTINGS, signForWord, unitOfSign } = this.options.readAmounts!;
     const unitWord = (token: Token): boolean => isWord(token) && !!(unitOfSign(token.value) || signForWord(token.value));
     if (clean && next.type === 'COMMA' && place !== 'list') {
       // mass: 520, lb    mass: 520, 5

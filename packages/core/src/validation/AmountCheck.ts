@@ -2,8 +2,13 @@
  * Amounts in a scene: the codes of what is refused, and the two checks that need the whole scene.
  * The rules are in docs of the amounts design; what reads an amount is `parser/HoloCompositionParser.ts`.
  */
-import { unitOfSign, type Amount, type AmountRefusalKind } from '@holoscript/meaning/amounts';
-import type { AmountNote, HoloComposition, HoloValue } from '../parser/HoloCompositionTypes';
+import type { Amount, AmountRefusalKind } from '@holoscript/meaning/amounts';
+import type {
+  AmountNote,
+  AmountReader,
+  HoloComposition,
+  HoloValue,
+} from '../parser/HoloCompositionTypes';
 
 /** Something stands after a number and would be lost. */
 export const AFTER_NUMBER_CODE = 'HS1020' as const;
@@ -70,9 +75,13 @@ interface Holder {
 const groupOf = (holder: Holder): Said | undefined =>
   holder.properties?.find(({ key, amounts }) => key === 'amounts' && amounts);
 
+type UnitOfSign = AmountReader['unitOfSign'];
+
 /** What a line of `amounts` is a number of: `mass`, `time`, or a plain count. */
-const kindOf = (value: unknown): string =>
-  isAmount(value) && value.unit ? unitOfSign(value.unit)!.kind : 'plain';
+const kindIn =
+  (unitOfSign: UnitOfSign) =>
+  (value: unknown): string =>
+    isAmount(value) && value.unit ? unitOfSign(value.unit)!.kind : 'plain';
 const inWords = (kind: string): string => (kind === 'plain' ? 'a plain number' : `a ${kind}`);
 
 /** Each thing in the scene, with what it is made from: its template, and the part it changes. */
@@ -119,7 +128,8 @@ const LIKE_A_FILE = /\.[a-z][a-z0-9]{1,4}(?:[?#].*)?$|^[a-z][a-z0-9+.-]*:\/\//i;
  * A line of `amounts` that is another kind of number than the same line in the template, and a
  * `source:` line that was meant for an amount: on a thing that names the file of its 3D model.
  */
-export function checkAmounts(scene: HoloComposition): AmountFinding[] {
+export function checkAmounts(scene: HoloComposition, unitOfSign: UnitOfSign): AmountFinding[] {
+  const kindOf = kindIn(unitOfSign);
   const found = new Map<string, AmountFinding>();
   const add = (finding: AmountFinding): void => {
     const { code, loc } = finding;

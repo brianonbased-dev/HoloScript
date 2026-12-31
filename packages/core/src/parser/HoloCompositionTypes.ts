@@ -12,6 +12,7 @@
 // =============================================================================
 
 import type { ProvenanceContext } from '../types/base';
+import type * as amounts from '@holoscript/meaning/amounts';
 import type { Amount } from '@holoscript/meaning/amounts';
 
 export interface SourceLocation {
@@ -1722,6 +1723,12 @@ export interface HoloTalentEffect extends HoloNode {
 // PARSER OPTIONS
 // =============================================================================
 
+/** The table of units, and what reads by it: the module `@holoscript/meaning/amounts`. */
+export type AmountReader = Pick<
+  typeof amounts,
+  'AMOUNT_SETTINGS' | 'readAmount' | 'readAmountFor' | 'signForWord' | 'unitOfSign'
+>;
+
 export interface HoloParserOptions {
   /** Include source locations in AST nodes */
   locations?: boolean;
@@ -1754,9 +1761,10 @@ export interface HoloParserOptions {
   /**
    * Reads a number with its unit, how far off it may be, and where it came from: `mass: 520 lb`, and
    * a thing's own `amounts { }`. What stands after a number and is not read is an error then, in every
-   * group of settings. Off by default; for `.holo` text only.
+   * group of settings. Off by default; for `.holo` text only. Give it `@holoscript/meaning/amounts`: the
+   * parser does not load the table of units itself, so whoever leaves this off does not carry it.
    */
-  readAmounts?: boolean;
+  readAmounts?: AmountReader;
 }
 
 /**

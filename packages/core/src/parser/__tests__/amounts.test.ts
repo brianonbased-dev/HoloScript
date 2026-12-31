@@ -3,6 +3,7 @@
  * it came from; and what stands after a number and would be lost. Off, nothing here is read.
  */
 import { describe, expect, it } from 'vitest';
+import * as amounts from '@holoscript/meaning/amounts';
 import { HoloCompositionParser, parseHolo } from '../HoloCompositionParser';
 import { generateHoloSource } from '../HoloCompositionGenerator';
 import { fillTemplates } from '../../compiler/fillTemplates';
@@ -13,7 +14,7 @@ const read = (source: string, options = {}) =>
   new HoloCompositionParser({
     tolerant: true,
     locations: true,
-    readAmounts: true,
+    readAmounts: amounts,
     ...options,
   }).parse(source);
 const scene = (inside: string) => `composition "C" {\n${inside}\n}`;
@@ -193,7 +194,7 @@ describe('a setting that has a unit of its own', () => {
 
   it('refuses a weight below nothing in a template too', () => {
     expect(codes(scene('template "T" { mass: -5 lb }'))).toEqual(['HS1025']);
-    const whole = parseHolo(thing('mass: -5 lb'), { tolerant: true, readAmounts: true });
+    const whole = parseHolo(thing('mass: -5 lb'), { tolerant: true, readAmounts: amounts });
     expect(whole.errors!.map(({ code }) => code)).toEqual(['HS1014']);
   });
 
@@ -414,10 +415,10 @@ describe('what stands after a number', () => {
 
 describe('off', () => {
   it('reads as it always did', () => {
-    const off = (source: string) => told(source, { readAmounts: false });
+    const off = (source: string) => told(source, { readAmounts: undefined });
     expect(off(thing('mass: 5 lb'))[0].message).toBe('"5 lb" is not a number: "lb" would be lost');
     expect(off(thing('mass: 5 loop'))).toEqual([]);
-    const { ast } = read(thing('amounts { a: 5 }'), { readAmounts: false });
+    const { ast } = read(thing('amounts { a: 5 }'), { readAmounts: undefined });
     expect(ast!.objects[0].properties).toEqual([
       { type: 'ObjectProperty', key: 'amounts', value: { a: 5 } },
     ]);
