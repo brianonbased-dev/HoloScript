@@ -127,6 +127,9 @@ const ALIAS: Record<string, GeometryPrimitiveKind> = {
   donut: 'torus',
 };
 
+/** Every name this registry knows. Any other is given a box. */
+export const REGISTERED_SHAPES: readonly string[] = [...Object.keys(DRAWN), ...Object.keys(ALIAS)];
+
 /**
  * Resolve a HoloScript `mesh:` name (or template mesh) to a canonical primitive.
  * Unknown names fall back to `box` — the safe universal placeholder.

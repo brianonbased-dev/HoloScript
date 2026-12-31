@@ -8,6 +8,7 @@ import { numberBehind } from '../parser/lostAfterNumber';
 import { checkPipeline, isDataPipeline } from './PipelineCheck';
 import { checkLikeness, LIKENESS_CODE, type ConsentRules } from './LikenessCheck';
 import { WAY_CODE, checkWays } from './WayCheck';
+import { UNKNOWN_SHAPE_CODE, checkShapes } from './ShapeCheck';
 import { VAULT_CODE, checkVaults } from './VaultCheck';
 import { BORROW_CODE, checkBorrows } from './BorrowCheck';
 import { REVOKE_CODE, checkRevokes } from './RevokeCheck';
@@ -472,6 +473,13 @@ function validateHsplus(
       ...reconciled.warnings,
       ...reconciled.unknown,
       ...impossibleValueDiagnostics(parserSource, result.ast, 'warning'),
+      // The `.holo` parser says this itself.
+      ...checkShapes(result.ast, parserSource).map(({ hint, ...finding }) => ({
+        severity: 'warning' as const,
+        code: UNKNOWN_SHAPE_CODE,
+        ...finding,
+        suggestion: hint,
+      })),
     ];
     if (agentBrainLocationMap) {
       const locationMap = agentBrainLocationMap;
