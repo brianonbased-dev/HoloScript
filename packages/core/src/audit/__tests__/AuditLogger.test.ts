@@ -540,7 +540,8 @@ describe('ComplianceReporter', () => {
   let reporter: ComplianceReporter;
   const dateRange = {
     start: new Date('2026-01-01'),
-    end: new Date(Date.now() + 24 * 60 * 60 * 1000), // the events are of now
+    // The events below are logged now, so the range ends after now, whatever the day is.
+    end: new Date(Date.now() + 24 * 60 * 60 * 1000),
   };
 
   beforeEach(() => {
