@@ -39,7 +39,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { KEPT_KEY, browserStore, forgetKept, isSceneData, keep, openKept, peekKept, settled, type Workspace } from './keepWorkspace';
 import { chooseControl, controlChoices } from './controls';
 import { record, type NewChange } from './helpers';
-import { afterwards, planFor, type Last, type Offer } from './askFirst';
+import { afterwards, planFor, unasked, type Last, type Offer } from './askFirst';
 import { useHelpers } from './useHelpers';
 import { plainLine } from './whatChanged';
 import { thingsIn } from './whichOne';
@@ -373,7 +373,12 @@ export function useBuild() {
         const body = (await res.json().catch(() => ({}))) as { code?: unknown; scene?: unknown; missing?: unknown; message?: unknown };
         if (ticket !== latest.current) return;
         const outcome = changeOutcomeOf(res.ok, res.status, body, had.code, had.scene);
-        if (outcome.scene === had.scene) show(outcome);
+        // What the scene asks about first is not changed until it is answered, by the AI either.
+        const question = outcome.scene === had.scene ? null : unasked(plan, outcome);
+        if (question) {
+          show({ status: 'built', message: question.say, code: had.code, scene: had.scene });
+          setOffers(question.offers);
+        } else if (outcome.scene === had.scene) show(outcome);
         else {
           showMade(outcome, { who: 'You', what: `Changed: ${words}` });
           const { fresh, say } = afterwards(plan, outcome);

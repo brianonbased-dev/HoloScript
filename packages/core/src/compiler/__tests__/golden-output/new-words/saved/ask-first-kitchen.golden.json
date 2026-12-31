@@ -1,0 +1,303 @@
+{
+  "scene": "ask-first-kitchen",
+  "words": [
+    "ask_first"
+  ],
+  "read": {
+    "mistakes": [],
+    "warnings": []
+  },
+  "checked": {
+    "passes": true,
+    "mistakes": [],
+    "warnings": []
+  },
+  "written": {
+    "type": "Composition",
+    "name": "Kitchen",
+    "templates": [],
+    "objects": [
+      {
+        "type": "Object",
+        "name": "Cup",
+        "properties": [
+          {
+            "type": "ObjectProperty",
+            "key": "geometry",
+            "value": "cylinder"
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "color",
+            "value": "white"
+          }
+        ],
+        "traits": [],
+        "directives": []
+      },
+      {
+        "type": "Object",
+        "name": "Vase",
+        "properties": [
+          {
+            "type": "ObjectProperty",
+            "key": "geometry",
+            "value": "cylinder"
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "color",
+            "value": "blue"
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "ask_first",
+            "value": "any"
+          }
+        ],
+        "traits": [],
+        "directives": []
+      },
+      {
+        "type": "Object",
+        "name": "Jug",
+        "properties": [
+          {
+            "type": "ObjectProperty",
+            "key": "geometry",
+            "value": "cylinder"
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "color",
+            "value": "green"
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "ask_first",
+            "value": [
+              "contents",
+              "size"
+            ]
+          }
+        ],
+        "traits": [],
+        "directives": []
+      }
+    ],
+    "spatialGroups": [],
+    "lights": [],
+    "imports": [],
+    "timelines": [],
+    "audio": [],
+    "zones": [],
+    "transitions": [],
+    "conditionals": [],
+    "iterators": [],
+    "npcs": [],
+    "quests": [],
+    "abilities": [],
+    "dialogues": [],
+    "stateMachines": [],
+    "achievements": [],
+    "talentTrees": [],
+    "shapes": [],
+    "spawnGroups": [],
+    "waypointSets": [],
+    "constraints": [],
+    "terrains": [],
+    "domainBlocks": [],
+    "norms": [],
+    "metanorms": [],
+    "spawnPoints": [],
+    "triggers": [],
+    "lootTables": [],
+    "worldChunks": [],
+    "worldLayers": [],
+    "dungeonInstances": [],
+    "worldShards": [],
+    "movementPaths": [],
+    "reactionTriggers": [],
+    "policyPacks": [],
+    "askFirst": [
+      "remove"
+    ],
+    "askFirstAt": {}
+  },
+  "drawn": {
+    "type": "group",
+    "props": {},
+    "id": "Kitchen",
+    "children": [
+      {
+        "type": "ambientLight",
+        "props": {
+          "intensity": 0.4,
+          "color": "#ffffff"
+        },
+        "children": [],
+        "traits": {},
+        "directives": []
+      },
+      {
+        "type": "directionalLight",
+        "props": {
+          "intensity": 1,
+          "position": [
+            5,
+            10,
+            5
+          ],
+          "castShadow": true,
+          "shadow-mapSize": [
+            2048,
+            2048
+          ],
+          "color": "#ffffff"
+        },
+        "children": [],
+        "traits": {},
+        "directives": []
+      },
+      {
+        "type": "mesh",
+        "props": {
+          "color": "white",
+          "hsType": "cylinder",
+          "args": [
+            0.5,
+            0.5,
+            1,
+            32
+          ]
+        },
+        "id": "Cup",
+        "children": [],
+        "traits": {},
+        "directives": [],
+        "askFirst": [
+          "contents",
+          "remove"
+        ]
+      },
+      {
+        "type": "mesh",
+        "props": {
+          "color": "blue",
+          "hsType": "cylinder",
+          "args": [
+            0.5,
+            0.5,
+            1,
+            32
+          ]
+        },
+        "id": "Vase",
+        "children": [],
+        "traits": {},
+        "directives": [],
+        "askFirst": [
+          "look",
+          "size",
+          "place",
+          "contents",
+          "remove"
+        ]
+      },
+      {
+        "type": "mesh",
+        "props": {
+          "color": "green",
+          "hsType": "cylinder",
+          "args": [
+            0.5,
+            0.5,
+            1,
+            32
+          ]
+        },
+        "id": "Jug",
+        "children": [],
+        "traits": {},
+        "directives": [],
+        "askFirst": [
+          "size",
+          "contents",
+          "remove"
+        ]
+      }
+    ],
+    "traits": {},
+    "directives": []
+  },
+  "exports": {
+    "unity": {
+      "becomes": "the same with and without the word",
+      "warnings": [
+        "Ask first is lost: Vase, Jug, and the whole scene"
+      ]
+    },
+    "godot": {
+      "becomes": "the same with and without the word",
+      "warnings": [
+        "Ask first is lost: Vase, Jug, and the whole scene"
+      ]
+    },
+    "usd": {
+      "becomes": "the same with and without the word",
+      "warnings": [
+        "Ask first is lost: Vase, Jug, and the whole scene"
+      ]
+    },
+    "usdz": {
+      "becomes": "the same with and without the word",
+      "warnings": [
+        "Ask first is lost: Vase, Jug, and the whole scene"
+      ]
+    },
+    "urdf": {
+      "becomes": "the same with and without the word",
+      "warnings": [
+        "Ask first is lost: Vase, Jug, and the whole scene"
+      ]
+    },
+    "sdf": {
+      "becomes": "the same with and without the word",
+      "warnings": [
+        "Ask first is lost: Vase, Jug, and the whole scene"
+      ]
+    },
+    "mjcf": {
+      "becomes": "the same with and without the word",
+      "warnings": [
+        "Ask first is lost: Vase, Jug, and the whole scene"
+      ]
+    },
+    "webgpu": {
+      "becomes": "different with the word",
+      "warnings": [
+        "Ask first is lost: Vase, Jug, and the whole scene"
+      ],
+      "onlyWithTheWord": [
+        "holoGraphObjects.push({ id: \"Vase\", name: \"Vase\", geometry: \"cylinder\", traits:  ... (413 characters, sha256 67ba08e9a2f9907f)",
+        "holoGraphObjects.push({ id: \"Jug\", name: \"Jug\", geometry: \"cylinder\", traits: [] ... (424 characters, sha256 0394e8f14c46975f)"
+      ],
+      "onlyWithoutIt": [
+        "holoGraphObjects.push({ id: \"Vase\", name: \"Vase\", geometry: \"cylinder\", traits:  ... (395 characters, sha256 206f1e29c79bd58b)",
+        "holoGraphObjects.push({ id: \"Jug\", name: \"Jug\", geometry: \"cylinder\", traits: [] ... (392 characters, sha256 3831438b9eda9ace)"
+      ]
+    },
+    "visionos": {
+      "becomes": "the same with and without the word",
+      "warnings": [
+        "Ask first is lost: Vase, Jug, and the whole scene"
+      ]
+    },
+    "openxr": {
+      "becomes": "the same with and without the word",
+      "warnings": [
+        "Ask first is lost: Vase, Jug, and the whole scene"
+      ]
+    }
+  }
+}

@@ -63,6 +63,7 @@ interface Scene {
 /** Every scene there is. One that is in the folder and not here fails, and so does the other way round. */
 const ALL: Record<string, Scene> = {
   'air-dryer': { words: ['@wind'], exports: true },
+  'ask-first-kitchen': { words: ['ask_first'], exports: true },
   'change-a-part-lamps': { words: ['object "Flame"'], exports: true },
   'cut-jar': { words: ['cut'], exports: true },
   'heat-breakfast': { words: ['temperature', 'stays_at', 'clock'], exports: true },

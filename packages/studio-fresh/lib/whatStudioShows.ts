@@ -124,6 +124,7 @@ const OWN_MATERIAL = new Set([
 ]);
 
 type Place = 'own_material' | 'repeat' | 'cut' | 'root' | 'portal' | 'object' | 'text' | 'group' | 'light' | 'material' | 'environment' | 'camera' | 'fog';
+const ASKS_FIRST = new Set<Place>(['root', 'object', 'text', 'group', 'light']);
 /** The settings each kind of block may hold. */
 const SETTINGS: ReadonlyMap<Place, ReadonlySet<string>> = new Map<Place, ReadonlySet<string>>([
   ['root', new Set<string>()],
@@ -325,6 +326,8 @@ export function notShown(code: string, goes = false): string[] {
       if (!isLamp(word)) missing(word || key, 'the kind');
       return;
     }
+    // What is asked about before it is changed (askFirst.ts): the page does as it says, and there is nothing to see.
+    if (key === 'ask_first' && ASKS_FIRST.has(place)) return;
     if (NOTES.has(key) || (key === 'start_way' && place === 'root')) return;
     if (!SETTINGS.get(place)?.has(key)) {
       missing(key, 'the setting');
@@ -632,6 +635,7 @@ export function studioGuide(): string {
     '  animation "open" { property: "rotation.y" from: 0 to: 90 duration: 1 }',
     '- wheels that turn each other: geometry: "gear" teeth: 60 height: 0.002 drives: "Next wheel". Their speeds come from their teeth. What is written inside a wheel turns with it. A pendulum or a hammer has to let them go, so leave drives out unless you are shown a clock.',
     '- visible: false to hide a thing until something shows it',
+    '- only if asked, what people are asked about before it is changed: ask_first: ["look", "size", "place"] on an object, or once in the scene for all of it, with any of those, or ask_first: "any". Removing things, and what is in or on them, is always asked about then',
     '- a door people walk through to another world: portal "ToForest" { position: [2, 1.2, -3] rotation: [0, 0, 0] destination: "Forest" label: "To the forest" }',
     '  The world behind it is a second composition "Forest" { ... } after the end of this one, with its own ground, sky and things, and a portal back whose destination is the name of the first composition. A door is 2.4 high, so on the ground its position is 1.2 up. People come out on its +z side. Only make another world when asked for one.',
     '- what a thing does when clicked or pointed at, inside that object:',

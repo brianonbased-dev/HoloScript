@@ -1,19 +1,62 @@
 # Look first, ask last
 
-**Ruling, 2026-12-31. This is to be a word of the language, not only something Studio does.** Joseph's words: ""ask first" and "first visit" should be apart of the language in every litteral form including studio and ai features if its in the language it ccan be used in many places". So the line below, "no change to the language", is how it stands today and not where it is going.
+**Ruling, 2026-12-31. This is to be a word of the language, not only something Studio does.** Joseph's words: ""ask first" and "first visit" should be apart of the language in every litteral form including studio and ai features if its in the language it ccan be used in many places".
+
+Status of the word: built on a draft branch, 2026-12-31. Not cleared by a reviewer who is not Claude.
+
+## The word: `ask_first`
+
+```holo
+composition "Kitchen" {
+  ask_first: ["remove"]
+  object "Cup" { geometry: "cylinder" }
+  object "Vase" {
+    geometry: "cylinder"
+    ask_first: "any"
+  }
+}
+```
+
+A change to a thing is one of these kinds: `look` (colour, material, glow), `size`, `place` (where it is and how it stands or moves), `contents` (what is in or on it), `remove`, or anything else.
+
+- `ask_first` names the kinds that get a question before anything is changed. `"any"` means every kind.
+- What may lose something is always asked about: `contents`, `remove`, and any kind nobody named.
+- It only ever adds. A thing adds to what the scene says, a part to what it is a part of, a thing in a group to what the group says, and a thing made from a template to what the template says. Said twice, both hold. Nothing takes a question away.
+- A kind there is none of is refused by the checker (`HS1020`), by name. If it is not checked and used anyway, that thing asks about every change.
+- The scene Studio draws from carries each thing's full list. An export that cannot keep the word says "Ask first is lost: ..." with the names.
+- Nothing is sent anywhere and no AI decides.
+
+`packages/core/src/compiler/SceneAskFirst.ts` holds the one answer to "does this change need a question first?", for any program to use.
+
+**In Studio.** In a scene that says the word, a change of a kind that asks gets a question however clear the request is, and nothing is sent to the house AI until it is answered. If the AI's answer also changes something that asks first, or takes the word out, that is held back and asked about too.
 
 ## The golden pair
 
-Golden first: the pair came before any code, and another AI family has agreed to it.
+- The program is `packages/core/src/compiler/__tests__/golden-output/new-words/scenes/ask-first-kitchen.holo`, and what it becomes is saved beside it.
+- **Agreed by Gemini (Google), 2026-12-31**, before any of it was built, in a review of commit f3aca5c2. The agreed answer:
 
-- The new word: `ask_first`. A scene, or one thing in it, says which changes need a question before anything is changed. Whoever makes the change keeps to it: Studio, the house AI, an agent, a tool, a running program.
-- The small program: `packages/core/src/compiler/__tests__/golden-output/new-words/proposed/ask-first-kitchen.holo`
-- Its right answer: `ask-first-kitchen.answer.md` beside it. **Agreed by Gemini (Google), 2026-12-31.** Not built yet.
+| Thing | look | size | place | contents | remove |
+| --- | --- | --- | --- | --- | --- |
+| Cup | no | no | no | yes | yes |
+| Vase | yes | yes | yes | yes | yes |
+| Jug | no | yes | no | yes | yes |
+
+- **One line of the agreed answer was wrong.** It said that asking about every `contents` and `remove` change, in a scene without the word, "is what Studio does today". It is not: Studio takes away the kettle without a question when it is clear which kettle is meant, and a test has held it to that since 2026-12-25 ("look first, ask last"). So a scene that never says `ask_first` is left as it was in Studio. A scene that says it gets the table. Whether Studio should ask in every scene is Joseph's to say.
 - Not in the pair: working out which thing somebody means. That stays in Studio until it has a pair of its own.
 
-## As it is today
+## What Remains After This Plan
 
-Status: private trial, 2026-12-25. Studio only, no change to the language. Not reviewed.
+- Reading the kind of a change from plain words is Studio's (`lib/kindOfChange.ts`), in English, by a list of words. It errs towards asking: "make the red jug bigger" is taken for a look as well as a size.
+- "Put the cup on the table" counts as moving the cup. That it also changes what is on the table is not asked about.
+- Only Studio keeps to the word. Other tools and agents that change a scene's text can ask the same function, and none of them does yet. A running program that changes a thing does not ask either.
+- Studio does not say that a kind is mistyped; it asks about everything on that thing.
+- The house AI is a stand-in in every test. The real one was not tried.
+- A door (`portal`) cannot say the word. Studio says so.
+- `.hsplus` scenes carry the word and are checked. The export warning is for `.holo`.
+
+## How Studio works out which thing
+
+Status: private trial, 2026-12-25. Studio only. Not reviewed.
 
 When somebody says what to change, Studio works out which thing they mean before the house AI is asked. It stops at the first of these that settles it.
 
