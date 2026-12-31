@@ -39,8 +39,14 @@ const FILES: Record<string, string> = {
     '        return rate(self.country)',
   ].join('\n'),
   'src/shop/late.py': 'from . import tax\n\nREADY = tax.started()\n',
+  'src/shop/report.py':
+    'from .cart import Base\n\ndef report(cart: Base):\n    return cart.total()\n',
   'src/shop/reader.py': [
+    'from .tax import lookup',
+    '',
     'class Reader:',
+    '    def __init__(self):',
+    '        self.at = 0',
     '    def get(self):',
     '        return 1',
     '    def total(self):',
@@ -59,17 +65,20 @@ const FILES: Record<string, string> = {
     '    return Cart("nl")',
   ].join('\n'),
   'tests/test_total.py': 'def test_total(cart):\n    assert cart.total() == 1\n',
-  'tests/test_late.py': 'from shop.late import READY\n\ndef test_late():\n    assert READY\n',
+  'tests/test_late.py': 'import shop.late\n\ndef test_late():\n    assert True\n',
+  'tests/test_check.py': [
+    'from shop.reader import check',
+    '',
+    'def test_check(data):',
+    '    assert check(data.get(1)) is None',
+  ].join('\n'),
   'tests/test_reader.py': [
-    'from shop.reader import Reader, check',
+    'from shop.reader import Reader',
     '',
-    'def test_check():',
-    '    assert check(1) is None',
-    '',
-    'def test_dict():',
-    '    assert {}.get(1) is None',
+    'def test_reader():',
     '    reader = Reader()',
     '    assert reader.total() == 2',
+    '    assert reader.get() == 1',
   ].join('\n'),
 };
 
@@ -130,8 +139,10 @@ it('finds what runs when an object is made, and when a file loads', async () => 
 });
 
 it('does not take a word for a use', async () => {
-  // A parameter named lookup, a type check, a dict's get: none of these runs the function.
-  expect(tests(await ask('lookup'))).not.toContain('test_reader.py');
+  // test_check.py has a parameter named lookup, a type check and a dict's get: none runs these.
+  expect(tests(await ask('lookup'))).not.toContain('test_check.py');
+  for (const name of ['__init__', 'get'])
+    expect(tests(await ask(name, { symbolOwner: 'Reader' }))).toEqual(['test_reader.py']);
   expect(tests(await ask('total', { symbolOwner: 'Reader' }))).toEqual(['test_reader.py']);
   expect(tests(await ask('total', { symbolOwner: 'Base' }))).toEqual(['test_total.py']);
 });
@@ -153,4 +164,12 @@ it('says when it means several, shows no more than asked, and never calls silenc
     hint: expect.stringContaining('not proof'),
   });
   expect((await ask('nowhere')).hint).toContain('defines nothing by that name');
+});
+
+it('follows Python imports from a changed file too', async () => {
+  const reply = (await handleCodebaseTool('holo_impact_analysis', {
+    changedFiles: ['src/shop/tax.py'],
+  })) as { impactByCommunity: Record<string, string[]> };
+  const files = Object.values(reply.impactByCommunity).flat();
+  expect(files).toEqual(expect.arrayContaining(['src/shop/cart.py', 'tests/conftest.py']));
 });
