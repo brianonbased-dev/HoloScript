@@ -3,7 +3,7 @@
  * renderer with a stand-in for the graphics card and hands its things the events three.js would.
  * That a real pointer or finger lands on the thing is checked in a browser, not here.
  */
-import { afterEach, describe, it, expect, vi } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { createElement } from 'react';
 import { act, createRoot, extend, type RootState } from '@react-three/fiber';
 import * as THREE from 'three';
@@ -13,6 +13,7 @@ import { joinScene, parseHolo, SceneIRCompiler, toPlainSceneIR } from '@holoscri
 import type { R3FNode } from '@holoscript/core';
 import { HoloSceneIRRenderer } from '../components/HoloSceneIRRenderer';
 import { MeshNode } from '../components/MeshNode';
+import { DrawnTogether } from '../utils/drawnTogether';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 extend(THREE as never);
@@ -317,5 +318,69 @@ export function below(level: i32): bool { return level < 3 }
       heard.push(await alarms(page));
     }
     expect(heard).toEqual([1, 1, 1, 1, 1, 2]);
+  });
+});
+
+describe('what a scene rehearses', () => {
+  // The test's copy of three.js is not the renderer's, so what moves as one piece cannot be joined here.
+  beforeEach(() => void vi.spyOn(DrawnTogether.prototype, 'gather').mockImplementation(() => {}));
+  afterEach(() => void vi.restoreAllMocks());
+  const clock = (inside: string) => `import { ask, noticed } from "./clock.hsplus"
+composition "Clock" {
+  sim_contract { invariant "in time" { slow_enough(state.beats, state.turns) } }
+  ${inside}
+  object "Wheel" { geometry: "gear" height: 0.002 teeth: 5 size: 0.04 position: [-0.2, 0, 0] drives: "Pendulum" object "Drum" { geometry: "cylinder" radius: 0.0125 height: 0.03 rotation: [90, 0, 0] position: [0, 0, 0.018] } }
+  object "Weight" { @physics { type: "kinematic" mass: 6 } geometry: "cylinder" radius: 0.03 height: 0.2 position: [-0.2125, -0.3, 0.018] object "Line" { geometry: "cylinder" radius: 0.0008 height: 0.05 position: [0, 0.124, 0] drives: "Drum" } }
+  object "Pendulum" {
+    @pendulum { length: 0.9933 oscillating: bind(state.going) }
+    catches: "Wheel" beats_done: bind(state.beats) beats_remaining: bind(state.left)
+    geometry: "cylinder" radius: 0.0015 position: [-0.2, -0.45, -0.05]
+    on_beat() { ask() }
+  }
+}
+`;
+  it('is refused inside a copy, so a rehearsal cannot start another', async () => {
+    const plus = `// clock.hsplus
+@import { slow_enough } from "./clock.hs"
+composition "Clock" {
+  state { beats: 0 left: 1000 going: true turns: 0 fits: false said: "" }
+  logic {
+    action ask() { state.fits = rehearse("Wheel", "teeth", 6, 20) }
+    action noticed(failed) { state.said = failed }
+  }
+}
+// clock.hs
+export function slow_enough(beats: i32, turns: i32): bool { return beats - turns < 100 }
+`;
+    const { holo, behavior } = joinScene(clock('on_wrong(failed) { noticed(failed) }') + plus, hs) as Extract<ReturnType<typeof joinScene>, { holo: string }>;
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+    const page = await open();
+    await page.show(toPlainSceneIR(new SceneIRCompiler({ behavior }).compileComposition(parseHolo(holo).ast!)) as unknown as R3FNode);
+    for (let i = 0; i < 4; i++) await page.pass(0.6);
+    await vi.waitFor(() => expect(info).toHaveBeenCalledWith(expect.stringContaining('no, "ask" stopped after 0 beats: a rehearsal cannot rehearse')));
+  });
+  const bell = (fits: boolean) => `import { ask } from "./clock.hsplus"${clock('').slice(clock('').indexOf('\n')).replace('on_beat() { ask() }', '')
+    .replace('object "Pendulum"', 'object "Button" { geometry: "sphere" on_click() { ask() } }\n  object "Lamp" { geometry: "cylinder" radius: 1 height: bind(state.lamp) }\n  object "Pendulum"')}// clock.hsplus
+@import { slow_enough } from "./clock.hs"
+composition "Clock" {
+  state { beats: 0 left: 1000 going: true turns: 0 lamp: 1 }
+  logic { action ask() { if (rehearse("Wheel", "teeth", 6, ${fits ? 20 : 40})) { state.lamp = 3 } } }
+}
+// clock.hs
+export function slow_enough(beats: i32, turns: i32): bool { return beats - turns < 30 }
+`;
+  it.each([[true, 3], [false, 1]])('is worked out behind the drawn scene when it is asked, and answered (%s)', async (fits, tall) => {
+    const { holo, behavior } = joinScene(bell(fits), hs) as Extract<ReturnType<typeof joinScene>, { holo: string }>;
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+    const page = await open();
+    await page.show(toPlainSceneIR(new SceneIRCompiler({ behavior }).compileComposition(parseHolo(holo).ast!)) as unknown as R3FNode);
+    await page.pass(1);
+    expect(info).not.toHaveBeenCalled(); // nothing is rehearsed until it is asked for
+    await page.send(['Button', 'onClick']);
+    await vi.waitFor(() => expect(info).toHaveBeenCalledTimes(1));
+    for (let i = 0; i < 6; i++) await page.pass(1);
+    const { geometry } = page.get('Lamp')!;
+    geometry.computeBoundingBox();
+    expect(Math.round(geometry.boundingBox!.max.y - geometry.boundingBox!.min.y)).toBe(tall);
   });
 });

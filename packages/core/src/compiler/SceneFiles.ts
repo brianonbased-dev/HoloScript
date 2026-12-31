@@ -13,7 +13,8 @@
 import { parseHolo } from '../parser/HoloCompositionParser';
 import { HoloScriptPlusParser } from '../parser/HoloScriptPlusParser';
 import type { HoloAction, HoloComposition, HoloStatement } from '../parser/HoloCompositionTypes';
-import { FOLLOWS, IN_TRAITS, type SceneBehavior, type SceneStateValue, type SceneWatch } from './SceneState';
+import { copyWith, numberIn } from './SceneCopies';
+import { FOLLOWS, IN_TRAITS, rehearsed, type SceneBehavior, type SceneStateValue, type SceneWatch } from './SceneState';
 
 /** The `.hs` reader (@holoscript/wasm/node), handed in so that core does not load it. */
 export interface HsReader {
@@ -27,6 +28,8 @@ const NAMED = /^\/\/ *(?:\.\/)?([\w-]+\.(?:hsplus|hs))\b/gm;
 const FROM_PLUS = /import\s*\{[^{}]*\}\s*from\s*["'][^"'\n]*\.hsplus["']/g;
 /** The sums an action can do itself (engine's DeterministicHsplusActionRuntime.ts). */
 const SUMS = new Map([['min', 2], ['max', 2], ['floor', 1], ['abs', 1], ['sqrt', 1], ['sin', 1], ['cos', 1], ['acos', 1]]);
+/** The most changed copies of a scene that are got ready. */
+const MOST_COPIES = 20;
 /** How the machine keeps what a rule was given: each rule begins by doing so. */
 const KEEP = 0xcb;
 
@@ -60,18 +63,18 @@ function saidIn(tree: unknown): Said {
 /** The line a word first stands on, notes and quoted text aside. */
 function lineOf(text: string, word: string): number {
   const plain = text.replace(/\/\/.*|\/\*[\s\S]*?\*\/|"[^"\n]*"/g, (all) => all.replace(/[^\n]/g, ' '));
-  const at = plain.search(new RegExp(`\\b${word.replace(/\W/g, '\\$&')}\\b`));
+  const at = plain.search(new RegExp(`\\b${word.replace(/\W/g, '\\$&')}${/\w$/.test(word) ? '\\b' : ''}`));
   return plain.slice(0, Math.max(at, 0)).split('\n').length;
 }
 
 /**
  * What the scene's `sim_contract { invariant "name" { … } }` says must stay so, and what its
  * `on_wrong(failed) { noticed(failed) }` does when one stops being so. Null when there is no
- * `on_wrong`: with nobody to tell, nothing is watched.
+ * `on_wrong` and nothing is rehearsed: with nobody to tell, nothing is watched.
  */
-function readWatch(scene: HoloComposition, holo: string, action: (name: string) => HoloAction): SceneWatch | null {
+function readWatch(scene: HoloComposition, holo: string, rehearses: boolean, action: (name: string) => HoloAction): SceneWatch | null {
   const [handler, second] = (scene.eventHandlers ?? []).filter(({ event }) => event === 'on_wrong');
-  if (!handler) return null;
+  if (!handler) return rehearses ? { must: readMust(scene, holo) } : null;
   const wrong = (word: string, message: string) => new Wrong('the scene', lineOf(holo, word), message);
   if (second) throw new Wrong('the scene', second.loc?.start.line ?? 0, 'a scene has one on_wrong');
   const [only, more] = handler.body;
@@ -82,10 +85,15 @@ function readWatch(scene: HoloComposition, holo: string, action: (name: string) 
     throw wrong('on_wrong', 'on_wrong does one action, and can tell it what failed: on_wrong(failed) { noticed(failed) }');
   const { name: does, parameters } = action(call.callee.name);
   if (parameters.length !== given.length) throw wrong('on_wrong', `"${does}" is told ${parameters.length ? 'something' : 'nothing'}, and on_wrong tells it ${given.length ? 'what failed' : 'nothing'}`);
-  const invariants = scene.contract?.invariants ?? [];
-  if (!invariants.length) throw wrong('on_wrong', 'on_wrong needs something that must stay true: sim_contract { invariant "name" { … } }');
+  const must = readMust(scene, holo);
+  if (!must.length) throw wrong('on_wrong', 'on_wrong needs something that must stay true: sim_contract { invariant "name" { … } }');
+  return { must, does, ...(given.length ? { told: parameters[0].name } : {}) };
+}
+
+/** Each `invariant`, and the question that says whether it holds. */
+function readMust(scene: HoloComposition, holo: string): SceneWatch['must'] {
   const names = new Set<string>();
-  const must = invariants.map(({ name, expr }, i) => {
+  return (scene.contract?.invariants ?? []).map(({ name, expr }, i) => {
     const at = holo.slice(0, Math.max(holo.indexOf(`"${name}"`), 0)).split('\n').length;
     if (names.has(name)) throw new Wrong('the scene', at, `two things that must stay true are called "${name}"`);
     names.add(name);
@@ -99,7 +107,6 @@ function readWatch(scene: HoloComposition, holo: string, action: (name: string) 
     if (odd) throw new Wrong('the scene', at, `"${name}" must be yes or no, from the state, numbers and rules: struck_right(state.blows)`);
     return { name, ask };
   });
-  return { must, does, ...(given.length ? { told: parameters[0].name } : {}) };
 }
 
 export function joinScene(text: string, hs: HsReader): JoinedScene | null {
@@ -158,7 +165,8 @@ export function joinScene(text: string, hs: HsReader): JoinedScene | null {
       }
       behavior.steps.push(steps);
     }
-    const takes = new Map([...SUMS, ...Object.entries(behavior.rules).map(([name, rule]) => [name, rule.takes] as const)]);
+    if ('rehearse' in behavior.rules) throw new Wrong(plus.name, lineOf(plus.text, 'rehearse'), '"rehearse" is a word of the language, so a rule needs another name');
+    const takes = new Map([...SUMS, ['rehearse', 4] as const, ...Object.entries(behavior.rules).map(([name, rule]) => [name, rule.takes] as const)]);
 
     const said = saidIn(ast.logic);
     for (const word of said.words) known(word, plus.name, plus.text, state, 'state');
@@ -177,8 +185,24 @@ export function joinScene(text: string, hs: HsReader): JoinedScene | null {
       });
     const rule = (_key: string, v: any) => {
       if (_key === 'loc') return undefined;
-      return v?.type === 'CallExpression' && v.callee.name in behavior.rules ? { ...v, callee: { type: 'MemberExpression', object: { type: 'Identifier', name: 'rules' }, property: v.callee.name, computed: false } } : v;
+      return v?.type === 'CallExpression' && (v.callee.name === 'rehearse' || v.callee.name in behavior.rules) ? { ...v, callee: { type: 'MemberExpression', object: { type: 'Identifier', name: 'rules' }, property: v.callee.name, computed: false } } : v;
     };
+    /** The changes the scene rehearses. Each is written out in full, so that its copy is got ready here and nothing else can be tried. */
+    const changes = new Map<string, [part: string, property: string, value: number]>();
+    const noteChanges = (body: HoloStatement[], at: string, asking: string) =>
+      JSON.stringify(body, (_key, v) => {
+        if (v?.type !== 'CallExpression' || v.callee.name !== 'rehearse') return v;
+        const wrong = (message: string) => new Wrong(at, lineOf(asking, 'rehearse'), message);
+        if (at === 'the scene') throw wrong('what must stay true cannot rehearse');
+        const [part, property, size] = v.arguments;
+        const value = size.type === 'UnaryExpression' && size.operator === '-' ? -size.argument.value : size.value;
+        if (typeof part.value !== 'string' || typeof property.value !== 'string' || typeof value !== 'number' || !Number.isFinite(value))
+          throw wrong('rehearse needs a part, one of its settings and a number, written out: rehearse("Wheel", "teeth", 20, 60)');
+        if (!numberIn(holo, part.value, property.value)) throw wrong(`rehearse needs one part called "${part.value}" with a number for "${property.value}"`);
+        changes.set(rehearsed(part.value, property.value, value), [part.value, property.value, value]);
+        if (changes.size > MOST_COPIES) throw wrong(`a scene can rehearse ${MOST_COPIES} changes`);
+        return v;
+      });
     const done = parseHolo('composition "" { logic { action a() { return { allowed: true, outcome: "done" } } } }').ast!.logic!.actions[0].body;
     const ready = (action: HoloAction, at: string, asking: string): HoloAction => {
       const body = whole(action.body);
@@ -186,16 +210,18 @@ export function joinScene(text: string, hs: HsReader): JoinedScene | null {
         known(name, at, asking, takes, 'rule');
         if (takes.get(name) !== gives) throw new Wrong(at, lineOf(asking, `${name}(`), `"${name}" takes ${takes.get(name)}, and is given ${gives}`);
       }
+      noteChanges(body, at, asking);
       return JSON.parse(JSON.stringify({ ...action, body: [...body, ...done] }, rule)) as HoloAction;
     };
     for (const action of actions.values()) behavior.actions.push(ready(action, plus.name, plus.text));
 
     for (const { imported } of from[0].specifiers) known(imported, 'the scene', holo, actions, 'action');
     const usable = new Set(from[0].specifiers.map(({ imported }) => imported));
-    const watch = readWatch(scene.ast, holo, (name) => {
+    const watch = readWatch(scene.ast, holo, changes.size > 0, (name) => {
       known(name, 'the scene', holo, usable, 'action');
       return actions.get(name)!;
     });
+    if (changes.size && !watch?.must.length) throw new Wrong(plus.name, lineOf(plus.text, 'rehearse'), 'rehearse needs something that must stay true: sim_contract { invariant "name" { … } }');
     if (watch) {
       for (const { ask } of watch.must) for (const word of saidIn(ask).words) if (word !== 'holds') known(word, 'the scene', holo, state, 'state');
       behavior.watch = { ...watch, must: watch.must.map(({ name, ask }) => ({ name, ask: ready(ask, 'the scene', holo) })) };
@@ -214,7 +240,9 @@ export function joinScene(text: string, hs: HsReader): JoinedScene | null {
       if (this?.type === 'StateProperty' && key === 'key') known(v, 'the scene', holo, state, 'state');
       return v;
     });
-    return { holo: holo.replace(FROM_PLUS, (all) => all.replace(/[^\n]/g, ' ')), behavior };
+    const plain = holo.replace(FROM_PLUS, (all) => all.replace(/[^\n]/g, ' '));
+    if (changes.size) behavior.copies = Object.fromEntries([...changes].map(([key, change]) => [key, copyWith(plain, behavior, ...change)]));
+    return { holo: plain, behavior };
   } catch (error) {
     if (error instanceof Wrong) return { wrong: error.message, file: error.file, line: error.line };
     throw error;

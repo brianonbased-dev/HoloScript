@@ -62,7 +62,7 @@ const read = (starter = STARTER, feed = FEED) => {
 };
 const after = async (behavior: SceneBehavior, ...names: string[]) => {
   let state = behavior.state;
-  for (const name of names) state = await act(behavior, state, name);
+  for (const name of names) state = await act(behavior, () => state, name);
   return state;
 };
 
@@ -99,7 +99,7 @@ describe('a living jar', () => {
     const { behavior } = read(STARTER.replace('state.hours = 0  look()', 'state.hours = 0  state.tall = 1 / state.hours'));
     const state = await after(behavior, 'passTwoHours');
     const kept = JSON.stringify(state);
-    await expect(act(behavior, state, 'feed')).rejects.toThrow();
+    await expect(act(behavior, () => state, 'feed')).rejects.toThrow();
     expect(JSON.stringify(state)).toBe(kept);
   });
   it('a rule that never ends is stopped', async () => {
