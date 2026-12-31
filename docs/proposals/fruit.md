@@ -1,6 +1,6 @@
 # Fruit: from the molecules out
 
-Status: **the strawberry, dehydration, the glue, browning and the ripening gas are built and not landed; the rest is a plan**, 2026-12-31. Joseph's words: "keep apple but plan fruit", and then: "the problem with fruit is we are not looking at the molecular level and out". It goes on from [decay](./decay.md), whose apple is on main since 2026-12-31.
+Status: **the strawberry, dehydration, the glue, browning, the ripening gas and the strawberry's look are built and not landed; the rest is a plan**, 2026-12-31. Joseph's words: "keep apple but plan fruit", and then: "the problem with fruit is we are not looking at the molecular level and out". It goes on from [decay](./decay.md), whose apple is on main since 2026-12-31.
 
 ## The answer in short
 
@@ -95,6 +95,24 @@ Built on 2026-12-31 with the apple's rules, not one of them changed. The only th
 **One number was tested by something that did not set it.** An open berry at 20 °C in damp air loses 2.1 % in 2.75 days here. 2.5 to 3 % was seen ([as another page has it](https://pmc.ncbi.nlm.nih.gov/articles/PMC8909511/)).
 
 Berries at 25 °C in a tray under film lost half of what an open one does here, which the film may explain. More on drying is under [dehydration](#dehydration-the-first-step-inwards).
+
+### Its look
+
+Its **seeds** come with the word, so whatever is made of `strawberry` has them. Its **shape, leaves and stem** are HoloScript, in
+[a file to take and change](../../examples/fruit/strawberry.holo). Built on 2026-12-31: about 55 lines, and the file has 16 for one strawberry.
+
+| What                 | In life, one variety                                                                                    | Here                                  |
+| -------------------- | ------------------------------------------------------------------------------------------------------- | ------------------------------------- |
+| Seeds on it          | about 150 ([Limvalnera](https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/PP31774))        | 154, on any size                      |
+| A seed               | about 1 mm by 0.75, level with the skin                                                                 | the same, on one as big as in the file |
+| The fruit            | about 33 mm long and 29 wide                                                                            | in the file 33 by 29                  |
+
+**Guessed:** how wide and deep the pits are, the colours, and that there are nine leaves of 11 mm.
+
+A cut side has no seeds. They wrinkle, rot and go under the mould with the skin. Many alike are still drawn in one go.
+
+**Not in it:** the leaves do not dry or go brown, and do not hold to the fruit when it shrinks. A cut side is as red as the skin. No
+strawberry gets darker as it dries. All seeds are alike in colour, and each strawberry has them in the same places. No real phone was tried.
 
 ## What a scene would say
 
@@ -294,7 +312,7 @@ Before any of it: the apple has to be ruled on and landed, as it is. It is not t
 - The insides are thin on numbers. Missing: how much glue, starch and browning stuff each fruit has, how fast each changes, and how warmth speeds each. The one page with an apple's glue sum could not be opened whole here.
 - Softness going straight with the glue is an assumption for the strawberry. For the apple a published sum has it in a straight line with the glue as well; whether a part never goes soft was not looked up.
 - No fruit here has all its numbers. For the strawberry: when it wrinkles, which moulds it gets and how often, how springy it is (a guess), and why one store keeps twice as long as another.
-- A strawberry is drawn as an apple is: a ball or what the scene makes of it. No seeds, no leaves, and grey fur does not stand out from it. For the banana: what it does between 5 and 13 °C. The mandarins were cut and given mould, so how long a whole one keeps is not known.
+- A strawberry is drawn as an apple is: a ball or what the scene makes of it, now with seeds. The shape and the leaves have to be taken from the file. For the banana: what it does between 5 and 13 °C. The mandarins were cut and given mould, so how long a whole one keeps is not known.
 - Four pages with more of them are on sites this session cannot open: two universities, one research store and a preprint site.
 - One fruit is one kind. A Gala and a Granny Smith are both `apple`.
 - One amount for the whole fruit, so its middle and its edge are alike. No pips, juice or peel apart from the flesh.

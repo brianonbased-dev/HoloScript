@@ -1,0 +1,25 @@
+// A strawberry to take and change. Its seeds come with what it is made of, so any shape made of
+// "strawberry" has them. Its shape, its leaves and its stem are here, in metres. Lay it, hang it, grow it.
+composition "Strawberries" {
+  environment { skybox: "studio" temperature: 20 humidity: 60 }
+  camera "perspective" { position: [0, 0.1, 0.15] look_at: [0, 0.015, 0] }
+
+  template "Strawberry" {
+    object "Fruit" {
+      geometry: "hull"
+      blobs: [{ center: [0, 0.17, 0], radius: [0.33, 0.22, 0.33] }, { center: [0, -0.05, 0], radius: [0.2, 0.2, 0.2] }, { center: [0, -0.27, 0], radius: [0.08, 0.14, 0.08] }]
+      scale: [0.038, 0.038, 0.038]
+      material: "strawberry"
+      color: "#b3141c"
+    }
+    repeat 9 {
+      turn: 40
+      object "Leaf" { geometry: "cone" scale: [0.0055, 0.011, 0.0012] position: [0, 0.0158, 0.0052] rotation: [106, 0, 0] material: "plastic" color: "#3f7d2a" roughness: 0.8 }
+    }
+    object "Stem" { geometry: "cylinder" scale: [0.0018, 0.01, 0.0018] position: [0, 0.018, 0] rotation: [8, 0, 6] color: "#5c8f3a" roughness: 0.8 }
+  }
+
+  object "Table" { geometry: "box" scale: [0.6, 0.04, 0.4] position: [0, -0.02, 0] material: "wood" color: "#b08a5e" }
+  object "Lying" using "Strawberry" { position: [-0.03, 0.0135, 0] rotation: [70, 0, 25] }
+  object "Other" using "Strawberry" { position: [0.03, 0.0135, 0.01] rotation: [75, 0, -40] }
+}

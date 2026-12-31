@@ -117,6 +117,12 @@ describe('clicking', () => {
     // three.js draws a material solid until it is made again or told to look again.
     expect(now !== before || now.version > version).toBe(true);
   });
+  it('so do seeds, coming and going', async () => {
+    const page = await open();
+    const of = async (material: string) => (await page.show(read(`object "It" { geometry: "sphere" material: "${material}" }`)), page.get('It')!.material);
+    const seen = [await of('apple'), await of('strawberry'), await of('apple')];
+    expect(new Set(seen).size).toBe(3);
+  });
   it('a new scene starts from the beginning', async () => {
     const page = await open();
     const text = ball('Ball', 'on_click() { this.color = "#2255cc" }');

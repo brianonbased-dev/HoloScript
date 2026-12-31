@@ -3,7 +3,7 @@
  * stair cost a phone as much as one. Each thing stays in the scene as it was, only no longer drawn
  * by itself, so it is clicked, walked on and moved as before. So is a wheel with what is fixed to it.
  */
-import { Group, InstancedMesh, type BufferGeometry, type Material, type Mesh, type Object3D } from 'three';
+import { Group, InstancedMesh, Material, type BufferGeometry, type Mesh, type Object3D } from 'three';
 import { joined, piecesIn } from './onePiece';
 
 /** Things drawn together are all drawn when any is in sight, so no more corners than this in one go. */
@@ -48,7 +48,9 @@ interface Alike {
 /** How a part of one piece looks but for its colour. Null for one with a picture on it, which a joined shape has no place for. */
 function finish(part: Mesh): string | null {
   const pictured = Object.entries(part.material).some(([word, value]) => value?.isTexture && word !== 'envMap');
-  if (pictured || part.userData.left !== undefined || !canShare(part) || !part.geometry.getAttribute('normal')) return null;
+  // Seeds are where they are on the thing, and a joined shape has lost that.
+  const seeded = (part.material as Material).onBeforeCompile !== Material.prototype.onBeforeCompile;
+  if (pictured || seeded || part.userData.left !== undefined || !canShare(part) || !part.geometry.getAttribute('normal')) return null;
   return [part.castShadow, part.receiveShadow, looksText(part.material as Material, 'color')].join();
 }
 
@@ -88,7 +90,8 @@ export class DrawnTogether {
     for (const things of goes) {
       const [first] = things;
       if (things.length < 2) continue;
-      const drawn = new InstancedMesh(first.geometry, (first.material as Material).clone(), things.length);
+      const { onBeforeCompile, customProgramCacheKey } = first.material as Material; // a copy leaves these out
+      const drawn = new InstancedMesh(first.geometry, Object.assign((first.material as Material).clone(), { onBeforeCompile, customProgramCacheKey }), things.length);
       Object.assign(drawn, { castShadow: first.castShadow, receiveShadow: first.receiveShadow, raycast: () => undefined });
       this.group.add(drawn);
       this.all.push({ drawn, things: things.map((thing) => ({ thing, surface: thing.material as Material })) });

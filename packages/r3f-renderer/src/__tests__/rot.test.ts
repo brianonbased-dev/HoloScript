@@ -247,7 +247,7 @@ describe('each cause does its own, and nothing else', () => {
     }
     const wood = thing('It', 'material: "wood"');
     expect(run(new Scene().add(wood), 100).sound(wood)).toBe(1);
-    expect(looks(wood).customProgramCacheKey()).not.toBe('rot');
+    expect(looks(wood).customProgramCacheKey()).not.toMatch(/^rot /);
   });
 });
 
@@ -310,7 +310,7 @@ describe('how it looks', () => {
     const [one, two] = [apple(), apple('Apple 2', '', [1, 0, 0])];
     const root = new Scene().add(one, two);
     run(root, 0.1);
-    expect(looks(one).customProgramCacheKey()).not.toBe('rot');
+    expect(looks(one).customProgramCacheKey()).not.toMatch(/^rot /);
     const together = new DrawnTogether(() => root);
     together.gather();
     expect(together.group.children).toHaveLength(1);
@@ -323,7 +323,7 @@ describe('how it looks', () => {
     const root = new Scene().add(one);
     const heat = run(root, 60);
     heat.stop();
-    expect(looks(one).customProgramCacheKey()).not.toBe('rot');
+    expect(looks(one).customProgramCacheKey()).not.toMatch(/^rot /);
     expect(looks(one).userData.glows).toBeUndefined();
     expect(one.scale.x).toBe(0.08);
     run(root, 60, {}, heat);
@@ -340,7 +340,7 @@ describe('how it looks', () => {
     one.userData.warmth = { ...one.userData.warmth, temperature: 15 };
     run(root, 0.1, { humidity: 100 }, heat);
     expect(heat.sound(one)).toBe(1);
-    expect(looks(one).customProgramCacheKey()).not.toBe('rot');
+    expect(looks(one).customProgramCacheKey()).not.toMatch(/^rot /);
   });
   it('where a scene says neither a warmth nor how damp it is, it stays as it is', () => {
     const one = apple();
