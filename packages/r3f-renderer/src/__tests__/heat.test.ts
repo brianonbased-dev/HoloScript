@@ -46,13 +46,14 @@ describe('the words', () => {
     expect(warmthOf(propsOf(''))).toMatchObject({ temperature: null, stays: false });
   });
   it.each([['skybox: "studio"'], ['skybox: "nowhere"'], ['shadows: true'], ['']])('the air and the clock come through beside: %s', (beside) => {
-    const node = all(compile(`environment { ${beside} temperature: 5 clock: 60 }`)).find(({ type }) => type === 'Environment')!;
-    expect(airOf(node.props)).toEqual({ temperature: 5, clock: 60 });
+    const node = all(compile(`environment { ${beside} temperature: 5 humidity: 30 clock: 60 }`)).find(({ type }) => type === 'Environment')!;
+    expect(airOf(node.props)).toEqual({ temperature: 5, clock: 60, humidity: 30, asked: true });
   });
   it('without them the air is 20 and time is real', () => {
-    expect(airOf()).toEqual({ temperature: 20, clock: 1 });
-    expect(airOf({ temperature: 'hot', clock: NaN })).toEqual({ temperature: 20, clock: 1 });
+    expect(airOf()).toEqual({ temperature: 20, clock: 1, humidity: 50 });
+    expect(airOf({ temperature: 'hot', clock: NaN, humidity: 'wet' })).toEqual({ temperature: 20, clock: 1, humidity: 50 });
     expect(airOf({ clock: -5 }).clock).toBe(0);
+    expect([airOf({ humidity: -5 }).humidity, airOf({ humidity: 180 }).humidity]).toEqual([0, 100]);
   });
   it('nothing is colder than cold can be', () => {
     expect(warmthOf({ temperature: -900 }).temperature).toBe(-273.15);

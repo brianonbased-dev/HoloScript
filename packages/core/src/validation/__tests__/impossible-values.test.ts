@@ -330,6 +330,25 @@ describe('what is only so or not so', () => {
     expect(one.loc).toEqual({ line: 4, column: 3 });
     expect(parseHolo(hot('stays_at: 400')).success).toBe(true);
   });
+  it.each([
+    ['0.5', 'is in percent, so that is almost no damp at all', 'Write humidity: 50 if you mean 50 percent.'],
+    ['120', 'is from 0 to 100', 'Write humidity: 100.'],
+    ['-5', 'is from 0 to 100', 'Write humidity: 0.'],
+  ])('so is humidity: %s of an environment', (value, odd, hint) => {
+    const air = (words: string) =>
+      said(`composition "S" {\n  environment {\n    skybox: "day"\n    ${words}\n  }\n}`);
+    const [one, ...more] = air(`humidity: ${value}`);
+    expect(more).toEqual([]);
+    expect(one.message).toBe(`Property "humidity" has value ${value} but ${odd} (HS1014).`);
+    expect(one.suggestion).toBe(hint);
+    expect(one.loc).toEqual({ line: 4, column: 5 });
+  });
+  it.each(['0', '1', '40', '100'])('and humidity: %s is not', (value) => {
+    expect(said(`composition "S" { environment { humidity: ${value} } }`)).toEqual([]);
+  });
+  it('nor one of a sensor, which may count as it likes', () => {
+    expect(said(hot('humidity: 0.5'))).toEqual([]);
+  });
   it.each(['stays_at: "yes"', 'stays_at: 0', 'stays_at: "true"', 'stays_at: [1]'])(
     'so is %s',
     (words) => {

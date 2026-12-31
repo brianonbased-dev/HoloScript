@@ -1,6 +1,6 @@
 # Heat: things have a temperature, and it changes them
 
-Status: **part 1 is in**, 2026-12-30 (temperature, touching, air, glow: #807, and a flame that keeps its colour: #837). **Melting is in** too, same day (#841): ice, gold and copper. **Boiling and burning are built** and wait for a review and a yes. Decay is not built. Wind and a lid have [a plan of their own](./air.md).
+Status: **part 1 is in**, 2026-12-30 (temperature, touching, air, glow: #807, and a flame that keeps its colour: #837). **Melting is in** too, same day (#841): ice, gold and copper. **Boiling and burning are built** and wait for a review and a yes. Decay is not built. Wind and a lid have [a page of their own](./air.md), and so has [humidity](./humidity.md).
 
 ```holo
 composition "Breakfast" {
@@ -89,15 +89,15 @@ In three parts, each of use alone. The guess was 200 lines for all three; part 1
 | Salt | melts ice below 0 °C | little | slower | faster |
 | Time alone | nothing | nothing | nothing | nothing |
 
-That table says which way each goes, from general knowledge; no rate in it is measured yet. Each cause is to be a number of its own, and a test for each has to change that one alone. `humidity` would be a new word on `environment`, beside `temperature`, so it waits for a yes, as do the others. Until then the air here is still and dry, and the trial says so. Decay also needs real rates for each stuff, and what rots (fruit, leaves) is not in the table. It gets a proposal of its own before anything is built.
+That table says which way each goes, from general knowledge; no rate in it is measured yet. Each cause is to be a number of its own, and a test for each has to change that one alone. [`humidity`](./humidity.md) is built, on `environment`, beside `temperature`; the others are not. Decay also needs real rates for each stuff, and what rots (fruit, leaves) is not in the table. It gets a proposal of its own before anything is built.
 
 Tests take what is expected from the physics: heat is neither made nor lost between two things, ice needs 334 kJ a kilo to melt, and copper is ahead of wood. A build with any of these broken has to fail.
 
 ## What Remains After This Plan
 
 - Butter, wax and chocolate are not in the table: no measured numbers for butter were found that could be trusted, and none were made up. Steel and stone do not melt.
-- What has melted does not freeze again, nor does water. An ice cube in a warm room gets no water or dew from the air, so real ones go faster.
-- Water boils at 100 °C however high up the scene is, and with salt in it or not. Below that it does not dry up: that goes by how damp the air is, and waits for `humidity`. An open pot in real life loses heat that way too, so it takes longer to boil than here. The steam is a look: it warms nothing, and there is as much of it over a simmer as over a hard boil.
+- What has melted does not freeze again, nor does water. Dew warms an ice cube, but the water of it is not added.
+- Water boils at 100 °C however high up the scene is, and with salt in it or not. Below that it dries up, by how damp the air is. The steam is a look: it warms nothing, and there is as much of it over a simmer as over a hard boil.
 - Water does not flow or fill a cup, and molten metal does not run. That is the next step, and a harder one.
 - Whether a log lives or dies hangs on the two guesses above. That one dies and three live was seen with the numbers as they were first set, and no real hearth was measured. A log said to be 400 °C is so all through, and burns on alone.
 - Only by a flame or by light does a side catch before its middle: wood lying on a hot stove warms as a whole, and too slowly. Black wood does not keep heat off, nothing smoulders, and there is no smoke and no ash: what has burned is gone.

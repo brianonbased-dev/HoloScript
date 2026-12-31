@@ -18,7 +18,8 @@ afterEach(async () => {
 
 const read = (body: string): R3FNode =>
   JSON.parse(JSON.stringify(toPlainSceneIR(new SceneIRCompiler({}).compileComposition(parseHolo(`composition "S" {\n${body}\n}`).ast!))));
-const HOT = 'environment { temperature: 80 clock: 600 }';
+/** As damp as leaves melting ice neither dew nor makes it dry: what is looked at here is only that it moves. */
+const HOT = 'environment { temperature: 80 humidity: 1.29 clock: 600 }';
 const ice = (inside = '', at = '[0, 1, 0]') => `${HOT} object "Ice" { geometry: "cube" scale: 0.1 position: ${at} material: "ice" temperature: 0 ${inside} }`;
 const SLIDES = 'animation "go" { property: "position.x" from: 0 to: 2 duration: 1000 easing: "linear" autoplay: true loop: infinite yoyo: true }';
 const SWELLS = 'animation "go" { property: "scale" from: 0.1 to: 0.2 duration: 1000 easing: "linear" autoplay: true loop: infinite yoyo: true }';
