@@ -9,6 +9,7 @@
 
 import { MAPPING_RUNTIME_JS, mappingTerms } from './PipelineMapping';
 import { parsePipeline } from './PipelineParser';
+import { howJs, onError, requestsJs, seconds, sinkJs } from './PipelineRequests';
 import type {
   FieldMapping,
   Pipeline,
@@ -195,8 +196,8 @@ function genMcpRuntime(): string {
     `// MCP requests carry HOLOSCRIPT_API_KEY, so they must not follow a redirect: a 3xx`,
     `// Location could hand the key to another host. 'manual' makes fetch return the`,
     `// redirect instead of following it; we refuse it with a named error.`,
-    `async function mcpFetch(url, init, stageLabel) {`,
-    `  const response = await fetch(url, { ...init, redirect: 'manual' });`,
+    `async function mcpFetch(request, url, init, stageLabel, how) {`,
+    `  const response = await request(url, { ...init, redirect: 'manual' }, how);`,
     `  if (response.type === 'opaqueredirect' || (response.status >= 300 && response.status < 400)) {`,
     `    throw new Error(stageLabel + ' refused: the MCP server at ' + url + ' answered with a '`,
     `      + 'redirect, which is not followed because an MCP request carries HOLOSCRIPT_API_KEY — '`,
@@ -242,7 +243,7 @@ function genSource(source: PipelineSource): string {
   if (source.type === 'rest' || source.type === 'webhook') {
     const method = source.method || 'GET';
     lines.push(
-      `const ${source.name}_response = await fetch(${emitInterpolated(source.endpoint || '')}, {`
+      `const ${source.name}_response = await request(${emitInterpolated(source.endpoint || '')}, {`
     );
     lines.push(`  method: ${JSON.stringify(method)},`);
     if (source.auth) {
@@ -257,6 +258,9 @@ function genSource(source: PipelineSource): string {
       }
     }
     lines.push(`});`);
+    lines.push(
+      `if (!${source.name}_response.ok) throw new Error(${JSON.stringify(`Source ${source.name} failed: `)} + ${source.name}_response.status);`
+    );
     lines.push(`let ${source.name}_data = await ${source.name}_response.json();`);
     lines.push(`if (Array.isArray(${source.name}_data)) records.push(...${source.name}_data);`);
     lines.push(`else records.push(${source.name}_data);`);
@@ -293,7 +297,7 @@ function genSource(source: PipelineSource): string {
     const args = JSON.stringify(source.properties.args || {});
 
     lines.push(...genMcpRequestSetup('source', source.name, source.properties.server));
-    lines.push(`const ${source.name}_response = await mcpFetch(${source.name}_url, {`);
+    lines.push(`const ${source.name}_response = await mcpFetch(request, ${source.name}_url, {`);
     lines.push(`  method: 'POST',`);
     lines.push(`  headers: ${source.name}_headers,`);
     lines.push(`  body: JSON.stringify({`);
@@ -344,7 +348,7 @@ function genSource(source: PipelineSource): string {
       }
     }
     lines.push(
-      `const ${source.name}_resp = await fetch(${emitInterpolated(source.endpoint || '')}, {`
+      `const ${source.name}_resp = await request(${emitInterpolated(source.endpoint || '')}, {`
     );
     lines.push(`  method: ${JSON.stringify(method)},`);
     lines.push(`  headers: ${source.name}_headers,`);
@@ -408,7 +412,9 @@ function genTransform(transform: PipelineTransform): string {
     const args = JSON.stringify(transform.args || {});
 
     lines.push(...genMcpRequestSetup('transform', transform.name, transform.server));
-    lines.push(`const ${transform.name}_response = await mcpFetch(${transform.name}_url, {`);
+    lines.push(
+      `const ${transform.name}_response = await mcpFetch(request, ${transform.name}_url, {`
+    );
     lines.push(`  method: 'POST',`);
     lines.push(`  headers: ${transform.name}_headers,`);
     lines.push(`  body: JSON.stringify({`);
@@ -462,7 +468,7 @@ function genTransform(transform: PipelineTransform): string {
       `  const ${transform.name}_prompt = ${JSON.stringify(prompt)}.replace('{{input}}', ${transform.name}_input);`
     );
     lines.push(
-      `  const ${transform.name}_resp = await fetch(${transform.name}_base + '/chat/completions', {`
+      `  const ${transform.name}_resp = await request(${transform.name}_base + '/chat/completions', {`
     );
     lines.push(`    method: 'POST',`);
     lines.push(
@@ -495,11 +501,11 @@ function genTransform(transform: PipelineTransform): string {
 
     lines.push(`const ${transform.name}_results = [];`);
     lines.push(`for (const r of records) {`);
-    lines.push(`  const ${transform.name}_resp = await fetch(${emitInterpolated(url)}, {`);
+    lines.push(`  const ${transform.name}_resp = await request(${emitInterpolated(url)}, {`);
     lines.push(`    method: ${JSON.stringify(method)},`);
     lines.push(`    headers: { 'Content-Type': 'application/json' },`);
     lines.push(`    body: ${JSON.stringify(method)} === 'GET' ? undefined : JSON.stringify(r),`);
-    lines.push(`  });`);
+    lines.push(`  }${howJs({ seconds: seconds(transform.timeout) })});`);
     lines.push(`  if (!${transform.name}_resp.ok) {`);
     lines.push(
       `    console.warn(\`HTTP transform ${transform.name} failed for record: \${${transform.name}_resp.status}\`);`
@@ -587,8 +593,10 @@ function genBranch(branch: PipelineBranch): string {
   return lines.join('\n');
 }
 
-function genSink(sink: PipelineSink): string {
+function genSink(sink: PipelineSink, pipeline: Pipeline): string {
   const lines: string[] = [];
+  const how = howJs({ retry: onError(sink, pipeline)?.retry });
+  const answered = `if (!${sink.name}_response.ok) throw new Error(${JSON.stringify(`Sink ${sink.name} failed: `)} + ${sink.name}_response.status);`;
   lines.push(`// Sink: ${sink.name}`);
 
   if (sink.type === 'rest' || sink.type === 'webhook') {
@@ -598,18 +606,24 @@ function genSink(sink: PipelineSink): string {
     if (batchSize > 0) {
       lines.push(`for (let i = 0; i < records.length; i += ${batchSize}) {`);
       lines.push(`  const batch = records.slice(i, i + ${batchSize});`);
-      lines.push(`  await fetch(${emitInterpolated(sink.endpoint || '')}, {`);
+      lines.push(
+        `  const ${sink.name}_response = await request(${emitInterpolated(sink.endpoint || '')}, {`
+      );
       lines.push(`    method: ${JSON.stringify(method)},`);
       lines.push(`    headers: { 'Content-Type': 'application/json' },`);
       lines.push(`    body: JSON.stringify(batch),`);
-      lines.push(`  });`);
+      lines.push(`  }${how});`);
+      lines.push(`  ${answered}`);
       lines.push(`}`);
     } else {
-      lines.push(`await fetch(${emitInterpolated(sink.endpoint || '')}, {`);
+      lines.push(
+        `const ${sink.name}_response = await request(${emitInterpolated(sink.endpoint || '')}, {`
+      );
       lines.push(`  method: ${JSON.stringify(method)},`);
       lines.push(`  headers: { 'Content-Type': 'application/json' },`);
       lines.push(`  body: JSON.stringify(records),`);
-      lines.push(`});`);
+      lines.push(`}${how});`);
+      lines.push(answered);
     }
   } else if (sink.type === 'filesystem') {
     const format = sink.format || 'json';
@@ -651,7 +665,7 @@ function genSink(sink: PipelineSink): string {
     lines.push(...genMcpRequestSetup('sink', sink.name, sink.server));
 
     lines.push(`const ${sink.name}_invoke = async (payload) => {`);
-    lines.push(`  const response = await mcpFetch(${sink.name}_url, {`);
+    lines.push(`  const response = await mcpFetch(request, ${sink.name}_url, {`);
     lines.push(`    method: 'POST',`);
     lines.push(`    headers: ${sink.name}_headers,`);
     lines.push(`    body: JSON.stringify({`);
@@ -663,7 +677,7 @@ function genSink(sink: PipelineSink): string {
     lines.push(`        arguments: { ...${args}, records: payload, output },`);
     lines.push(`      },`);
     lines.push(`    }),`);
-    lines.push(`  }, ${JSON.stringify(mcpStageLabel('sink', sink.name))});`);
+    lines.push(`  }, ${JSON.stringify(mcpStageLabel('sink', sink.name))}${how});`);
     lines.push(`  if (!response.ok) {`);
     lines.push(
       `    throw new Error(\`MCP sink ${sink.name} failed: \${response.status} \${response.statusText}\`);`
@@ -814,9 +828,13 @@ function compilePipeline(pipeline: Pipeline): string {
     lines.push(``);
   }
 
+  lines.push(requestsJs(pipeline));
+  lines.push(``);
+
   // Main function
   lines.push(`export async function run() {`);
   lines.push(`  const startTime = Date.now();`);
+  lines.push(`  const request = requests();`);
   lines.push(`  let records = [];`);
   lines.push(`  // output is populated by sinks that produce downstream-visible artifacts`);
   lines.push(`  // (e.g. holo sinks write output.hash + output.holo_path for audit sinks).`);
@@ -868,7 +886,7 @@ function compilePipeline(pipeline: Pipeline): string {
 
   // Sinks
   for (const sink of pipeline.sinks) {
-    lines.push(indent(genSink(sink), 1));
+    lines.push(indent(sinkJs(sink, pipeline, genSink(sink, pipeline)), 1));
     lines.push(``);
   }
 

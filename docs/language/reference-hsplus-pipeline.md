@@ -53,6 +53,21 @@ pipeline "InventorySync" {
 | `retry`    | inline object | `{ max: <N>, backoff: "none" \| "linear" \| "exponential" }`      |
 | `params`   | named block   | Key-value pairs expanded via `${params.key}` in subsequent blocks |
 
+### When a request fails
+
+With `retry`, a request that fails is made again, up to `max` times. Without it, or with `max: 0`, one
+failure ends the run.
+
+- It is made again when no answer comes, when the answer breaks off, and for the answers 408, 425,
+  429, and 500 and above. An answer such as 401 or 404 would be the same again, so it ends the run.
+- Only that request is made again, not what went well before it.
+- `backoff` is how long it waits: `none` not at all, `linear` 1, 2, 3 seconds, `exponential` 1, 2, 4, 8. It waits longer where the server asks for that (`Retry-After`), and never more than a minute.
+- A request can reach the other side twice, when it was taken there and only the answer was lost.
+  Where that does harm, have the receiver know a record that it already has.
+
+`timeout` is for the whole run, with all that is tried again. What is under way then is ended, nothing
+more is sent, and the run fails. A `timeout` in an `http` transform is for each try of that request.
+
 ---
 
 ## Block Types
@@ -463,6 +478,12 @@ sink Storefront {
 | `server`, `tool`, `args` | MCP sink — same as MCP source                                                  |
 | `template`               | Multi-line `.holo` composition body for `type: "holo"` (supports heredoc `\|`) |
 | `hash`                   | When set, the compiler attaches a SHA-256 hash of the emitted file             |
+
+`on_error` is for when the sink fails, after all that is tried again. The failure is written to the
+console with the name of the sink. With `continue: true` the next sink has its turn, otherwise the run
+ends there. `action: "retry"` makes the request again as the pipeline's `retry` says, or three times
+with `exponential` where it says nothing. `action: "dead_letter"` does not keep the records anywhere
+yet, and says so.
 
 **MCP sink example**
 
