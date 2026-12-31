@@ -1,0 +1,95 @@
+# Fruit: more than one kind, without a pile of code
+
+Status: **a plan, nothing of it is built**, 2026-12-31. Joseph's words: "keep apple but plan fruit". It goes on from [decay](./decay.md), whose apple is built and waits for review.
+
+## The answer in short
+
+- **Each fruit is a material of its own**, with numbers of its own: `apple`, then `strawberry`, `banana`, `orange`.
+- **They share one piece of code.** A fruit is a block of numbers and a look. Only what no fruit before it does needs a rule.
+- **`fruit` is the family they are in, and not a thing something is made of.** Studio uses it to ask back. It is not written in a scene for now.
+- A fruit goes in when its numbers were measured. Until then Studio says that it does not know it, as today.
+
+## Why one word for all would be wrong
+
+| | What was measured | What the apple's numbers would give |
+| --- | --- | --- |
+| **Strawberry**, 20 °C | 58 of 100 rotten after 8 days ([coating study](https://pmc.ncbi.nlm.nih.gov/articles/PMC13382588/)) | 0 of 100 |
+| Strawberry, 25 °C | 5.8, 11.5 and 28 % of its weight lost after 2, 4 and 6 days ([another](https://pmc.ncbi.nlm.nih.gov/articles/PMC9002491/)) | about 1 % in 6 days for an apple; more for something that small |
+| **Banana**, 25 °C, 70 % humidity | yellow by day 6, brown between 9 and 12, not to be sold by 15; 18.6 % of its weight lost by day 12 ([coating study](https://pmc.ncbi.nlm.nih.gov/articles/PMC13803885/)) | 2.7 % lost by day 12 at an apple's size, and still good |
+| Banana, 5 °C | **its peel goes grey after 4 days**; at 13 °C it does not in 61 ([study of cold](https://pmc.ncbi.nlm.nih.gov/articles/PMC9515583/)) | keeps longer the colder it is |
+| **Mandarin**, 25 °C, mould put in a cut | nothing seen for a day and a half, then 26 mm wide at 60 hours ([study of the mould](https://pmc.ncbi.nlm.nih.gov/articles/PMC6920975/)) | about 18 mm wide by then, and it starts at once |
+
+The bananas are the plainest case. In a fridge an apple keeps longer, and a banana goes grey. No number put into the apple's rule gives that.
+
+These pages were opened on 2026-12-31. The first column is theirs; the second was worked out with the apple's code. Humidity in the second row is not known here, and the bananas had been in plastic bags, so neither is ready to be a number in the table.
+
+## What a scene would say
+
+```holo
+composition "Fruit bowl" {
+  environment { skybox: "day" temperature: 20 humidity: 50 clock: 100000 }
+  object "Apple" { geometry: "sphere" radius: 0.04 material: "apple" color: "#aa1111" }
+  object "Berry" { geometry: "sphere" radius: 0.015 material: "strawberry" color: "#cc1122" }
+}
+```
+
+Only the apple works today. The rest is as it is for wood and ice: a name says what the thing is made of, and everything follows from that. Each new name is a new word, so each needs a yes from another AI family.
+
+## What `fruit` itself does
+
+Today `material: "fruit"` gives plastic, and Studio says on the page that it does not show that material.
+
+**In this plan it gets a better answer.** Studio says: "Which fruit? I know apple and strawberry." That is [look first, ask last](./ask-first.md): if the thing is called "Strawberry", it is not asked. A thing called "Fruit" is.
+
+Not chosen, and why:
+
+- **`fruit` rots like an apple.** It looks right and is wrong, and nobody is told.
+- **`fruit` takes the middle of all of them.** No such fruit exists, so nothing could be held against it.
+- **A `family:` line in the scene, with each fruit taking from it.** It would let people make their own fruit from one that is there. That is a bigger thing, about all materials and not only fruit, and belongs with the ways to [borrow](./borrow.md) and change what others made.
+
+## What is shared, and what each brings
+
+| | Shared by all, built for the apple | What each brings |
+| --- | --- | --- |
+| Waiting, then a spot that spreads | the rule | how long, how fast, between which °C |
+| Drying through the skin | the rule | how much its skin lets through, how much of it is water |
+| No two alike | drawn from the name | how far apart they are |
+| Kinds of rot | brown, blue, grey | which it gets, and how often |
+| Folds and sagging | the drawing | when it wrinkles, how soft it gets |
+
+Three things no apple does. Each is a rule, and comes only with the fruit that needs it:
+
+1. **Too cold hurts it** (banana). Below some warmth it goes grey by the day, though nothing rots.
+2. **It ripens** (banana): green, yellow, spotted, brown, all over at once and not from one spot.
+3. **The mould waits, then runs** (orange). An apple's rot starts at once in a cut. This one takes a day and a half first.
+
+## Order and size
+
+1. **Strawberry.** It fits the rules there are, so it is numbers, a look and tests: about 30 lines of code. It is also the best proof that the sharing works. If it needs a rule of its own, this plan is wrong and stops there.
+2. **Studio asks "which fruit?"** About 20 lines, and no new word.
+3. **Orange.** One rule more, and a mould that comes white and then green.
+4. **Banana.** Two rules more, and a shape that is not a ball. The biggest of them, about 100 lines.
+
+The sizes are guesses. Rot that goes from one fruit to the next, step 2 of [decay](./decay.md), helps every fruit, and is worth more after there are two of them.
+
+Before any of it: the apple has to be ruled on and landed.
+
+## How it is known to work
+
+- In one bowl at 20 °C the strawberries are gone in a week or two, and most of the apples are as they were.
+- By day 8, about 58 of 100 strawberries are bad. Those from the study are used to set the number, so a second store has to agree with it before it goes in.
+- **Every apple goes just as it did before.** Its tests are not touched, and all stay green.
+- A banana in a fridge is grey while the apple beside it is fresh.
+- `material: "fruit"` is never drawn as something else without a word about it.
+- Each of these goes red when its rule is broken on purpose.
+
+## What Remains After This Plan
+
+- No fruit here has all its numbers. For the strawberry: how fast a spot spreads, how it goes with warmth, how far apart two are, and when it shrivels. For the banana: what it does between 5 and 13 °C. The mandarins were cut and given mould, so how long a whole one keeps is not known.
+- Four pages with more of them are on sites this session cannot open: two universities, one research store and a preprint site.
+- One fruit is one kind. A Gala and a Granny Smith are both `apple`.
+- No pips, juice, peel or flesh inside. A cut fruit is one stuff all through.
+- Berries in a heap rot faster, because they touch and are squeezed. Not here.
+- Bread, leaves, vegetables and meat are no fruit. Some of the code would do for them, and the numbers would not.
+- One ripe fruit makes others ripen, through the air. That is known in general and not planned.
+- People cannot add a fruit of their own.
