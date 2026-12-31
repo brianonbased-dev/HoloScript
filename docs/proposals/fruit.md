@@ -1,6 +1,6 @@
 # Fruit: from the molecules out
 
-Status: **a plan, nothing of it is built**, 2026-12-31. Joseph's words: "keep apple but plan fruit", and then: "the problem with fruit is we are not looking at the molecular level and out". It goes on from [decay](./decay.md), whose apple is built and waits for review.
+Status: **step 1, the strawberry, is built and not landed; the rest is a plan**, 2026-12-31. Joseph's words: "keep apple but plan fruit", and then: "the problem with fruit is we are not looking at the molecular level and out". It goes on from [decay](./decay.md), whose apple is built and waits for review.
 
 ## The answer in short
 
@@ -63,24 +63,38 @@ The bananas are the plainest case. In a fridge an apple keeps longer, and a bana
 
 These pages were opened on 2026-12-31. The first column is theirs; the second was worked out with the apple's code. Humidity in the second row is not known here, and the bananas had been in plastic bags, so neither is ready to be a number in the table.
 
-## The strawberry's numbers so far
+## The strawberry's numbers
 
-Joseph chose it as the next one, 2026-12-31, to be built once the apple has landed. Opened the same day:
+Built on 2026-12-31 with the apple's rules, not one of them changed. The only thing added is that a fruit can say which moulds it gets.
 
-|                                | What was measured                                                                                                                                       | So, to begin with                                                                                       |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| How long it waits, at 20 °C    | 58 of 100 rotten by day 8 ([coating study](https://pmc.ncbi.nlm.nih.gov/articles/PMC13382588/))                                                         | half of them within about a week; an apple takes 143 days                                               |
-| How far apart two are in that  | not found                                                                                                                                               | **a guess is needed**                                                                                   |
-| How fast a spot spreads, 20 °C | from a 3 mm wound to 26.1 mm wide in 6 days, grey mould ([a yeast study](https://pmc.ncbi.nlm.nih.gov/articles/PMC10573041/))                           | 1.9 mm a day each way, its start with it. **The apple's rule gives 2.2**                                |
-| The same at 16 °C              | from 4 mm to 20.4 in 8 days ([another](https://pmc.ncbi.nlm.nih.gov/articles/PMC6200042/))                                                              | 1.0 mm a day. The apple's rule gives 1.3                                                                |
-| How it goes with warmth        | after 5 days, none bad at 4 °C and all of them in many groups at 25 ([a kefir study](https://pmc.ncbi.nlm.nih.gov/articles/PMC13717806/), groups of 11) | faster than twice for 10 °C: with twice, half would still be good                                       |
-| Water through its skin         | 4.9 × 10⁻⁹ m/s, from 2.1 to 9.1 over 104 fruits ([skin study](https://pmc.ncbi.nlm.nih.gov/articles/PMC8118533/))                                       | at 22 °C, so about 1.9 × 10⁻⁹ in the apple's units: **7 times an apple's**, and 1.35 times more or less |
-| How it softens, 20 °C          | 1.7 to 0.76 newtons in 4 days ([Chilean strawberries](https://pmc.ncbi.nlm.nih.gov/articles/PMC8469075/), another kind than the shop's)                 | the glue is cut to about half in 4 days, if softness goes with it                                       |
-| When it is past selling        | over 6 % of its weight lost ([a storage study](https://pmc.ncbi.nlm.nih.gov/articles/PMC7500797/), by a search summary); one page says 2.5 to 3 %       | when it wrinkles is not the same thing. Not found                                                       |
+|                         | What was measured                                                                                                                                                                                            | What went in                                              |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------- |
+| How long it waits       | see the four stores below                                                                                                                                                                                    | 3.7 days at 20 °C in the middle, 1.6 times more or less   |
+| How fast a spot spreads | at 20 °C from 3 to 26.1 mm wide in 6 days ([a yeast study](https://pmc.ncbi.nlm.nih.gov/articles/PMC10573041/)); at 16 °C from 4 to 20.4 in 8 ([another](https://pmc.ncbi.nlm.nih.gov/articles/PMC6200042/)) | 2.2 mm a day at its fastest: gives 24.8 and 22.6          |
+| Between which °C        | grey mould grows from about 0 to 5, best from 20 to 25, stops at 35 to 40 (from search summaries of studies on grapes)                                                                                       | 0, 22 and 35                                              |
+| Water through its skin  | 4.9 × 10⁻⁹ m/s at 22 °C, over 104 fruits ([skin study](https://pmc.ncbi.nlm.nih.gov/articles/PMC8118533/))                                                                                                   | 1.7 × 10⁻⁹, 6.5 times an apple's, 1.35 times more or less |
+| Share of water          | 91 % (several, by a search summary)                                                                                                                                                                          | 0.91                                                      |
+| Weight and warmth       | 800 kg a cubic metre, 0.57 and 3950 ([a cooling study](https://pmc.ncbi.nlm.nih.gov/articles/PMC7215232/), which took them as known)                                                                         | the same                                                  |
+| When it wrinkles        | not found. Not to be sold after 6 % lost, one says 2.5 to 3                                                                                                                                                  | 6 %, **a guess**                                          |
+| Which moulds            | grey is the common one                                                                                                                                                                                       | only grey, **a guess**                                    |
 
-**What that says about the plan:** mould spreads in it nearly as in an apple, so that rule can be shared. A strawberry hardly waits, its skin lets water out, it is small, and it softens in days. Warmth speeds it more than an apple, so that number has to become each fruit's own.
+**The four stores**, all of them used to set the waiting:
 
-One check does not come out: with this skin a berry of 3 cm would lose about 11 % in 2 days at 25 °C and 50 %, and 5.8 was measured. Those were wrapped in film, so it can still be right. It needs berries that lay open.
+| Store                                                                                   | Bad there     | Bad here   |
+| --------------------------------------------------------------------------------------- | ------------- | ---------- |
+| [Starch coating](https://pmc.ncbi.nlm.nih.gov/articles/PMC9002491/), 25 °C, day 2, 4, 6 | 10, 80, 100 % | 28, 82, 96 |
+| the same, 6 °C, day 4, 8, 12                                                            | 15, 45, 100 % | 3, 34, 67  |
+| [Kefir coating](https://pmc.ncbi.nlm.nih.gov/articles/PMC13717806/), 4 °C, day 5, 10    | 0, 45 %       | 4, 40      |
+| [Packaging](https://pmc.ncbi.nlm.nih.gov/articles/PMC6723068/), 6 °C, day 5, 10         | 0, 30 %       | 8, 52      |
+| [Gelatin coating](https://pmc.ncbi.nlm.nih.gov/articles/PMC13382588/), 20 °C, day 8     | 58 %          | 95         |
+
+- **They do not agree with each other.** The last one kept its berries about twice as long as the rest. How old they were, how they were handled and how much mould was on them is not known for any. So this is right to within about twice, and no better.
+- **It is a fit and not a proof.** No store was kept back.
+- **Warmth counts as it does for an apple:** twice as fast for each 10 °C. With a number of its own the fit was hardly better (1.8). An earlier version of this page said that warmth hurts a strawberry more. That was wrong; it came from one store that was looked at on one day.
+
+**One number was tested by something that did not set it.** An open berry at 20 °C in damp air loses 2.3 % in 2.75 days here. 2.5 to 3 % was seen ([as another page has it](https://pmc.ncbi.nlm.nih.gov/articles/PMC8909511/)).
+
+Against that, two do not come out. Berries at 25 °C in a tray under film lost half of what an open one does here, which the film may explain. And a second study has 15.5 to 19 % lost in 7 days in dry air, where this gives about 30; how warm it was is not known here.
 
 ## What a scene would say
 
@@ -92,7 +106,7 @@ composition "Fruit bowl" {
 }
 ```
 
-Only the apple works today. The rest is as it is for wood and ice: a name says what the thing is made of, and everything follows from that. Each new name is a new word, so each needs a yes from another AI family.
+The apple and the strawberry work, on the branch they were built on. It is as it is for wood and ice: a name says what the thing is made of, and everything follows from that. Each new name is a new word, so each needs a yes from another AI family.
 
 ## What `fruit` itself does
 
@@ -122,7 +136,7 @@ One thing is still not covered: **the mould on an orange waits a day and a half,
 
 Joseph, 2026-12-31: first the strawberry to the stage the apple reached, then smaller, a step at a time, and dehydration as the first of those steps. Each step inwards stands on the one before it.
 
-1. **Strawberry, to the stage the apple reached.** It waits, rots from a spot, dries through its skin, and looks like it. Its numbers and look, with the apple's code. About 40 lines.
+1. **Strawberry, to the stage the apple reached.** It waits, rots from a spot, dries through its skin, and looks like it. Its numbers and look, with the apple's code. Built: 35 lines.
 2. **Dehydration, for both.** The first step inwards: the water in the cells. See below. About 60 lines.
 3. **The glue**, so that they go soft. About 30 lines.
 4. **Leaking**, so that a cut or bruised one browns. About 30 lines.
@@ -139,7 +153,7 @@ It comes first because half of it is there: the apple already counts the water t
 - **What is left gets stronger:** the same sugar and acid in less water.
 - **Dry enough, and mould cannot live on it.** That is how a dried apple keeps. So dry air can save a fruit from rot and spoil it by wrinkling.
 
-The strawberry shows it best. It has about 7 times as much water going through each piece of skin, and at 1.5 cm against the apple's 4 it has 2.7 times as much skin for its size. Together it dries about 19 times as fast.
+The strawberry shows it best. It has about 6.5 times as much water going through each piece of skin, and at 1.5 cm against the apple's 4 it has 2.7 times as much skin for its size. With its lighter weight as well, it dries about 18 times as fast.
 
 Still to be measured: how much water has to go before each of these is seen, and how dry is too dry for each mould. The four lines above are general knowledge and not yet held against a study.
 
@@ -151,7 +165,7 @@ Before any of it: the apple has to be ruled on and landed, as it is. It is not t
 
 - **What goes in and what is tested are kept apart, and written down before anything is built.** A number used to set the inside cannot be used to prove it.
 - For the glue, step 3: a strawberry's softness at 20 °C sets it. How soft it is at another warmth, from another study, is the test.
-- The waiting is set from the 58 of 100 on day 8, so that is no proof. A second store has to agree.
+- The strawberry's waiting is set from four stores, so they are no proof. A fifth one has to agree.
 - In one bowl at 20 °C the strawberries are gone in a week or two, and most of the apples are as they were.
 - The light sum on the phone and the engine's heavy one agree on the same fruit.
 - **Every apple goes just as it did before.** Its tests are not touched, and all stay green.
@@ -164,7 +178,8 @@ Before any of it: the apple has to be ruled on and landed, as it is. It is not t
 - **It is still amounts, and not real molecules.** What an enzyme looks like or how it grips is not in it.
 - The insides are thin on numbers. Missing: how much glue, starch and browning stuff each fruit has, how fast each changes, and how warmth speeds each. The one page with an apple's glue sum could not be opened whole here.
 - Softness going straight with the glue is an assumption for the strawberry.
-- No fruit here has all its numbers. For the strawberry: how far apart two are, when it wrinkles, its weight and share of water, and a second store that was watched day by day. For the banana: what it does between 5 and 13 °C. The mandarins were cut and given mould, so how long a whole one keeps is not known.
+- No fruit here has all its numbers. For the strawberry: when it wrinkles, which moulds it gets and how often, how springy it is (a guess), and why one store keeps twice as long as another.
+- A strawberry is drawn as an apple is: a ball or what the scene makes of it. No seeds, no leaves, and grey fur does not stand out from it. For the banana: what it does between 5 and 13 °C. The mandarins were cut and given mould, so how long a whole one keeps is not known.
 - Four pages with more of them are on sites this session cannot open: two universities, one research store and a preprint site.
 - One fruit is one kind. A Gala and a Granny Smith are both `apple`.
 - One amount for the whole fruit, so its middle and its edge are alike. No pips, juice or peel apart from the flesh.
