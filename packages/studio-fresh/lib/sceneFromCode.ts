@@ -161,8 +161,8 @@ export function hidden({ hsType, size, radius, radiusTop, radiusBottom, width, h
   }
   const given = (...either: unknown[]) => either.some((one) => typeof one === 'number');
   const shape = String(hsType);
-  if (['sphere', 'orb', 'circle', 'disc', 'lilypad'].includes(shape)) return !given(radius);
-  if (shape === 'cylinder') return !(given(radiusTop, radius) && given(radiusBottom, radius) && given(height));
+  if (['sphere', 'orb', 'circle', 'disc', 'lilypad', 'tetrahedron', 'octahedron', 'dodecahedron', 'icosahedron'].includes(shape)) return !given(radius);
+  if (shape === 'cylinder' || shape === 'tube') return !(given(radiusTop, radius) && given(radiusBottom, radius) && given(height));
   if (shape === 'cone') return !(given(radius) && given(height));
   if (shape === 'plane') return !(given(width) && given(height));
   if (['hull', 'metaball', 'blob'].includes(shape)) return !Array.isArray(blobs);

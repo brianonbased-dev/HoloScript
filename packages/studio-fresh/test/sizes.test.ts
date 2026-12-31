@@ -63,7 +63,7 @@ describe('a size the window cannot use', () => {
   });
 
   it('is not said of a shape that is drawn, and the scene is left as it was', () => {
-    for (const fine of ['geometry: "cube"', 'geometry: "cube" size: 2', 'geometry: "cube" size: 0.01', 'geometry: "cube" scale: [2, 1, 2]', 'geometry: "sphere" radius: 1', 'geometry: "cylinder" size: [1, 2] radius: 0.5 height: 2', 'geometry: "cylinder" radiusTop: 0.5 radiusBottom: 0.5 height: 2 size: [1, 2]', 'geometry: "plane" size: "big" width: 4 height: 4']) {
+    for (const fine of ['geometry: "cube"', 'geometry: "cube" size: 2', 'geometry: "cube" size: 0.01', 'geometry: "cube" scale: [2, 1, 2]', 'geometry: "sphere" radius: 1', 'geometry: "cylinder" size: [1, 2] radius: 0.5 height: 2', 'geometry: "cylinder" radiusTop: 0.5 radiusBottom: 0.5 height: 2 size: [1, 2]', 'geometry: "plane" size: "big" width: 4 height: 4', 'geometry: "tube" size: [1, 2] radius: 0.5 height: 2', 'geometry: "icosahedron" size: "big" radius: 1']) {
       const said = open(`object "Crate" { ${fine} }`);
       expect(said.missing, fine).toEqual([]);
       expect(boxed(said, 'Crate'), fine).toBe(false);
@@ -76,7 +76,7 @@ describe('a size the window cannot use', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const sizes = [undefined, null, 0, 2, -1, '', '3', [3], true, [2, 1, 2], [2, 1], [], 'large', '2m', { x: 2, y: 1, z: 2 }, {}];
     const measures = [{}, { radius: 1 }, { height: 2 }, { width: 3 }, { radius: 1, height: 2 }, { width: 3, height: 2 }, { radiusTop: 1, height: 2 }, { radiusTop: 1, radiusBottom: 1, height: 2 }, { radiusTop: 'wide', radius: 1, height: 2 }, { radius: 'wide', height: 2 },
-      { blobs: [] }, { points: [] }, { anchors: [] }, { cut: [{ geometry: 'cube', size: 0.2 }] }];
+      { teeth: 12 }, { teeth: 12, height: 2 }, { blobs: [] }, { points: [] }, { anchors: [] }, { cut: [{ geometry: 'cube', size: 0.2 }] }];
     const wrong: string[] = [];
     let unseen = 0;
     for (const hsType of [...SHAPES, 'a shape nobody has'])
