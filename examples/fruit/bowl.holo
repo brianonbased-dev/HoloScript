@@ -1,0 +1,36 @@
+// Fruit in a clear glass bowl, to take and change. Nothing is placed in it: it falls in when the scene opens.
+// `transmission: 0` with a low opacity is what lets a phone show the fruit through the glass.
+composition "Fruit in a glass bowl" {
+  environment { skybox: "studio" temperature: 20 humidity: 60 }
+  camera "perspective" { position: [0, 0.27, 0.4] look_at: [0, 0.07, 0] }
+
+  template "Strawberry" {
+    object "Fruit" {
+      geometry: "hull"
+      blobs: [{ center: [0, 0.17, 0], radius: [0.33, 0.22, 0.33] }, { center: [0, -0.05, 0], radius: [0.2, 0.2, 0.2] }, { center: [0, -0.27, 0], radius: [0.08, 0.14, 0.08] }]
+      scale: [0.038, 0.038, 0.038]
+      material: "strawberry"
+      color: "#b3141c"
+    }
+    repeat 9 {
+      turn: 40
+      object "Leaf" { geometry: "cone" scale: [0.0055, 0.011, 0.0012] position: [0, 0.0158, 0.0052] rotation: [106, 0, 0] material: "plastic" color: "#3f7d2a" roughness: 0.8 }
+    }
+    object "Stem" { geometry: "cylinder" scale: [0.0018, 0.01, 0.0018] position: [0, 0.018, 0] rotation: [8, 0, 6] color: "#5c8f3a" roughness: 0.8 }
+  }
+
+  object "Bowl" {
+    geometry: "sphere" radius: 0.14 position: [0, 0.14, 0] material: "glass" color: "#a9cfcb" transmission: 0 opacity: 0.22 roughness: 0.03
+    cut { geometry: "sphere" radius: 0.135 }
+    cut { geometry: "box" scale: [0.3, 0.2, 0.3] position: [0, 0.1, 0] }
+  }
+  object "Apple 1" { geometry: "sphere" radius: 0.036 position: [0.000, 0.105, 0.000] material: "apple" color: "#a81c1c" @physics }
+  object "Apple 2" { geometry: "sphere" radius: 0.036 position: [0.063, 0.150, 0.020] material: "apple" color: "#8fae3a" @physics }
+  object "Apple 3" { geometry: "sphere" radius: 0.036 position: [-0.049, 0.150, 0.045] material: "apple" color: "#b3261e" @physics }
+  object "Apple 4" { geometry: "sphere" radius: 0.036 position: [-0.014, 0.150, -0.065] material: "apple" color: "#c9a227" @physics }
+  object "Strawberry 1" using "Strawberry" { position: [0.013, 0.240, 0.048] rotation: [60, 0, 20] @physics }
+  object "Strawberry 2" using "Strawberry" { position: [-0.048, 0.270, -0.013] rotation: [85, 70, 20] @physics }
+  object "Strawberry 3" using "Strawberry" { position: [0.039, 0.300, -0.032] rotation: [110, 140, 20] @physics }
+  object "Strawberry 4" using "Strawberry" { position: [0.020, 0.330, 0.004] rotation: [135, 210, 20] @physics }
+  object "Strawberry 5" using "Strawberry" { position: [-0.017, 0.360, 0.010] rotation: [160, 280, 20] @physics }
+}
