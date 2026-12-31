@@ -142,6 +142,7 @@ export function SceneBodies({ root, here, falls, air, walking, onDoor }: SceneBo
     const world = root.current;
     if (!world || !here || !(falls || walking.current)) return;
     liveOn(world, seconds, falling.current, walking.current && { ...walking.current, camera });
+    for (const hit of falling.current?.hits.splice(0) ?? []) heat.hit(hit);
     if (falling.current) heat.update(world, Math.min(seconds, LONGEST), air);
     // Somebody goes through a door on their own feet, or on those of the thing they steer.
     const mover = walking.current?.being.mover;

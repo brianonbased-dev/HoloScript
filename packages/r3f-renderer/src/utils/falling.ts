@@ -150,7 +150,12 @@ function movesItself(mesh: Object3D): boolean {
   return false;
 }
 
+/** Metres a second, as after a drop of 1 cm. Nobody measured what less does to an apple. */
+const GENTLE = 0.44;
+
 export class Falling {
+  /** What hit something since these were last taken: which way of it that was, and how hard, in joules. */
+  readonly hits: { mesh: Mesh; way: Vector3; joules: number }[] = [];
   private world = new PhysicsWorldImpl({ gravity: [0, -GRAVITY, 0], fixedTimestep: STEP, maxSubsteps: 1, contactSlop: SLOP });
   private things = new Map<Object3D, Thing>();
   private lowest = 0;
@@ -363,7 +368,16 @@ export class Falling {
   }
 
   private step(falling: Thing[]): void {
+    const goes = ({ ids }: Thing) => new Vector3(...(this.world.getBody(ids[0])!.linearVelocity as unknown as Three));
+    const before = falling.map((thing) => !thing.gone && goes(thing));
     this.world.step(STEP + 1e-9);
+    falling.forEach((thing, i) => {
+      if (!before[i]) return;
+      const way = before[i].sub(goes(thing));
+      way.y -= GRAVITY * STEP;
+      const speed = way.length() / (1 + (thing.body.bounce ?? 0));
+      if (speed > GENTLE) this.hits.push({ mesh: thing.body.mesh, way: way.normalize(), joules: (thing.body.mass * speed * speed) / 2 });
+    });
     const touching = new Map<string, number>();
     for (const { bodyA, bodyB, contacts } of this.world.getContacts())
       for (const { normal } of contacts) {

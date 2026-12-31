@@ -1,6 +1,6 @@
 # Fruit: from the molecules out
 
-Status: **steps 1 to 3, the strawberry, dehydration and the glue, are built and not landed; the rest is a plan**, 2026-12-31. Joseph's words: "keep apple but plan fruit", and then: "the problem with fruit is we are not looking at the molecular level and out". It goes on from [decay](./decay.md), whose apple is built and waits for review.
+Status: **steps 1 to 4, the strawberry, dehydration, the glue and browning, are built and not landed; the rest is a plan**, 2026-12-31. Joseph's words: "keep apple but plan fruit", and then: "the problem with fruit is we are not looking at the molecular level and out". It goes on from [decay](./decay.md), whose apple is on main since 2026-12-31.
 
 ## The answer in short
 
@@ -139,7 +139,7 @@ Joseph, 2026-12-31: first the strawberry to the stage the apple reached, then sm
 1. **Strawberry, to the stage the apple reached.** It waits, rots from a spot, dries through its skin, and looks like it. Its numbers and look, with the apple's code. Built: 35 lines.
 2. **Dehydration, for both.** The first step inwards: the water in the cells. See below. Built: 34 lines.
 3. **The glue**, so that they go soft. See below. Built: about 30 lines.
-4. **Leaking**, so that a cut or bruised one browns. About 30 lines.
+4. **Leaking**, so that a cut or bruised one browns. See below. Built for the apple: about 80 lines, a third of them its look.
 5. **Studio asks "which fruit?"** About 20 lines, and no new word.
 6. **Orange.** The mould that waits.
 7. **Banana.** Starch to sugar, its peel, and a shape that is not a ball. About 80 lines.
@@ -205,6 +205,32 @@ Built on 2026-12-31 for both fruits. Each has a count of how much of the glue be
 **It shows late, and that is right.** By its weight alone a soft one hardly sinks. It sags here once half of its glue is cut, and how far is a guess. In a room the rot is seen long before.
 
 **Not in it:** a soft one bounces and bruises as a firm one does; drying makes it limp to look at but does not lower the number; cooking.
+
+### Browning, the third step inwards
+
+Built on 2026-12-31 for the apple. It is oxidation: in a sound cell what browns and the enzyme that browns it are kept apart. Break the cell and they meet, and with oxygen from the air they turn brown. So it needs broken cells, and two things in a scene break them:
+
+- **A `cut`.** The open side is pale and goes brown.
+- **A fall or a knock**, of an apple that has `@physics`. Where it hits, a bruise. How much breaks goes by how hard it hits, and more breaks when it is soft.
+
+|                                                       | Apple                 | From                                                                                                                                                                    |
+| ----------------------------------------------------- | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| An open side is half as brown as it gets, at 20 °C    | 2 hours               | **a guess** that fits what is known: seen after 1 hour and more after 24, in fourteen kinds ([browning of 14 kinds](https://pmc.ncbi.nlm.nih.gov/articles/PMC7831482/)) |
+| Two in three are within, times                        | 2                     | **a guess**; some kinds hardly brown at all                                                                                                                             |
+| Under whole skin it goes                              | 4 times slower        | **a guess** from bruises that did not show after 1 to 4 hours and did 10 hours later ([early bruises](https://pmc.ncbi.nlm.nih.gov/articles/PMC13256132/))              |
+| Breaks for each joule of a hit                        | 1.8 cubic centimetres | how wide bruises were after a drop of 100 mm onto wood ([dropped apples](https://pmc.ncbi.nlm.nih.gov/articles/PMC8745963/))                                            |
+| Twice as fast for each 10 °C, not frozen, not too dry | as for the glue       | **a guess** for browning                                                                                                                                                |
+
+**Held against drops that did not set the number**, in the same study: from 20, 50 and 150 mm the bruise here is within 20 % of as wide in area as the line drawn through theirs. That line is itself a sum for three kinds together, which is right to about a quarter.
+
+**Not in it:**
+
+- An apple that something falls on, but that has no `@physics` itself, is not bruised. A soft floor bruises as a hard one does.
+- A bruise does not let rot in, nor soften the place. In life it does both.
+- Lemon juice, water or no air do not stop it.
+- An apple shows its pale inside only in a scene that has a `temperature` or a `humidity`. Without one nothing goes on in it, and a cut side has the colour of its skin, as before.
+- No core and no seeds inside. The strawberry has no pale inside and no bruises: nothing was measured for it here.
+- At most 4 bruises, the widest. Less than a drop of 1 cm leaves none, since nobody measured that.
 
 The sizes are guesses. Rot that goes from one fruit to the next, step 2 of [decay](./decay.md), is worth more after there are two of them.
 
