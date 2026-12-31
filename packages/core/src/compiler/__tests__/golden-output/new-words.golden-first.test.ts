@@ -21,6 +21,8 @@
  *    shrink. A page on it that has got a scene has to come off it.
  *
  * A word that is agreed but not built keeps its pair in new-words/proposed (see the README there).
+ * A pair that nobody has agreed to yet may wait there too, but it does not count: its page stays a
+ * known gap, or fails, until the answer says "Agreed by:" and names who.
  *
  * WHAT THIS CANNOT SEE. A word put into the reader with no page in docs/proposals at all. Nothing in
  * the code lists the words, so nothing can be compared; the review of the change has to catch that.
@@ -74,6 +76,8 @@ interface Claim {
   words: string[];
   /** The program without its comments, in which a claimed word has to be said. */
   program: string;
+  /** False for a pair that waits and that nobody has agreed to yet. */
+  agreed?: boolean;
 }
 
 const holoIn = (folder: string): string[] => (existsSync(folder) ? readdirSync(folder).filter((file) => file.endsWith('.holo')).sort() : []);
@@ -108,7 +112,10 @@ function goldenFirstFaults(at: Places): string[] {
   const claims = [...built.claims, ...waiting.claims];
   faults.push(...built.faults, ...waiting.faults);
 
-  for (const { scene, built: isBuilt, page, words, program } of claims) {
+  /** Pages a pair is drafted for that no other family has agreed to. A draft is not a golden scene. */
+  const drafted = new Set<string>();
+  for (const claim of claims) {
+    const { scene, built: isBuilt, page, words, program } = claim;
     if (!pages.includes(page)) {
       faults.push(`${scene} says it is for docs/proposals/${page}, and there is no such page`);
       continue;
@@ -123,13 +130,19 @@ function goldenFirstFaults(at: Places): string[] {
     if (isBuilt && !existsSync(join(at.saved, `${name}.golden.json`))) {
       faults.push(`${scene} has no saved answer (new-words/saved/${name}.golden.json), so nothing holds it to a right answer`);
     }
-    if (!isBuilt && !(existsSync(join(at.proposed, `${name}.answer.md`)) && readFileSync(join(at.proposed, `${name}.answer.md`), 'utf8').trim())) {
-      faults.push(`${scene} waits in new-words/proposed with no right answer beside it: write ${name}.answer.md, and say who agreed to it`);
+    if (!isBuilt) {
+      const answer = existsSync(join(at.proposed, `${name}.answer.md`)) ? readFileSync(join(at.proposed, `${name}.answer.md`), 'utf8') : '';
+      if (!answer.trim()) {
+        faults.push(`${scene} waits in new-words/proposed with no right answer beside it: write ${name}.answer.md, and say who agreed to it`);
+      } else if (!/^Agreed by:\s*(?!nobody\b)\S/im.test(answer)) {
+        drafted.add(page);
+        claim.agreed = false;
+      }
     }
   }
 
   const gaps: Array<{ page?: string; why?: string }> = existsSync(at.gaps) ? JSON.parse(readFileSync(at.gaps, 'utf8')) : [];
-  const covered = new Set(claims.map(({ page }) => page));
+  const covered = new Set(claims.filter(({ agreed }) => agreed !== false).map(({ page }) => page));
   for (const { page, why } of gaps) {
     if (!page || !GAPS_WHEN_THE_RULE_BEGAN.includes(page)) {
       faults.push(`"${page}" was added to the known gaps. That list may only shrink: a new word needs its golden scene, not a place on the list`);
@@ -141,7 +154,9 @@ function goldenFirstFaults(at: Places): string[] {
   }
   const gapPages = new Set(gaps.map(({ page }) => page));
   for (const page of pages) {
-    if (!covered.has(page) && !gapPages.has(page)) {
+    if (!covered.has(page) && !gapPages.has(page) && drafted.has(page)) {
+      faults.push(`docs/proposals/${page} has a golden pair that nobody has agreed to. Another AI family has to agree: then write "Agreed by: <who>, <when>" in its answer`);
+    } else if (!covered.has(page) && !gapPages.has(page)) {
       faults.push(
         `docs/proposals/${page} has no golden scene. Missing: a small program in new-words/scenes (built) or new-words/proposed (agreed, not built) that begins "// For docs/proposals/${page}: <its new words>", with its right answer. Golden first: write the pair, have another AI family agree, then build`
       );
@@ -252,13 +267,15 @@ describe('golden first: every new word has a golden scene', () => {
       }
     });
 
-    it('a pair that waits to be built counts, once its right answer is beside it', () => {
+    it('a pair that waits to be built counts, once its right answer is beside it and another family has agreed', () => {
       const at = smallCopy();
       try {
         writeFileSync(join(at.pages, 'fold.md'), '# Fold\n\nOne new word, `fold`.\n');
         writeFileSync(join(at.proposed, 'fold-sheet.holo'), '// For docs/proposals/fold.md: fold\ncomposition "Sheet" { object "Paper" { fold: 90 } }\n');
         expect(goldenFirstFaults(at)).toEqual(['fold-sheet.holo waits in new-words/proposed with no right answer beside it: write fold-sheet.answer.md, and say who agreed to it']);
-        writeFileSync(join(at.proposed, 'fold-sheet.answer.md'), 'The paper is two flat halves at a right angle.\n');
+        writeFileSync(join(at.proposed, 'fold-sheet.answer.md'), 'Agreed by: nobody yet.\n\nThe paper is two flat halves at a right angle.\n');
+        expect(goldenFirstFaults(at)).toEqual(['docs/proposals/fold.md has a golden pair that nobody has agreed to. Another AI family has to agree: then write "Agreed by: <who>, <when>" in its answer']);
+        writeFileSync(join(at.proposed, 'fold-sheet.answer.md'), 'Agreed by: Gemini, 2027-01-02.\n\nThe paper is two flat halves at a right angle.\n');
         expect(goldenFirstFaults(at)).toEqual([]);
       } finally {
         at.remove();

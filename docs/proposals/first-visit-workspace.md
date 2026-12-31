@@ -1,5 +1,18 @@
 # Plan: the first visit opens in a workspace
 
+**Ruling, 2026-12-31. This is to be a word of the language, not only something Studio does.** Joseph's words: ""ask first" and "first visit" should be apart of the language in every litteral form including studio and ai features if its in the language it ccan be used in many places".
+
+## The golden pair
+
+Golden first: the pair comes before any code, and another AI family has to agree to it.
+
+- The new word: `first_visit`. A scene says what a new person meets on arriving: the line they are told, when a sign-in is asked for, and where their workspace is kept. Whatever opens the scene asks the scene, and does not decide for itself.
+- The small program: `packages/core/src/compiler/__tests__/golden-output/new-words/proposed/first-visit-starter.holo`
+- Its right answer: `first-visit-starter.answer.md` beside it. **Agreed by nobody yet.**
+- Not in the pair: scanning a real room, agents in the workspace, more than one workspace.
+
+## The plan as it was
+
 Joseph's ruling, 2026-12-22: Studio works like VS Code, where a workspace is where your agents live.
 Every new person starts in a ready-made workspace with nothing to set up. Scanning their real room is
 an optional upgrade at any time, never a step that blocks. If a phone cannot scan well, a few photos
