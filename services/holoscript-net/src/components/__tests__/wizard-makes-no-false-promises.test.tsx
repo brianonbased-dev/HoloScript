@@ -95,6 +95,19 @@ describe('the wizard makes no false promises', () => {
     expect(last.buttons).toEqual(['Skip', 'Back', 'Done']);
   });
 
+  it.each([1, 2] as MagicMomentStep[])('step %i shows the code as it is, with no markup showing', (step) => {
+    const { html } = screenAt(step);
+    const copy = html.match(/<pre\b[^>]*>([\s\S]*?)<\/pre>/)?.[1] ?? '';
+    const read = copy.replace(/<[^>]+>/g, '').replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&gt;/g, '>').replace(/&lt;/g, '<').replace(/&amp;/g, '&');
+    expect(read).toBe(`${useMagicMoment.getState().code}\n`);
+  });
+
+  it('claims no number of targets, and keeps the list inside its own space', () => {
+    const { html } = screenAt(MAGIC_MOMENT_LAST_STEP);
+    expect(html.replace(/<[^>]+>/g, ' ')).not.toMatch(/\d+\s+(targets|native)/i);
+    expect(html).toMatch(/class="[^"]*\bh-full\b[^"]*\boverflow-y-auto\b[^"]*"><div[^>]*><div[^>]*><p[^>]*>One more thing/);
+  });
+
   it('shows one dot for each step', () => {
     for (const step of stepsAfterHello) expect(screenAt(step).dots).toBe(MAGIC_MOMENT_LAST_STEP);
   });
