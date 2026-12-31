@@ -363,10 +363,22 @@ filter Unhealthy {
 }
 ```
 
-The `where` value is a single property spanning as many lines as needed. Only
-`//` line comments, comparisons (`==`, `!=`, `>`, `<`, `>=`, `<=`), logical
-operators (`||`, `&&`), and string/number literals are accepted; `{`, `;`, and
-arrow functions are rejected as unsafe and cause all records to pass.
+The `where` value is a single property spanning as many lines as needed. This is all that a
+condition may say:
+
+| Written                         | What it is                                                                    |
+| ------------------------------- | ----------------------------------------------------------------------------- |
+| `stock`, `a.b[0].c`             | What the record holds under that name. `.length` of a list or a text          |
+| `5`, `-0.5`, `"text"`, `'text'` | A number, a text                                                              |
+| `true`, `false`, `null`         | Yes, no, nothing                                                              |
+| `==` `!=` `<` `<=` `>` `>=`     | Compare two of those. A text that is a number (`"5"`) is compared as a number |
+| `&&` `\|\|` `!` `( )`           | And, or, not, and what belongs together                                       |
+
+- A name that the record does not have is nothing: `missing == null` is true, and it is neither more
+  nor less than any number. There is no `previous` yet, so `stock != previous.stock` keeps every record.
+- Alone, a name is true unless it is missing, `false`, `0` or an empty text.
+- A condition is never run as code. One that says anything else, such as `n + 1 > 2` or
+  `items.any(…)`, is an error, and the pipeline does not run.
 
 ---
 
@@ -433,12 +445,19 @@ default          -> sink <SinkName>
 The condition is a bare expression (same rules as `filter where`). The target
 must name a `sink` block declared elsewhere in the same pipeline.
 
+- A sink that a route names gets the records that are sent to it, in their order, and no others. If
+  there are none, it is not asked to do anything; a file that is written anew is emptied.
+- A sink that no route names gets every record.
+- A record that fits no route of a `branch` without a `default` goes to no sink of it. The run says
+  how many there were.
+- With more than one `branch`, each sends all records. A sink that two of them name gets a record once.
+
 ---
 
 ### `sink` — Write records to a destination
 
 Sinks are the egress points. Multiple sinks are allowed; when no `branch` is
-present, all records flow to all sinks.
+present, all records flow to all sinks. With a `branch`, a sink gets the records that are routed to it.
 
 ```hs
 sink Storefront {

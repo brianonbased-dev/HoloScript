@@ -7,6 +7,13 @@
  * @module PipelineCompiler
  */
 
+import {
+  CONDITION_RUNTIME_JS,
+  ROUTE_RUNTIME_JS,
+  holdsJs,
+  routingJs,
+  sinkRecordsJs,
+} from './PipelineConditions';
 import { MAPPING_RUNTIME_JS, mappingTerms } from './PipelineMapping';
 import { parsePipeline } from './PipelineParser';
 import { howJs, onError, requestsJs, seconds, sinkJs } from './PipelineRequests';
@@ -17,7 +24,6 @@ import type {
   PipelineTransform,
   PipelineFilter,
   PipelineSink,
-  PipelineBranch,
   PipelineValidate,
 } from './PipelineParser';
 import {
@@ -47,81 +53,6 @@ function indent(code: string, level: number): string {
     .split('\n')
     .map((l) => (l.trim() ? pad + l : ''))
     .join('\n');
-}
-
-/** Keywords / literals that must not get a `r.` prefix in pipeline `where` clauses */
-const PIPELINE_WHERE_KEYWORDS = new Set([
-  'true',
-  'false',
-  'null',
-  'undefined',
-  'NaN',
-  'Infinity',
-  'typeof',
-  'instanceof',
-  'void',
-  'in',
-  'of',
-]);
-
-const PIPELINE_WHERE_UNSAFE =
-  /[;{}`]|=>|\bfunction\b|\bimport\b|\beval\b|__proto__|constructor|prototype|\bprocess\b|globalThis|\brequire\s*\(/i;
-
-/**
- * Turn bare field names in a pipeline filter/branch expression into `r.field`
- * (e.g. `stock > 0 && status == "active"` → `r.stock > 0 && r.status == "active"`).
- * Expressions that look like injection are rejected (filter keeps all records).
- */
-function qualifyPipelineWhere(expr: string): string {
-  const trimmed = expr.trim();
-  if (!trimmed) return 'true';
-  if (PIPELINE_WHERE_UNSAFE.test(trimmed)) {
-    return 'true /* unsafe expression skipped */';
-  }
-
-  let out = '';
-  let i = 0;
-  let inQuote: '"' | "'" | null = null;
-
-  while (i < trimmed.length) {
-    const ch = trimmed[i];
-
-    if (inQuote) {
-      out += ch;
-      if (ch === inQuote && trimmed[i - 1] !== '\\') {
-        inQuote = null;
-      }
-      i++;
-      continue;
-    }
-
-    if (ch === '"' || ch === "'") {
-      inQuote = ch;
-      out += ch;
-      i++;
-      continue;
-    }
-
-    if (/[a-zA-Z_]/.test(ch)) {
-      let j = i + 1;
-      while (j < trimmed.length && /[a-zA-Z0-9_]/.test(trimmed[j])) j++;
-      const name = trimmed.slice(i, j);
-      const prev = i > 0 ? trimmed[i - 1] : '';
-      const next = j < trimmed.length ? trimmed[j] : '';
-
-      const shouldKeep =
-        PIPELINE_WHERE_KEYWORDS.has(name) || prev === '.' || (name === 'r' && next === '.');
-
-      out += shouldKeep ? name : `r.${name}`;
-      i = j;
-      continue;
-    }
-
-    out += ch;
-    i++;
-  }
-
-  return out;
 }
 
 /**
@@ -325,7 +256,7 @@ function genSource(source: PipelineSource): string {
     );
     lines.push(`else records.push(${source.name}_json);`);
   } else if (source.type === 'list') {
-    lines.push(`records.push(...${JSON.stringify(source.properties.items || [])});`);
+    lines.push(`records.push(...${JSON.stringify(source.items || [])});`);
   } else if (source.type === 'stdout') {
     lines.push(`// stdout source — no-op (for testing)`);
   } else if (source.type === 'stream') {
@@ -531,8 +462,8 @@ function genTransform(transform: PipelineTransform): string {
 }
 
 function genFilter(filter: PipelineFilter): string {
-  const body = qualifyPipelineWhere(filter.where);
-  return [`// Filter: ${filter.name}`, `records = records.filter((r) => (${body}));`].join('\n');
+  return `// Filter: ${filter.name}
+records = records.filter((r) => ${holdsJs('r', filter.where)});`;
 }
 
 function genValidate(validate: PipelineValidate): string {
@@ -559,37 +490,6 @@ function genValidate(validate: PipelineValidate): string {
   lines.push(
     `if (${validate.name}_errors.length) console.warn('Validation:', ${validate.name}_errors);`
   );
-  return lines.join('\n');
-}
-
-function genBranch(branch: PipelineBranch): string {
-  const lines: string[] = [];
-  lines.push(`// Branch: ${branch.name}`);
-  const sinkKey = (name: string) => JSON.stringify(name);
-  const defaultRoute = branch.routes.find((r) => r.condition === 'default');
-  const conditional = branch.routes.filter((r) => r.condition !== 'default');
-  const routed = `routed_${branch.name.replace(/\W/g, '_')}`;
-
-  lines.push(`const ${routed} = {};`);
-  lines.push(`for (const r of records) {`);
-  lines.push(`  let _matched = false;`);
-  for (const route of conditional) {
-    const cond = qualifyPipelineWhere(String(route.condition));
-    lines.push(`  if (!_matched && (${cond})) {`);
-    lines.push(`    const k = ${sinkKey(route.sinkName)};`);
-    lines.push(`    ${routed}[k] = [...(${routed}[k] || []), r];`);
-    lines.push(`    _matched = true;`);
-    lines.push(`  }`);
-  }
-  if (defaultRoute) {
-    lines.push(`  if (!_matched) {`);
-    lines.push(`    const k = ${sinkKey(defaultRoute.sinkName)};`);
-    lines.push(`    ${routed}[k] = [...(${routed}[k] || []), r];`);
-    lines.push(`  }`);
-  }
-  lines.push(`}`);
-  lines.push(`records = Object.values(${routed}).flat();`);
-
   return lines.join('\n');
 }
 
@@ -629,7 +529,7 @@ function genSink(sink: PipelineSink, pipeline: Pipeline): string {
     const format = sink.format || 'json';
     if (format === 'jsonl') {
       lines.push(
-        `const ${sink.name}_lines = records.map((r) => JSON.stringify(r)).join('\\n') + '\\n';`
+        `const ${sink.name}_lines = records.map((r) => JSON.stringify(r) + '\\n').join('');`
       );
       lines.push(
         `await ${sink.append ? 'appendFile' : 'writeFile'}(${emitInterpolated(sink.path || '')}, ${sink.name}_lines);`
@@ -822,6 +722,9 @@ function compilePipeline(pipeline: Pipeline): string {
 
   lines.push(MAPPING_RUNTIME_JS.trim());
   lines.push(``);
+  if (pipeline.filters.length > 0 || pipeline.branches.length > 0)
+    lines.push(CONDITION_RUNTIME_JS.trim(), ``);
+  if (pipeline.branches.length > 0) lines.push(ROUTE_RUNTIME_JS.trim(), ``);
 
   if (hasMcpStage(pipeline)) {
     lines.push(genMcpRuntime());
@@ -879,14 +782,19 @@ function compilePipeline(pipeline: Pipeline): string {
   }
 
   // Branches
-  for (const branch of pipeline.branches) {
-    lines.push(indent(genBranch(branch), 1));
+  if (pipeline.branches.length > 0) {
+    lines.push(indent(routingJs(pipeline, 'records'), 1));
     lines.push(``);
   }
 
   // Sinks
   for (const sink of pipeline.sinks) {
-    lines.push(indent(sinkJs(sink, pipeline, genSink(sink, pipeline)), 1));
+    lines.push(
+      indent(
+        sinkJs(sink, pipeline, sinkRecordsJs(sink, pipeline, 'records', genSink(sink, pipeline))),
+        1
+      )
+    );
     lines.push(``);
   }
 

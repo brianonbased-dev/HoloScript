@@ -347,12 +347,10 @@ export function checkPipeline(source: string): PipelineFinding[] {
       'Put it in a file of its own.'
     );
 
-  for (const { message, line } of parsePipeline(source).errors)
-    found.push({
-      severity: 'error',
-      message,
-      line: line ?? text.slice(0, open).split('\n').length,
-      column: 1,
-    });
+  // On a line that has one already, this check says what to write.
+  const said = new Set(found.filter((one) => one.severity === 'error').map((one) => one.line));
+  for (const { message, line = text.slice(0, open).split('\n').length } of parsePipeline(source)
+    .errors)
+    if (!said.has(line)) found.push({ severity: 'error', message, line, column: 1 });
   return found.sort((a, b) => a.line - b.line || a.column - b.column);
 }
