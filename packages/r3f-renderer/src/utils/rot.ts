@@ -13,6 +13,7 @@
  */
 import { Vector3, Vector4, type IUniform, type Mesh, type MeshPhysicalMaterial, type Object3D } from 'three';
 import { fullAt } from './damp';
+import { FLESH } from './seeds';
 
 /**
  * As the compiler sends it, from its table of materials (core's material-registry.ts). A pair is a middle one,
@@ -329,7 +330,7 @@ const SHINE = /* glsl */ `
 #endif
 `;
 
-/** Its surface shows how it goes, from now on by the numbers that come back. Every one is drawn by the same program. */
+/** Its surface shows how it goes, from now on by the numbers that come back. All with the same skin are drawn by the same program. */
 export function showsRot(surface: MeshPhysicalMaterial, { from, wide, mould, pattern }: Pick<Own, 'mould' | 'pattern'> & { from: Vector3; wide: Vector3 }, across: number): Look {
   const { onBeforeCompile, customProgramCacheKey } = surface;
   const none = () => ({ value: 0 });
@@ -338,9 +339,11 @@ export function showsRot(surface: MeshPhysicalMaterial, { from, wide, mould, pat
     rotAcross: { value: across }, rotSpot: none(), rotSoft: none(), rotDry: none(), rotFolds: none(), rotMould: { value: mould }, rotPattern: { value: pattern },
     rotBrown: { value: -1 }, rotHurt: { value: Array.from({ length: MOST_BRUISES }, () => new Vector4(0, 0, 0, 0)) }, rotHurts: { value: new Vector4(0, 0, 0, 0) },
   };
-  surface.onBeforeCompile = (shader) => {
+  const key = `rot ${surface.customProgramCacheKey()}`;
+  surface.onBeforeCompile = (shader, renderer) => {
+    onBeforeCompile.call(surface, shader, renderer);
     Object.assign(shader.uniforms, told);
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\nattribute float flesh;\n${NUMBERS}`).replace('#include <begin_vertex>', SAGS);
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${FLESH}\n${NUMBERS}`).replace('#include <begin_vertex>', SAGS);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${HEAD}`)
       .replace('#include <color_fragment>', COLOUR)
@@ -348,7 +351,7 @@ export function showsRot(surface: MeshPhysicalMaterial, { from, wide, mould, pat
       .replace('#include <normal_fragment_maps>', BUMPS)
       .replace('#include <lights_physical_fragment>', SHINE);
   };
-  surface.customProgramCacheKey = () => 'rot';
+  surface.customProgramCacheKey = () => key;
   surface.userData.glows = true; // so it is drawn by itself (drawnTogether.ts)
   surface.needsUpdate = true;
   return { told, before: { onBeforeCompile, customProgramCacheKey } };

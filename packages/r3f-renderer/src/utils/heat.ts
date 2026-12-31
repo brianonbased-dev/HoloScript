@@ -748,7 +748,7 @@ export class Heat {
     const slack = rot ? Math.max(0, 1 - 2 * rot.glue) : 0;
     if (!rot || !surface.color || (!rot.spot && !folds && !slack && !rot.bruises && rot.brown === undefined)) return;
     // The scene can give it another surface at any time.
-    if (surface.customProgramCacheKey() !== 'rot') rot.look = showsRot(surface, rot, 2 * roundOf(whole));
+    if (!surface.customProgramCacheKey().startsWith('rot ')) rot.look = showsRot(surface, rot, 2 * roundOf(whole));
     const { told } = rot.look!;
     const dry = Math.min(rot.dried / (0.4 * rots!.water), 1);
     told.rotSpot.value = rot.spot;
@@ -766,7 +766,7 @@ export class Heat {
 
   private fresh(one: Warm): void {
     const surface = one.mesh.material as MeshPhysicalMaterial;
-    if (one.rot?.look && surface.customProgramCacheKey() === 'rot') {
+    if (one.rot?.look && surface.customProgramCacheKey().startsWith('rot ')) {
       Object.assign(surface, one.rot.look.before, { needsUpdate: true });
       delete surface.userData.glows;
     }
