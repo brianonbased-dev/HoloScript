@@ -124,8 +124,8 @@ export function MeshNode({
     matProps.envMap = surroundings;
   }
 
-  // Generate procedural scale texture + normal map for hull/metaball meshes
-  const proceduralMaps = useProceduralTexture(isScaledBody(hsType) ? 'scaleFull' : null, {
+  // Generate procedural scale texture + normal map where the scene asks for scales
+  const proceduralMaps = useProceduralTexture(isScaledBody(hsType, matProps) ? 'scaleFull' : null, {
     size: 512,
     tiling: [3, 3],
   });
