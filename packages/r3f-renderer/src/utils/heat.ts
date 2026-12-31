@@ -391,9 +391,9 @@ export class Heat {
     const waters = all.filter(({ boils, left }) => boils && left);
     if (!waters.length) return [];
     const meshes = all.map(({ mesh }) => mesh);
+    // How high water stands says nothing of a lid.
+    const places = all.map(({ mesh, size, boils, box: { min } }) => (boils ? [min.x, min.y, min.z].join() : size + mesh.matrixWorld.elements.join())).join();
     return waters.flatMap((water) => {
-      // How high the water stands says nothing of the lid.
-      const places = all.map(({ mesh, size, box: { min } }) => (mesh === water.mesh ? [min.x, min.y, min.z].join() : size + mesh.matrixWorld.elements.join())).join();
       let found = this.lids.get(water.mesh);
       if (found?.places !== places) this.lids.set(water.mesh, (found = { places, lid: lidOver(water.mesh, meshes) }));
       const { lid } = found;
