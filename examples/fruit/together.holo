@@ -1,0 +1,21 @@
+// Fruit put together, to take and change. One orange has a cut, and one strawberry too. Their mould goes on to what
+// they lie against, if that is a fruit that can get it: from orange to orange, and from strawberry to apple.
+// The two at the back lie apart and keep longer. About a day goes by in two seconds.
+composition "Fruit put together" {
+  environment { skybox: "studio" temperature: 22 humidity: 75 clock: 45000 }
+  camera "perspective" { position: [0, 0.27, 0.27] look_at: [0, 0.02, -0.02] }
+
+  object "Table" { geometry: "box" scale: [0.8, 0.04, 0.6] position: [0, -0.02, 0] material: "wood" color: "#b08a5e" }
+  object "Orange 11" {
+    geometry: "sphere" radius: 0.037 position: [0.037, 0.037, 0] material: "orange" color: "#ec7a12"
+    cut { geometry: "box" scale: [0.016, 0.016, 0.016] position: [0.022, 0.024, 0.022] }
+  }
+  object "Orange 2" { geometry: "sphere" radius: 0.037 position: [0.111, 0.037, 0] material: "orange" color: "#ee8418" }
+  object "Apple 1" { geometry: "sphere" radius: 0.036 position: [-0.036, 0.036, 0] material: "apple" color: "#8fae3a" }
+  object "Strawberry 1" {
+    geometry: "sphere" scale: [0.032, 0.036, 0.032] position: [-0.074, 0.018, 0.028] material: "strawberry" color: "#b3141c"
+    cut { geometry: "box" scale: [0.01, 0.01, 0.01] position: [0.006, 0.012, 0.012] }
+  }
+  object "Orange apart" { geometry: "sphere" radius: 0.037 position: [0.07, 0.037, -0.13] material: "orange" color: "#ec7a12" }
+  object "Apple apart" { geometry: "sphere" radius: 0.036 position: [-0.07, 0.036, -0.13] material: "apple" color: "#8fae3a" }
+}

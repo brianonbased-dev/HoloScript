@@ -61,7 +61,7 @@ Joseph, 2026-12-31: "Every apple is different and how it decays." So no two appl
 | Which rot it gets | firm brown 63, blue mould 28, grey mould 9 of 100 | | measured on stored Gala; here it is only a look |
 | Where the spot starts | a third at the stem, a quarter at the other end, the rest anywhere; or in its cut | | a guess |
 
-Each is drawn by itself, from the apple's name, with the names of what it is part of, and what is drawn. It is not chance, and one more thing to draw later changes none of these. So the same scene opened twice, or on two phones, shows the same apple going first. Its place does not count, nor what it touches, and so one more apple in the bowl changes none of the others. Of two with one name, the second is another than the first. Nothing has to be written for it, and it needs no new word.
+Each is drawn by itself, from the apple's name, with the names of what it is part of, and what is drawn. It is not chance, and one more thing to draw later changes none of these. So the same scene opened twice, or on two phones, shows the same apple going first. Its place does not count for what it is drawn. What it touches, and a ripe apple near it, can bring its rot sooner since 2026-12-31. Of two with one name, the second is another than the first. Nothing has to be written for it, and it needs no new word.
 
 These differences are not causes. Warmth and damp do to each apple what the table further down says, from where that apple starts.
 
@@ -116,7 +116,7 @@ It is a branch of its own and would come second. What is known:
 ## Order and size
 
 1. **An apple rots and dries out**, whole or cut. Looks: one brown patch that spreads, then darker and smaller.
-2. **It spreads by touch.** An apple that lies against a rotten one starts there. What touches what is already known, from heat.
+2. **It spreads by touch.** An apple that lies against a rotten one starts there. What touches what is already known, from heat. Built on 2026-12-31, for all fruit: see [fruit beside fruit](./fruit.md#fruit-beside-fruit).
 3. **Browning** of a cut face, in hours. No measured speed was found yet.
 4. **Rust**, when it has its number.
 5. **Wood, leaves and bread**, when a scene can say that something is wet.
