@@ -138,6 +138,7 @@ import type {
   HoloChannel,
   HoloConnection,
   HoloWay,
+  AmountNote,
 } from './HoloCompositionTypes';
 import { TRAIT_ALIAS_CODE, settleTraitAliases } from '../validation/TraitAliases';
 import { parsePipeline as parsePipelineSource } from './PipelineParser';
@@ -156,6 +157,34 @@ import {
   LIGHT_PRIMITIVES,
 } from './composition/tokens';
 import { HoloLexer } from './composition/lexer';
+import {
+  AMOUNT_SETTINGS,
+  readAmount,
+  readAmountFor,
+  signForWord,
+  unitOfSign,
+  type Amount,
+  type AmountRefusal,
+  type AmountSetting,
+} from '@holoscript/meaning/amounts';
+import {
+  endsSetting,
+  isWord,
+  startsMember,
+  type NumberPlace,
+  type TokenReader,
+} from './lostAfterNumber';
+import {
+  AFTER_NUMBER_CODE,
+  GROUP_CODE,
+  IMPOSSIBLE_AMOUNT_CODE,
+  NOT_A_UNIT_CODE,
+  NOT_READ_CODE,
+  REFUSAL_CODES,
+  SOURCE_CODE,
+  TWICE_CODE,
+  checkAmounts,
+} from '../validation/AmountCheck';
 import type { EmbeddedSource } from './composition/tokens';
 import { findUnknownTraits, UNKNOWN_TRAIT_CODE } from '../validation/KnownTraits';
 import {
@@ -164,8 +193,7 @@ import {
   IMPOSSIBLE_VALUE_CODE,
 } from '../validation/ImpossibleValueCheck';
 import { VAULT_CODE, checkVaults } from '../validation/VaultCheck';
-import { BORROW_CODE, checkBorrows } from '../validation/BorrowCheck';
-import { REVOKE_CODE, checkRevokes } from '../validation/RevokeCheck';
+import { BORROW_CODE, REVOKE_CODE, checkBorrows, checkRevokes } from '../validation/BorrowCheck';
 import { PASTED_KEY_CODE, findPastedKeys } from '../validation/PastedKeyCheck';
 import { CUSTODY_CODE, checkCustody, custodyPosition } from '../validation/CustodyCheck';
 // W1-T2: Expression rules extracted to composition/ subdirectory.
@@ -236,6 +264,26 @@ const PANEL_KINDS = new Set(
   'panel section text button slider checkbox dropdown color_picker'.split(' ')
 );
 
+/** The settings that take a number with its unit, by what they stand in. */
+const AMOUNT_PLACES: Record<'thing' | 'template' | 'environment' | 'physics', string[]> = {
+  thing: ['mass', 'temperature'],
+  template: ['mass', 'temperature'],
+  environment: ['temperature'],
+  physics: ['mass'],
+};
+
+const isPlain = ({ unit, how }: Amount): boolean => !unit && !how;
+
+/** Something wrong after a number, found where the first mistake throws. */
+class NumberMistake extends Error {
+  constructor(
+    message: string,
+    readonly report: HoloParseError
+  ) {
+    super(message);
+  }
+}
+
 export class HoloCompositionParser {
   private tokens: Token[] = [];
   private pos: number = 0;
@@ -246,6 +294,16 @@ export class HoloCompositionParser {
   private errors: HoloParseError[] = [];
   private warnings: HoloParseWarning[] = [];
   private options: HoloParserOptions;
+  private source = '';
+  /** With `readAmounts`: the numbers with something after them, named once it is known which an amount took. */
+  private lost: { token: Token; index: number }[] = [];
+  private read = new Set<Token>();
+  /** What is wrong after a number in steps that are set aside when they do not read. */
+  private late: HoloParseError[] = [];
+  /** The first token after the composition that is not read. */
+  private endsAt = Infinity;
+  /** The amounts written in the `( )` or `{ }` of a trait. */
+  private readonly inTrait = new WeakMap<object, Record<string, AmountNote>>();
   private parseContext: string[] = []; // Track parsing context for better errors
   /**
    * Error-recovery / suggestion engine seeded with the injected `knownTraits`
@@ -295,8 +353,14 @@ export class HoloCompositionParser {
       });
       return { success: false, errors: this.errors, warnings: this.warnings };
     }
-    const lexer = new HoloLexer(source);
+    const { readAmounts = false } = this.options;
+    const lexer = new HoloLexer(source, readAmounts);
     this.tokens = lexer.tokenize();
+    this.source = source;
+    this.lost = [];
+    this.read = new Set();
+    this.late = [];
+    this.endsAt = Infinity;
     this.pos = 0;
     this.repeated = 0;
     this.leaning = [];
@@ -332,6 +396,10 @@ export class HoloCompositionParser {
       for (const { name, template, word, loc } of this.leaning)
         if (ast.templates?.some((one) => one.name === template && one.properties.some(({ key }) => key === word)))
           this.errors.push({ message: `say the ${word} of "${name}" where it is repeated: the one in "${template}" is not looked at`, loc, severity: 'error' });
+      if (readAmounts) {
+        this.errors.push(...checkAmounts(ast).map((one) => ({ ...one, severity: 'error' as const })));
+        this.nameLost();
+      }
 
       return {
         success: this.errors.length === 0,
@@ -339,7 +407,8 @@ export class HoloCompositionParser {
         errors: this.errors,
         warnings: this.warnings,
       };
-    } catch (error) {
+    } catch (thrown) {
+      const error = readAmounts ? this.firstMistake(thrown) : thrown;
       this.errors.push({
         message: error instanceof Error ? error.message : String(error),
         loc: this.currentLocation(),
@@ -734,7 +803,7 @@ export class HoloCompositionParser {
     } else if (this.peek(1).type === 'COLON' && (this.isPropertyName() || this.check('METADATA_BLOCK'))) {
       const key = this.advance().value;
       this.advance(); // consume ':'
-      const value = !this.check('RBRACE') && !this.isAtEnd() ? this.parseValue() : null;
+      const value = !this.check('RBRACE') && !this.isAtEnd() ? this.parseValue('composition') : null;
       if (key === 'metadata' && value && typeof value === 'object' && !Array.isArray(value)) {
         composition.metadata = { ...(composition.metadata ?? {}), ...value };
       }
@@ -978,7 +1047,7 @@ export class HoloCompositionParser {
     } else if (this.check('COLON')) {
       // Stray colon at composition level (e.g. from @anchored_to: "value")
       this.advance(); // skip colon
-      if (!this.check('RBRACE') && !this.isAtEnd()) this.parseValue();
+      if (!this.check('RBRACE') && !this.isAtEnd()) this.parseValue('composition');
     } else if (this.check('IDENTIFIER') && !fileLevel) {
       // Not at file level: there it would swallow `foo { object "Cube" {} }`
       // whole, so an unknown word there is reported and skipped one token at a
@@ -1013,7 +1082,7 @@ export class HoloCompositionParser {
       if (this.check('COLON')) {
         // identifier: value — property at composition level
         this.advance(); // consume :
-        if (!this.check('RBRACE') && !this.isAtEnd()) this.parseValue();
+        if (!this.check('RBRACE') && !this.isAtEnd()) this.parseValue('composition');
       } else if (this.check('LBRACKET')) {
         // Brain-format string-array block: traits [ "name1", "name2" ]
         // HoloCompositionParser handles @DecoratorName syntax; this form is
@@ -1087,13 +1156,14 @@ export class HoloCompositionParser {
         } else {
           const key = this.parsePropertyKey();
           this.expect('COLON');
-          const value = this.parseValue();
-          properties.push({ type: 'EnvironmentProperty', key, value });
+          const setting = this.readSetting(key, 'environment');
+          properties.push({ type: 'EnvironmentProperty', key, ...setting });
         }
         this.skipNewlines();
       }
 
       this.expect('RBRACE');
+      this.refuseTwice(properties);
     }
 
     return {
@@ -1206,6 +1276,7 @@ export class HoloCompositionParser {
       this.options = { ...options, tolerant: false }; // the first mistake throws
       return read();
     } catch (error) {
+      if (error instanceof NumberMistake) this.late.push(error.report);
       return { problem: error instanceof Error ? error.message : String(error) } as Partial<T> & {
         problem: string;
       };
@@ -1506,13 +1577,14 @@ export class HoloCompositionParser {
       } else {
         const key = this.parsePropertyKey();
         this.expect('COLON');
-        const value = this.parseValue();
-        properties.push({ type: 'EnvironmentProperty', key, value });
+        const setting = this.readSetting(key, 'environment');
+        properties.push({ type: 'EnvironmentProperty', key, ...setting });
       }
       this.skipNewlines();
     }
 
     this.expect('RBRACE');
+    this.refuseTwice(properties);
     return {
       loc: { start: startLoc, end: this.currentLocation() },
       type: 'Environment',
@@ -2067,6 +2139,7 @@ export class HoloCompositionParser {
       } else {
         const { value, type } = this.current();
         unread ??= { word: value || type, loc: this.currentLocation() };
+        this.endsAt = Math.min(this.endsAt, this.pos);
       }
       if (!this.check('LBRACE')) this.advance();
       while (!this.check(['LBRACE', 'NEWLINE']) && !this.isAtEnd()) this.advance();
@@ -2157,7 +2230,7 @@ export class HoloCompositionParser {
         const key = this.parsePropertyKey();
         this.expect('COLON');
         if (this.isFunctionStart()) this.keepPanelSteps(key, panel);
-        else panel.properties.push({ type: 'UIProperty', key, value: this.parseValue() });
+        else panel.properties.push({ type: 'UIProperty', key, value: this.parseValue('panel') });
       }
       this.expect('RBRACE');
     }
@@ -2504,8 +2577,8 @@ export class HoloCompositionParser {
           template.version = Number(versionToken.value);
           this.expect('RPAREN');
         } else {
-          const config = this.parseOptionalTraitConfig();
-          template.traits.push({ type: 'ObjectTrait', name: traitName, config } as HoloObjectTrait);
+          const config = this.parseOptionalTraitConfig(false, traitName);
+          template.traits.push({ type: 'ObjectTrait', name: traitName, config, ...this.amountsIn(config) } as HoloObjectTrait);
           // Also add traits as directives for compatibility
           template.directives!.push({ type: 'trait', name: traitName, config });
         }
@@ -2564,6 +2637,8 @@ export class HoloCompositionParser {
         });
       } else if (this.isCut()) {
         template.properties.push({ ...this.parseCut(), type: 'TemplateProperty' });
+      } else if (this.isAmounts()) {
+        template.properties.push({ type: 'TemplateProperty', ...this.parseAmounts() });
       } else if (this.isPropertyName() && this.peek(1).type === 'LPAREN') {
         // method_name() { ... } — event handler / lifecycle method in template body
         const methodName = this.parsePropertyKey();
@@ -2618,14 +2693,15 @@ export class HoloCompositionParser {
         const key = this.parsePropertyKey();
         this.expect('COLON');
         this.keepHandler(key, keptHandlers);
-        const value = this.parseValue();
+        const setting = this.readSetting(key, 'template');
         this.refuseBrokenNumber();
-        template.properties.push({ type: 'TemplateProperty', key, value });
+        template.properties.push({ type: 'TemplateProperty', key, ...setting });
       }
       this.skipBlockMemberSeparators();
     }
 
     this.expect('RBRACE');
+    this.refuseTwice(template.properties);
     if (keptHandlers.length > 0) template.keptHandlers = keptHandlers;
     template.loc = { start: startLoc, end: this.currentLocation() };
     return template;
@@ -2732,8 +2808,8 @@ export class HoloCompositionParser {
         this.skipNewlines();
         continue;
       }
-      const config = this.parseOptionalTraitConfig(true);
-      traits.push({ type: 'ObjectTrait' as const, name: traitName, config });
+      const config = this.parseOptionalTraitConfig(true, traitName);
+      traits.push({ type: 'ObjectTrait' as const, name: traitName, config, ...this.amountsIn(config) });
     }
 
     this.skipNewlines();
@@ -2827,11 +2903,12 @@ export class HoloCompositionParser {
               this.discardOrphanTraitConfig(true); // HS1005 recorded
               continue;
             }
-            const config = this.parseOptionalTraitConfig();
+            const config = this.parseOptionalTraitConfig(false, nextTraitName);
             const trait = {
               type: 'ObjectTrait' as const,
               name: nextTraitName,
               config,
+              ...this.amountsIn(config),
               platformConstraint: constraint,
             };
             traits.push(trait);
@@ -2858,8 +2935,8 @@ export class HoloCompositionParser {
           this.skipNewlines();
           continue;
         }
-        const config = this.parseOptionalTraitConfig();
-        const trait = { type: 'ObjectTrait' as const, name: traitName, config };
+        const config = this.parseOptionalTraitConfig(false, traitName);
+        const trait = { type: 'ObjectTrait' as const, name: traitName, config, ...this.amountsIn(config) };
         traits.push(trait);
         directives.push({ type: 'trait', name: traitName, config });
       } else if (this.check('STATE') && this.peek(1).type !== 'COLON') {
@@ -2886,6 +2963,8 @@ export class HoloCompositionParser {
         properties.push({ type: 'ObjectProperty', key, value: physicsValue });
       } else if (this.isCut()) {
         properties.push(this.parseCut());
+      } else if (this.isAmounts()) {
+        properties.push({ type: 'ObjectProperty', ...this.parseAmounts() });
       } else if (this.isPropertyName()) {
         // Handle identifier or keyword as property name
         const key = this.parsePropertyKey();
@@ -2905,7 +2984,7 @@ export class HoloCompositionParser {
               properties.push({ type: 'ObjectProperty', key, value: this.parseValue() });
             }
           } else {
-            properties.push({ type: 'ObjectProperty', key, value: this.parseValue() });
+            properties.push({ type: 'ObjectProperty', key, ...this.readSetting(key, 'thing', 'thing') });
           }
         } else if (this.check('LPAREN')) {
           // Event handler style: on_event(params) { ... }
@@ -2925,7 +3004,7 @@ export class HoloCompositionParser {
             `Use ':' instead of '=' for property definitions. Change '${key} = value' to '${key}: value'`
           );
           this.advance(); // skip the =
-          properties.push({ type: 'ObjectProperty', key, value: this.parseValue() });
+          properties.push({ type: 'ObjectProperty', key, value: this.parseValue('thing') });
         } else if (this.check('STRING') || this.isAnimationName(key)) {
           // Named sub-block: gesture "pinch" { }, text "ModuleTitle" { }, animation "walk" { }
           const blockName = this.advance().value; // consume quoted name
@@ -2985,6 +3064,7 @@ export class HoloCompositionParser {
     }
 
     this.expect('RBRACE');
+    this.refuseTwice(properties);
     const endLoc = this.currentLocation();
     const obj: HoloObjectDecl = {
       type: 'Object',
@@ -3115,7 +3195,7 @@ export class HoloCompositionParser {
     // Optional "at [x, y, z]" shorthand for position
     if (this.check('IDENTIFIER') && this.current().value === 'at') {
       this.advance(); // consume 'at'
-      const position = this.parseValue();
+      const position = this.parseValue('steps');
       properties.push({ type: 'GroupProperty', key: 'position', value: position });
     }
 
@@ -3162,7 +3242,7 @@ export class HoloCompositionParser {
         // animate: "sway" moves the whole group. `animate` with no colon is a statement, below.
         this.advance();
         this.expect('COLON');
-        properties.push({ type: 'GroupProperty', key: 'animate', value: this.parseValue() });
+        properties.push({ type: 'GroupProperty', key: 'animate', value: this.parseValue('steps') });
       } else if (this.isStatementKeyword()) {
         const stmt = this.parseStatement();
         if (stmt) body.push(stmt);
@@ -3179,7 +3259,7 @@ export class HoloCompositionParser {
             key = this.previous().value;
           }
           this.expect('COLON');
-          const value = this.parseValue();
+          const value = this.parseValue('steps');
           properties.push({ type: 'GroupProperty', key, value });
         } else {
           const stmt = this.parseStatement();
@@ -3188,7 +3268,7 @@ export class HoloCompositionParser {
       } else {
         const key = this.expectIdentifier();
         this.expect('COLON');
-        const value = this.parseValue();
+        const value = this.parseValue('steps');
         properties.push({ type: 'GroupProperty', key, value });
       }
       this.skipNewlines();
@@ -3743,7 +3823,7 @@ export class HoloCompositionParser {
    * Names each number that has something after it which would be lost, as in `5kg`. It is done
    * before anything is read: steps that do not read are set aside, and what they say with them.
    */
-  private refuseNumbers(tokens: Token[]): void {
+  private refuseNumbers(tokens: Token[], at?: number): void {
     let pipeline = 0;
     for (const [i, token] of tokens.entries()) {
       // `timeout: 15s` in a pipeline is a time, and is read as one.
@@ -3755,8 +3835,12 @@ export class HoloCompositionParser {
         token.refused = undefined;
       }
       const { refused, line, column, parts = [] } = token;
-      for (const part of parts) if (typeof part !== 'string') this.refuseNumbers(this.tokensIn(part));
+      for (const part of parts) if (typeof part !== 'string') this.refuseNumbers(this.tokensIn(part), at ?? i);
       if (!refused) continue;
+      if (this.options.readAmounts) {
+        this.lost.push({ token, index: at ?? i });
+        continue;
+      }
       const { message, suggestion } = refused;
       this.errors.push({ message, suggestion, loc: { line, column }, severity: 'error' });
       if (!this.options.tolerant)
@@ -3817,17 +3901,21 @@ export class HoloCompositionParser {
   // VALUES
   // ===========================================================================
 
-  private parseValue(): HoloValue {
+  private parseValue(place: NumberPlace = 'group'): HoloValue {
     // Handle negative numbers
     if (this.match('MINUS')) {
       if (this.match('NUMBER')) {
-        return -parseFloat(this.previous().value);
+        const value = -parseFloat(this.previous().value);
+        this.checkAfterNumber(place);
+        return value;
       }
       this.error('Expected number after minus sign');
       return 0;
     }
     if (this.match('NUMBER')) {
-      return parseFloat(this.previous().value);
+      const value = parseFloat(this.previous().value);
+      this.checkAfterNumber(place);
+      return value;
     }
     if (this.match('STRING')) {
       return this.previous().value;
@@ -4110,7 +4198,7 @@ export class HoloCompositionParser {
     while (!this.check('RBRACKET') && !this.isAtEnd()) {
       this.skipNewlines();
       if (this.check('RBRACKET')) break;
-      elements.push(this.parseValue());
+      elements.push(this.parseValue('list'));
       this.skipNewlines();
       this.match('COMMA');
       this.skipNewlines();
@@ -4192,6 +4280,338 @@ export class HoloCompositionParser {
       });
     }
     return obj;
+  }
+
+  // ===========================================================================
+  // AMOUNTS (option `readAmounts`)
+  // ===========================================================================
+
+  /**
+   * A setting's value and, when it is an amount, what was written. Four settings have a unit of their
+   * own (AMOUNT_PLACES); an amount there is worked out in that unit, and everything else gets the
+   * plain number it always got.
+   */
+  private readSetting(
+    key: string,
+    holder: keyof typeof AMOUNT_PLACES,
+    place: NumberPlace = 'group'
+  ): { value: HoloValue; amounts?: Record<string, AmountNote> } {
+    const first = this.current();
+    const known = this.options.readAmounts && AMOUNT_PLACES[holder].includes(key);
+    if (known && first.type === 'STRING' && /^\s*-?\d/.test(first.value)) {
+      this.advance();
+      this.refuseNumber(first, NOT_A_UNIT_CODE, `"${key}" is a number, and "${first.value}" is a text`, 'Take the quote marks off.');
+      return { value: null };
+    }
+    if (!known || !this.startsNumber()) return { value: this.parseValue(place) };
+    const setting = key as AmountSetting;
+    const read = readAmountFor(setting, this.source, first.from!);
+    if (!read.ok) return { value: this.refuseAmount(read.refused, first) };
+    const amount = this.takeAmount(read.amount, read.end, first, place, setting);
+    if (!amount) return { value: null };
+    const plain = isPlain(amount);
+    const value = plain ? Number(amount.written.replace(/\s/g, '')) : read.value;
+    // For a thing that is HS1014, which does not look at templates.
+    if (!plain && holder === 'template' && key === 'mass' && value < 0) {
+      this.refuseNumber(first, IMPOSSIBLE_AMOUNT_CODE, `Nothing can weigh ${amount.written}`, 'Write a number above zero.');
+      return { value: null };
+    }
+    if (plain && amount.source === undefined) return { value };
+    const note: AmountNote = {
+      amount,
+      ...(!plain && read.readAs && { readAs: read.readAs }),
+      loc: this.placeOf(first),
+    };
+    return { value, amounts: { [key]: note } };
+  }
+
+  private startsNumber(): boolean {
+    return this.check('NUMBER') || (this.check('MINUS') && this.peek(1).type === 'NUMBER');
+  }
+
+  private isAmounts(): boolean {
+    return !!this.options.readAmounts && this.check('IDENTIFIER') && this.current().value === 'amounts';
+  }
+
+  /** `amounts { flour: 500 g ± 5 source "scale" }`: numbers that belong to the thing, kept as written. */
+  private parseAmounts(): { key: 'amounts'; value: HoloValue; amounts: Record<string, AmountNote> } {
+    const start = this.advance();
+    const group: Record<string, HoloValue> = {};
+    const amounts: Record<string, AmountNote> = {};
+    const all = { key: 'amounts' as const, value: group, amounts };
+    if (this.check('COLON')) this.advance();
+    if (!this.check('LBRACE')) {
+      if (!endsSetting(this.current().type)) this.restOfSetting();
+      this.refuseNumber(start, GROUP_CODE, '"amounts" is the group of a thing\'s own amounts', 'Write amounts { flour: 500 g }.');
+      return all;
+    }
+    this.advance();
+    for (this.skipBlockMemberSeparators(); !this.check('RBRACE') && !this.isAtEnd(); this.skipBlockMemberSeparators()) {
+      const at = this.current();
+      const named = this.isPropertyName() && this.peek(1).type === 'COLON';
+      const from = this.pos;
+      const refuse = (message: string, suggestion: string): void => {
+        if (!endsSetting(this.current().type)) this.restOfSetting();
+        for (const token of this.tokens.slice(from, this.pos)) this.read.add(token);
+        this.refuseNumber(at, GROUP_CODE, message, suggestion);
+      };
+      if (!named || at.value === 'type' || at.value.startsWith('__')) {
+        const kept = this.peek(1).type === 'COLON';
+        refuse(
+          kept
+            ? `"${at.value}" can not be the name of an amount`
+            : 'A line of "amounts" is a name, a colon and a number',
+          kept ? 'Give it another name, of letters, digits and _.' : 'Write it like flour: 500 g.'
+        );
+        continue;
+      }
+      this.advance();
+      this.advance();
+      const first = this.current();
+      if (!this.startsNumber()) {
+        refuse(
+          `"${at.value}" is not a number, and "amounts" holds only numbers`,
+          at.value === 'source'
+            ? 'To say where an amount came from, write source "..." right after it, with no colon.'
+            : 'Write it like flour: 500 g, or give it a place outside "amounts".'
+        );
+        continue;
+      }
+      const read = readAmount(this.source, first.from!);
+      if (!read.ok) {
+        this.refuseAmount(read.refused, first);
+        continue;
+      }
+      const amount = this.takeAmount(read.amount, read.end, first, 'group');
+      if (!amount) continue;
+      if (Object.keys(group).includes(at.value)) {
+        this.refuseNumber(at, TWICE_CODE, `"${at.value}" is written twice in "amounts"`, 'Keep one, or give the other a name of its own.');
+        continue;
+      }
+      group[at.value] =
+        isPlain(amount) && amount.source === undefined
+          ? Number(amount.written.replace(/\s/g, ''))
+          : (amount as unknown as HoloValue);
+      amounts[at.value] = { loc: this.placeOf(first) };
+    }
+    this.expect('RBRACE');
+    return all;
+  }
+
+  /** Goes past an amount that was read, and its source, and sees that nothing is lost after it. */
+  private takeAmount(
+    read: Amount,
+    end: number,
+    first: Token,
+    place: NumberPlace,
+    setting?: AmountSetting
+  ): Amount | undefined {
+    while (!this.isAtEnd() && this.current().from! < end) this.read.add(this.advance());
+    const amount = { ...read };
+    const isSource = this.check('IDENTIFIER') && this.current().value === 'source';
+    const told = isSource && this.peek(1).type === 'STRING' && !startsMember(this.asReader, this.pos, place);
+    if (told && /^[ \t\u00a0\u2009\u202f]+$/.test(this.source.slice(end, this.current().from))) {
+      this.advance();
+      const text = this.advance();
+      const written = this.source.slice(text.from, text.end);
+      if (!/^["']/.test(written) || /[\r\n]/.test(written) || !text.value.trim()) {
+        this.refuseNumber(first, SOURCE_CODE, 'A source is plain words on one line, in quote marks', 'Write it like source "kitchen scale".');
+        return undefined;
+      }
+      amount.source = text.value;
+      end = text.end!;
+    } else if (isSource && this.peek(1).type === 'COLON' && !isPlain(amount)) {
+      this.restOfSetting();
+      this.refuseNumber(first, SOURCE_CODE, 'A source after an amount has no colon: with one it names the file of a 3D model', `Write ${amount.written} source "...".`);
+      return undefined;
+    }
+    return this.lostAfter(first, end, place, setting) ? undefined : amount;
+  }
+
+  /** An amount that is not right. Nothing is handed on for it. */
+  private refuseAmount({ why, end, message, suggestion }: AmountRefusal, first: Token): null {
+    const number = this.check('MINUS') ? this.peek(1) : this.current();
+    // `5%` and `4..6` are named in the words all three readers have for them.
+    const named = why === 'not-a-number' && number.refused;
+    while (!this.isAtEnd() && this.current().from! < end) {
+      const token = this.advance();
+      if (!named) this.read.add(token);
+    }
+    if (!endsSetting(this.current().type)) this.restOfSetting();
+    if (!named) this.refuseNumber(first, REFUSAL_CODES[why], message, suggestion);
+    return null;
+  }
+
+  /** Right after a number that was read as one: refuses what stands after it and would be lost. */
+  private checkAfterNumber(place: NumberPlace): void {
+    const number = this.previous();
+    if (!this.options.readAmounts || number.refused || number.end === undefined) return;
+    const first = this.tokens[this.pos - 2]?.type === 'MINUS' ? this.tokens[this.pos - 2] : number;
+    this.lostAfter(first, number.end, place);
+  }
+
+  /** In a step a sign after a number means something. A word that starts no step does not: `x = 5 stone`. */
+  private checkNumberInStep(): void {
+    const number = this.previous();
+    const { type, value } = this.current();
+    if (!this.options.readAmounts || number.refused || type !== 'IDENTIFIER') return;
+    if (startsMember(this.asReader, this.pos, 'steps')) return;
+    this.refuseNumber(
+      number,
+      AFTER_NUMBER_CODE,
+      `"${number.value} ${value}" is not a number: "${value}" would be lost`,
+      `Write ${number.value}, and put what comes next on a line of its own.`
+    );
+  }
+
+  /** Whether something was refused between `end`, where a number that starts at `first` ends, and the next setting. */
+  private lostAfter(first: Token, end: number, place: NumberPlace, setting?: AmountSetting): boolean {
+    const errors = this.errors.length;
+    const at = this.tokens.indexOf(first, Math.max(0, this.pos - 12));
+    const before = this.tokens[at - 1]?.type;
+    if (this.previous().type === 'NUMBER' && this.pos - at <= 2 && (before === 'COLON' || before === 'EQUALS')) {
+      this.asNumberMistake(() => this.refuseBrokenNumber());
+      if (this.errors.length > errors) return true;
+    }
+    const next = this.current();
+    const between = this.source.slice(end, next.from).replace(/\/\*[^]*?(?:\*\/|$)|\/\/[^\n]*/g, ' ');
+    const clean = !/[^\s\ufeff]/.test(between);
+    const unitWord = (token: Token): boolean => isWord(token) && !!(unitOfSign(token.value) || signForWord(token.value));
+    if (clean && next.type === 'COMMA' && place !== 'list') {
+      // mass: 520, lb    mass: 520, 5
+      const [one, two] = [this.peek(1), this.peek(2)];
+      const number = place !== 'args' || setting ? one.type === 'NUMBER' : false;
+      const lost = number
+        ? two.type !== 'COLON' && !(two.type === 'PERCENT' && this.peek(3).type === 'COLON')
+        : unitWord(one) && endsSetting(two.type);
+      if (!lost) return false;
+      this.advance();
+    } else if (clean && endsSetting(next.type)) return false;
+    // `5 pounds body { }` is no block called "pounds".
+    else if (
+      clean &&
+      !(unitWord(next) && isWord(this.peek(1))) &&
+      startsMember(this.asReader, this.pos, place)
+    )
+      return false;
+
+    if (!endsSetting(this.current().type)) this.restOfSetting();
+    const written = this.source.slice(first.from, end);
+    const lost = this.source.slice(end, Math.max(end, this.previous().end ?? end, clean ? 0 : next.from!)).trim();
+    const word = /[\p{L}°µ]+/u.exec(lost.replace(/\/\*[^]*?\*\//g, ''))?.[0] ?? '';
+    const sign = unitOfSign(word)?.sign ?? signForWord(word);
+    const kind = sign && unitOfSign(sign)?.kind;
+    const fits = setting && kind === unitOfSign(AMOUNT_SETTINGS[setting].unit)?.kind;
+    const short = lost.length > 40 ? `${lost.slice(0, 37)}...` : lost;
+    this.refuseNumber(
+      first,
+      AFTER_NUMBER_CODE,
+      `"${written}${short.startsWith(',') ? '' : ' '}${short}" is not a number: "${short}" would be lost`,
+      fits && !/[a-z°]$/i.test(written)
+        ? `Write ${written} ${sign}.`
+        : sign
+          ? `Write ${written}. A unit can go in the name, as in mass_kg, or in a comment.`
+          : `Write ${written}, and put what comes next on a line of its own.`
+    );
+    return true;
+  }
+
+  private get asReader(): TokenReader {
+    return this as unknown as TokenReader;
+  }
+
+  private placeOf({ from, line, column }: Token): SourceLocation {
+    if (from === undefined) return { line, column };
+    const lines = this.source.slice(0, from).split(/\r\n|\r|\n/);
+    return { line: lines.length, column: lines[lines.length - 1].length + 1 };
+  }
+
+  private refuseNumber(at: Token, code: string, message: string, suggestion: string): void {
+    const errors = this.errors.length;
+    this.asNumberMistake(() => {
+      this.error(message, suggestion);
+    }, () => Object.assign(this.errors[errors], { code, loc: this.placeOf(at) }));
+  }
+
+  /** What goes wrong in `find` is about a number, so it is told even in steps that are set aside. */
+  private asNumberMistake(find: () => void, then?: () => void): void {
+    const errors = this.errors.length;
+    try {
+      find();
+      then?.();
+    } catch (error) {
+      if (this.errors.length === errors) throw error;
+      then?.();
+      const report = this.errors[errors];
+      const { line } = report.loc!;
+      throw new NumberMistake(
+        `Parse error at line ${line}: ${report.message}${report.suggestion ? `\n  Suggestion: ${report.suggestion}` : ''}`,
+        report
+      );
+    }
+  }
+
+  /** A setting written twice, one of them an amount, and `amounts` written twice. */
+  private refuseTwice(settings: { key: string; amounts?: Record<string, AmountNote> }[]): void {
+    if (!this.options.readAmounts) return;
+    const seen = new Map<string, Record<string, AmountNote> | undefined>();
+    for (const { key, amounts } of settings) {
+      const note = Object.values(amounts ?? {})[0] ?? Object.values(seen.get(key) ?? {})[0];
+      if (seen.has(key) && (note || key === 'amounts'))
+        this.refuseNumber(
+          this.tokenAt(note?.loc) ?? this.previous(),
+          TWICE_CODE,
+          `"${key}" is written twice on one thing`,
+          'Keep one of them.'
+        );
+      seen.set(key, amounts ?? seen.get(key));
+    }
+  }
+
+  private tokenAt(loc?: SourceLocation): Token | undefined {
+    if (!loc) return undefined;
+    const lines = this.source.split(/(?<=\r\n|\r(?!\n)|\n)/).slice(0, loc.line - 1);
+    const from = lines.reduce((sum, line) => sum + line.length, 0) + loc.column - 1;
+    return this.tokens.find((token) => token.from === from);
+  }
+
+  /** The numbers with something lost after them that no amount took, as errors before those of the reading. */
+  private nameLost(): void {
+    const named = this.lost.filter(({ token }) => !this.read.has(token)).map((one) => this.lostReport(one));
+    const late = this.late.filter(
+      (one, i) => this.late.findIndex(({ loc }) => loc?.line === one.loc?.line && loc?.column === one.loc?.column) === i
+    );
+    if (!this.options.tolerant && (named.length || late.length)) throw new Error('A number is not read');
+    this.errors = [...named, ...this.errors, ...late];
+  }
+
+  private lostReport({ token, index }: { token: Token; index: number }): HoloParseError {
+    const { line, column, value } = token;
+    const { after, message, suggestion } = token.refused!;
+    const unread = index >= this.endsAt;
+    return {
+      message: unread ? `"${value}${after}" is not read: the composition ends before it` : message,
+      suggestion: unread ? 'See that each { has its }, and no more.' : suggestion,
+      ...(unread && { code: NOT_READ_CODE }),
+      loc: { line, column },
+      severity: 'error',
+    };
+  }
+
+  /** What `parse` stops at: told to stop at the first mistake, a number before it that is not read comes first. */
+  private firstMistake(thrown: unknown): unknown {
+    if (this.options.tolerant) {
+      this.nameLost();
+      return thrown;
+    }
+    const { pos } = this;
+    const first = this.lost.find(({ token, index }) => index < pos && !this.read.has(token));
+    const report = first ? this.lostReport(first) : this.errors.length ? undefined : this.late[0];
+    if (!report) return thrown;
+    this.errors = [report];
+    this.pos = 0;
+    this.skipNewlines();
+    return new Error(`Parse error at line ${report.loc!.line}: ${report.message}\n  Suggestion: ${report.suggestion}`);
   }
 
   // ===========================================================================
@@ -4564,18 +4984,20 @@ export class HoloCompositionParser {
           this.advance(); // consume @
           const name = this.parseTraitName(); // handles digit-leading names like @2d_canvas
           if (name) {
-            const config = this.parseOptionalTraitConfig();
-            traits.push({ type: 'ObjectTrait' as const, name, config });
+            const config = this.parseOptionalTraitConfig(false, name);
+            traits.push({ type: 'ObjectTrait' as const, name, config, ...this.amountsIn(config) });
           } else {
             this.discardOrphanTraitConfig(true);
           }
         } else if (this.isCut()) {
           properties.push(this.parseCut());
+        } else if (this.isAmounts()) {
+          properties.push({ type: 'ObjectProperty', ...this.parseAmounts() });
         } else if (this.isPropertyName()) {
           const key = this.parsePropertyKey();
           if (this.check('COLON')) {
             this.advance();
-            properties.push({ type: 'ObjectProperty', key, value: this.parseValue() });
+            properties.push({ type: 'ObjectProperty', key, ...this.readSetting(key, 'thing', 'thing') });
           } else {
             properties.push({ type: 'ObjectProperty', key, value: true });
           }
@@ -4587,6 +5009,7 @@ export class HoloCompositionParser {
       }
 
       this.expect('RBRACE');
+      this.refuseTwice(properties);
     }
 
     this.popContext();
@@ -4888,16 +5311,16 @@ export class HoloCompositionParser {
     }
   }
 
-  private parseOptionalTraitConfig(requireBodyAfterBareBrace = false): Record<string, HoloValue> {
+  private parseOptionalTraitConfig(requireBodyAfterBareBrace = false, trait?: string): Record<string, HoloValue> {
     if (this.check('LPAREN')) {
-      return this.parseTraitConfig();
+      return this.parseTraitConfig(trait);
     }
 
     if (this.check('COLON')) {
       this.advance();
       this.skipNewlines();
       if (this.check('LBRACE')) {
-        return this.parseBlockTraitConfig();
+        return this.parseBlockTraitConfig(trait);
       }
       return { _arg0: this.parseValue() };
     }
@@ -4906,7 +5329,7 @@ export class HoloCompositionParser {
       if (requireBodyAfterBareBrace && !this.isCurrentBraceBlockFollowedBy('LBRACE')) {
         return {};
       }
-      return this.parseBlockTraitConfig();
+      return this.parseBlockTraitConfig(trait);
     }
 
     return {};
@@ -4937,7 +5360,33 @@ export class HoloCompositionParser {
     return false;
   }
 
-  private parseTraitConfig(): Record<string, HoloValue> {
+  /** One setting of a trait. In `@physics` on a thing, `mass` may be an amount. */
+  private settleIn(
+    config: Record<string, HoloValue>,
+    key: string,
+    trait?: string,
+    place?: NumberPlace
+  ): void {
+    if (trait !== 'physics') {
+      config[key] = this.parseValue(place);
+      return;
+    }
+    const before = this.inTrait.get(config)?.[key];
+    const twice = Object.keys(config).includes(key);
+    const { value, amounts } = this.readSetting(key, 'physics', place);
+    config[key] = value;
+    const note = amounts?.[key] ?? before;
+    if (twice && note)
+      this.refuseNumber(this.tokenAt(note.loc)!, TWICE_CODE, `"${key}" is written twice in "@physics"`, 'Keep one of them.');
+    if (amounts) this.inTrait.set(config, { ...this.inTrait.get(config), ...amounts });
+  }
+
+  private amountsIn(config: Record<string, HoloValue>): { amounts?: Record<string, AmountNote> } {
+    const amounts = this.inTrait.get(config);
+    return amounts ? { amounts } : {};
+  }
+
+  private parseTraitConfig(trait?: string): Record<string, HoloValue> {
     this.expect('LPAREN');
     const config: Record<string, HoloValue> = {};
 
@@ -4949,11 +5398,11 @@ export class HoloCompositionParser {
       // Handle positional arguments: @tooltip("string"), @tags([...]), @version("1.0.0")
       // If the next token is NOT identifier:colon, treat as positional value
       if (!this.isPropertyAssignmentStart()) {
-        config[`_arg${argIndex++}`] = this.parseValue();
+        config[`_arg${argIndex++}`] = this.parseValue('args');
       } else {
         const key = this.parsePropertyKey();
         this.expect('COLON');
-        config[key] = this.parseValue();
+        this.settleIn(config, key, trait, 'args');
         this.refuseBrokenNumber();
       }
 
@@ -4965,7 +5414,7 @@ export class HoloCompositionParser {
     return config;
   }
 
-  private parseBlockTraitConfig(): Record<string, HoloValue> {
+  private parseBlockTraitConfig(trait?: string): Record<string, HoloValue> {
     this.expect('LBRACE');
     this.skipNewlines();
 
@@ -4994,7 +5443,8 @@ export class HoloCompositionParser {
       } else {
         const key = this.parsePropertyKey();
         this.expect('COLON');
-        config[key] = this.parseInlineExpressionTail(this.parseValue());
+        this.settleIn(config, key, trait);
+        config[key] = this.parseInlineExpressionTail(config[key]);
       }
 
       this.matchBlockMemberSeparator();
@@ -6003,14 +6453,14 @@ export class HoloCompositionParser {
               } else if (key === 'onDamage') {
                 state.onDamage = this.parseStatementBlock();
               } else if (key === 'timeout') {
-                state.timeout = this.parseValue() as number;
+                state.timeout = this.parseValue('machine') as number;
               } else if (key === 'onTimeout') {
                 state.onTimeout = this.parseStatementBlock();
               } else {
                 // Unknown key:value — consume the value (which may include
                 // a call expression like `transition("placing")`).
                 if (!this.check('RBRACE') && !this.isAtEnd()) {
-                  const v = this.parseValue();
+                  const v = this.parseValue('machine');
                   // parseValue() reads the identifier but NOT a following call
                   // expression — skip any trailing parens/block.
                   if (this.check('LPAREN')) this.skipParens();
@@ -6063,7 +6513,7 @@ export class HoloCompositionParser {
       // Handle `initial: "stateName"` (short form of initialState)
       if (key === 'initial' || key === 'initialState') {
         this.expect('COLON');
-        sm.initialState = this.parseValue() as string;
+        sm.initialState = this.parseValue('machine') as string;
       } else if (key === 'input') {
         sm.inputs!.push(this.parseAnimationInputDeclaration(startLoc));
       } else if (key === 'listen') {
@@ -6077,7 +6527,7 @@ export class HoloCompositionParser {
       } else if (this.check('COLON')) {
         // Unknown key:value — skip value
         this.advance(); // consume ':'
-        this.parseValue();
+        this.parseValue('machine');
         if (this.check('LPAREN')) this.skipParens();
         if (this.check('LBRACE')) this.skipBlock();
       } else if (this.check('LBRACE')) {
@@ -6182,10 +6632,10 @@ export class HoloCompositionParser {
               } else if (key === 'transitions') {
                 state.transitions = this.parseStateTransitions();
               } else if (key === 'timeout') {
-                state.timeout = this.parseValue() as number;
+                state.timeout = this.parseValue('machine') as number;
               } else {
                 if (!this.check('RBRACE') && !this.isAtEnd()) {
-                  this.parseValue();
+                  this.parseValue('machine');
                   if (this.check('LPAREN')) this.skipParens();
                   if (this.check('LBRACE')) this.skipBlock();
                 }
@@ -6233,14 +6683,14 @@ export class HoloCompositionParser {
       const key = this.expectIdentifier();
       if (key === 'initial' || key === 'initialState') {
         this.expect('COLON');
-        sm.initialState = this.parseValue() as string;
+        sm.initialState = this.parseValue('machine') as string;
       } else if (key === 'input') {
         sm.inputs!.push(this.parseAnimationInputDeclaration(startLoc));
       } else if (key === 'listen') {
         sm.listeners!.push(this.parseAnimationListenerDeclaration(startLoc));
       } else if (key === 'name') {
         this.expect('COLON');
-        sm.name = this.parseValue() as string;
+        sm.name = this.parseValue('machine') as string;
       } else if (key === 'states' && this.check('COLON')) {
         this.advance();
         sm.states = this.parseStateMachineStates();
@@ -6249,7 +6699,7 @@ export class HoloCompositionParser {
         sm.transitions = this.parseStateTransitions();
       } else if (this.check('COLON')) {
         this.advance();
-        this.parseValue();
+        this.parseValue('machine');
         if (this.check('LPAREN')) this.skipParens();
         if (this.check('LBRACE')) this.skipBlock();
       } else if (this.check('LBRACE')) {
@@ -6300,7 +6750,7 @@ export class HoloCompositionParser {
         else if (this.parseAnimationStateMetadata(state, key)) {
           // Metadata consumed by parseAnimationStateMetadata.
         } else if (key === 'onDamage') state.onDamage = this.parseStatementBlock();
-        else if (key === 'timeout') state.timeout = this.parseValue() as number;
+        else if (key === 'timeout') state.timeout = this.parseValue('machine') as number;
         else if (key === 'onTimeout') state.onTimeout = this.parseStatementBlock();
         else if (key === 'transitions') state.transitions = this.parseStateTransitions();
 
@@ -6326,32 +6776,32 @@ export class HoloCompositionParser {
 
   private parseAnimationStateMetadata(state: HoloState_Machine, key: string): boolean {
     if (key === 'clip') {
-      state.clip = String(this.parseValue() ?? '');
+      state.clip = String(this.parseValue('machine') ?? '');
       return true;
     }
 
     if (key === 'clips') {
-      state.clips = this.coerceStringArray(this.parseValue());
+      state.clips = this.coerceStringArray(this.parseValue('machine'));
       return true;
     }
 
     if (key === 'parameter') {
-      state.parameter = String(this.parseValue() ?? '');
+      state.parameter = String(this.parseValue('machine') ?? '');
       return true;
     }
 
     if (key === 'parameters') {
-      state.parameters = this.coerceStringArray(this.parseValue());
+      state.parameters = this.coerceStringArray(this.parseValue('machine'));
       return true;
     }
 
     if (key === 'thresholds') {
-      state.thresholds = this.coerceNumberArray(this.parseValue());
+      state.thresholds = this.coerceNumberArray(this.parseValue('machine'));
       return true;
     }
 
     if (key === 'blendType' || key === 'blend_type' || key === 'blend') {
-      const blendType = String(this.parseValue() ?? '').toLowerCase();
+      const blendType = String(this.parseValue('machine') ?? '').toLowerCase();
       if (blendType === '1d' || blendType === 'direct') {
         state.blendType = blendType;
       } else {
@@ -6361,7 +6811,7 @@ export class HoloCompositionParser {
     }
 
     if (key === 'blendMode' || key === 'blend_mode') {
-      const blendMode = String(this.parseValue() ?? '').toLowerCase();
+      const blendMode = String(this.parseValue('machine') ?? '').toLowerCase();
       if (blendMode === 'override' || blendMode === 'additive') {
         state.blendMode = blendMode;
       } else {
@@ -6371,12 +6821,12 @@ export class HoloCompositionParser {
     }
 
     if (key === 'mask') {
-      state.mask = this.coerceStringArray(this.parseValue());
+      state.mask = this.coerceStringArray(this.parseValue('machine'));
       return true;
     }
 
     if (key === 'baseline') {
-      state.baseline = this.coerceNumberRecord(this.parseValue());
+      state.baseline = this.coerceNumberRecord(this.parseValue('machine'));
       return true;
     }
 
@@ -6441,7 +6891,7 @@ export class HoloCompositionParser {
     let defaultValue: number | boolean | undefined;
 
     if (this.match('EQUALS')) {
-      defaultValue = this.coerceAnimationInputDefault(inputType, this.parseValue());
+      defaultValue = this.coerceAnimationInputDefault(inputType, this.parseValue('machine'));
     }
 
     return {
@@ -6500,7 +6950,7 @@ export class HoloCompositionParser {
       return { source: this.parseDottedIdentifierValue('Expected event value source') };
     }
 
-    const value = this.parseValue();
+    const value = this.parseValue('machine');
     if (typeof value === 'number' || typeof value === 'boolean' || typeof value === 'string') {
       return { value };
     }
@@ -6611,7 +7061,7 @@ export class HoloCompositionParser {
 
   private parseNumberClauseValue(): number {
     if (this.check('COLON')) this.advance();
-    const value = this.parseValue();
+    const value = this.parseValue('arrow');
     return typeof value === 'number' ? value : Number(value) || 0;
   }
 
@@ -6620,7 +7070,7 @@ export class HoloCompositionParser {
     if (this.check('STRING') || this.check('IDENTIFIER') || this.isKeywordAsIdentifier()) {
       return this.advance().value;
     }
-    const value = this.parseValue();
+    const value = this.parseValue('arrow');
     return value == null ? '' : String(value);
   }
 
@@ -7762,7 +8212,7 @@ export class HoloCompositionParser {
             if (this.check('RBRACE')) break;
             const key = this.expectIdentifier();
             this.expect('COLON');
-            streaming[key] = this.parseValue();
+            streaming[key] = this.parseValue('chunk');
             if (this.check('COMMA')) this.advance();
             this.skipNewlines();
           }
@@ -7770,12 +8220,12 @@ export class HoloCompositionParser {
         }
       } else if (this.check('IDENTIFIER') && this.current().value === 'asset_manifest') {
         this.advance(); // consume 'asset_manifest'
-        const val = this.parseValue();
+        const val = this.parseValue('chunk');
         assetManifest = (Array.isArray(val) ? val : [val]) as string[];
       } else {
         const key = this.expectIdentifier();
         this.expect('COLON');
-        const val = this.parseValue();
+        const val = this.parseValue('chunk');
         if (key === 'priority') priority = val as string | number;
         else if (key === 'biome') biome = val as string;
         else if (key === 'lod_distances')
@@ -9061,7 +9511,7 @@ export class HoloCompositionParser {
           // Regular property
           const key = this.parsePropertyKey();
           this.expect('COLON');
-          const value = this.parseValue();
+          const value = this.parseValue('block');
           properties[key] = value;
         }
       }
@@ -9113,7 +9563,7 @@ export class HoloCompositionParser {
           this.advance();
         }
         if (domain === 'input') {
-          properties[from] = this.parseValue();
+          properties[from] = this.parseValue('block');
           if (this.check('COMMA')) this.advance();
           this.skipNewlines();
           continue;
@@ -9127,7 +9577,7 @@ export class HoloCompositionParser {
       else {
         const key = this.parsePropertyKey();
         this.expect('COLON');
-        const value = this.parseValue();
+        const value = this.parseValue('block');
         properties[key] = value;
       }
       if (this.check('COMMA')) this.advance();
@@ -9176,7 +9626,7 @@ export class HoloCompositionParser {
         const key = token.value;
         this.advance();
         this.expect('COLON');
-        properties[key] = this.parseValue();
+        properties[key] = this.parseValue('graph');
       } else {
         const kind = token.value;
         this.advance();
@@ -9230,7 +9680,7 @@ export class HoloCompositionParser {
       if (this.check('IDENTIFIER') && this.peek(1).type === 'COLON') {
         const key = this.expectIdentifier();
         this.expect('COLON');
-        properties[key] = this.parseValue();
+        properties[key] = this.parseValue('graph');
       } else {
         args.push(this.parsePCGArgumentValue());
       }
@@ -9256,7 +9706,7 @@ export class HoloCompositionParser {
       this.check('NULL') ||
       this.check('LBRACKET')
     ) {
-      return this.parseValue();
+      return this.parseValue('graph');
     }
 
     const value = this.current().value;

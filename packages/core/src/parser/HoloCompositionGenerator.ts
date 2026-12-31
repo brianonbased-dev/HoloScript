@@ -1,4 +1,7 @@
+import type { Amount } from '@holoscript/meaning/amounts';
+import { isAmount } from '../validation/AmountCheck';
 import type {
+  AmountNote,
   HoloComposition,
   HoloObjectDecl,
   HoloObjectTrait,
@@ -85,7 +88,7 @@ function emitObject(obj: HoloObjectDecl, lines: string[], indentLevel: number) {
   }
 
   for (const prop of obj.properties) {
-    lines.push(`${ind}  ${prop.key}: ${emitValue(prop.value)}`);
+    lines.push(`${ind}  ${prop.key}: ${asWritten(prop.amounts?.[prop.key], prop.value) ?? emitValue(prop.value)}`);
   }
 
   if (obj.children) {
@@ -103,7 +106,7 @@ function emitTrait(trait: HoloObjectTrait): string {
 
   const entries = Object.entries(trait.config);
   if (entries.length > 0) {
-    const args = entries.map(([k, v]) => `${k}: ${emitValue(v)}`);
+    const args = entries.map(([k, v]) => `${k}: ${asWritten(trait.amounts?.[k], v) ?? emitValue(v)}`);
     res += `(${args.join(', ')})`;
   } else if (trait.args && trait.args.length > 0) {
     const args = trait.args.map((v) => emitValue(v));
@@ -112,7 +115,18 @@ function emitTrait(trait: HoloObjectTrait): string {
   return res;
 }
 
+/** An amount as its author wrote it: `520 lb ± 5 source "weigh tape"`. */
+function emitAmount({ written, source }: Amount): string {
+  return source === undefined ? written : `${written} source "${escapeString(source)}"`;
+}
+/** Undefined once the setting has been given another value. */
+function asWritten(note: AmountNote | undefined, value: unknown): string | undefined {
+  const { amount, readAs } = note ?? {};
+  return amount && value === (readAs ? readAs.value : amount.value) ? emitAmount(amount) : undefined;
+}
+
 function emitValue(val: HoloValue): string {
+  if (isAmount(val)) return emitAmount(val);
   if (typeof val === 'string') return `"${escapeString(val)}"`;
   if (typeof val === 'number') return String(val);
   if (typeof val === 'boolean') return String(val);
@@ -127,5 +141,5 @@ function emitValue(val: HoloValue): string {
 }
 
 function escapeString(s: string): string {
-  return s.replace(/\\\\/g, '\\\\\\\\').replace(/"/g, '\\\\"');
+  return s.replace(/[\\"]/g, '\\$&');
 }

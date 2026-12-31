@@ -15,7 +15,9 @@ import { CompilerBase } from './CompilerBase';
 import { ANSCapabilityPath, type ANSCapabilityPathValue } from '@holoscript/core-types/ans';
 import type {
   HoloComposition,
+  HoloObjectProperty,
   HoloTemplate,
+  HoloTemplateProperty,
   HoloValue,
   HoloExpression,
   HoloStatement,
@@ -250,6 +252,19 @@ function lowerEntities(composition: HoloComposition): EntityIngredients {
     }
 
     const components: Record<string, HSIScalar> = {};
+    let amounts: HSIEntity['amounts'];
+    let written: HSIEntity['written'];
+    /** Whether `prop` is the group of amounts; for another, what was written if it is one. */
+    const noteAmounts = (prop: HoloObjectProperty | HoloTemplateProperty): boolean => {
+      const note = prop.amounts?.[prop.key]?.amount;
+      if (prop.key === 'amounts' && prop.amounts) {
+        amounts = { ...amounts, ...(prop.value as unknown as HSIEntity['amounts']) };
+        return true;
+      }
+      const { [prop.key]: _before, ...rest } = written ?? {};
+      written = note ? { ...rest, [prop.key]: note } : rest;
+      return false;
+    };
     const traitNames = new Set<string>();
     let template: HoloTemplate | undefined;
 
@@ -263,6 +278,7 @@ function lowerEntities(composition: HoloComposition): EntityIngredients {
       }
       for (const prop of template.properties ?? []) {
         if (prop.key === 'position' || prop.key === 'scale') continue; // spatial keys are lowered below
+        if (noteAmounts(prop)) continue;
         components[prop.key] = asScalar(prop.value, `template "${template.name}".${prop.key}`);
       }
       for (const trait of template.traits ?? []) traitNames.add(trait.name);
@@ -278,6 +294,7 @@ function lowerEntities(composition: HoloComposition): EntityIngredients {
         scale = asTriple(prop.value, `entity "${obj.name}".scale`);
         continue;
       }
+      if (noteAmounts(prop)) continue;
       components[prop.key] = asScalar(prop.value, `entity "${obj.name}".${prop.key}`);
     }
     for (const trait of obj.traits ?? []) traitNames.add(trait.name);
@@ -299,6 +316,8 @@ function lowerEntities(composition: HoloComposition): EntityIngredients {
       traits: [...traitNames].sort(),
       sourceSpan: spanOf(obj),
     };
+    if (amounts && Object.keys(amounts).length) entity.amounts = amounts;
+    if (written && Object.keys(written).length) entity.written = written;
     if (obj.template !== undefined) entity.archetype = obj.template;
     if (role !== undefined) entity.role = role;
     if (position === undefined && obj.position !== undefined) {

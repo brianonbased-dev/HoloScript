@@ -7,19 +7,230 @@
  * must refuse anything else that stands between `end` and the end of the line.
  */
 
-import {
-  add,
-  divide,
-  exactText,
-  fraction,
-  less,
-  multiply,
-  rounded,
-  subtract,
-  toNumber,
-  type Fraction,
-} from './exact';
-import { UNIT_SIGNS, signForWord, unitOfSign, type UnitKind, type UnitSign } from './units';
+/**
+ * The units a written amount can carry: one table, as data, imported everywhere.
+ *
+ * Every number here is exact by definition, and written as text so that it stays exact. A kind is a
+ * name, not a row of seven exponents: the engine's registry orders those kg, m, s, K, A and core's
+ * dimension checker orders them M, L, T, I, θ, so one row means two things. A name cannot be put in
+ * the wrong order.
+ */
+
+export type UnitKind = 'mass' | 'length' | 'time' | 'temperature' | 'volume';
+
+export interface UnitSign {
+  readonly sign: string;
+  readonly kind: UnitKind;
+  /** In the base unit of its kind (kg, m, s, K, m³): `(number + plus) × times ÷ over`. */
+  readonly times: string;
+  readonly over?: string;
+  readonly plus?: string;
+  /** Other spellings that are read as this sign, for a keyboard without it. */
+  readonly also?: readonly string[];
+  /** What people write for it that is refused, with this sign as the hint. In any capitals. */
+  readonly words: readonly string[];
+}
+
+export const UNIT_SIGNS: readonly UnitSign[] = [
+  {
+    sign: 'kg',
+    kind: 'mass',
+    times: '1',
+    words: ['kilogram', 'kilograms', 'kilo', 'kilos', 'kgs'],
+  },
+  { sign: 'g', kind: 'mass', times: '0.001', words: ['gram', 'grams', 'gs'] },
+  { sign: 'mg', kind: 'mass', times: '0.000001', words: ['milligram', 'milligrams'] },
+  { sign: 'lb', kind: 'mass', times: '0.45359237', words: ['pound', 'pounds', 'lbs'] },
+  { sign: 'oz', kind: 'mass', times: '0.028349523125', words: ['ounce', 'ounces', 'ozs'] },
+
+  { sign: 'm', kind: 'length', times: '1', words: ['metre', 'metres', 'meter', 'meters'] },
+  {
+    sign: 'cm',
+    kind: 'length',
+    times: '0.01',
+    words: ['centimetre', 'centimetres', 'centimeter', 'centimeters'],
+  },
+  {
+    sign: 'mm',
+    kind: 'length',
+    times: '0.001',
+    words: ['millimetre', 'millimetres', 'millimeter', 'millimeters'],
+  },
+  {
+    sign: 'km',
+    kind: 'length',
+    times: '1000',
+    words: ['kilometre', 'kilometres', 'kilometer', 'kilometers'],
+  },
+  { sign: 'in', kind: 'length', times: '0.0254', words: ['inch', 'inches'] },
+  { sign: 'ft', kind: 'length', times: '0.3048', words: ['foot', 'feet'] },
+  { sign: 'yd', kind: 'length', times: '0.9144', words: ['yard', 'yards', 'yds'] },
+  { sign: 'mi', kind: 'length', times: '1609.344', words: ['mile', 'miles'] },
+
+  { sign: 's', kind: 'time', times: '1', words: ['second', 'seconds', 'sec', 'secs'] },
+  { sign: 'ms', kind: 'time', times: '0.001', words: ['millisecond', 'milliseconds'] },
+  { sign: 'min', kind: 'time', times: '60', words: ['minute', 'minutes', 'mins'] },
+  { sign: 'h', kind: 'time', times: '3600', words: ['hour', 'hours', 'hr', 'hrs'] },
+  { sign: 'd', kind: 'time', times: '86400', words: ['day', 'days'] },
+
+  { sign: 'K', kind: 'temperature', times: '1', words: ['kelvin', 'kelvins', '°K'] },
+  {
+    sign: '°C',
+    kind: 'temperature',
+    times: '1',
+    plus: '273.15',
+    also: ['degC'],
+    words: ['celsius', 'centigrade', 'C', 'ºC', '℃'],
+  },
+  {
+    sign: '°F',
+    kind: 'temperature',
+    times: '5',
+    over: '9',
+    plus: '459.67',
+    also: ['degF'],
+    words: ['fahrenheit', 'F', 'ºF', '℉'],
+  },
+
+  {
+    sign: 'L',
+    kind: 'volume',
+    times: '0.001',
+    words: ['litre', 'litres', 'liter', 'liters'],
+  },
+  {
+    sign: 'mL',
+    kind: 'volume',
+    times: '0.000001',
+    words: ['millilitre', 'millilitres', 'milliliter', 'milliliters'],
+  },
+];
+
+const BY_SIGN = new Map(
+  UNIT_SIGNS.flatMap((unit) => [unit.sign, ...(unit.also ?? [])].map((s) => [s, unit] as const))
+);
+
+/** Words first, so that a bare `C` is a hint for `°C`, then the signs in other capitals. */
+const BY_WORD = new Map<string, UnitSign>();
+for (const unit of UNIT_SIGNS) for (const word of unit.words) BY_WORD.set(word.toLowerCase(), unit);
+for (const [sign, unit] of BY_SIGN)
+  if (!BY_WORD.has(sign.toLowerCase())) BY_WORD.set(sign.toLowerCase(), unit);
+
+/** The unit a sign stands for. Capitals count: `KG` is not a sign. */
+export function unitOfSign(sign: string): UnitSign | undefined {
+  return BY_SIGN.get(sign);
+}
+
+/** The sign to write in place of a word that is not one: `lb` for `pounds`, `kg` for `KG`. */
+export function signForWord(word: string): string | undefined {
+  return BY_SIGN.has(word) ? undefined : BY_WORD.get(word.toLowerCase())?.sign;
+}
+
+/**
+ * Exact fractions, for converting a written number and rounding it once, at the end.
+ *
+ * `5 lb` is 2.26796185 kg. Ordinary multiplying gives 2.2679618500000003, and a reader in another
+ * language may give something else again.
+ */
+
+interface Fraction {
+  readonly n: bigint;
+  /** Above zero. */
+  readonly d: bigint;
+}
+
+const tens = (power: number): bigint => 10n ** BigInt(power);
+
+/** A decimal number as written, exactly. The caller has checked its form and its size. */
+function fraction(text: string): Fraction {
+  const [, minus, whole, part = '', power = '0'] =
+    /^(-?)(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/.exec(text)!;
+  const shift = Number(power) - part.length;
+  const n = BigInt(minus + whole + part);
+  return shift < 0 ? { n, d: tens(-shift) } : { n: n * tens(shift), d: 1n };
+}
+
+const add = (a: Fraction, b: Fraction): Fraction => ({
+  n: a.n * b.d + b.n * a.d,
+  d: a.d * b.d,
+});
+const subtract = (a: Fraction, b: Fraction): Fraction => add(a, { n: -b.n, d: b.d });
+const multiply = (a: Fraction, b: Fraction): Fraction => ({ n: a.n * b.n, d: a.d * b.d });
+/** `b` is above zero. */
+const divide = (a: Fraction, b: Fraction): Fraction => ({ n: a.n * b.d, d: a.d * b.n });
+const less = (a: Fraction, b: Fraction): boolean => a.n * b.d < b.n * a.d;
+
+const size = (n: bigint): bigint => (n < 0n ? -n : n);
+
+type Rounding = 'nearest' | 'down' | 'up';
+
+function wholeOf(n: bigint, d: bigint, rounding: Rounding): bigint {
+  const floor = n / d - (n % d < 0n ? 1n : 0n);
+  const over = n - floor * d;
+  if (over === 0n || rounding === 'down') return floor;
+  if (rounding === 'up') return floor + 1n;
+  const twice = 2n * over;
+  return twice > d || (twice === d && floor % 2n !== 0n) ? floor + 1n : floor;
+}
+
+/** The nearest number the machine can hold; a tie goes to the even one, as in reading a decimal. */
+function toNumber(x: Fraction): number {
+  if (x.n === 0n) return 0;
+  const n = size(x.n);
+  // The power of two at or below the value, and from it the size of the number's last place.
+  let top = n.toString(2).length - x.d.toString(2).length;
+  if (top >= 0 ? n < x.d << BigInt(top) : n << BigInt(-top) < x.d) top--;
+  const last = Math.max(top - 52, -1074);
+  if (last > 971) return x.n < 0n ? -Infinity : Infinity;
+  const steps =
+    last >= 0
+      ? wholeOf(n, x.d << BigInt(last), 'nearest')
+      : wholeOf(n << BigInt(-last), x.d, 'nearest');
+  const value = Number(steps) * 2 ** last;
+  return x.n < 0n ? -value : value;
+}
+
+/** `digits × 10^power` as people write it. */
+function decimalText(digits: bigint, power: number): string {
+  if (digits === 0n) return '0';
+  while (digits % 10n === 0n) {
+    digits /= 10n;
+    power++;
+  }
+  const minus = digits < 0n ? '-' : '';
+  const text = size(digits).toString();
+  const first = text.length - 1 + power;
+  if (first >= 21 || first < -6)
+    return `${minus}${text[0]}${text.length > 1 ? `.${text.slice(1)}` : ''}e${first}`;
+  if (power >= 0) return minus + text + '0'.repeat(power);
+  const padded = text.padStart(1 - power, '0');
+  return `${minus}${padded.slice(0, power)}.${padded.slice(power)}`;
+}
+
+/** All the digits of a number that was written as a decimal, or added up from such numbers. */
+function exactText(x: Fraction): string {
+  let places = 0;
+  while ((x.n * tens(places)) % x.d !== 0n) places++;
+  return decimalText((x.n * tens(places)) / x.d, -places);
+}
+
+/** The value to so many digits, never fewer than its whole part has. */
+function rounded(x: Fraction, digits: number, rounding: Rounding): { text: string; off: Fraction } {
+  if (x.n === 0n) return { text: '0', off: x };
+  const n = size(x.n);
+  // The power of ten at or below the value.
+  let top = n.toString().length - x.d.toString().length;
+  if (top >= 0 ? n < x.d * tens(top) : n * tens(-top) < x.d) top--;
+  const last = top - digits + 1;
+  const power = top < 21 ? Math.min(last, 0) : last;
+  const q =
+    power >= 0
+      ? wholeOf(x.n, x.d * tens(power), rounding)
+      : wholeOf(x.n * tens(-power), x.d, rounding);
+  const shown: Fraction = power >= 0 ? { n: q * tens(power), d: 1n } : { n: q, d: tens(-power) };
+  const off = subtract(shown, x);
+  return { text: decimalText(q, power), off: { n: size(off.n), d: off.d } };
+}
 
 /** One amount, exactly as the author wrote it. Nothing here is converted. */
 export interface Amount {

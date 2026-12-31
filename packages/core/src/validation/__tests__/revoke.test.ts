@@ -1,4 +1,4 @@
-/** HS1019: what a `revoke` has to say, and that no key is used after it (src/validation/RevokeCheck.ts). */
+/** HS1019: what a `revoke` has to say, and that no key is used after it (src/validation/BorrowCheck.ts). */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';

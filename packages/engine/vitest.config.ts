@@ -93,6 +93,10 @@ export default defineConfig({
   resolve: {
     alias: [
       {
+        find: '@holoscript/meaning/amounts',
+        replacement: resolve(__dirname, '../meaning/src/amounts.ts'),
+      },
+      {
         find: '@holoscript/meaning',
         replacement: resolve(__dirname, '../meaning/src/index.ts'),
       },

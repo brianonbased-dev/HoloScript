@@ -9,12 +9,13 @@
 
 import {
   CONDITION_RUNTIME_JS,
+  MAPPING_RUNTIME_JS,
   ROUTE_RUNTIME_JS,
   holdsJs,
+  mappingTerms,
   routingJs,
   sinkRecordsJs,
 } from './PipelineConditions';
-import { MAPPING_RUNTIME_JS, mappingTerms } from './PipelineMapping';
 import { parsePipeline } from './PipelineParser';
 import { howJs, onError, requestsJs, seconds, sinkJs } from './PipelineRequests';
 import type {

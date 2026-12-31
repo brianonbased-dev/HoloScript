@@ -243,7 +243,7 @@ function generateHolo(
     for (const model of models) {
       const fieldsStr = model.fields
         .map((f) => `${f.name}${f.optional ? '?' : ''}: ${f.type}`)
-        .join('\\n');
+        .join('\n');
       modelObjects.push(
         holoFactory.node(model.name, [
           holoFactory.trait('model', {}, [model.name]),

@@ -9,8 +9,7 @@
  * @module PipelineParser
  */
 
-import { readCondition, unreadCondition } from './PipelineConditions';
-import { readMapping } from './PipelineMapping';
+import { readCondition, readMapping, unreadCondition } from './PipelineConditions';
 
 // =============================================================================
 // TYPES
