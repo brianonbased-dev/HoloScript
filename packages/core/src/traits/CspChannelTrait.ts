@@ -36,6 +36,14 @@ export const cspChannelHandler: TraitHandler<CspChannelConfig> = {
         if (ch && ch.length < config.buffer_size) {
           ch.push(event.value);
           context.emit?.('csp:sent', { channelId: event.channelId, bufferUsed: ch.length });
+        } else {
+          // Not kept. The sender gets it back, to send again or to give up.
+          context.emit?.('csp:blocked', {
+            channelId: event.channelId,
+            value: event.value,
+            reason: ch ? 'full' : 'no_channel',
+            bufferUsed: ch?.length ?? 0,
+          });
         }
         break;
       }

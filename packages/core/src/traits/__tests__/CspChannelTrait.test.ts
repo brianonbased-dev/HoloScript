@@ -91,7 +91,7 @@ describe('CspChannelTrait — onEvent', () => {
     expect(node.emit).toHaveBeenCalledWith('csp:sent', { channelId: 'ch-1', bufferUsed: 1 });
   });
 
-  it('csp:send drops message when buffer is full', () => {
+  it('csp:send keeps no message when buffer is full, and says so with csp:blocked', () => {
     const node = makeNode();
     cspChannelHandler.onAttach!(node as never, defaultConfig, makeCtx(node) as never);
     cspChannelHandler.onEvent!(
@@ -115,8 +115,8 @@ describe('CspChannelTrait — onEvent', () => {
         } as never
       );
     }
-    const prevCallCount = node.emit.mock.calls.length;
-    // This send should be dropped (buffer_size=3)
+    node.emit.mockClear();
+    // This send is not kept (buffer_size=3)
     cspChannelHandler.onEvent!(
       node as never,
       defaultConfig,
@@ -127,9 +127,40 @@ describe('CspChannelTrait — onEvent', () => {
         value: 'overflow',
       } as never
     );
-    expect(node.emit.mock.calls.length).toBe(prevCallCount); // no new emit
+    expect(node.emit.mock.calls).toEqual([
+      ['csp:blocked', { channelId: 'ch-full', value: 'overflow', reason: 'full', bufferUsed: 3 }],
+    ]);
     const state = node.__cspState as { channels: Map<string, unknown[]> };
     expect(state.channels.get('ch-full')?.length).toBe(3);
+  });
+
+  it('every send is answered: 5 into room for 3 gives 3 sent and 2 blocked, and there is room again after a recv', () => {
+    const node = makeNode();
+    const say = (event: object) =>
+      cspChannelHandler.onEvent!(node as never, defaultConfig, makeCtx(node) as never, event as never);
+    cspChannelHandler.onAttach!(node as never, defaultConfig, makeCtx(node) as never);
+    say({ type: 'csp:create', channelId: 'jobs' });
+    node.emit.mockClear();
+    for (let value = 0; value < 5; value++) say({ type: 'csp:send', channelId: 'jobs', value });
+    const said = node.emit.mock.calls;
+    expect(said.map(([type]) => type)).toEqual(['csp:sent', 'csp:sent', 'csp:sent', 'csp:blocked', 'csp:blocked']);
+    expect(said.slice(3).map(([, { value }]) => value)).toEqual([3, 4]);
+    say({ type: 'csp:recv', channelId: 'jobs' });
+    say({ type: 'csp:send', channelId: 'jobs', value: 3 });
+    expect(node.emit).toHaveBeenLastCalledWith('csp:sent', { channelId: 'jobs', bufferUsed: 3 });
+  });
+
+  it('csp:send to a channel that was never made is answered too', () => {
+    const node = makeNode();
+    cspChannelHandler.onAttach!(node as never, defaultConfig, makeCtx(node) as never);
+    cspChannelHandler.onEvent!(node as never, defaultConfig, makeCtx(node) as never, {
+      type: 'csp:send',
+      channelId: 'nowhere',
+      value: 1,
+    } as never);
+    expect(node.emit.mock.calls).toEqual([
+      ['csp:blocked', { channelId: 'nowhere', value: 1, reason: 'no_channel', bufferUsed: 0 }],
+    ]);
   });
 
   it('csp:recv dequeues value and emits csp:received with hasValue=true', () => {
