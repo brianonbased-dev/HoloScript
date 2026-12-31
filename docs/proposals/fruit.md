@@ -120,11 +120,28 @@ One thing is still not covered: **the mould on an orange waits a day and a half,
 
 ## Order and size
 
-1. **Strawberry, the first one from the inside out.** The four changes, of which it needs glue, leaking and water; its amounts; its look. About 120 lines of code.
-2. **The apple gets its inside**, so that a cut one browns and a stored one goes soft. It must rot and dry just as it does now. About 40 lines.
-3. **Studio asks "which fruit?"** About 20 lines, and no new word.
-4. **Orange.** The mould that waits.
-5. **Banana.** Starch to sugar, its peel, and a shape that is not a ball. About 80 lines.
+Joseph, 2026-12-31: first the strawberry to the stage the apple reached, then smaller, a step at a time, and dehydration as the first of those steps. Each step inwards stands on the one before it.
+
+1. **Strawberry, to the stage the apple reached.** It waits, rots from a spot, dries through its skin, and looks like it. Its numbers and look, with the apple's code. About 40 lines.
+2. **Dehydration, for both.** The first step inwards: the water in the cells. See below. About 60 lines.
+3. **The glue**, so that they go soft. About 30 lines.
+4. **Leaking**, so that a cut or bruised one browns. About 30 lines.
+5. **Studio asks "which fruit?"** About 20 lines, and no new word.
+6. **Orange.** The mould that waits.
+7. **Banana.** Starch to sugar, its peel, and a shape that is not a ball. About 80 lines.
+
+### Dehydration, the first step inwards
+
+It comes first because half of it is there: the apple already counts the water that leaves. What is missing is what that does inside.
+
+- **The bags go slack.** A cell is firm because water presses on its wall. With less water it goes limp, before any glue is cut.
+- **It shrinks and wrinkles**, since the skin does not shrink with it.
+- **What is left gets stronger:** the same sugar and acid in less water.
+- **Dry enough, and mould cannot live on it.** That is how a dried apple keeps. So dry air can save a fruit from rot and spoil it by wrinkling.
+
+The strawberry shows it best. It has about 7 times as much water going through each piece of skin, and at 1.5 cm against the apple's 4 it has 2.7 times as much skin for its size. Together it dries about 19 times as fast.
+
+Still to be measured: how much water has to go before each of these is seen, and how dry is too dry for each mould. The four lines above are general knowledge and not yet held against a study.
 
 The sizes are guesses. Rot that goes from one fruit to the next, step 2 of [decay](./decay.md), is worth more after there are two of them.
 
@@ -133,7 +150,7 @@ Before any of it: the apple has to be ruled on and landed, as it is. It is not t
 ## How it is known to work
 
 - **What goes in and what is tested are kept apart, and written down before anything is built.** A number used to set the inside cannot be used to prove it.
-- For the strawberry: softness at 20 °C sets the glue. How soft it is at another warmth, from another study, is the test.
+- For the glue, step 3: a strawberry's softness at 20 °C sets it. How soft it is at another warmth, from another study, is the test.
 - The waiting is set from the 58 of 100 on day 8, so that is no proof. A second store has to agree.
 - In one bowl at 20 °C the strawberries are gone in a week or two, and most of the apples are as they were.
 - The light sum on the phone and the engine's heavy one agree on the same fruit.
