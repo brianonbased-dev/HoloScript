@@ -1,0 +1,100 @@
+{
+  "scene": "places-table",
+  "shown": [
+    {
+      "name": "Table",
+      "shape": "BoxGeometry",
+      "corners": 24,
+      "faces": 12,
+      "cubicMetres": 2,
+      "middle": [
+        2,
+        0.5,
+        0
+      ],
+      "size": [
+        2,
+        1,
+        1
+      ],
+      "colour": "#8888cc",
+      "seen": true
+    },
+    {
+      "name": "Lamp",
+      "shape": "SphereGeometry",
+      "corners": 1089,
+      "faces": 1984,
+      "cubicMetres": 0.518988,
+      "middle": [
+        2,
+        1.5,
+        0
+      ],
+      "size": [
+        1,
+        1,
+        1
+      ],
+      "colour": "#8888cc",
+      "seen": true
+    },
+    {
+      "name": "Chair",
+      "shape": "BoxGeometry",
+      "corners": 24,
+      "faces": 12,
+      "cubicMetres": 1,
+      "middle": [
+        3.6,
+        0.5,
+        0
+      ],
+      "size": [
+        1,
+        1,
+        1
+      ],
+      "colour": "#8888cc",
+      "seen": true
+    },
+    {
+      "name": "Dog",
+      "shape": "CapsuleGeometry",
+      "corners": 170,
+      "faces": 288,
+      "cubicMetres": 0.243784,
+      "middle": [
+        0.6,
+        0.55,
+        0
+      ],
+      "size": [
+        0.6,
+        1.1,
+        0.6
+      ],
+      "colour": "#8888cc",
+      "seen": true
+    },
+    {
+      "name": "Shade",
+      "shape": "ConeGeometry",
+      "corners": 131,
+      "faces": 64,
+      "cubicMetres": 0.26012,
+      "middle": [
+        2,
+        2.5,
+        0
+      ],
+      "size": [
+        1,
+        1,
+        1
+      ],
+      "colour": "#8888cc",
+      "seen": true
+    }
+  ]
+}

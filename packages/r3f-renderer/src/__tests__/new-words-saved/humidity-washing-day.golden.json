@@ -1,0 +1,139 @@
+{
+  "scene": "humidity-washing-day",
+  "shown": [
+    {
+      "name": "Floor",
+      "shape": "BoxGeometry",
+      "corners": 24,
+      "faces": 12,
+      "cubicMetres": 0.9,
+      "middle": [
+        0,
+        0.05,
+        0
+      ],
+      "size": [
+        3,
+        0.1,
+        3
+      ],
+      "colour": "#808080",
+      "seen": true
+    },
+    {
+      "name": "Puddle",
+      "shape": "CylinderGeometry",
+      "corners": 196,
+      "faces": 128,
+      "cubicMetres": 0.000375,
+      "middle": [
+        0,
+        0.1015,
+        0
+      ],
+      "size": [
+        0.4,
+        0.003,
+        0.4
+      ],
+      "colour": "#006994",
+      "seen": true
+    },
+    {
+      "name": "Can",
+      "shape": "CylinderGeometry",
+      "corners": 196,
+      "faces": 128,
+      "cubicMetres": 0.000337,
+      "middle": [
+        1,
+        0.16,
+        0
+      ],
+      "size": [
+        0.06,
+        0.12,
+        0.06
+      ],
+      "colour": "#8888cc",
+      "seen": true
+    }
+  ],
+  "air": {
+    "temperature": 20,
+    "clock": 600,
+    "humidity": 40,
+    "asked": true
+  },
+  "warmth": {
+    "after 600 s": {
+      "Floor": {
+        "degrees": 20,
+        "sideDegrees": 20,
+        "left": 1,
+        "seen": true,
+        "glows": null
+      },
+      "Puddle": {
+        "degrees": 18.91,
+        "sideDegrees": 18.91,
+        "left": 0.9921,
+        "seen": true,
+        "glows": null
+      },
+      "Can": {
+        "degrees": 5.69,
+        "sideDegrees": 5.69,
+        "left": 1,
+        "seen": true,
+        "glows": null
+      }
+    },
+    "after 18000 s": {
+      "Floor": {
+        "degrees": 19.96,
+        "sideDegrees": 19.96,
+        "left": 1,
+        "seen": true,
+        "glows": null
+      },
+      "Puddle": {
+        "degrees": 18.87,
+        "sideDegrees": 18.87,
+        "left": 0.769,
+        "seen": true,
+        "glows": null
+      },
+      "Can": {
+        "degrees": 19.96,
+        "sideDegrees": 19.96,
+        "left": 1,
+        "seen": true,
+        "glows": null
+      }
+    },
+    "after 72000 s": {
+      "Floor": {
+        "degrees": 19.95,
+        "sideDegrees": 19.95,
+        "left": 1,
+        "seen": true,
+        "glows": null
+      },
+      "Puddle": {
+        "degrees": 18.6,
+        "sideDegrees": 18.6,
+        "left": 0.0779,
+        "seen": true,
+        "glows": null
+      },
+      "Can": {
+        "degrees": 19.98,
+        "sideDegrees": 19.98,
+        "left": 1,
+        "seen": true,
+        "glows": null
+      }
+    }
+  }
+}

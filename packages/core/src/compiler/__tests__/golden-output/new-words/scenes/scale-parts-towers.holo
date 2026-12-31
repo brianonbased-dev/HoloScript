@@ -1,0 +1,14 @@
+// For docs/proposals/scale-parts.md: scale_parts
+// scale_parts: whether the size of a thing is that of its parts too (docs/proposals/scale-parts.md).
+// Two towers four times as high. The clock on the first keeps its own size; the second says scale_parts.
+composition "Towers" {
+  object "Tower" {
+    geometry: "box" scale: [1, 4, 1] position: [0, 2, 0]
+    object "Clock" { geometry: "sphere" scale: 0.5 position: [0, 0.4, 0.5] }
+  }
+  object "Stretched" {
+    geometry: "box" scale: [1, 4, 1] position: [3, 2, 0]
+    scale_parts: true //~
+    object "Clock" { geometry: "sphere" scale: 0.5 position: [0, 0.4, 0.5] }
+  }
+}

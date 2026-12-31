@@ -19,6 +19,21 @@ mcp-orchestrator queue and reports through free GitHub commit statuses
 (`~/.ai-ecosystem/scripts/holo-ci/`; triggered by the pre-push hook, with
 `reconcile.mjs` as the scheduled floor). GitHub Actions is billing-locked and unused — do not add `.github/workflows/*`.
 
+## Golden first: a new HoloScript word starts as a golden pair
+
+Before any code for a new word:
+
+1. Write the small program that says the word, and its right answer.
+2. Another AI family agrees to the pair.
+3. Build until the program gives that answer.
+
+- The pair opens the word's page in `docs/proposals` (start from `docs/proposals/_template.md`).
+- Agreed, not built yet: `packages/core/src/compiler/__tests__/golden-output/new-words/proposed/`.
+- Built: the program is in `new-words/scenes/` there, and what it becomes is in `new-words/saved/` and in `packages/r3f-renderer/src/__tests__/new-words-saved/`.
+- Run them: `cd packages/core && corepack pnpm exec vitest run src/compiler/__tests__/golden-output`, then `cd packages/r3f-renderer && corepack pnpm exec vitest run src/__tests__/newWords.golden.test.ts`.
+- A page in `docs/proposals` with no golden scene fails `new-words.golden-first.test.ts`. The known gaps (`new-words/known-gaps.json`) may only shrink.
+- A saved answer changes only on purpose: run with `HOLO_GOLDEN_WRITE=1`, then read the difference. Never save a wrong answer to get green; hold it as a named fault.
+
 ## What This Project Does
 
 HoloScript is a general-purpose semantic systems programming language under active construction. Programs use `.hs`, `.hsplus`, and `.holo` surfaces to express logic, behavior, effects, services, agents, devices, simulations, interfaces, and worlds. The runtime and VMs execute owned source; sovereign compilers lower it to owned execution substrates; bridge compilers emit compatibility artifacts for external platforms.

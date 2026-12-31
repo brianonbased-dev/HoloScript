@@ -1,0 +1,989 @@
+{
+  "scene": "repeat-stair",
+  "words": [
+    "repeat",
+    "turn",
+    "move"
+  ],
+  "read": {
+    "mistakes": [],
+    "warnings": []
+  },
+  "checked": {
+    "passes": true,
+    "mistakes": [],
+    "warnings": []
+  },
+  "written": {
+    "type": "Composition",
+    "name": "Stair",
+    "templates": [],
+    "objects": [
+      {
+        "type": "Object",
+        "name": "Step 1",
+        "properties": [
+          {
+            "type": "ObjectProperty",
+            "key": "geometry",
+            "value": "box"
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "scale",
+            "value": [
+              1,
+              0.1,
+              0.4
+            ]
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "position",
+            "value": [
+              1,
+              0,
+              0.5
+            ]
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "color",
+            "value": "#b08050"
+          }
+        ],
+        "traits": [],
+        "directives": []
+      },
+      {
+        "type": "Object",
+        "name": "Step 2",
+        "properties": [
+          {
+            "type": "ObjectProperty",
+            "key": "geometry",
+            "value": "box"
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "scale",
+            "value": [
+              1,
+              0.1,
+              0.4
+            ]
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "position",
+            "value": [
+              0.5,
+              0.2,
+              -1
+            ]
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "color",
+            "value": "#b08050"
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "rotation",
+            "value": [
+              0,
+              90,
+              0
+            ]
+          }
+        ],
+        "traits": [],
+        "directives": []
+      },
+      {
+        "type": "Object",
+        "name": "Step 3",
+        "properties": [
+          {
+            "type": "ObjectProperty",
+            "key": "geometry",
+            "value": "box"
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "scale",
+            "value": [
+              1,
+              0.1,
+              0.4
+            ]
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "position",
+            "value": [
+              -1,
+              0.4,
+              -0.5
+            ]
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "color",
+            "value": "#b08050"
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "rotation",
+            "value": [
+              0,
+              180,
+              0
+            ]
+          }
+        ],
+        "traits": [],
+        "directives": []
+      },
+      {
+        "type": "Object",
+        "name": "Step 4",
+        "properties": [
+          {
+            "type": "ObjectProperty",
+            "key": "geometry",
+            "value": "box"
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "scale",
+            "value": [
+              1,
+              0.1,
+              0.4
+            ]
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "position",
+            "value": [
+              -0.5,
+              0.6,
+              1
+            ]
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "color",
+            "value": "#b08050"
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "rotation",
+            "value": [
+              0,
+              270,
+              0
+            ]
+          }
+        ],
+        "traits": [],
+        "directives": []
+      },
+      {
+        "type": "Object",
+        "name": "Tile 1 1",
+        "properties": [
+          {
+            "type": "ObjectProperty",
+            "key": "geometry",
+            "value": "box"
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "scale",
+            "value": [
+              0.9,
+              0.05,
+              0.9
+            ]
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "position",
+            "value": [
+              3,
+              0,
+              0
+            ]
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "color",
+            "value": "#808890"
+          }
+        ],
+        "traits": [],
+        "directives": []
+      },
+      {
+        "type": "Object",
+        "name": "Tile 2 1",
+        "properties": [
+          {
+            "type": "ObjectProperty",
+            "key": "geometry",
+            "value": "box"
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "scale",
+            "value": [
+              0.9,
+              0.05,
+              0.9
+            ]
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "position",
+            "value": [
+              4,
+              0,
+              0
+            ]
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "color",
+            "value": "#808890"
+          }
+        ],
+        "traits": [],
+        "directives": []
+      },
+      {
+        "type": "Object",
+        "name": "Tile 3 1",
+        "properties": [
+          {
+            "type": "ObjectProperty",
+            "key": "geometry",
+            "value": "box"
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "scale",
+            "value": [
+              0.9,
+              0.05,
+              0.9
+            ]
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "position",
+            "value": [
+              5,
+              0,
+              0
+            ]
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "color",
+            "value": "#808890"
+          }
+        ],
+        "traits": [],
+        "directives": []
+      },
+      {
+        "type": "Object",
+        "name": "Tile 1 2",
+        "properties": [
+          {
+            "type": "ObjectProperty",
+            "key": "geometry",
+            "value": "box"
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "scale",
+            "value": [
+              0.9,
+              0.05,
+              0.9
+            ]
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "position",
+            "value": [
+              3,
+              0,
+              1
+            ]
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "color",
+            "value": "#808890"
+          }
+        ],
+        "traits": [],
+        "directives": []
+      },
+      {
+        "type": "Object",
+        "name": "Tile 2 2",
+        "properties": [
+          {
+            "type": "ObjectProperty",
+            "key": "geometry",
+            "value": "box"
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "scale",
+            "value": [
+              0.9,
+              0.05,
+              0.9
+            ]
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "position",
+            "value": [
+              4,
+              0,
+              1
+            ]
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "color",
+            "value": "#808890"
+          }
+        ],
+        "traits": [],
+        "directives": []
+      },
+      {
+        "type": "Object",
+        "name": "Tile 3 2",
+        "properties": [
+          {
+            "type": "ObjectProperty",
+            "key": "geometry",
+            "value": "box"
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "scale",
+            "value": [
+              0.9,
+              0.05,
+              0.9
+            ]
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "position",
+            "value": [
+              5,
+              0,
+              1
+            ]
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "color",
+            "value": "#808890"
+          }
+        ],
+        "traits": [],
+        "directives": []
+      }
+    ],
+    "spatialGroups": [],
+    "lights": [],
+    "imports": [],
+    "timelines": [],
+    "audio": [],
+    "zones": [],
+    "transitions": [],
+    "conditionals": [],
+    "iterators": [],
+    "npcs": [],
+    "quests": [],
+    "abilities": [],
+    "dialogues": [],
+    "stateMachines": [],
+    "achievements": [],
+    "talentTrees": [],
+    "shapes": [],
+    "spawnGroups": [],
+    "waypointSets": [],
+    "constraints": [],
+    "terrains": [],
+    "domainBlocks": [],
+    "norms": [],
+    "metanorms": [],
+    "spawnPoints": [],
+    "triggers": [],
+    "lootTables": [],
+    "worldChunks": [],
+    "worldLayers": [],
+    "dungeonInstances": [],
+    "worldShards": [],
+    "movementPaths": [],
+    "reactionTriggers": [],
+    "policyPacks": []
+  },
+  "drawn": {
+    "type": "group",
+    "props": {},
+    "id": "Stair",
+    "children": [
+      {
+        "type": "ambientLight",
+        "props": {
+          "intensity": 0.4,
+          "color": "#ffffff"
+        },
+        "children": [],
+        "traits": {},
+        "directives": []
+      },
+      {
+        "type": "directionalLight",
+        "props": {
+          "intensity": 1,
+          "position": [
+            5,
+            10,
+            5
+          ],
+          "castShadow": true,
+          "shadow-mapSize": [
+            2048,
+            2048
+          ],
+          "color": "#ffffff"
+        },
+        "children": [],
+        "traits": {},
+        "directives": []
+      },
+      {
+        "type": "mesh",
+        "props": {
+          "scale": [
+            1,
+            0.1,
+            0.4
+          ],
+          "position": [
+            1,
+            0,
+            0.5
+          ],
+          "color": "#b08050",
+          "hsType": "box",
+          "args": [
+            1,
+            1,
+            1
+          ]
+        },
+        "id": "Step 1",
+        "children": [],
+        "traits": {},
+        "directives": []
+      },
+      {
+        "type": "mesh",
+        "props": {
+          "scale": [
+            1,
+            0.1,
+            0.4
+          ],
+          "position": [
+            0.5,
+            0.2,
+            -1
+          ],
+          "color": "#b08050",
+          "rotation": [
+            0,
+            90,
+            0
+          ],
+          "hsType": "box",
+          "args": [
+            1,
+            1,
+            1
+          ]
+        },
+        "id": "Step 2",
+        "children": [],
+        "traits": {},
+        "directives": []
+      },
+      {
+        "type": "mesh",
+        "props": {
+          "scale": [
+            1,
+            0.1,
+            0.4
+          ],
+          "position": [
+            -1,
+            0.4,
+            -0.5
+          ],
+          "color": "#b08050",
+          "rotation": [
+            0,
+            180,
+            0
+          ],
+          "hsType": "box",
+          "args": [
+            1,
+            1,
+            1
+          ]
+        },
+        "id": "Step 3",
+        "children": [],
+        "traits": {},
+        "directives": []
+      },
+      {
+        "type": "mesh",
+        "props": {
+          "scale": [
+            1,
+            0.1,
+            0.4
+          ],
+          "position": [
+            -0.5,
+            0.6,
+            1
+          ],
+          "color": "#b08050",
+          "rotation": [
+            0,
+            270,
+            0
+          ],
+          "hsType": "box",
+          "args": [
+            1,
+            1,
+            1
+          ]
+        },
+        "id": "Step 4",
+        "children": [],
+        "traits": {},
+        "directives": []
+      },
+      {
+        "type": "mesh",
+        "props": {
+          "scale": [
+            0.9,
+            0.05,
+            0.9
+          ],
+          "position": [
+            3,
+            0,
+            0
+          ],
+          "color": "#808890",
+          "hsType": "box",
+          "args": [
+            1,
+            1,
+            1
+          ]
+        },
+        "id": "Tile 1 1",
+        "children": [],
+        "traits": {},
+        "directives": []
+      },
+      {
+        "type": "mesh",
+        "props": {
+          "scale": [
+            0.9,
+            0.05,
+            0.9
+          ],
+          "position": [
+            4,
+            0,
+            0
+          ],
+          "color": "#808890",
+          "hsType": "box",
+          "args": [
+            1,
+            1,
+            1
+          ]
+        },
+        "id": "Tile 2 1",
+        "children": [],
+        "traits": {},
+        "directives": []
+      },
+      {
+        "type": "mesh",
+        "props": {
+          "scale": [
+            0.9,
+            0.05,
+            0.9
+          ],
+          "position": [
+            5,
+            0,
+            0
+          ],
+          "color": "#808890",
+          "hsType": "box",
+          "args": [
+            1,
+            1,
+            1
+          ]
+        },
+        "id": "Tile 3 1",
+        "children": [],
+        "traits": {},
+        "directives": []
+      },
+      {
+        "type": "mesh",
+        "props": {
+          "scale": [
+            0.9,
+            0.05,
+            0.9
+          ],
+          "position": [
+            3,
+            0,
+            1
+          ],
+          "color": "#808890",
+          "hsType": "box",
+          "args": [
+            1,
+            1,
+            1
+          ]
+        },
+        "id": "Tile 1 2",
+        "children": [],
+        "traits": {},
+        "directives": []
+      },
+      {
+        "type": "mesh",
+        "props": {
+          "scale": [
+            0.9,
+            0.05,
+            0.9
+          ],
+          "position": [
+            4,
+            0,
+            1
+          ],
+          "color": "#808890",
+          "hsType": "box",
+          "args": [
+            1,
+            1,
+            1
+          ]
+        },
+        "id": "Tile 2 2",
+        "children": [],
+        "traits": {},
+        "directives": []
+      },
+      {
+        "type": "mesh",
+        "props": {
+          "scale": [
+            0.9,
+            0.05,
+            0.9
+          ],
+          "position": [
+            5,
+            0,
+            1
+          ],
+          "color": "#808890",
+          "hsType": "box",
+          "args": [
+            1,
+            1,
+            1
+          ]
+        },
+        "id": "Tile 3 2",
+        "children": [],
+        "traits": {},
+        "directives": []
+      }
+    ],
+    "traits": {},
+    "directives": []
+  },
+  "exports": {
+    "unity": {
+      "becomes": "different with the word",
+      "warnings": [],
+      "onlyWithTheWord": {
+        "lines": 91,
+        "sha256": "02d745e893a66a6b"
+      },
+      "onlyWithoutIt": [
+        "            // Object: Step",
+        "            var StepGO = GameObject.CreatePrimitive(PrimitiveType.Cube);",
+        "            StepGO.name = \"Step\";",
+        "            StepGO.transform.SetParent(transform, false);",
+        "            StepGO.transform.localPosition = new Vector3(1f, 0f, 0.5f);",
+        "            StepGO.transform.localScale = new Vector3(1f, 0.1f, 0.4f);",
+        "            var StepMat = StepGO.GetComponent<Renderer>().material;",
+        "            StepMat.color = new Color(0.690f, 0.502f, 0.314f);",
+        "            // Object: Tile",
+        "            var TileGO = GameObject.CreatePrimitive(PrimitiveType.Cube);",
+        "            TileGO.name = \"Tile\";",
+        "            TileGO.transform.SetParent(transform, false);",
+        "            TileGO.transform.localPosition = new Vector3(3f, 0f, 0f);",
+        "            TileGO.transform.localScale = new Vector3(0.9f, 0.05f, 0.9f);",
+        "            var TileMat = TileGO.GetComponent<Renderer>().material;",
+        "            TileMat.color = new Color(0.502f, 0.533f, 0.565f);"
+      ]
+    },
+    "godot": {
+      "becomes": "different with the word",
+      "warnings": [],
+      "onlyWithTheWord": {
+        "lines": 111,
+        "sha256": "1db6b26b32760205"
+      },
+      "onlyWithoutIt": [
+        "\t# Object: Step",
+        "\tvar Step = MeshInstance3D.new()",
+        "\tStep.mesh = BoxMesh.new()",
+        "\tvar Step_mat = StandardMaterial3D.new()",
+        "\tStep_mat.albedo_color = Color.html(\"#b08050\")",
+        "\tStep.material_override = Step_mat",
+        "\tStep.name = \"Step\"",
+        "\tStep.position = Vector3(1, 0, 0.5)",
+        "\tStep.scale = Vector3(1, 0.1, 0.4)",
+        "\tself.add_child(Step)",
+        "\t# Object: Tile",
+        "\tvar Tile = MeshInstance3D.new()",
+        "\tTile.mesh = BoxMesh.new()",
+        "\tvar Tile_mat = StandardMaterial3D.new()",
+        "\tTile_mat.albedo_color = Color.html(\"#808890\")",
+        "\tTile.material_override = Tile_mat",
+        "\tTile.name = \"Tile\"",
+        "\tTile.position = Vector3(3, 0, 0)",
+        "\tTile.scale = Vector3(0.9, 0.05, 0.9)",
+        "\tself.add_child(Tile)"
+      ]
+    },
+    "usd": {
+      "becomes": "different with the word",
+      "warnings": [],
+      "onlyWithTheWord": {
+        "lines": 78,
+        "sha256": "5bcfe1ff0661623c"
+      },
+      "onlyWithoutIt": [
+        "        string[] holoscript:objects = [\"Step\", \"Tile\"]",
+        "    def Cube \"Step\"",
+        "    def Cube \"Tile\""
+      ]
+    },
+    "usdz": {
+      "becomes": "different with the word",
+      "warnings": [],
+      "onlyWithTheWord": [
+        "UEsDBBQAAAAAAAAAAAD6BXdCkCAAAJAgAAAKABgAU3RhaXIudXNkYQAAAAAAAAAAAAAAAAAAAAAAAAAA ... (11304 characters, sha256 6f7fe3766814f5b2)"
+      ],
+      "onlyWithoutIt": [
+        "UEsDBBQAAAAAAAAAAACxgKDvNggAADYIAAAKABgAU3RhaXIudXNkYQAAAAAAAAAAAAAAAAAAAAAAAAAA ... (2992 characters, sha256 62c89ce71e84fdc7)"
+      ]
+    },
+    "urdf": {
+      "becomes": "different with the word",
+      "warnings": [],
+      "onlyWithTheWord": {
+        "lines": 194,
+        "sha256": "0ae21b92319b3d2f"
+      },
+      "onlyWithoutIt": [
+        "  <material name=\"material_step_b08050\">",
+        "  <material name=\"material_tile_808890\">",
+        "  <link name=\"step\">",
+        "      <material name=\"material_step_b08050\"/>",
+        "  <link name=\"tile\">",
+        "      <material name=\"material_tile_808890\"/>",
+        "  <joint name=\"base_link_to_step_joint\" type=\"fixed\">",
+        "    <child link=\"step\"/>",
+        "  <joint name=\"base_link_to_tile_joint\" type=\"fixed\">",
+        "    <child link=\"tile\"/>"
+      ]
+    },
+    "sdf": {
+      "becomes": "different with the word",
+      "warnings": [],
+      "onlyWithTheWord": {
+        "lines": 140,
+        "sha256": "0789d318b6147a70"
+      },
+      "onlyWithoutIt": [
+        "    <model name=\"step\">",
+        "      <link name=\"step_link\">",
+        "    <model name=\"tile\">",
+        "      <link name=\"tile_link\">"
+      ]
+    },
+    "mjcf": {
+      "becomes": "different with the word",
+      "warnings": [],
+      "onlyWithTheWord": [
+        "    <body name=\"step_1\" pos=\"1 0 0.5\" euler=\"0 0 0\">",
+        "    <body name=\"step_2\" pos=\"0.5 0.2 -1\" euler=\"0 1.5707963267948966 0\">",
+        "      <geom type=\"box\" size=\"0.5 0.5 0.5\" rgba=\"0.6901960784313725 0.5019607843137255 0.3137254901960784 1\"/>",
+        "    <body name=\"step_3\" pos=\"-1 0.4 -0.5\" euler=\"0 3.141592653589793 0\">",
+        "      <geom type=\"box\" size=\"0.5 0.5 0.5\" rgba=\"0.6901960784313725 0.5019607843137255 0.3137254901960784 1\"/>",
+        "    </body>",
+        "    ",
+        "    <body name=\"step_4\" pos=\"-0.5 0.6 1\" euler=\"0 4.71238898038469 0\">",
+        "      <geom type=\"box\" size=\"0.5 0.5 0.5\" rgba=\"0.6901960784313725 0.5019607843137255 0.3137254901960784 1\"/>",
+        "    </body>",
+        "    ",
+        "    <body name=\"tile_1_1\" pos=\"3 0 0\" euler=\"0 0 0\">",
+        "    </body>",
+        "    ",
+        "    <body name=\"tile_2_1\" pos=\"4 0 0\" euler=\"0 0 0\">",
+        "      <geom type=\"box\" size=\"0.45 0.45 0.45\" rgba=\"0.5019607843137255 0.5333333333333333 0.5647058823529412 1\"/>",
+        "    </body>",
+        "    ",
+        "    <body name=\"tile_3_1\" pos=\"5 0 0\" euler=\"0 0 0\">",
+        "      <geom type=\"box\" size=\"0.45 0.45 0.45\" rgba=\"0.5019607843137255 0.5333333333333333 0.5647058823529412 1\"/>",
+        "    </body>",
+        "    ",
+        "    <body name=\"tile_1_2\" pos=\"3 0 1\" euler=\"0 0 0\">",
+        "      <geom type=\"box\" size=\"0.45 0.45 0.45\" rgba=\"0.5019607843137255 0.5333333333333333 0.5647058823529412 1\"/>",
+        "    </body>",
+        "    ",
+        "    <body name=\"tile_2_2\" pos=\"4 0 1\" euler=\"0 0 0\">",
+        "      <geom type=\"box\" size=\"0.45 0.45 0.45\" rgba=\"0.5019607843137255 0.5333333333333333 0.5647058823529412 1\"/>",
+        "    </body>",
+        "    ",
+        "    <body name=\"tile_3_2\" pos=\"5 0 1\" euler=\"0 0 0\">",
+        "      <geom type=\"box\" size=\"0.45 0.45 0.45\" rgba=\"0.5019607843137255 0.5333333333333333 0.5647058823529412 1\"/>",
+        "    </body>",
+        "    "
+      ],
+      "onlyWithoutIt": [
+        "    <body name=\"step\" pos=\"1 0 0.5\" euler=\"0 0 0\">",
+        "    <body name=\"tile\" pos=\"3 0 0\" euler=\"0 0 0\">"
+      ]
+    },
+    "webgpu": {
+      "becomes": "different with the word",
+      "warnings": [],
+      "onlyWithTheWord": {
+        "lines": 177,
+        "sha256": "1d214217ef62e221"
+      },
+      "onlyWithoutIt": [
+        "const cameraPos = new Float32Array([3.2825,1.7132,4.1072]);",
+        "const cameraTarget = new Float32Array([1.95,0,0.3]);",
+        "// Object: Step",
+        "const StepVertices = generateCubeVertices(1.0);",
+        "const StepVBO = createBuffer(device, StepVertices, GPUBufferUsage.VERTEX);",
+        "const StepVertexCount = StepVertices.length / 6;",
+        "const StepModel = createBuffer(device, new Float32Array([1,0,0,0, 0,0.1,0,0, 0,0,0.4,0, 1,0,0.5,1]), GPUBufferUsage.UNIFORM);",
+        "const StepMat = createBuffer(device, new Float32Array([0.6902,0.502,0.3137,1.0, 0.5,0,1,0, 0,0,0,0]), GPUBufferUsage.UNIFORM);",
+        "holoGraphObjects.push({ id: \"Step\", name: \"Step\", geometry: \"box\", traits: [], p ... (469 characters, sha256 821c7ab5ed3da6ee)",
+        "const StepPipeline = device.createRenderPipeline({",
+        "const StepBind = device.createBindGroup({ layout: StepPipeline.getBindGroupLayout(0), entries: [",
+        "  { binding: 0, resource: { buffer: StepModel } }, { binding: 1, resource: { buffer: StepMat } }, { binding: 2, resource: { buffer: vpUniform } }, { binding: 3, resource: { buffer: sceneLights } }] });",
+        "// Object: Tile",
+        "const TileVertices = generateCubeVertices(1.0);",
+        "const TileVBO = createBuffer(device, TileVertices, GPUBufferUsage.VERTEX);",
+        "const TileVertexCount = TileVertices.length / 6;",
+        "const TileModel = createBuffer(device, new Float32Array([0.9,0,0,0, 0,0.05,0,0, 0,0,0.9,0, 3,0,0,1]), GPUBufferUsage.UNIFORM);",
+        "const TileMat = createBuffer(device, new Float32Array([0.502,0.5333,0.5647,1.0, 0.5,0,1,0, 0,0,0,0]), GPUBufferUsage.UNIFORM);",
+        "holoGraphObjects.push({ id: \"Tile\", name: \"Tile\", geometry: \"box\", traits: [], p ... (472 characters, sha256 563031e2c934bba4)",
+        "const TilePipeline = device.createRenderPipeline({",
+        "const TileBind = device.createBindGroup({ layout: TilePipeline.getBindGroupLayout(0), entries: [",
+        "  { binding: 0, resource: { buffer: TileModel } }, { binding: 1, resource: { buffer: TileMat } }, { binding: 2, resource: { buffer: vpUniform } }, { binding: 3, resource: { buffer: sceneLights } }] });",
+        "const holoSceneManifest = {\"version\":\"holo-scene-manifest-v1\",\"source\":\"Stair\",\" ... (385 characters, sha256 097c2d8046555561)",
+        "  rp.setPipeline(StepPipeline); rp.setBindGroup(0, StepBind); rp.setVertexBuffer(0, StepVBO); rp.draw(StepVertexCount);",
+        "  rp.setPipeline(TilePipeline); rp.setBindGroup(0, TileBind); rp.setVertexBuffer(0, TileVBO); rp.draw(TileVertexCount);"
+      ]
+    },
+    "visionos": {
+      "becomes": "different with the word",
+      "warnings": [],
+      "onlyWithTheWord": {
+        "lines": 81,
+        "sha256": "2938ef3a4c507f74"
+      },
+      "onlyWithoutIt": [
+        "            // Object: Step",
+        "            let StepMesh = MeshResource.generateBox(size: 1.0)",
+        "            let Step = ModelEntity(mesh: StepMesh, materials: [SimpleMaterial()])",
+        "            Step.name = \"Step\"",
+        "            Step.position = SIMD3<Float>(1, 0, 0.5)",
+        "            Step.scale = SIMD3<Float>(1, 0.1, 0.4)",
+        "            root.addChild(Step)",
+        "            // Object: Tile",
+        "            let TileMesh = MeshResource.generateBox(size: 1.0)",
+        "            let Tile = ModelEntity(mesh: TileMesh, materials: [SimpleMaterial()])",
+        "            Tile.name = \"Tile\"",
+        "            Tile.position = SIMD3<Float>(3, 0, 0)",
+        "            Tile.scale = SIMD3<Float>(0.9, 0.05, 0.9)",
+        "            root.addChild(Tile)"
+      ]
+    },
+    "openxr": {
+      "becomes": "different with the word",
+      "warnings": [],
+      "onlyWithTheWord": {
+        "lines": 482,
+        "sha256": "1879928094f8a4b3"
+      },
+      "onlyWithoutIt": {
+        "lines": 50,
+        "sha256": "d9642fb1652b93da"
+      }
+    }
+  }
+}
