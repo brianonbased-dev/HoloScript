@@ -47,6 +47,8 @@ export interface Rots {
   readonly skin: readonly [number, number];
   /** How much of its weight is water. */
   readonly water: number;
+  /** What share of its weight is dried out when it begins to wrinkle. */
+  readonly wrinkles: readonly [number, number];
 }
 
 /** How a solid turns to liquid. */
@@ -320,6 +322,7 @@ const MATERIALS: Record<string, Material> = {
       freezes: -1.7,
       skin: [2.6e-10, 1.5],
       water: 0.84,
+      wrinkles: [0.09, 1.2],
     },
     hardness: 0.1,
     albedo: [0.45, 0.03, 0.03],
