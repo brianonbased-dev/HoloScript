@@ -12,6 +12,9 @@
  * outside `PHYSICAL_BOUNDS`; anything else outside its schema's range is a `warning` and the
  * scene still opens.
  *
+ * An environment's `humidity:` is in percent: one outside 0 to 100, or below 1 as a fraction would be, is a
+ * warning.
+ *
  * A plain `stays_at:` that is not true or false is a warning too: `stays_at: 400` would do nothing.
  *
  * Only the range check is used. Unknown traits stay `HS1006` (a warning by the 2026-10-07 ruling
@@ -42,6 +45,15 @@ const TRUE_OR_FALSE: ReadonlyMap<unknown, (value: unknown) => string> = new Map(
         : 'Write stays_at: true, and how warm in temperature.',
   ],
 ]);
+
+/** What is odd about how damp an environment says its air is, and what to write. It is in percent. */
+function oddHumidity(value: number): [string, string] | undefined {
+  if (value < 0 || value > 100)
+    return ['is from 0 to 100', `Write humidity: ${value < 0 ? 0 : 100}.`];
+  if (value > 0 && value < 1)
+    return ['is in percent, so that is almost no damp at all', `Write humidity: ${Math.round(value * 100)} if you mean ${Math.round(value * 100)} percent.`];
+  return undefined;
+}
 
 const NOT_BELOW_ZERO = { min: 0 } as const;
 const FRACTION = { min: 0, max: 1 } as const;
@@ -208,6 +220,21 @@ export function checkImpossibleValues(ast: unknown): ImpossibleValueFinding[] {
         message: `Property "${String(key)}" has value ${JSON.stringify(value)} but takes only true or false, so it does nothing (HS1014).`,
         hint: hint(value),
       });
+    }
+    if (n.type === 'EnvironmentProperty' && n.key === 'humidity' && typeof n.value === 'number') {
+      const odd = oddHumidity(n.value);
+      if (odd)
+        findings.push({
+          severity: 'warning',
+          traitName: '',
+          property: 'humidity',
+          value: n.value,
+          kind: 'property',
+          useIndex: 0,
+          owner,
+          message: `Property "humidity" has value ${n.value} but ${odd[0]} (HS1014).`,
+          hint: odd[1],
+        });
     }
     if (n.type === 'ObjectProperty' && typeof n.key === 'string' && typeof n.value === 'number') {
       const traitName = PLAIN_PROPERTY_RANGES[n.key];
