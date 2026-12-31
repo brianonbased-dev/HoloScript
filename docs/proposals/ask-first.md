@@ -2,7 +2,9 @@
 
 **Ruling, 2026-12-31. This is to be a word of the language, not only something Studio does.** Joseph's words: ""ask first" and "first visit" should be apart of the language in every litteral form including studio and ai features if its in the language it ccan be used in many places".
 
-Status of the word: built on a draft branch, 2026-12-31. Gemini (Google) reviewed commit aa567522 that day and asked for changes; they are made, and have not been reviewed again.
+Status of the word: built on a draft branch, 2026-12-31. Gemini (Google) reviewed commit aa567522 that day and asked for changes, and cleared the changes with notes at c9548fb2.
+
+Consumer: Bridge (Both). People write it and answer the questions; programs and AI agents read the same line and keep to it. Today only Studio does.
 
 ## The word: `ask_first`
 
@@ -41,10 +43,18 @@ A change to a thing is one of these kinds: `look` (colour, material, glow), `siz
 | Vase | yes | yes | yes | yes | yes |
 | Jug | no | yes | no | yes | yes |
 
-- **One line of the agreed answer was wrong.** It said that asking about every `contents` and `remove` change, in a scene without the word, "is what Studio does today". It is not: Studio takes away the kettle without a question when it is clear which kettle is meant, and a test has held it to that since 2026-12-25 ("look first, ask last"). So a scene that never says `ask_first` is left as it was in Studio, and Gemini agrees to the pair with that put right. A scene that says it gets the table. Whether Studio should ask in every scene is Joseph's to say.
+- **One line of the agreed answer was wrong.** It said that asking about every `contents` and `remove` change, in a scene without the word, "is what Studio does today". It is not: Studio takes away the kettle without a question when it is clear which kettle is meant, and a test has held it to that since 2026-12-25 ("look first, ask last"). So a scene that never says `ask_first` is left as it was in Studio, and Gemini agrees to the pair with that put right. A scene that says it gets the table. What Studio does in every other scene is under "Scenes that never say it".
 - Not in the pair: working out which thing somebody means. That stays in Studio until it has a pair of its own.
 
+## Scenes that never say it
+
+Joseph was asked on 2026-12-31 what Studio should do in a scene that never says `ask_first`: A, do a clear request as it does today; or B, always ask before removing something or changing what is in it. His words: "A and B to an extent. the solve maybe the studio gets smarter for each user when you tie in holoabsorb, holoci, and knowledge-home everything kind of answers the questions of what the studio should do, cant do, or envisioned to do." He added: "we can grow the base standard thats global as well so user arent having to train it from scratch".
+
+How this lane reads that, which is not his wording: Studio starts from A, and later learns for each person when to ask, on top of a base everyone shares, so nobody starts from nothing. This draft does A. Nothing learns yet; that is a piece of work of its own, with its own plan, score and golden pair. Whatever it learns must never take away a question that a scene asks for with `ask_first`.
+
 ## What Remains After This Plan
+
+- Studio learns nothing about the person using it. See "Scenes that never say it".
 
 - Reading the kind of a change from plain words is Studio's (`lib/kindOfChange.ts`), in English, by a list of words. It errs towards asking: "make the red jug bigger" is taken for a look as well as a size. Wording that gets past it is still caught when the AI answers, before anything changes.
 - "Put the cup on the table" counts as moving the cup. That it also changes what is on the table is not asked about.
