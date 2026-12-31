@@ -79,7 +79,7 @@ In `damp.ts` and `heat.ts`, all three parts: drying, dew, and the full air under
 - **`stays_at: true` never dries**, as it never melts.
 - **Drying and the warmth of the air are worked out together**, in one step, so that a thin film gets as cool as a wet thermometer and no cooler.
 
-A scene changes only where it has water, ice or something else much colder than its air. With 50 as the air's own, **such scenes do change:** ice melts about 40 % faster in still air at 20 °C, and pools slowly go. In the one real test of ice that was found ([heat](./heat.md)) that brings the plastic plate nearer and takes the steel one further off.
+A scene changes only where it has water, ice or something else much colder than its air. With 50 as the air's own, **such scenes do change:** ice melts about 20 % faster in still air at 20 °C (as built: 21 % at `humidity: 50` and 48 % at 80, because the room around it warms it too, about as much as the air does), and pools slowly go. In the one real test of ice that was found ([heat](./heat.md)) that brings the plastic plate nearer and takes the steel one further off.
 
 **It has worked when** a puddle on a dry day is gone before one on a damp day; wind dries it sooner still; a pot boils sooner with a lid, by about a tenth; ice melts faster in damp air; and every test in the table above goes red when its rule is broken.
 
