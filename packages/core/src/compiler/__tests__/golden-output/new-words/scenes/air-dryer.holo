@@ -1,3 +1,4 @@
+// For docs/proposals/air.md: @wind
 // Moving air (docs/proposals/air.md). No new word: @wind was in the language, and now carries heat.
 // A dryer that blows air of 60 degrees over a cube of ice.
 composition "Dryer" {

@@ -1,3 +1,4 @@
+// For docs/proposals/change-a-part.md: no new word
 // Say a part again, and it is changed (docs/proposals/change-a-part.md). No new word.
 // Three lamps from one template; only the middle flame is blue, and no lamp has a flame too many.
 composition "Three Lamps" {

@@ -37,7 +37,7 @@
         "code": "HS1017",
         "severity": "error",
         "message": "This vault does not say what kind it is: `tier` must be \"device\" or \"store\".",
-        "line": 5,
+        "line": 8,
         "column": 3,
         "suggestion": "Write tier: \"device\" for keys sealed in the machine, or tier: \"store\" for the house store."
       },
@@ -45,7 +45,7 @@
         "code": "HS1018",
         "severity": "error",
         "message": "The borrowed key goes somewhere it may not. It can only be handed straight to what it was borrowed for.",
-        "line": 23,
+        "line": 26,
         "column": 7,
         "suggestion": "Do not copy, store, return, send or join it, and do not use its name for anything else in the block."
       },
@@ -53,7 +53,7 @@
         "code": "HS1018",
         "severity": "error",
         "message": "This borrows a key that nothing in the program says it needs.",
-        "line": 28,
+        "line": 31,
         "column": 7,
         "suggestion": "Add @needs_key with the same pointer to the object that needs it."
       },
@@ -61,7 +61,7 @@
         "code": "HS1019",
         "severity": "error",
         "message": "This uses a borrowed key after it was taken back.",
-        "line": 19,
+        "line": 22,
         "column": 13,
         "suggestion": "Move it before the revoke, or borrow the key again."
       }

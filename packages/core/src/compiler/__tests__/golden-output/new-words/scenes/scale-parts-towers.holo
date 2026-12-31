@@ -1,3 +1,4 @@
+// For docs/proposals/scale-parts.md: scale_parts
 // scale_parts: whether the size of a thing is that of its parts too (docs/proposals/scale-parts.md).
 // Two towers four times as high. The clock on the first keeps its own size; the second says scale_parts.
 composition "Towers" {

@@ -1,3 +1,4 @@
+// For docs/proposals/repeat.md: repeat
 // repeat with a template: a herd of three cows whose trunk is changed where the herd is said, so every
 // copy is brown (the fault of 2026-12-30: the change was lost, or drawn as one more part). One more cow
 // is typed out and changed alone. A bell is added to each cow of the herd, so it gets the cow's number.

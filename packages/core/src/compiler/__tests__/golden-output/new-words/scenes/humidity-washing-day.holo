@@ -1,3 +1,4 @@
+// For docs/proposals/humidity.md: humidity
 // humidity: how damp the air is, and how things dry (docs/proposals/humidity.md).
 // A puddle on a stone floor in air that is 40 percent damp, and a cold can that gets dew.
 composition "Washing day" {

@@ -1,3 +1,6 @@
+// For docs/proposals/vault.md: vault
+// For docs/proposals/borrow.md: borrow
+// For docs/proposals/revoke.md: revoke
 // vault, borrow and revoke said wrongly, so that what the checker refuses is a saved answer too:
 // a key used after it was given back, a key handed to an operation the loan does not name, a loan
 // of a key nothing in the program asks for, and a vault of a kind there is none of.
