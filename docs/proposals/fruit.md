@@ -1,6 +1,6 @@
 # Fruit: from the molecules out
 
-Status: **step 1, the strawberry, is built and not landed; the rest is a plan**, 2026-12-31. Joseph's words: "keep apple but plan fruit", and then: "the problem with fruit is we are not looking at the molecular level and out". It goes on from [decay](./decay.md), whose apple is built and waits for review.
+Status: **steps 1 and 2, the strawberry and dehydration, are built and not landed; the rest is a plan**, 2026-12-31. Joseph's words: "keep apple but plan fruit", and then: "the problem with fruit is we are not looking at the molecular level and out". It goes on from [decay](./decay.md), whose apple is built and waits for review.
 
 ## The answer in short
 
@@ -92,9 +92,9 @@ Built on 2026-12-31 with the apple's rules, not one of them changed. The only th
 - **It is a fit and not a proof.** No store was kept back.
 - **Warmth counts as it does for an apple:** twice as fast for each 10 °C. With a number of its own the fit was hardly better (1.8). An earlier version of this page said that warmth hurts a strawberry more. That was wrong; it came from one store that was looked at on one day.
 
-**One number was tested by something that did not set it.** An open berry at 20 °C in damp air loses 2.3 % in 2.75 days here. 2.5 to 3 % was seen ([as another page has it](https://pmc.ncbi.nlm.nih.gov/articles/PMC8909511/)).
+**One number was tested by something that did not set it.** An open berry at 20 °C in damp air loses 2.1 % in 2.75 days here. 2.5 to 3 % was seen ([as another page has it](https://pmc.ncbi.nlm.nih.gov/articles/PMC8909511/)).
 
-Against that, two do not come out. Berries at 25 °C in a tray under film lost half of what an open one does here, which the film may explain. And a second study has 15.5 to 19 % lost in 7 days in dry air, where this gives about 30; how warm it was is not known here.
+Berries at 25 °C in a tray under film lost half of what an open one does here, which the film may explain. More on drying is under [dehydration](#dehydration-the-first-step-inwards).
 
 ## What a scene would say
 
@@ -137,7 +137,7 @@ One thing is still not covered: **the mould on an orange waits a day and a half,
 Joseph, 2026-12-31: first the strawberry to the stage the apple reached, then smaller, a step at a time, and dehydration as the first of those steps. Each step inwards stands on the one before it.
 
 1. **Strawberry, to the stage the apple reached.** It waits, rots from a spot, dries through its skin, and looks like it. Its numbers and look, with the apple's code. Built: 35 lines.
-2. **Dehydration, for both.** The first step inwards: the water in the cells. See below. About 60 lines.
+2. **Dehydration, for both.** The first step inwards: the water in the cells. See below. Built: 34 lines.
 3. **The glue**, so that they go soft. About 30 lines.
 4. **Leaking**, so that a cut or bruised one browns. About 30 lines.
 5. **Studio asks "which fruit?"** About 20 lines, and no new word.
@@ -146,16 +146,33 @@ Joseph, 2026-12-31: first the strawberry to the stage the apple reached, then sm
 
 ### Dehydration, the first step inwards
 
-It comes first because half of it is there: the apple already counts the water that leaves. What is missing is what that does inside.
+Built on 2026-12-31 for both fruits. **It counts molecules:** for each molecule of water in a fresh fruit, how many of sugar, acid and salt are dissolved in it. Those stay when the water goes. Three things come out of that one number:
 
-- **The bags go slack.** A cell is firm because water presses on its wall. With less water it goes limp, before any glue is cut.
-- **It shrinks and wrinkles**, since the skin does not shrink with it.
-- **What is left gets stronger:** the same sugar and acid in less water.
-- **Dry enough, and mould cannot live on it.** That is how a dried apple keeps. So dry air can save a fruit from rot and spoil it by wrinkling.
+- **What is left gets stronger.** With half of the water gone, the juice is twice as sweet.
+- **It stops drying by itself.** Strong juice holds its water, and it dries until it holds it as fast as the air does.
+- **Dry enough, and mould cannot live on it.** The rot does not start, and one that is there stops where it is. Until then damp or dry air does nothing to the rot, as before.
 
-The strawberry shows it best. It has about 6.5 times as much water going through each piece of skin, and at 1.5 cm against the apple's 4 it has 2.7 times as much skin for its size. With its lighter weight as well, it dries about 18 times as fast.
+It also sags as it wrinkles. That is only a look, and no number for how soft it is.
 
-Still to be measured: how much water has to go before each of these is seen, and how dry is too dry for each mould. The four lines above are general knowledge and not yet held against a study.
+|                                       | Apple  | Strawberry | From                                                                                                                                                                                         |
+| ------------------------------------- | ------ | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Dissolved, for each molecule of water | 0.0152 | 0.009      | an apple's air inside is at 98.5 % ([measuring method](https://pmc.ncbi.nlm.nih.gov/articles/PMC11617967/)); the strawberry's is worked out from about 6 % sugar, **a guess**                |
+| Too dry for its mould                 | 0.81   | 0.858      | blue mould from a search summary of a food safety table that came out garbled; grey mould's is for its spores ([as another page has it](https://pmc.ncbi.nlm.nih.gov/articles/PMC13565433/)) |
+
+**Tested by a study that set nothing here.** Strawberries of 25 g, 8 days at 25 °C ([study of damp and dry air](https://pmc.ncbi.nlm.nih.gov/articles/PMC13321382/)):
+
+| Air        | Lost there | Lost here |
+| ---------- | ---------- | --------- |
+| dry, 45 %  | 30 %       | 36 %      |
+| damp, 90 % | 9 %        | 7 %       |
+
+**What it says about real life.** An earlier version of this page said that dry air can save a fruit from rot. In a room it does not: at 30 % humidity a strawberry takes 45 days to be dry enough, and it rots in 4. Kept at 60 °C it takes about a day, and that is why there are food dryers. A whole apple takes about two weeks there, which is why apples are sliced first.
+
+**What does not come out:** in the cold it dries too slowly. At 2 °C 15.5 to 19 % was lost in 7 days of dry air and 5.7 to 7.2 in damp, by what another page says of a study that could not be opened. Here it is 6 and 1. The leaves were taken off and sealed over when the skin was measured, so a whole berry may let more out, and cold may slow its skin less than an apple's.
+
+**What changed for the apple:** it dries 2 to 4 % slower at 50 to 70 % humidity and 14 % slower at 90, since its juice holds on to its water. Its rot and all of its tests are as they were.
+
+**Not in it:** how firm it is as a number (a strawberry lost 55.8 % of it in 2 days of that dry air), dried fruit taking water in again, darker colour when dried, and a middle that is wetter than the outside.
 
 The sizes are guesses. Rot that goes from one fruit to the next, step 2 of [decay](./decay.md), is worth more after there are two of them.
 

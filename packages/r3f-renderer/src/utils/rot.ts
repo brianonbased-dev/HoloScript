@@ -3,7 +3,8 @@
  * each count is its own (docs/proposals/decay.md):
  *
  *   warmth     how long the fruit waits before it rots, and how fast its spot then spreads
- *   humidity   how fast water goes out through the skin. It does nothing to the rot
+ *   humidity   how fast water goes out through the skin. It does nothing to the rot until the fruit is so dry
+ *              that its water is held too fast by what is dissolved in it. Then the rot stops where it is
  *
  * No two are alike. What each has of its own is drawn from its name and never from chance, so a bowl is the
  * same whenever it is opened, and one more apple changes no other.
@@ -23,6 +24,8 @@ export interface Rots {
   skin: readonly [number, number];
   water: number;
   wrinkles: readonly [number, number];
+  dissolved: number;
+  needs: number;
   moulds?: readonly [number, number];
 }
 
@@ -90,21 +93,39 @@ export function spreadAt(degrees: number, [none, best, stops]: Rots['between']):
 export const waitsAt = (degrees: number, { between, freezes }: Rots, own: Own) =>
   degrees <= freezes || degrees >= between[2] ? 0 : 2 ** ((degrees - 20) / 10) / own.waits;
 
+/** How free its water is, 1 for pure water: the share of its molecules, in the juice that is left, that are water. */
+export function freeOf(dried: number, { water, dissolved }: Rots): number {
+  const left = water - dried;
+  return left / (left + dissolved * water);
+}
+
 /**
  * Move on by `time` seconds in which it is that warm. `skin` is how many square metres it has for each kilogram.
  * However it is cut into steps, the same comes out.
  */
 export function rotOn(one: Rotting, rots: Rots, time: number, degrees: number, air: { temperature: number; humidity?: number }, skin: number): void {
+  const { water, dissolved, needs } = rots;
+  const wet = dryOn(one, rots, time, degrees, air, skin, water - (dissolved * water * needs) / (1 - needs));
   const each = waitsAt(degrees, rots, one);
-  const left = one.waited < 1 ? (each ? Math.max(0, time - (1 - one.waited) / each) : 0) : time;
-  one.waited = Math.min(1, one.waited + each * time);
+  const left = one.waited < 1 ? (each ? Math.max(0, wet - (1 - one.waited) / each) : 0) : wet;
+  one.waited = Math.min(1, one.waited + each * wet);
   one.spot += one.spreads * spreadAt(degrees, rots.between) * left;
-  if (air.humidity === undefined) return;
-  // It takes no water in: skin lets next to none through that way.
-  const pascals = Math.max(0, fullAt(Math.min(degrees, 100)) - (air.humidity / 100) * fullAt(Math.min(air.temperature, 100)));
+}
+
+/** The water that leaves it in that time. It gives back how much of the time less than `enough` had dried out of it. */
+function dryOn(one: Rotting, { water, dissolved }: Rots, time: number, degrees: number, air: { temperature: number; humidity?: number }, skin: number, enough: number): number {
+  const wet = one.dried < enough ? time : 0;
+  if (air.humidity === undefined) return wet;
+  const outside = (air.humidity / 100) * fullAt(Math.min(air.temperature, 100));
+  const pascals = fullAt(Math.min(degrees, 100)) - outside;
+  // It dries until the air holds as much as its juice gives off, and takes no water in: skin lets next to none through that way.
+  const most = water - (dissolved * water * outside) / pascals;
+  if (pascals <= 0 || most <= one.dried) return wet;
   // Skin lets twice as much through for each 20 °C warmer.
   const goes = one.skin * skin * 2 ** ((degrees - 20) / 20) * pascals;
-  one.dried = rots.water - (rots.water - one.dried) * Math.exp((-goes * time) / rots.water);
+  const before = most - one.dried;
+  one.dried = most - before * Math.exp((-goes * time) / water);
+  return most > enough ? Math.min(wet, Math.max(0, (Math.log(before / (most - enough)) * water) / goes)) : wet;
 }
 
 /** Of a ball that wide, how much is further than `spot` from a place on its skin. */

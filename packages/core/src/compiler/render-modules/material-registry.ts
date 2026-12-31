@@ -49,6 +49,10 @@ export interface Rots {
   readonly water: number;
   /** What share of its weight is dried out when it begins to wrinkle. */
   readonly wrinkles: readonly [number, number];
+  /** For each molecule of water in a fresh one, how many of sugar, acid and salt are dissolved in it. They stay when it dries. */
+  readonly dissolved: number;
+  /** Below this its water is held too fast for mould to live on. Pure water is 1. */
+  readonly needs: number;
   /** The share that gets a firm rot, and the share that gets that or blue mould. The rest get grey. As an apple if left out. */
   readonly moulds?: readonly [number, number];
 }
@@ -325,6 +329,8 @@ const MATERIALS: Record<string, Material> = {
       skin: [2.6e-10, 1.5],
       water: 0.84,
       wrinkles: [0.09, 1.2],
+      dissolved: 0.0152,
+      needs: 0.81,
     },
     hardness: 0.1,
     albedo: [0.45, 0.03, 0.03],
@@ -349,6 +355,8 @@ const MATERIALS: Record<string, Material> = {
       skin: [1.7e-9, 1.35],
       water: 0.91,
       wrinkles: [0.06, 1.2],
+      dissolved: 0.009,
+      needs: 0.858,
       moulds: [0, 0],
     },
     hardness: 0.05,
