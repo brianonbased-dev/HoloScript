@@ -116,7 +116,7 @@ async function main() {
       params: {
         name: 'browser_launch',
         arguments: {
-          holoscriptFile: '../../examples/hello-world.hs',
+          holoscriptFile: '../../examples/hello-world.holo',
           width: 1280,
           height: 720,
           headless: true,

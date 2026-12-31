@@ -58,7 +58,7 @@ AI should show: browser_launch, browser_execute, browser_screenshot
 ### Test 1: Launch Scene
 
 ```yaml
-You: 'Launch examples/hello-world.hs in browser'
+You: 'Launch examples/hello-world.holo in browser'
 
 Expected:
   - Browser opens automatically (Chrome)
@@ -198,7 +198,7 @@ Now browser control works from anywhere (not just local).
 **Config file**: `~/.mcp/config.json`
 **Local server**: `C:/Users/josep/Documents/GitHub/HoloScript/packages/mcp-server`
 **Verify build**: `ls C:/Users/josep/Documents/GitHub/HoloScript/packages/mcp-server/dist`
-**Test command**: "Launch examples/hello-world.hs in browser"
+**Test command**: "Launch examples/hello-world.holo in browser"
 
 ---
 

@@ -7,7 +7,7 @@ async function run() {
   console.log('--- Verifying Browser Tools ---');
 
   // Ensure examples exist
-  const examplePath = path.resolve('examples/hello-world.hs');
+  const examplePath = path.resolve('examples/hello-world.holo');
   if (!fs.existsSync(examplePath)) {
     console.error('Example file not found:', examplePath);
     process.exit(1);

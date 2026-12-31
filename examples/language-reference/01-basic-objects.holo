@@ -1,4 +1,4 @@
-// HoloScript Basic Syntax (.hs) - Object Declarations
+// HoloScript Basic Syntax (.holo) - Object Declarations
 // Complete reference for basic object syntax and properties
 // For AI agents: Use this pattern for simple, non-interactive scenes
 
@@ -300,8 +300,8 @@ object "FullyConfiguredObject" {
 }
 
 // === NOTES FOR AI AGENTS ===
-// 1. .hs format is for simple, declarative scenes
-// 2. No interactivity, templates, or state management
+// 1. .holo is the format of scenes
+// 2. This file keeps to plain objects: no interactivity, templates, or state
 // 3. Use object "Name" { property: value } syntax
 // 4. Properties use camelCase
 // 5. Position/rotation/scale use { x, y, z } objects

@@ -45,46 +45,46 @@ v5.0 features are documented across all three formats to demonstrate the right t
 
 ### Autonomous Ecosystems
 
-| Feature             | .holo (Composition)                                                                            | .hsplus (Behavior)                                                                     | .hs (Process)                                                                          |
-| ------------------- | ---------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| **Agent Portal**    | [01-agent-portal-messaging.holo](autonomous-ecosystems/01-agent-portal-messaging.holo)         | [agent-portal-federation.hsplus](autonomous-ecosystems/agent-portal-federation.hsplus) | [agent-migration-pipeline.hs](autonomous-ecosystems/agent-migration-pipeline.hs)       |
-| **Economy**         | [02-economy-primitives.holo](autonomous-ecosystems/02-economy-primitives.holo)                 | [economy-marketplace.hsplus](autonomous-ecosystems/economy-marketplace.hsplus)         | [economy-settlement.hs](autonomous-ecosystems/economy-settlement.hs)                   |
-| **Feedback Loop**   | [03-feedback-loop-optimization.holo](autonomous-ecosystems/03-feedback-loop-optimization.holo) | [feedback-driven-npc.hsplus](autonomous-ecosystems/feedback-driven-npc.hsplus)         | [feedback-optimization-cycle.hs](autonomous-ecosystems/feedback-optimization-cycle.hs) |
-| **Cultural Traits** | [04-cultural-ecosystem.holo](autonomous-ecosystems/04-cultural-ecosystem.holo)                 | [cultural-evolution.hsplus](autonomous-ecosystems/cultural-evolution.hsplus)           | [cultural-norm-enforcement.hs](autonomous-ecosystems/cultural-norm-enforcement.hs)     |
+| Feature             | .holo (Composition)                                                                            | .hsplus (Behavior)                                                                     | .hsplus (Process)                                                                              |
+| ------------------- | ---------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| **Agent Portal**    | [01-agent-portal-messaging.holo](autonomous-ecosystems/01-agent-portal-messaging.holo)         | [agent-portal-federation.hsplus](autonomous-ecosystems/agent-portal-federation.hsplus) | [agent-migration-pipeline.hsplus](autonomous-ecosystems/agent-migration-pipeline.hsplus)       |
+| **Economy**         | [02-economy-primitives.holo](autonomous-ecosystems/02-economy-primitives.holo)                 | [economy-marketplace.hsplus](autonomous-ecosystems/economy-marketplace.hsplus)         | [economy-settlement.hsplus](autonomous-ecosystems/economy-settlement.hsplus)                   |
+| **Feedback Loop**   | [03-feedback-loop-optimization.holo](autonomous-ecosystems/03-feedback-loop-optimization.holo) | [feedback-driven-npc.hsplus](autonomous-ecosystems/feedback-driven-npc.hsplus)         | [feedback-optimization-cycle.hsplus](autonomous-ecosystems/feedback-optimization-cycle.hsplus) |
+| **Cultural Traits** | [04-cultural-ecosystem.holo](autonomous-ecosystems/04-cultural-ecosystem.holo)                 | [cultural-evolution.hsplus](autonomous-ecosystems/cultural-evolution.hsplus)           | [cultural-norm-enforcement.hsplus](autonomous-ecosystems/cultural-norm-enforcement.hsplus)     |
 
 ### Enterprise
 
-| Feature                 | .holo (Composition)                                                   | .hsplus (Behavior)                                                    | .hs (Process)                                               |
-| ----------------------- | --------------------------------------------------------------------- | --------------------------------------------------------------------- | ----------------------------------------------------------- |
-| **Tenant Isolation**    | [01-tenant-isolation.holo](enterprise/01-tenant-isolation.holo)       | [enterprise-lifecycle.hsplus](enterprise/enterprise-lifecycle.hsplus) | [tenant-provisioning.hs](enterprise/tenant-provisioning.hs) |
-| **RBAC Permissions**    | [02-rbac-permissions.holo](enterprise/02-rbac-permissions.holo)       | [enterprise-lifecycle.hsplus](enterprise/enterprise-lifecycle.hsplus) | [tenant-provisioning.hs](enterprise/tenant-provisioning.hs) |
-| **SSO Integration**     | [03-sso-integration.holo](enterprise/03-sso-integration.holo)         | —                                                                     | —                                                           |
-| **Quota Enforcement**   | [04-quota-enforcement.holo](enterprise/04-quota-enforcement.holo)     | —                                                                     | —                                                           |
-| **Audit Logging**       | [05-audit-logging.holo](enterprise/05-audit-logging.holo)             | [enterprise-lifecycle.hsplus](enterprise/enterprise-lifecycle.hsplus) | —                                                           |
-| **Analytics Dashboard** | [06-analytics-dashboard.holo](enterprise/06-analytics-dashboard.holo) | —                                                                     | —                                                           |
-| **A/B Testing**         | [07-ab-testing.holo](enterprise/07-ab-testing.holo)                   | —                                                                     | —                                                           |
+| Feature                 | .holo (Composition)                                                   | .hsplus (Behavior)                                                    | .hsplus (Process)                                                   |
+| ----------------------- | --------------------------------------------------------------------- | --------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| **Tenant Isolation**    | [01-tenant-isolation.holo](enterprise/01-tenant-isolation.holo)       | [enterprise-lifecycle.hsplus](enterprise/enterprise-lifecycle.hsplus) | [tenant-provisioning.hsplus](enterprise/tenant-provisioning.hsplus) |
+| **RBAC Permissions**    | [02-rbac-permissions.holo](enterprise/02-rbac-permissions.holo)       | [enterprise-lifecycle.hsplus](enterprise/enterprise-lifecycle.hsplus) | [tenant-provisioning.hsplus](enterprise/tenant-provisioning.hsplus) |
+| **SSO Integration**     | [03-sso-integration.holo](enterprise/03-sso-integration.holo)         | —                                                                     | —                                                                   |
+| **Quota Enforcement**   | [04-quota-enforcement.holo](enterprise/04-quota-enforcement.holo)     | —                                                                     | —                                                                   |
+| **Audit Logging**       | [05-audit-logging.holo](enterprise/05-audit-logging.holo)             | [enterprise-lifecycle.hsplus](enterprise/enterprise-lifecycle.hsplus) | —                                                                   |
+| **Analytics Dashboard** | [06-analytics-dashboard.holo](enterprise/06-analytics-dashboard.holo) | —                                                                     | —                                                                   |
+| **A/B Testing**         | [07-ab-testing.holo](enterprise/07-ab-testing.holo)                   | —                                                                     | —                                                                   |
 
 ### Traits & Physics
 
-| Feature                              | .holo (Composition)                                                             | .hsplus (Behavior)                                                        | .hs (Process) |
-| ------------------------------------ | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------- | ------------- |
-| **@throwable/@breakable/@stackable** | [throwable-breakable-stackable.holo](traits/throwable-breakable-stackable.holo) | [physics-object-lifecycle.hsplus](traits/physics-object-lifecycle.hsplus) | —             |
-| **@state_machine**                   | Multiple `.holo` files                                                          | [game-state-machine.hsplus](game-state-machine.hsplus)                    | —             |
+| Feature                              | .holo (Composition)                                                             | .hsplus (Behavior)                                                        | .hsplus (Process) |
+| ------------------------------------ | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------- | ----------------- |
+| **@throwable/@breakable/@stackable** | [throwable-breakable-stackable.holo](traits/throwable-breakable-stackable.holo) | [physics-object-lifecycle.hsplus](traits/physics-object-lifecycle.hsplus) | —                 |
+| **@state_machine**                   | Multiple `.holo` files                                                          | [game-state-machine.hsplus](game-state-machine.hsplus)                    | —                 |
 
 ### Cryptography
 
-| Feature                 | .holo (Composition)                                                         | .hsplus (Behavior)                                                          | .hs (Process)                                                   |
-| ----------------------- | --------------------------------------------------------------------------- | --------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| **Post-Quantum Crypto** | [01-hybrid-crypto-signing.holo](cryptography/01-hybrid-crypto-signing.holo) | [secure-agent-handshake.hsplus](cryptography/secure-agent-handshake.hsplus) | [secure-channel-setup.hs](cryptography/secure-channel-setup.hs) |
-| **CBAC Permissions**    | [02-cbac-permissions.holo](cryptography/02-cbac-permissions.holo)           | —                                                                           | —                                                               |
-| **Agent Token Auth**    | [03-agent-token-auth.holo](cryptography/03-agent-token-auth.holo)           | —                                                                           | —                                                               |
+| Feature                 | .holo (Composition)                                                         | .hsplus (Behavior)                                                          | .hsplus (Process)                                                       |
+| ----------------------- | --------------------------------------------------------------------------- | --------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| **Post-Quantum Crypto** | [01-hybrid-crypto-signing.holo](cryptography/01-hybrid-crypto-signing.holo) | [secure-agent-handshake.hsplus](cryptography/secure-agent-handshake.hsplus) | [secure-channel-setup.hsplus](cryptography/secure-channel-setup.hsplus) |
+| **CBAC Permissions**    | [02-cbac-permissions.holo](cryptography/02-cbac-permissions.holo)           | —                                                                           | —                                                                       |
+| **Agent Token Auth**    | [03-agent-token-auth.holo](cryptography/03-agent-token-auth.holo)           | —                                                                           | —                                                                       |
 
-### Agent Process Examples (.hs)
+### Agent Process Examples (.hsplus)
 
-| Example                                              | Key Features                                                            |
-| ---------------------------------------------------- | ----------------------------------------------------------------------- |
-| [Guard Patrol](agents/guard-patrol.hs)               | Waypoint patrol loop, investigate/alarm procedures, `connect`/`execute` |
-| [IoT Sensor Pipeline](agents/iot-sensor-pipeline.hs) | 4-stage data pipeline, `connect` wiring, `execute every Nms`            |
+| Example                                                  | Key Features                                                            |
+| -------------------------------------------------------- | ----------------------------------------------------------------------- |
+| [Guard Patrol](agents/guard-patrol.hsplus)               | Waypoint patrol loop, investigate/alarm procedures, `connect`/`execute` |
+| [IoT Sensor Pipeline](agents/iot-sensor-pipeline.hsplus) | 4-stage data pipeline, `connect` wiring, `execute every Nms`            |
 
 ### Format Selection Guide
 
@@ -92,8 +92,9 @@ v5.0 features are documented across all three formats to demonstrate the right t
 | ------------------------------------------ | ----------- | -------------------------------------------------------------------------------------------------------------------------------------- |
 | Scene descriptions, world building         | `.holo`     | Declarative — describes WHAT things are                                                                                                |
 | State machines, reactive behavior, modules | `.hsplus`   | Behavioral — describes HOW things react                                                                                                |
-| Sequential pipelines, data flow, processes | `.hs`       | Procedural — describes WHAT to do step by step                                                                                         |
-| Agent patrol routes, sensor pipelines      | `.hs`       | Sequential process with `connect`/`execute`                                                                                            |
+| Sequential pipelines, data flow, processes | `.hsplus`   | Behavioral — the steps, and what starts them                                                                                           |
+| Agent patrol routes, sensor pipelines      | `.hsplus`   | Sequential process with `connect`/`execute`                                                                                            |
+| Rules, limits, scores                      | `.hs`       | Typed logic: the same input gives the same answer every time                                                                           |
 | Game logic, NPC behavior, UI reactivity    | `.hsplus`   | Event-driven with `@state_machine` and `@on_event`                                                                                     |
 | Multi-tenant setup, physics playgrounds    | `.holo`     | Configuration-heavy composition with traits; advanced physics playgrounds are aspirational grammar until promoted in the health matrix |
 

@@ -1,5 +1,5 @@
 /**
- * Agent Migration Pipeline — .hs Process Example
+ * Agent Migration Pipeline — .hsplus Process Example
  *
  * Demonstrates agent migration as a step-by-step procedural pipeline.
  * When an agent needs to move between scenes (overloaded origin, better
@@ -15,7 +15,7 @@
  * This file:   Implements the migration PROCESS that uses those portals.
  *
  * @version 5.0.0
- * @format .hs (process)
+ * @format .hsplus (behavior)
  */
 
 environment {
@@ -474,7 +474,7 @@ object "pipeline_status" {
 }
 
 // ============================================================================
-// CONNECTIONS — wiring the migration pipeline (the heart of .hs)
+// CONNECTIONS — wiring the migration pipeline
 // ============================================================================
 // Read top-to-bottom: this IS the pipeline architecture.
 // Each stage emits an event that feeds into the next stage's function.

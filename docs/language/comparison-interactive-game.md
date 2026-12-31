@@ -1,6 +1,6 @@
 # Cross-Format Comparison: Interactive Game
 
-The same target practice game implemented in all three formats - demonstrates state management, events, and reactivity.
+One target practice game in all three formats: `.holo` composes it, `.hsplus` says how it behaves, `.hs` keeps the score.
 
 ## Game Description
 
@@ -10,32 +10,35 @@ The same target practice game implemented in all three formats - demonstrates st
 - Accuracy calculation
 - Start/end game logic
 
-## `.hs` - Basic Format (Limited)
+## `.hs` - The Score
+
+`.hs` has no scene in it. It decides, and gives the same answer every time.
 
 ```holoscript
-// Cannot implement game logic in .hs
+// Cross-Format Comparison: Interactive Game (.hs)
+// The targets are in the `.holo`, clicks and the clock in the `.hsplus`.
+// `.hs` has no scene. It decides: here, the score.
 
-object "Target1" {
-  geometry: "sphere"
-  color: "#ff4444"
-  radius: 0.4
-  position: { x: -2, y: 1.5, z: -5 }
-  onClick: "incrementScore"  // Just a string reference
+function scoreAfter(score: i32, points: i32, hit: bool, secondsLeft: i32): i32 {
+  if (secondsLeft <= 0) { return score }
+  if (hit) { return score + points }
+  return score
 }
 
-object "ScoreText" {
-  type: "ui"
-  uiType: "text"
-  text: "Score: 0"  // Static, doesn't update
+// Whole percent. Nobody who has not shot has missed: 0.
+function accuracy(hits: i32, misses: i32): i32 {
+  if (hits + misses == 0) { return 0 }
+  return hits * 100 / (hits + misses)
+}
+
+// A hit, a miss, and a hit after the clock ran out: 10.
+function main(): i32 {
+  var score: i32 = scoreAfter(0, 10, true, 30)
+  score = scoreAfter(score, 10, false, 12)
+  score = scoreAfter(score, 10, true, 0)
+  return score
 }
 ```
-
-**Cannot implement**:
-
-- State management (no score/timer tracking)
-- Actions (incrementScore is just a string)
-- Reactive UI (text doesn't update)
-- Game logic (no on_update loop)
 
 ## `.hsplus` - Extended Format (Full Implementation)
 
@@ -393,11 +396,12 @@ composition TargetPracticeGameVR {
 | Event handlers    | ✗     | ✓         | ✓                  |
 | Particle effects  | ✗     | ✗         | ✓                  |
 | State persistence | ✗     | ✓         | ✓ (trait)          |
-| Lines of code     | ~60   | ~180      | ~280               |
+| Typed decision    | ✓     | ✗         | ✗                  |
+| Lines of code     | ~30   | ~180      | ~280               |
 
 ## When to Use Each Format
 
-- **`.hs`** - Cannot implement this game (too limited)
+- **`.hs`** - The rules of the score, not the game around them
 - **`.hsplus`** - Perfect for this game (state + events + UI)
 - **`.holo`** - Best for VR version (haptics, world-space UI, particles)
 
