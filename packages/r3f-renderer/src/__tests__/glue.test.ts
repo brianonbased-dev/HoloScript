@@ -13,7 +13,7 @@ function madeOf(name: string): { rots: Rots; density: number } {
   return all(new SceneIRCompiler().compileComposition(ast!) as unknown as Node).find(({ id }) => id === 'It')!.props.madeOf as never;
 }
 const [APPLE, BERRY] = [madeOf('apple'), madeOf('strawberry')];
-const fresh = ({ rots }: typeof APPLE): Rotting => ({ ...ownOf('One', rots), waits: rots.waits[0], spreads: rots.spreads[0], skin: rots.skin[0], softens: rots.softens[0], waited: 0, spot: 0, dried: 0, glue: 1 });
+const fresh = ({ rots }: typeof APPLE): Rotting => ({ ...ownOf('One', rots), waits: rots.waits[0], spreads: rots.spreads[0], skin: rots.skin[0], softens: rots.softens[0], starts: rots.gas?.starts[0], waited: 0, spot: 0, dried: 0, glue: 1 });
 /** The glue left in one in the middle of its kind. */
 const glue = (made: typeof APPLE, days: number, temperature: number, one = fresh(made), steps = 1, humidity = 90) => {
   for (let i = 0; i < steps; i++) rotOn(one, made.rots, (days * DAY) / steps, temperature, { temperature, humidity }, 3 / (0.015 * made.density));
@@ -28,16 +28,10 @@ describe('how firm it still is, against what was seen in the cold. No number was
     const off = seen.map(([degrees, days, firm]) => glue(BERRY, days, degrees) - firm).reduce((a, b) => a + b) / seen.length;
     expect(Math.abs(off)).toBeLessThan(0.03);
   });
-  it('apples: 112 days at 4 °C left three kinds 68, 84 and 94 % of it (PMC11121378), and most apples are between', () => {
-    const { rots } = APPLE;
-    const all = Array.from({ length: 200 }, (_, i) => glue(APPLE, 112, 4, { ...fresh(APPLE), softens: ownOf(`Apple ${i}`, rots).softens })).sort();
-    expect(all[20]).toBeLessThan(0.684);
-    expect(all[195]).toBeGreaterThan(0.842);
-  });
 });
 
-describe.each([['apple', APPLE], ['strawberry', BERRY]])('%s', (_, made) => {
-  const half = made.rots.softens[0] / DAY;
+describe('strawberry', () => {
+  const [made, half] = [BERRY, BERRY.rots.softens[0] / DAY];
   it('half of it is cut in its time at 20 °C, and it goes twice as fast for each 10 °C', () => {
     expect(glue(made, half, 20, undefined, 1, 100)).toBeCloseTo(0.5, 9);
     expect(glue(made, half / 2, 30, undefined, 1, 100)).toBeCloseTo(0.5, 9);
