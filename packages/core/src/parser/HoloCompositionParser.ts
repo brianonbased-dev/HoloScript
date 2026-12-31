@@ -2970,7 +2970,9 @@ export class HoloCompositionParser {
           this.parseValue(); // consume the value
         }
       } else {
-        this.passOver();
+        // After a mistake this may be anything: the next word may be right again.
+        if (this.errors.length) this.advance();
+        else this.passOver();
       }
       this.refuseBrokenNumber();
       this.skipNewlines();
@@ -4122,7 +4124,14 @@ export class HoloCompositionParser {
           ? this.parsePropertyKey()
           : this.advance().value;
         this.expect('COLON');
+        const mistakes = this.errors.length;
         obj[key] = this.parseValue();
+        if (this.errors.length > mistakes) {
+          // What is left of it is not the start of the next one.
+          if (!this.check(['NEWLINE', 'COMMA', 'SEMICOLON', 'RBRACE'])) this.restOfSetting();
+          this.skipNewlines();
+          continue;
+        }
         // `string[]`, a list of them, in the props of a trait
         if (typeof obj[key] === 'string' && this.check('LBRACKET') && this.peek(1).type === 'RBRACKET') {
           obj[key] += this.advance().value + this.advance().value;
@@ -4445,7 +4454,10 @@ export class HoloCompositionParser {
     while (!this.isAtEnd()) {
       if (depth === 0 && words.length && this.check(['NEWLINE', 'COMMA', 'SEMICOLON'])) break;
       if (this.check(['LBRACE', 'LBRACKET', 'LPAREN'])) depth++;
-      else if (this.check(['RBRACE', 'RBRACKET', 'RPAREN']) && --depth < 0 && words.length) break;
+      else if (this.check(['RBRACE', 'RBRACKET', 'RPAREN'])) {
+        if (depth > 0) depth--;
+        else if (words.length) break;
+      }
       const { type, value } = this.advance();
       if (type !== 'NEWLINE') words.push(value);
     }

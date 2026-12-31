@@ -95,6 +95,28 @@ describe('a group keeps all its settings', () => {
   });
 });
 
+describe('after a mistake', () => {
+  it('in a group, what follows it is still read, and what follows the thing', () => {
+    const { ast, success, warnings } = read(
+      'object "A" { g: { a: -> "b" go(x)\nc: () => { d += 1; }\ne: 1 }\n@physics\nlast: 1 }'
+    );
+    const [{ properties, traits }, next] = ast.objects;
+    expect(success).toBe(false);
+    expect(properties[0].value).toMatchObject({ e: 1 });
+    expect(warnings).toEqual([]); // the mistake is named already
+    expect([traits[0].name, properties.at(-1)!.key, next.name]).toEqual([
+      'physics',
+      'last',
+      'Next',
+    ]);
+  });
+
+  it('in a thing, the next word is looked at', () => {
+    const { errors } = read('object object {\ncolor = "red"\n}');
+    expect(errors.some(({ suggestion }) => suggestion?.includes("'color: value'"))).toBe(true);
+  });
+});
+
 describe('a number that would be read as another one is refused', () => {
   const sum = (text: string, read: string) => ({
     message: `"${text}" is not worked out here: only ${read} would be read (in composition)`,
