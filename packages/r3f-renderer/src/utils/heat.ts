@@ -28,6 +28,7 @@
  * puts it out, for how much air a fire gets is not worked out.
  */
 import { Box3, Color, CylinderGeometry, Group, Mesh, Vector3, type MeshPhysicalMaterial, type Object3D } from 'three';
+import { DEW, lidOver, type Lid } from './lid';
 import { FLAME, highOf, Puffs, STEAM } from './steam';
 import { airAt, blownOn, windsIn, type Wind } from './wind';
 import { OBB } from 'three/examples/jsm/math/OBB.js';
@@ -103,13 +104,16 @@ const FEEDS = 12_000;
 const RADIATES = 0.25;
 /** How thick the side is that has a warmth of its own, in metres. */
 const SKIN = 0.0015;
-/** Heat is moved on in steps no longer than this where something can burn, in the scene's seconds. */
+/** Heat is moved on in steps no longer than this where something can burn or boil, in the scene's seconds. */
 const STEP = 10;
 /** What sends out less than this does not matter to what is near: watts a square metre. */
 const SHINES = 100;
 /** Wood begins to get black this far below where it burns. */
 const CHARS = 100;
 const BLACK = 0.02;
+/** So near to boiling, a lid is looked for, in degrees. Less steam than this share of it is not seen to leak. */
+const NEARLY = 20;
+const LEAKS = 0.02;
 /** Less melted than this is not yet drawn: a hundredth of what is left. */
 const SEEN = 0.01;
 
@@ -233,6 +237,15 @@ function peel(mesh: Mesh, share: number, foot: Vector3): void {
   mesh.position.copy(mesh.parent!.worldToLocal(mesh.getWorldPosition(new Vector3()).sub(now).add(foot)));
   mesh.updateWorldMatrix(false, true);
 }
+/** Water that boils, the lid on it, how much of the way round that is on the rim, and how much of the last steam got out. */
+interface Lidded {
+  water: Warm;
+  lid: Warm;
+  closed: number;
+  on: Mesh;
+  rim: number;
+  out: number;
+}
 const outside = (one: Warm) => (one.skin ?? one) as Warm;
 const isBurning = (one: Warm) => !!one.burns && one.left > 0 && outside(one).now >= one.burns.at;
 const poseOf = ({ position, scale }: Object3D) => ({ position: position.clone(), scale: scale.clone() });
@@ -252,12 +265,12 @@ function touching(a: Warm, b: Warm): boolean {
   return a.turned.intersectsOBB(b.turned);
 }
 
-/** How many watts go from one to the other for each degree between them. */
-function passes(a: Warm, b: Warm): number {
+/** How many watts go from one to the other for each degree between them, where they touch with `most` square metres at most. */
+function passes(a: Warm, b: Warm, most = Infinity): number {
   const over = a.box.clone().intersect(b.box).getSize(new Vector3()).toArray();
   const way = over.indexOf(Math.min(...over));
   // A ball touches with next to nothing of itself.
-  const wide = Math.min(over[(way + 1) % 3] * over[(way + 2) % 3], ...[a, b].map(({ ball }) => (ball ? 2 * Math.PI * ball * TOUCH : Infinity)));
+  const wide = Math.min(most, over[(way + 1) % 3] * over[(way + 2) % 3], ...[a, b].map(({ ball }) => (ball ? 2 * Math.PI * ball * TOUCH : Infinity)));
   // From its middle to its side. What stays at a warmth has it at its side too, and a liquid stirs itself.
   const deep = [a, b].map(({ box, conductivity, stays, boils }) => (stays || boils ? 0 : box.getSize(new Vector3()).getComponent(way) / 2 / conductivity));
   return wide / (deep[0] + 1 / JOINT + deep[1]);
@@ -300,6 +313,8 @@ export class Heat {
   private things = new Map<Mesh, Warm>();
   private spare = 0;
   private winds: Wind[] = [];
+  /** Over each water that boils, what closes it in, and for which places of everything that was found. */
+  private lids = new Map<Mesh, { places: string; lid?: Lid }>();
   private blows = (place: Vector3, over: Mesh) => airAt(this.winds, place, [...this.things.values()].filter(({ left }) => left), over);
   private steam = new Puffs(STEAM, this.blows);
   private flames = new Puffs(FLAME, this.blows);
@@ -318,13 +333,17 @@ export class Heat {
     if (!any) return this.stop();
     const all = this.meet(root, air);
     for (const one of all) one.steams = false;
-    const touch = all.flatMap((a, i) => all.slice(i + 1).filter((b) => touching(a, b)).map((b) => ({ a, b, each: passes(a, b) })));
-    // One step does for what only warms and cools. A side heats and cools too fast for that.
-    const steps = all.some(({ skin }) => skin) ? Math.min(Math.ceil(time / STEP), 100) : 1;
+    const lidded = this.lidded(all);
+    // A lid touches its pot at the rim and nowhere else.
+    const rimOf = (a: Warm, b: Warm) => lidded.find(({ lid, on }) => (lid === a && on === b.mesh) || (lid === b && on === a.mesh))?.rim;
+    const touch = all.flatMap((a, i) => all.slice(i + 1).filter((b) => touching(a, b)).map((b) => ({ a, b, each: passes(a, b, rimOf(a, b)) })));
+    // One step does for what only warms and cools. A side heats and cools too fast for that, and so does what boils water.
+    const steps = all.some(({ skin, boils }) => skin || boils) ? Math.min(Math.ceil(time / STEP), 100) : 1;
     const shines = all.flatMap((from) => shinesOn(from, all, touch, air));
     this.winds = windsIn(root);
     const gusts = this.winds.length ? all.flatMap((to) => blownOn(this.winds, to, all).map((gust) => ({ ...gust, to }))) : [];
     for (let i = 0; i < steps; i++) {
+      const before = lidded.map(({ water }) => water.left);
       this.pass(all, touch, shines, time / steps, air);
       for (const { to, wind, share, speed, kept } of gusts) {
         if (isBurning(to)) continue;
@@ -332,6 +351,7 @@ export class Heat {
         const now = air.temperature + (this.warmthFrom(wind.from, air.temperature) - air.temperature) * kept;
         this.even(outside(to), { now, stays: true } as Warm, BLOWN * Math.sqrt(speed / Math.sqrt(to.side / 6)) * share * to.side * (time / steps));
       }
+      lidded.forEach((one, k) => this.dew(one, (before[k] - one.water.left) * one.water.melting, time / steps));
     }
     for (const one of all) {
       this.melt(one, root, all);
@@ -339,7 +359,37 @@ export class Heat {
       this.show(one);
     }
     this.flames.over(all.filter(isBurning).map(({ mesh }) => mesh), this.group);
-    this.steam.over(all.filter(({ steams, left, boils, pool }) => steams && (boils ? left : pool)).map(({ pool, mesh }) => pool ?? mesh), this.group);
+    const leaks = lidded.filter(({ water, out }) => water.steams && water.left && out > LEAKS).map(({ lid }) => lid.mesh);
+    this.steam.over([...all.filter((one) => one.steams && (one.boils ? one.left && !lidded.some(({ water }) => water === one) : one.pool)).map(({ pool, mesh }) => pool ?? mesh), ...leaks], this.group, leaks);
+  }
+
+  /** The water that boils under a lid, with that lid. */
+  private lidded(all: Warm[]): Lidded[] {
+    const waters = all.filter(({ boils, left, now }) => boils && left && now >= boils.at - NEARLY);
+    if (!waters.length) return [];
+    const meshes = all.map(({ mesh }) => mesh);
+    return waters.flatMap((water) => {
+      // How high the water stands says nothing of the lid.
+      const places = all.map(({ mesh, size, box: { min } }) => (mesh === water.mesh ? [min.x, min.y, min.z].join() : size + mesh.matrixWorld.elements.join())).join();
+      let found = this.lids.get(water.mesh);
+      if (found?.places !== places) this.lids.set(water.mesh, (found = { places, lid: lidOver(water.mesh, meshes) }));
+      const { lid } = found;
+      const its = lid && all.find(({ mesh }) => mesh === lid.mesh);
+      return its ? [{ ...lid!, water, lid: its, out: 0 }] : [];
+    });
+  }
+
+  /** Of the steam that `joules` made, as much turns back to water on the lid as heats the lid to where the steam is. */
+  private dew(one: Lidded, joules: number, time: number): void {
+    const { water, lid, closed } = one;
+    const cold = outside(lid);
+    const under = water.box.max.clone().sub(water.box.min);
+    const each = (under.x * under.z) / (1 / DEW + (lid.skin ? 0 : lid.box.max.y - lid.box.min.y) / 2 / lid.conductivity);
+    const most = Math.max(0, water.boils!.at - cold.now) * (lid.stays ? each * time : cold.takes * (1 - Math.exp((-each * time) / cold.takes)));
+    const back = Math.max(0, Math.min(joules * closed, most));
+    this.warm(cold, back);
+    water.left += back / water.melting;
+    one.out = joules > 0 ? 1 - back / joules : 0;
   }
 
   /** How warm the air is that blows out of it: as it is, or as its first part that says a warmth. */
@@ -394,6 +444,7 @@ export class Heat {
     for (const one of this.things.values()) this.letGo(one);
     this.things.clear();
     this.winds = [];
+    this.lids.clear();
     this.steam.over([], this.group);
     this.flames.over([], this.group);
   }
