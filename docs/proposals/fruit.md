@@ -1,6 +1,6 @@
 # Fruit: from the molecules out
 
-Status: **steps 1 to 4, the strawberry, dehydration, the glue and browning, are built and not landed; the rest is a plan**, 2026-12-31. Joseph's words: "keep apple but plan fruit", and then: "the problem with fruit is we are not looking at the molecular level and out". It goes on from [decay](./decay.md), whose apple is on main since 2026-12-31.
+Status: **the strawberry, dehydration, the glue, browning and the ripening gas are built and not landed; the rest is a plan**, 2026-12-31. Joseph's words: "keep apple but plan fruit", and then: "the problem with fruit is we are not looking at the molecular level and out". It goes on from [decay](./decay.md), whose apple is on main since 2026-12-31.
 
 ## The answer in short
 
@@ -178,33 +178,73 @@ It also sags as it wrinkles. That is only a look, and no number for how soft it 
 
 Built on 2026-12-31 for both fruits. Each has a count of how much of the glue between its cells is not cut yet. Its own enzymes cut the same share of what is left each day, twice as fast for each 10 °C warmer. How firm it is goes straight with that count. Where it is rotten there is no glue left at all. Frozen, or too dry for mould, nothing is cut.
 
-|                                | Apple | Strawberry | From                                                                                                                                                                                                                                                                                                                                                             |
-| ------------------------------ | ----- | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Half as firm at 20 °C, days    | 63    | 9          | apple: 11.87 to 7.68 newtons in 30 days at 24 °C ([apples in a room](https://pmc.ncbi.nlm.nih.gov/articles/PMC8365379/)). Strawberry: between 7.49 to 6.07 in 5 days at 25 °C ([coated strawberries](https://pmc.ncbi.nlm.nih.gov/articles/PMC13717806/)) and 1.7 to 0.76 in 4 days at 20 °C ([another kind](https://pmc.ncbi.nlm.nih.gov/articles/PMC8469075/)) |
-| Two in three are within, times | 2.1   | 2.6        | how far those two strawberry studies are apart; the apple's is from how far apart kinds are, **a guess**                                                                                                                                                                                                                                                         |
+|                                | Apple                            | Strawberry | From                                                                                                                                                                                                                               |
+| ------------------------------ | -------------------------------- | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Half as firm at 20 °C, days    | see [the gas](#the-ripening-gas) | 9          | between 7.49 to 6.07 newtons in 5 days at 25 °C ([coated strawberries](https://pmc.ncbi.nlm.nih.gov/articles/PMC13717806/)) and 1.7 to 0.76 in 4 days at 20 °C ([another kind](https://pmc.ncbi.nlm.nih.gov/articles/PMC8469075/)) |
+| Two in three are within, times | the same                         | 2.6        | how far those two studies are apart                                                                                                                                                                                                |
 
 **Twice as fast for each 10 °C is measured for the strawberry:** the same ones at 4 and at 25 °C give 1.98.
 
 **Held against studies that set neither number.** How much of its firmness was left:
 
-| Fruit, days, warmth                                                                                       | There           | Here |
-| --------------------------------------------------------------------------------------------------------- | --------------- | ---- |
-| strawberry, 8 days, 4 °C ([coated with gel](https://pmc.ncbi.nlm.nih.gov/articles/PMC13115376/))          | 76 %            | 82 % |
-| strawberry, 9 days, 1 °C, two kinds ([red and white](https://pmc.ncbi.nlm.nih.gov/articles/PMC10487069/)) | 72 and 96 %     | 83 % |
-| strawberry, 10 days, 4 °C (the study whose warm ones helped set it)                                       | 84 %            | 77 % |
-| apple, 112 days, 4 °C, three kinds ([four kinds](https://pmc.ncbi.nlm.nih.gov/articles/PMC11121378/))     | 68, 84 and 94 % | 67 % |
+| Fruit, days, warmth                                                                                       | There       | Here |
+| --------------------------------------------------------------------------------------------------------- | ----------- | ---- |
+| strawberry, 8 days, 4 °C ([coated with gel](https://pmc.ncbi.nlm.nih.gov/articles/PMC13115376/))          | 76 %        | 82 % |
+| strawberry, 9 days, 1 °C, two kinds ([red and white](https://pmc.ncbi.nlm.nih.gov/articles/PMC10487069/)) | 72 and 96 % | 83 % |
+| strawberry, 10 days, 4 °C (the study whose warm ones helped set it)                                       | 84 %        | 77 % |
 
 **What does not come out:**
 
 - Strawberries at 30 °C for 8 days kept 69 %. Here it is 29.
 - Strawberries picked half ripe lost 56 % in 2 days at 25 °C in dry air. Here it is 20. They were still ripening, and ripening is not in it.
 - At 8 °C strawberries were as firm on day 11 as on day 1 ([shelf life](https://pmc.ncbi.nlm.nih.gov/articles/PMC10814819/)).
-- Seven kinds of apple that had two months in a cold store went soft about 4.5 times as fast in a warm room afterwards ([shelf life of apples](https://pmc.ncbi.nlm.nih.gov/articles/PMC3231453/)). An apple waits and then goes at once, set off by a gas it makes itself. That is not in it.
-- In the cold the apple is as soft here as the softest kind there, so the middle one is too fast.
 
 **It shows late, and that is right.** By its weight alone a soft one hardly sinks. It sags here once half of its glue is cut, and how far is a guess. In a room the rot is seen long before.
 
 **Not in it:** a soft one bounces and bruises as a firm one does; drying makes it limp to look at but does not lower the number; cooking.
+
+### The ripening gas
+
+Built on 2026-12-31 for the apple, on top of the glue. A ripening apple makes a gas (ethylene), and the gas makes it make more. So for days there is next to none, and then it is everywhere in it at once. The enzymes that cut its glue hardly work without it. **That is why an apple waits, and then goes soft.** A strawberry does not work this way and has none of it.
+
+An apple with nothing special about it, at 20 °C:
+
+| Days             | 4   | 7   | 10  | 14  | 21  | 28  | 42  | 60  |
+| ---------------- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Firmness left, % | 99  | 97  | 94  | 89  | 79  | 70  | 59  | 52  |
+| Gas, millionths  | 0.2 | 0.5 | 1.4 | 5   | 43  | 147 | 199 | 200 |
+
+|                                        | Apple           | From                                                                                                                                                                                                                     |
+| -------------------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Gas when picked, in millionths         | 0.05            | the least of 0.05 to 528 seen in picked Royal Gala ([apples that cannot make it](https://pmc.ncbi.nlm.nih.gov/articles/PMC2692014/))                                                                                     |
+| It takes hold at                       | 1               | in the same study, most of what it does to firmness comes between 0.1 and 10                                                                                                                                             |
+| The most                               | 200             | **a guess** inside 0.05 to 528                                                                                                                                                                                           |
+| It takes hold after, at 20 °C          | 9 days          | so that it is at its most on day 26 at 24 °C, as in Gala ([apple and tomato](https://pmc.ncbi.nlm.nih.gov/articles/PMC3095317/)). That two in three are within 2 times is **a guess**                                    |
+| Then half of what can be cut is cut in | 17 days         | that Gala, which lost 4.4 of about 8.5 in 60 days at 24 °C, and 11.87 to 7.68 newtons in 30 days at 24 °C ([apples in a room](https://pmc.ncbi.nlm.nih.gov/articles/PMC8365379/)). 1.5 times more or less is **a guess** |
+| What the enzymes never cut             | 45 %            | the same Gala. That it stops there is **a guess**: a summary of a thesis on softening tells of a last, slow stretch, and it could not be opened                                                                          |
+| Softens for each 10 °C warmer          | 2.5 times       | the three kinds in the cold below                                                                                                                                                                                        |
+| Without any gas                        | 30 times slower | Gala with its gas held off lost 1.2 where the others lost 4.4                                                                                                                                                            |
+
+How much firmness was left, there and here:
+
+| Days, warmth                                                                                                                 | There                                          | Here            | Set a number?           |
+| ---------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- | --------------- | ----------------------- |
+| 60 days, 24 °C                                                                                                               | 48 %                                           | 47 %            | yes                     |
+| 30 days, 24 °C                                                                                                               | 65 %                                           | 59 %            | yes                     |
+| 112 days, 4 °C, three kinds ([four kinds](https://pmc.ncbi.nlm.nih.gov/articles/PMC11121378/))                               | 68, 84 and 94 %                                | 70 %            | yes                     |
+| three months in a cold store (told in the second one)                                                                        | about 79 %                                     | 80 %            | **no**, at a taken 2 °C |
+| 6 days in a warm room after two months in the cold, a day ([seven kinds](https://pmc.ncbi.nlm.nih.gov/articles/PMC3231453/)) | about 4.5 times what the rule before this gave | about 1.6 times | **no**, and it is off   |
+
+**What does not come out:**
+
+- After a cold store they go soft about three times as fast in life as here. The right way round now, and not enough.
+- In the cold the gas was at its most on day 28 in those kinds. Here it takes about 100 days.
+- Warmer than about 22 °C two kinds are said to soften slower again. Here it goes on to 40.
+- Kinds that hardly go soft at all, such as Granny Smith in a warm room.
+
+**It hardly shows.** A soft apple keeps its shape, in life as here. What changes is how firm it is, and that a soft one gets a bigger bruise.
+
+**Not in it:** the gas does not reach other fruit. It does not change the colour, make it sweeter, or bring the rot sooner. In life it does all of these.
 
 ### Browning, the third step inwards
 
@@ -260,5 +300,5 @@ Before any of it: the apple has to be ruled on and landed, as it is. It is not t
 - One amount for the whole fruit, so its middle and its edge are alike. No pips, juice or peel apart from the flesh.
 - Berries in a heap rot faster, because they touch and are squeezed. Not here.
 - Bread, leaves, vegetables and meat are no fruit. Some of the code would do for them, and the numbers would not.
-- One ripe fruit makes others ripen, through a gas (ethylene). It belongs to layer 1 and is not planned yet.
+- One ripe fruit makes others ripen when they are shut in together. The gas is counted inside each one now, and does not go from one to another yet.
 - People cannot add a fruit of their own.
