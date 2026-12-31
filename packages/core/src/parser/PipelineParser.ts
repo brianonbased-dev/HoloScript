@@ -9,6 +9,7 @@
  * @module PipelineParser
  */
 
+import { readCondition, unreadCondition } from './PipelineConditions';
 import { readMapping } from './PipelineMapping';
 
 // =============================================================================
@@ -322,6 +323,19 @@ function unrecognisedStageMessage(content: string, keyword: 'source' | 'sink'): 
   );
 }
 
+/** A value as it is written: a text, a number, `{ … }`, `[ … ]`. Anything else is its own text. */
+function readValue(raw: string): unknown {
+  if (raw.length > 1 && /^(["'])[^]*\1$/.test(raw)) return raw.slice(1, -1);
+  if (raw === 'true' || raw === 'false') return raw === 'true';
+  if (raw === 'null') return null;
+  if (/^-?\d+(?:\.\d+)?$/.test(raw)) return Number(raw);
+  if (raw.startsWith('[') && raw.endsWith(']')) return readList(raw);
+  return parseInlineObjectLiteral(raw) ?? raw;
+}
+
+const readList = (raw: string): unknown[] =>
+  splitOutside(raw.trim().slice(1, -1), ',\n').map(readValue);
+
 function parseInlineObjectLiteral(value: string): Record<string, unknown> | undefined {
   const trimmed = value.trim();
   if (!trimmed.startsWith('{') || !trimmed.endsWith('}')) return undefined;
@@ -375,25 +389,7 @@ function parseInlineObjectLiteral(value: string): Record<string, unknown> | unde
       .replace(/^['"]|['"]$/g, '');
     const rawVal = part.slice(idx + 1).trim();
 
-    let parsed: unknown = rawVal;
-    if (
-      (rawVal.startsWith('"') && rawVal.endsWith('"')) ||
-      (rawVal.startsWith("'") && rawVal.endsWith("'"))
-    ) {
-      parsed = rawVal.slice(1, -1);
-    } else if (rawVal === 'true') {
-      parsed = true;
-    } else if (rawVal === 'false') {
-      parsed = false;
-    } else if (/^-?\d+$/.test(rawVal)) {
-      parsed = parseInt(rawVal, 10);
-    } else if (/^-?\d+\.\d+$/.test(rawVal)) {
-      parsed = parseFloat(rawVal);
-    } else if (rawVal.startsWith('{') && rawVal.endsWith('}')) {
-      parsed = parseInlineObjectLiteral(rawVal) ?? rawVal;
-    }
-
-    out[key] = parsed;
+    out[key] = readValue(rawVal);
   }
 
   return out;
@@ -568,8 +564,8 @@ function parseNestedBlock(content: string, keyword: string): Record<string, unkn
   return parseProperties(content.substring(startIdx + 1, i - 1));
 }
 
-/** `text` cut at each `separator` that is in no text and no bracket. */
-function splitOutside(text: string, separator: string): string[] {
+/** `text` cut at each of the `separators` that is in no text and no bracket. */
+function splitOutside(text: string, separators: string): string[] {
   const parts = [''];
   let depth = 0;
   let quote = '';
@@ -580,7 +576,7 @@ function splitOutside(text: string, separator: string): string[] {
     } else if (ch === '"' || ch === "'") quote = ch;
     else if ('{[('.includes(ch)) depth++;
     else if ('}])'.includes(ch)) depth--;
-    else if (ch === separator && depth === 0) {
+    else if (separators.includes(ch) && depth === 0) {
       parts.push('');
       continue;
     }
@@ -639,29 +635,29 @@ function parseValidateFields(content: string): PipelineValidateField[] {
   return fields;
 }
 
-function parseBranchRoutes(content: string): BranchRoute[] {
+function parseBranchRoutes(
+  block: ReturnType<typeof extractBlock>[number],
+  sinks: Set<string>
+): {
+  routes: BranchRoute[];
+  errors: PipelineParseResult['errors'];
+} {
   const routes: BranchRoute[] = [];
-  const lines = content.split('\n');
-
-  for (const line of lines) {
+  const errors: PipelineParseResult['errors'] = [];
+  block.content.split('\n').forEach((line, at) => {
     const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith('//')) continue;
+    if (!trimmed || trimmed.startsWith('//')) return;
+    const say = (message: string) =>
+      errors.push({ message, line: block.contentLine + at, block: block.name });
 
-    // Match: when <condition> -> sink <Name>
-    const whenMatch = trimmed.match(/^when\s+(.+?)\s*->\s*sink\s+(\w+)$/);
-    if (whenMatch) {
-      routes.push({ condition: whenMatch[1], sinkName: whenMatch[2] });
-      continue;
-    }
-
-    // Match: default -> sink <Name>
-    const defaultMatch = trimmed.match(/^default\s*->\s*sink\s+(\w+)$/);
-    if (defaultMatch) {
-      routes.push({ condition: 'default', sinkName: defaultMatch[1] });
-    }
-  }
-
-  return routes;
+    // when <condition> -> sink <Name>, or default -> sink <Name>
+    const [, when, sinkName] = /^(?:when\s+(.+?)|default)\s*->\s*sink\s+(\w+)$/.exec(trimmed) ?? [];
+    if (!sinkName) return void say(`"${trimmed}" is not read`);
+    if (when && !readCondition(when)) say(unreadCondition(when));
+    if (!sinks.has(sinkName)) say(`There is no sink "${sinkName}"`);
+    routes.push({ condition: when ?? 'default', sinkName });
+  });
+  return { routes, errors };
 }
 
 function parseStringArray(content: string): string[] {
@@ -817,6 +813,14 @@ function parsePipelineContent(
         block: block.name,
       });
     }
+    const items = type === 'list' ? p.items : undefined;
+    const isList = typeof items === 'string' && items.startsWith('[') && items.endsWith(']');
+    if (items !== undefined && !isList)
+      errors.push({
+        message: `The items of source "${block.name}" are not a list: write items: [ { … }, { … } ]`,
+        line: block.startLine,
+        block: block.name,
+      });
     sources.push({
       kind: 'source',
       name: block.name,
@@ -829,6 +833,7 @@ function parsePipelineContent(
       auth: setting(block.content, p, 'auth') as unknown as PipelineAuth | undefined,
       pagination: setting(block.content, p, 'pagination') as unknown as
         PipelinePagination | undefined,
+      items: isList ? (readList(items) as Record<string, unknown>[]) : undefined,
       properties: p,
     });
   }
@@ -879,6 +884,12 @@ function parsePipelineContent(
   const filters: PipelineFilter[] = [];
   for (const block of extractBlock(content, 'filter')) {
     const p = parseProperties(block.content);
+    if (p.where !== undefined && !readCondition(String(p.where)))
+      errors.push({
+        message: unreadCondition(String(p.where)),
+        line: block.contentLine + lineOf(block.content, block.content.search(/\bwhere\s*:/)) - 1,
+        block: block.name,
+      });
     if (!p.where) {
       errors.push({
         message: `Filter "${block.name}" missing 'where' clause`,
@@ -889,7 +900,7 @@ function parsePipelineContent(
     filters.push({
       kind: 'filter',
       name: block.name,
-      where: (p.where as string) || '',
+      where: String(p.where ?? ''),
     });
   }
 
@@ -920,12 +931,11 @@ function parsePipelineContent(
 
   // Parse branches
   const branches: PipelineBranch[] = [];
+  const sinkNames = new Set(extractBlock(content, 'sink').map((block) => block.name));
   for (const block of extractBlock(content, 'branch')) {
-    branches.push({
-      kind: 'branch',
-      name: block.name,
-      routes: parseBranchRoutes(block.content),
-    });
+    const read = parseBranchRoutes(block, sinkNames);
+    errors.push(...read.errors);
+    branches.push({ kind: 'branch', name: block.name, routes: read.routes });
   }
 
   // Parse sinks

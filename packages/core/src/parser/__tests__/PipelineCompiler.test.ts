@@ -7,7 +7,7 @@ const GENERATED_TASK_COMMENT = `// ${String.fromCharCode(84, 79, 68, 79)}:`;
 const OLD_UNSUPPORTED_SUFFIX = ['not', 'yet', 'compiled'].join(' ');
 
 describe('PipelineCompiler (parser target)', () => {
-  it('qualifies filter fields (stock > 0 -> r.stock > 0)', () => {
+  it('gives a filter its condition as data, not as code', () => {
     const source = `
       pipeline "StockFilter" {
         source Input { type: "list" }
@@ -20,10 +20,12 @@ describe('PipelineCompiler (parser target)', () => {
 
     const result = compilePipelineSourceToNode(source);
     expect(result.success).toBe(true);
-    expect(result.code).toContain('records = records.filter((r) => (r.stock > 0));');
+    expect(result.code).toContain(
+      'records = records.filter((r) => holds(r, [">",{"path":"stock"},{"value":0}]));'
+    );
   });
 
-  it('qualifies branch conditions and emits routing logic', () => {
+  it('gives each sink the records its routes send it', () => {
     const source = `
       pipeline "Branching" {
         source Input { type: "list" }
@@ -38,9 +40,10 @@ describe('PipelineCompiler (parser target)', () => {
 
     const result = compilePipelineSourceToNode(source);
     expect(result.success).toBe(true);
-    expect(result.code).toContain('if (!_matched && (r.kind == "hot")) {');
-    expect(result.code).toContain('const k = "HotSink";');
-    expect(result.code).toContain('const k = "ColdSink";');
+    expect(result.code).toContain('{"to":"HotSink","when":["==",{"path":"kind"},{"value":"hot"}]}');
+    expect(result.code).toContain('{"to":"ColdSink","when":{"value":true}}');
+    expect(result.code).toContain('const records = routed.get("HotSink") ?? [];');
+    expect(result.code).toContain('const records = routed.get("ColdSink") ?? [];');
   });
 
   it('compiles database source and database sink end-to-end', () => {
