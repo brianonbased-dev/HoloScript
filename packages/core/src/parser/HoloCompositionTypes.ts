@@ -798,6 +798,8 @@ export interface HoloTemplate extends HoloNode {
   traits: HoloObjectTrait[];
   /** The parts everything made with it has. */
   children?: HoloObjectDecl[];
+  /** The channels written in it. */
+  channels?: HoloChannel[];
   directives?: unknown[]; // For lifecycle hooks, etc.
   /** @platform() conditional compilation constraint */
   platformConstraint?: PlatformConstraint;
@@ -858,6 +860,8 @@ export interface HoloObjectDecl extends HoloNode {
   keptHandlers?: HoloEventHandler[];
   children?: HoloObjectDecl[];
   subOrbs?: HoloSubOrb[];
+  /** The channels written in it. Those of its template stay on the template. */
+  channels?: HoloChannel[];
   /** @platform() conditional compilation constraint */
   platformConstraint?: PlatformConstraint;
 }
@@ -966,6 +970,8 @@ export interface HoloSpatialGroup extends HoloNode {
   objects: HoloObjectDecl[];
   lights?: HoloLight[];
   groups?: HoloSpatialGroup[]; // nested groups
+  /** The channels written in it. */
+  channels?: HoloChannel[];
   body?: HoloStatement[]; // logic statements inside the group
   /** @platform() conditional compilation constraint */
   platformConstraint?: PlatformConstraint;
