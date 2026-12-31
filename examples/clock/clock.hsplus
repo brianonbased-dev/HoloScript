@@ -1,0 +1,20 @@
+// clock.hsplus: how the clock behaves. What is decided is in clock.hs.
+@import { holds, stage, blows } from "./clock.hs"
+composition "Going" {
+  state { beats: 36600  left: 691200  going: false  stage: 0  says: "Push me"
+    blows: 55  pull: 1248  held: false  caught: true  muted: false }
+  logic {
+    action push() { state.going = !state.going  look() }
+    action wind() { state.left = holds(16)  look() }
+    action hold() { state.held = !state.held }
+    action strike() { if (!state.held && state.pull > 0) { state.caught = false } }
+    action rewind() { state.pull = blows(16)  look() }
+    action hush() { state.muted = !state.muted }
+    action look() {
+      state.stage = stage(state.going, state.left)
+      if (state.stage == 3) { state.going = false }
+      state.says = state.stage == 0 ? "Push me" : state.stage == 1 ? "Going" : state.stage == 2 ? "Wind me soon" : "Wind me, then push"
+      if (state.stage == 1 && state.pull < 1) { state.says = "Wind my bell" }
+    }
+  }
+}
