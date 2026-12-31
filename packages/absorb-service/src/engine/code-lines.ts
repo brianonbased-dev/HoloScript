@@ -8,6 +8,7 @@
  */
 import * as fs from 'fs';
 import * as path from 'path';
+import { isTooBig, readText } from './documents';
 import { scoreLines } from './HybridRetrieval';
 import { maskSecrets } from './secret-guard';
 import type { TextChunk } from './types';
@@ -52,7 +53,7 @@ export async function readProjectLines(rootDir: string, file: string): Promise<r
     const target = await fs.promises.realpath(path.resolve(root, file));
     if (!target.startsWith(root + path.sep)) return [];
     const { size, mtimeNs, ctimeNs, ino } = await fs.promises.stat(target, { bigint: true });
-    if (size > MAX_BYTES) return [];
+    if (isTooBig(target, Number(size), MAX_BYTES)) return [];
     const stamp = `${size} ${mtimeNs} ${ctimeNs} ${ino}`;
     const before = kept.get(target);
     if (before?.stamp === stamp) {
@@ -60,7 +61,7 @@ export async function readProjectLines(rootDir: string, file: string): Promise<r
       kept.set(target, before);
       return before.lines;
     }
-    const { content } = maskSecrets(await fs.promises.readFile(target, 'utf-8'));
+    const { content } = maskSecrets(await readText(target));
     const lines = content.split(/\r?\n/);
     keep(target, { stamp, lines, chars: content.length });
     return lines;

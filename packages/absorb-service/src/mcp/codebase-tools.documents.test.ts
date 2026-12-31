@@ -1,0 +1,82 @@
+/** As an agent sees it: ask about a Word file, and be told which files could not be read. */
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import * as zlib from 'zlib';
+import { afterEach, expect, it } from 'vitest';
+import { handleCodebaseTool, resetCodebaseToolStateForTests } from './codebase-tools';
+import { handleGraphRagTool } from './graph-rag-tools';
+
+const saved = { ...process.env };
+const made: string[] = [];
+afterEach(() => {
+  resetCodebaseToolStateForTests();
+  for (const key of Object.keys(process.env)) if (!(key in saved)) delete process.env[key];
+  Object.assign(process.env, saved);
+  for (const dir of made.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
+});
+const tmp = (name: string): string => {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), name)));
+  made.push(dir);
+  return dir;
+};
+
+function pdf(drawing: string): Buffer {
+  const data = zlib.deflateSync(drawing);
+  return Buffer.concat([
+    Buffer.from(
+      '%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n' +
+        '2 0 obj\n<< /Type /Pages /Kids [3 0 R] >>\nendobj\n' +
+        '3 0 obj\n<< /Type /Page /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>\nendobj\n' +
+        '5 0 obj\n<< /Type /Font /Subtype /Type1 >>\nendobj\n' +
+        `4 0 obj\n<< /Filter /FlateDecode /Length ${data.length} >>\nstream\n`
+    ),
+    data,
+    Buffer.from('\nendstream\nendobj\n'),
+  ]);
+}
+
+it('answers from a PDF, masks keys in it, and names the documents it could not read', async () => {
+  const secret = 'sk' + '-ant-' + 'Q7'.repeat(20);
+  const repo = tmp('holoabsorb-documents-');
+  fs.writeFileSync(path.join(repo, 'notes.md'), '# Garden\n\nTomatoes are planted in May.\n');
+  fs.writeFileSync(
+    path.join(repo, 'lease.pdf'),
+    pdf(
+      'BT /F1 12 Tf 72 700 Td (The late fee for rent is 45 dollars.) Tj ' +
+        `0 -14 Td (The door key is ${secret}) Tj ET`
+    )
+  );
+  fs.writeFileSync(path.join(repo, 'scan.pdf'), pdf('q /Im0 Do Q'));
+  Object.assign(process.env, {
+    HOLOSCRIPT_CACHE_DIR: tmp('holoabsorb-documents-cache-'),
+    HOLOSCRIPT_WORKSPACE_ROOT: repo,
+    ABSORB_AUTO_BACKGROUND: '0',
+    ABSORB_REQUIRE_ISOLATION: '0',
+    ABSORB_MIN_SYSTEM_FREE_MB: '64',
+  });
+  resetCodebaseToolStateForTests();
+  const absorb = () =>
+    handleCodebaseTool('holo_absorb_repo', { rootDir: repo, force: true, outputFormat: 'graph' });
+  const ask = (query: string) =>
+    handleGraphRagTool('holo_semantic_search', { query, useCachedAbsorbIndex: true });
+  await absorb();
+
+  const found = JSON.stringify(await ask('how much is the late fee for rent'));
+  expect(found).toContain('lease.pdf');
+  expect(found).toContain('45 dollars');
+  expect(JSON.stringify(await ask('what is the door key'))).not.toContain(secret);
+
+  const name = 'where is getZebraMarmalade defined';
+  expect(await ask(name)).toMatchObject({
+    verdict: 'not found',
+    hint: expect.stringMatching(/No text could be read from scan\.pdf: it may be in there/),
+  });
+
+  // Once every document is readable, "not here" may be said again.
+  fs.rmSync(path.join(repo, 'scan.pdf'));
+  await absorb();
+  const sure = (await ask(name)) as { verdict?: string; hint?: string };
+  expect(sure.verdict).toBe('not here');
+  expect(sure.hint).not.toContain('No text could be read');
+});

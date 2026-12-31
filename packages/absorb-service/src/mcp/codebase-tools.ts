@@ -15,8 +15,12 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 import { execFileSync } from 'child_process';
-import { atomicWritePartsSync, fsyncDirectoryBestEffort, readFileParts } from './file-parts';
-import { readGraphEnvelope } from './graph-envelope';
+import {
+  atomicWritePartsSync,
+  fsyncDirectoryBestEffort,
+  readFileParts,
+  readGraphEnvelope,
+} from './file-parts';
 import { createHash } from 'crypto';
 import { createRequire } from 'module';
 import { Worker } from 'worker_threads';
@@ -46,6 +50,7 @@ import {
   isOutsideGit,
   listPlainFolder,
   namesSkippedWhenTracked,
+  readPackageDomains,
   UPLOAD_FOLDER_PREFIX,
 } from '../engine/project-files';
 import {
@@ -76,7 +81,7 @@ import { CodebaseSceneCompiler } from '../engine/visualization/CodebaseSceneComp
 import { GitChangeDetector } from '../engine/GitChangeDetector';
 import { GraphRAGEngine } from '../engine/GraphRAGEngine';
 import { BrainCoordNodeMapper } from '../engine/BrainCoordNodeMapper';
-import { readPackageDomains } from '../engine/package-domains';
+import { isTooBig } from '../engine/documents';
 import type { ScanResult, SecretRedaction } from '../engine/types';
 import { detectLanguage, getSupportedLanguages } from '../engine/adapters';
 import { auditHoloAbsorbManifest, buildHoloAbsorbManifest } from '../holoabsorb/index';
@@ -2580,7 +2585,6 @@ const COVERAGE_NON_ABSORBABLE_EXT = new Set([
   'xz',
   'rar',
   '7z',
-  'pdf',
   'glb',
   'gltf',
   'fbx',
@@ -2633,8 +2637,9 @@ interface GraphRootAuthorityPin {
  * 4: files no parser covers carry their text in passages (engine/text-chunks.ts).
  * 5: code files carry their distinct words, so search finds them by what is inside.
  * 6: Amazon secret keys, and any name ending in "secret", are masked too.
+ * 7: Word and PDF files carry their text (engine/documents.ts).
  */
-export const GRAPH_EXTRACTOR_VERSION = 6;
+export const GRAPH_EXTRACTOR_VERSION = 7;
 
 /** The last cache refused for an older extractor, so status can say why it found none. */
 let lastOutdatedGraphCache: { cacheFile: string; found: number; required: number } | null = null;
@@ -3458,7 +3463,7 @@ function listGitAbsorbableFiles(
           exclusions.total += 1;
           continue;
         }
-        if (stat.size > policy.maxFileSize) {
+        if (isTooBig(line, stat.size, policy.maxFileSize)) {
           exclusions.maxFileSize += 1;
           exclusions.total += 1;
           continue;
@@ -4232,7 +4237,7 @@ function hashWorktreePaths(
     if (!resolvedFile) continue;
     try {
       const stat = fs.statSync(resolvedFile);
-      if (!stat.isFile() || stat.size > policy.maxFileSize) continue;
+      if (!stat.isFile() || isTooBig(filePath, stat.size, policy.maxFileSize)) continue;
       const hash = createHash('sha256').update(fs.readFileSync(resolvedFile)).digest('hex');
       entries.set(filePath, hash);
     } catch {

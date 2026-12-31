@@ -399,7 +399,8 @@ async function handleSemanticSearch(args: Record<string, unknown>): Promise<unkn
         results.length,
         weak,
         byPlaces.unknown,
-        index === own.index ? project : undefined
+        index === own.index ? project : undefined,
+        index === own.index ? (own.engine?.graph?.unreadDocuments?.() ?? []) : []
       )),
       filters: hasFilters ? filters : undefined,
     };
@@ -411,6 +412,9 @@ async function handleSemanticSearch(args: Record<string, unknown>): Promise<unkn
   }
 }
 
+/** Enough names to go and look, without filling a short reply. */
+const UNREAD_SHOWN = 3;
+
 /** Tells "it is not here" from "I did not find it": an empty list alone reads as the first. */
 async function sayWhatIsMissing(
   rootDir: string | null,
@@ -418,7 +422,8 @@ async function sayWhatIsMissing(
   found: number,
   weak: number,
   unknown: string | undefined,
-  project: ProjectWords | undefined
+  project: ProjectWords | undefined,
+  unread: string[]
 ): Promise<{ verdict?: 'not here' | 'not found'; hint?: string }> {
   const { names, words } =
     unknown || !project || !rootDir
@@ -433,9 +438,15 @@ async function sayWhatIsMissing(
     return weak > 0 ? { hint: rest } : {};
   }
   const closest = 'Pass includeWeak: true to see what comes closest.';
-  if (names.length > 0)
-    return { verdict: 'not here', hint: `${nowhere('uses the name', names)} ${closest}` };
-  const why = words.length > 0 ? ` ${nowhere('holds the word', words)}` : '';
+  const shown = unread.slice(0, UNREAD_SHOWN).join(', ');
+  const rest = unread.length > UNREAD_SHOWN ? ` and ${unread.length - UNREAD_SHOWN} more` : '';
+  const closed =
+    unread.length > 0 ? ` No text could be read from ${shown}${rest}: it may be in there.` : '';
+  if (names.length > 0) {
+    const verdict = unread.length > 0 ? 'not found' : 'not here';
+    return { verdict, hint: `${nowhere('uses the name', names)}${closed} ${closest}` };
+  }
+  const why = (words.length > 0 ? ` ${nowhere('holds the word', words)}` : '') + closed;
   return {
     verdict: 'not found',
     hint: `This is not a no: it may be here in other words.${why} ${closest}`,

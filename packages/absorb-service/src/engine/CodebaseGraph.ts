@@ -8,6 +8,7 @@
  * @version 1.0.0
  */
 
+import { isDocument } from './documents';
 import type {
   ScanResult,
   ScannedFile,
@@ -547,6 +548,11 @@ export class CodebaseGraph {
    */
   getFilePaths(): string[] {
     return Array.from(this.files.keys());
+  }
+
+  /** Documents that gave no text, such as scans: what they say is unknown, so nothing is "not here". */
+  unreadDocuments(): string[] {
+    return this.getFilePaths().filter((f) => isDocument(f) && !this.files.get(f)?.textChunks);
   }
 
   /**

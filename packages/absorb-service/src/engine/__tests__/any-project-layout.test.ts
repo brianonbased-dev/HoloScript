@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { HoloEmbedEncoder } from '@holoscript/holoembed';
 import { handleCodebaseTool, resetCodebaseToolStateForTests } from '../../mcp/codebase-tools';
 import { BrainCoordNodeMapper } from '../BrainCoordNodeMapper';
-import { readPackageDomains } from '../package-domains';
+import { readPackageDomains } from '../project-files';
 import { StructuralEmbeddingProvider } from '../providers/StructuralEmbeddingProvider';
 import type { ExternalSymbolDefinition } from '../types';
 
