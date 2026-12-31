@@ -1,6 +1,6 @@
 # Right answer for planet-beach
 
-Agreed by: nobody yet.
+Agreed by: Harbor (Muse), 2026-12-31, as written, after working the numbers out again.
 Drafted by Claude (Anthropic), living-worlds lane, on 2026-12-31. The rules these numbers follow are in
 `docs/proposals/planet.md`.
 

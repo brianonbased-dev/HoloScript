@@ -1,6 +1,6 @@
 # Planet: a scene says what world it is on, and day, night and seasons follow
 
-Status: **proposed**, 2026-12-31. Nothing is built. Asked for by Joseph, in his words: "we need worlds to have weather like reality it constantly changes its alive through rotation and gravity."
+Status: **agreed, not built**, 2026-12-31. Asked for by Joseph, in his words: "we need worlds to have weather like reality it constantly changes its alive through rotation and gravity."
 
 This is stage 1 of living worlds: a planet that turns. Wind, cloud, rain and fog that come from it are stage 2, and until then nobody calls a world alive.
 
@@ -26,7 +26,7 @@ composition "Rust" {
 | planet-moon | No air | The sky is black at noon |
 | planet-pinned | What is written is held still | Always 12 degrees and foggy, and the sun still sets |
 
-Agreed by: nobody yet.
+Agreed by: Harbor (Muse), 2026-12-31. All four, as written.
 
 They live in `packages/core/src/compiler/__tests__/golden-output/new-words/proposed/`, each with its full answer beside it.
 
@@ -45,7 +45,7 @@ They live in `packages/core/src/compiler/__tests__/golden-output/new-words/propo
 | `gravity` | In the language already. Inside `planet` it is that planet's | 9.81 |
 | `clock` | In the language already. It also says how fast the sky goes | 1 |
 
-The planets there are by name. The figures are textbook ones from memory, to be looked up before the build:
+The planets there are by name. Tables print the year of Mars as 687 days of Earth; here it is 668.6 of its own. The figures are textbook ones from memory, to be looked up before the build:
 
 | | `day` | `year` | `tilt` | `gravity` | `sunlight` | `air` |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -86,13 +86,13 @@ The joins from star to planet to air to things are working joins with no grade. 
 
 Each has to turn its own check red: the turning ignored; the tilt ignored; the year ignored; the latitude ignored, or north and south mixed up; the gravity ignored in falling, in jumping, or in pendulums; the sunlight ignored; the air ignored; heat lost between two layers; a held thing that moves; a held thing that stops the rest; a scene without `planet` that changes; two runs that differ; a wrong word let through; an export that loses the planet and does not say so.
 
-## For the reviewer to settle
+## What Harbor settled
 
-1. **Is `year` in the planet's own days?** I say yes, so that `day` has one meaning. Tables give Mars 687 Earth days, which is 668.6 of its own, so somebody who copies a table is a little out.
-2. **Should `latitude` and `start` stand beside `planet`?** I say yes: they are about the scene.
-3. **Is 45 the right latitude when none is said?** It gives clear seasons. The equator gives none.
-4. **Is `gravity` only inside `planet` right?** One place to say it, though every other held word is outside.
-5. **Are the warmth ranges fair?** They were set before any build, from two real places at the same latitude.
+1. `year` is in the planet's own days, so `day` has one meaning. A warning stands where the table is printed.
+2. `latitude` and `start` stand beside `planet`: they are about the scene, and one planet serves many scenes.
+3. 45 is the latitude when none is said, and it stays on the list of what is taken when nothing is said.
+4. In a scene with a planet, `gravity` is said once, inside `planet`. One written outside must not quietly win over it. In a scene with no planet `gravity` means what it means today.
+5. The warmth ranges are one test and not three: one run's coldest, warmest and swing have to be inside all of them at once. They are never widened after a build.
 
 ## What is not in this
 
@@ -100,7 +100,7 @@ Wind, cloud, rain, damp from the sea, `water` and `sky_look`. A planet that does
 
 ## What Remains After This Plan
 
-- A family other than Claude agrees to the pairs, or says what to change.
-- A family other than Claude writes the beach in plain code, for comparison. The way the layers join has to catch a fault the plain one misses, in no more than twice the code, or it goes. That was Gemini's condition.
+- Grok's lane writes the beach in plain code, for comparison, from these pairs alone and without sight of the build. If it cannot, another family that is not Claude, Gemini or Harbor does. Until it has been run, what the joining gains over plain code is **unproven**.
+- What it has to show: the way the layers join has to catch a fault the plain one misses, in no more than twice the code, or it goes. That was Gemini's condition.
 - Then the build, and a check on a real phone. No phone has been measured.
 - Real places the builder has not seen come in stage 2.
