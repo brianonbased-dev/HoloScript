@@ -389,6 +389,7 @@ export const MATERIAL_PRESETS: Record<string, Record<string, unknown>> = {
     roughness: 0.25,
     metalness: 0.4,
     color: '#1a0d3d',
+    userData: { scales: true }, // the renderer draws scales on a smooth shape made of this
   },
   obsidian: {
     roughness: 0.05,
