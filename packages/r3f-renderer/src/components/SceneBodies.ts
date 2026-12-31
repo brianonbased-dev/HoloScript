@@ -15,7 +15,7 @@ import type { Hands } from '../utils/walkAround';
 import { nextPose } from '../utils/ways';
 
 /** A slow frame walks no further than this, so nobody is flung across the scene. */
-const LONGEST = 0.1;
+export const LONGEST = 0.1;
 /** Up or down while flying, in metres a second. */
 const CLIMBS = 3;
 
@@ -118,26 +118,29 @@ interface SceneBodiesProps {
   /** Is the visitor in this world? In one they have left, everything stays as it was. */
   here: boolean;
   falls: boolean;
-  /** What its things warm and cool in. */
+  /** What its things warm and cool in. On a planet it changes by itself. */
   air: Air;
+  /** What everything falls with, where the scene is on a planet. */
+  gravity?: number;
   walking: { current: Walking | null };
   /** They went through a door, to the world of this name. */
   onDoor?: (to: string) => void;
 }
 
-export function SceneBodies({ root, here, falls, air, walking, onDoor }: SceneBodiesProps): ReactElement {
+export function SceneBodies({ root, here, falls, air, gravity, walking, onDoor }: SceneBodiesProps): ReactElement {
   const camera = useThree((state) => state.camera);
+  const airless = !!air.none;
   const falling = useRef<Falling | null>(null);
   const heat = useMemo(() => new Heat(), []);
   useEffect(() => {
     if (!falls) return undefined;
-    const mine = (falling.current = new Falling());
+    const mine = (falling.current = new Falling(gravity, airless));
     return () => {
       mine.stop();
       heat.stop();
       falling.current = null;
     };
-  }, [falls, heat]);
+  }, [falls, heat, gravity, airless]);
   useFrame((_state, seconds) => {
     const world = root.current;
     if (!world || !here || !(falls || walking.current)) return;

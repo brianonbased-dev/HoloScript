@@ -1,0 +1,316 @@
+{
+  "scene": "planet-beach",
+  "words": [
+    "planet",
+    "latitude",
+    "start"
+  ],
+  "read": {
+    "mistakes": [],
+    "warnings": []
+  },
+  "checked": {
+    "passes": true,
+    "mistakes": [],
+    "warnings": []
+  },
+  "written": {
+    "type": "Composition",
+    "name": "Beach",
+    "templates": [],
+    "objects": [
+      {
+        "type": "Object",
+        "name": "Sand",
+        "properties": [
+          {
+            "type": "ObjectProperty",
+            "key": "geometry",
+            "value": "box"
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "scale",
+            "value": [
+              20,
+              0.1,
+              20
+            ]
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "position",
+            "value": [
+              0,
+              -0.05,
+              0
+            ]
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "material",
+            "value": "stone"
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "color",
+            "value": "#e6cf9c"
+          }
+        ],
+        "traits": [],
+        "directives": []
+      },
+      {
+        "type": "Object",
+        "name": "Pole",
+        "properties": [
+          {
+            "type": "ObjectProperty",
+            "key": "geometry",
+            "value": "cylinder"
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "radius",
+            "value": 0.05
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "height",
+            "value": 2
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "position",
+            "value": [
+              0,
+              1,
+              0
+            ]
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "color",
+            "value": "#884422"
+          }
+        ],
+        "traits": [],
+        "directives": []
+      }
+    ],
+    "spatialGroups": [],
+    "lights": [],
+    "imports": [],
+    "timelines": [],
+    "audio": [],
+    "zones": [],
+    "transitions": [],
+    "conditionals": [],
+    "iterators": [],
+    "npcs": [],
+    "quests": [],
+    "abilities": [],
+    "dialogues": [],
+    "stateMachines": [],
+    "achievements": [],
+    "talentTrees": [],
+    "shapes": [],
+    "spawnGroups": [],
+    "waypointSets": [],
+    "constraints": [],
+    "terrains": [],
+    "domainBlocks": [],
+    "norms": [],
+    "metanorms": [],
+    "spawnPoints": [],
+    "triggers": [],
+    "lootTables": [],
+    "worldChunks": [],
+    "worldLayers": [],
+    "dungeonInstances": [],
+    "worldShards": [],
+    "movementPaths": [],
+    "reactionTriggers": [],
+    "policyPacks": [],
+    "environment": {
+      "type": "Environment",
+      "properties": [
+        {
+          "type": "EnvironmentProperty",
+          "key": "clock",
+          "value": 3600
+        },
+        {
+          "type": "EnvironmentProperty",
+          "key": "planet",
+          "value": "earth"
+        },
+        {
+          "type": "EnvironmentProperty",
+          "key": "latitude",
+          "value": 33
+        },
+        {
+          "type": "EnvironmentProperty",
+          "key": "start",
+          "value": "2027-06-21 12:00"
+        }
+      ]
+    }
+  },
+  "drawn": {
+    "type": "group",
+    "props": {},
+    "id": "Beach",
+    "children": [
+      {
+        "type": "Environment",
+        "props": {
+          "clock": 3600,
+          "planet": {
+            "day": 24,
+            "year": 365.25,
+            "tilt": 23.44,
+            "gravity": 9.81,
+            "sunlight": 1,
+            "air": 1,
+            "latitude": 33,
+            "season": 0.25462,
+            "hour": 12
+          }
+        },
+        "children": [],
+        "traits": {},
+        "directives": []
+      },
+      {
+        "type": "mesh",
+        "props": {
+          "scale": [
+            20,
+            0.1,
+            20
+          ],
+          "position": [
+            0,
+            -0.05,
+            0
+          ],
+          "madeOf": {
+            "name": "stone",
+            "density": 2600,
+            "restitution": 0.35,
+            "friction": 0.7,
+            "youngsModulus": 50000000000,
+            "conductivity": 2.8,
+            "specificHeat": 790
+          },
+          "materialProps": {
+            "roughness": 0.85,
+            "metalness": 0,
+            "color": "#808080"
+          },
+          "color": "#e6cf9c",
+          "hsType": "box",
+          "args": [
+            1,
+            1,
+            1
+          ]
+        },
+        "id": "Sand",
+        "children": [],
+        "traits": {},
+        "directives": []
+      },
+      {
+        "type": "mesh",
+        "props": {
+          "size": 0.1,
+          "height": 2,
+          "position": [
+            0,
+            1,
+            0
+          ],
+          "color": "#884422",
+          "hsType": "cylinder",
+          "args": [
+            0.05,
+            0.05,
+            0.1,
+            32
+          ]
+        },
+        "id": "Pole",
+        "children": [],
+        "traits": {},
+        "directives": []
+      }
+    ],
+    "traits": {},
+    "directives": []
+  },
+  "exports": {
+    "unity": {
+      "becomes": "the same with and without the word",
+      "warnings": [
+        "The planet is lost: unity does not know \"planet\", so this scene has no day, night or seasons there."
+      ]
+    },
+    "godot": {
+      "becomes": "the same with and without the word",
+      "warnings": [
+        "The planet is lost: godot does not know \"planet\", so this scene has no day, night or seasons there."
+      ]
+    },
+    "usd": {
+      "becomes": "the same with and without the word",
+      "warnings": [
+        "The planet is lost: usd does not know \"planet\", so this scene has no day, night or seasons there."
+      ]
+    },
+    "usdz": {
+      "becomes": "the same with and without the word",
+      "warnings": [
+        "The planet is lost: usdz does not know \"planet\", so this scene has no day, night or seasons there."
+      ]
+    },
+    "urdf": {
+      "becomes": "the same with and without the word",
+      "warnings": [
+        "The planet is lost: urdf does not know \"planet\", so this scene has no day, night or seasons there."
+      ]
+    },
+    "sdf": {
+      "becomes": "the same with and without the word",
+      "warnings": [
+        "The planet is lost: sdf does not know \"planet\", so this scene has no day, night or seasons there."
+      ]
+    },
+    "mjcf": {
+      "becomes": "the same with and without the word",
+      "warnings": [
+        "The planet is lost: mjcf does not know \"planet\", so this scene has no day, night or seasons there."
+      ]
+    },
+    "webgpu": {
+      "becomes": "the same with and without the word",
+      "warnings": [
+        "The planet is lost: webgpu does not know \"planet\", so this scene has no day, night or seasons there."
+      ]
+    },
+    "visionos": {
+      "becomes": "the same with and without the word",
+      "warnings": [
+        "The planet is lost: visionos does not know \"planet\", so this scene has no day, night or seasons there."
+      ]
+    },
+    "openxr": {
+      "becomes": "the same with and without the word",
+      "warnings": [
+        "The planet is lost: openxr does not know \"planet\", so this scene has no day, night or seasons there."
+      ]
+    }
+  }
+}

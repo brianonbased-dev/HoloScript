@@ -123,7 +123,7 @@ const OWN_MATERIAL = new Set([
   'emissiveIntensity', 'emissive_intensity', 'transmission', 'thickness', 'ior', 'clearcoat',
 ]);
 
-type Place = 'own_material' | 'repeat' | 'cut' | 'root' | 'portal' | 'object' | 'text' | 'group' | 'light' | 'material' | 'environment' | 'camera' | 'fog';
+type Place = 'own_material' | 'repeat' | 'cut' | 'root' | 'portal' | 'object' | 'text' | 'group' | 'light' | 'material' | 'environment' | 'planet' | 'camera' | 'fog';
 /** The settings each kind of block may hold. */
 const SETTINGS: ReadonlyMap<Place, ReadonlySet<string>> = new Map<Place, ReadonlySet<string>>([
   ['root', new Set<string>()],
@@ -138,7 +138,9 @@ const SETTINGS: ReadonlyMap<Place, ReadonlySet<string>> = new Map<Place, Readonl
   ['own_material', OWN_MATERIAL],
   // A door (core's SceneDoors.ts). sceneFromCode.ts names one that leads nowhere.
   ['portal', new Set([...PLACE, 'destination', 'label', 'color'])],
-  ['environment', new Set(['ambient_light', 'skybox', 'preset', 'fog', 'render_mode', 'shadows', 'temperature', 'humidity', 'clock'])],
+  ['environment', new Set(['ambient_light', 'skybox', 'preset', 'fog', 'render_mode', 'shadows', 'temperature', 'humidity', 'clock', 'planet', 'latitude', 'start'])],
+  // The core's checker refuses any other word in it by name, before this looks (its ScenePlanet.ts).
+  ['planet', new Set(['day', 'year', 'tilt', 'gravity', 'sunlight', 'air'])],
   ['camera', new Set([...AIM, ...LOOK, 'position', 'look_at', 'lookAt', 'fov', 'field_of_view'])],
   ['fog', new Set(['color', 'near', 'far'])],
 ]);
@@ -420,7 +422,7 @@ export function notShown(code: string, goes = false): string[] {
       }
       if (isMark(':')) {
         at++;
-        const nested = (token.text === 'material' && 'material') || (token.text === 'fog' && place === 'environment' && 'fog');
+        const nested = (token.text === 'material' && 'material') || (token.text === 'fog' && place === 'environment' && 'fog') || (token.text === 'planet' && place === 'environment' && 'planet');
         if (nested && isMark('{')) {
           at++;
           inside(nested);
@@ -613,6 +615,7 @@ export function studioGuide(): string {
     '  The side is right unless you say left, right, front or behind. With both, on_top_of: "Table" and next_to: "Plate", it stands on the table by the plate. For two things on one table, add position: only its left/right and forward/back count, and they must be over the table. Give every object its own name.',
     '- text "Name" { text: "HELLO" position: [0, 2, 0] font_size: 0.5 color: "#222222" } for a sign',
     '- environment { skybox: "night" } (or sunset, dawn, overcast, day, studio), and in it fog: { color: "#cccccc", near: 5, far: 30 }',
+    '- only if asked for day and night, seasons, or another planet: in environment, planet: "earth" (or "moon", "mars"), latitude: 33 for how far north it is (south is a minus) and start: "2027-06-21 12:00" for when it opens. Then the sun goes round by itself, the nights are dark, the days warm and the nights cool, so leave skybox and lights out, except lamps for the night. An hour takes an hour unless you give clock: 3600, which makes it a second. For a planet of their own say what differs from Earth: planet: { day: 30 gravity: 3.7 }, with day in hours, year in its own days, tilt in degrees, gravity (9.81 on Earth), sunlight and air (both 1 on Earth). temperature: 12 beside it holds the air at 12 degrees',
     '- camera "perspective" { position: [0, 6, 8] look_at: [0, 1, 0] } only if asked where to look from',
     `- material: ${MATERIALS.join(', ')} (with @physics it decides the weight, how it bounces and how it slides, so leave mass, friction and restitution out unless asked; give color too)`,
     '- only if the request is about heat: temperature: 400 on an object, in degrees Celsius, and stays_at: true with it on what keeps its heat, such as a stove or a fire. Heat goes to what it touches and into the air, and above 500 a thing with a material glows by itself. Give those things a material, but not a flame: that keeps the colour you give it. In environment, temperature: 5 is the air, humidity: 80 is how damp it is in percent (50 if not said; say it if something is to dry: a puddle of material: "water" goes sooner in dry, warm or blown air, and ice melts sooner in damp air), and clock: 60 makes heat go 60 times faster than real life, only if asked. Ice at 0, gold and copper melt, get smaller and leave a pool; material: "water" boils away at 100 and steams. What lies on the rim of its pot and covers it is a lid: it keeps the water in and gets hot, and then steam comes out at its edge. Write clock: 60 if somebody wants to see it happen. Wood above 350 burns: it gets black, has flames, is used up, and heats what is in its flames or near it. One thick cold log goes out by itself, so put three close together. For a fire that lasts give it stays_at: true. Nothing else melts, boils or burns',

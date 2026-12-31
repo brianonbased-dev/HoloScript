@@ -1,0 +1,188 @@
+{
+  "scene": "planet-pinned",
+  "shown": [
+    {
+      "name": "Sand",
+      "shape": "BoxGeometry",
+      "corners": 24,
+      "faces": 12,
+      "cubicMetres": 40,
+      "middle": [
+        0,
+        -0.05,
+        0
+      ],
+      "size": [
+        20,
+        0.1,
+        20
+      ],
+      "colour": "#808080",
+      "seen": true
+    }
+  ],
+  "planet": [
+    {
+      "hours": 0,
+      "clockFace": 12,
+      "sunHeight": 80.43,
+      "sunTowards": [
+        0,
+        0.9861,
+        0.1663
+      ],
+      "sunlight": [
+        0.9128,
+        0.8589,
+        0.723
+      ],
+      "skylight": 1,
+      "air": 12,
+      "ground": 35.8
+    },
+    {
+      "hours": 3,
+      "clockFace": 15,
+      "sunHeight": 49.525,
+      "sunTowards": [
+        -0.6488,
+        0.7607,
+        0.0199
+      ],
+      "sunlight": [
+        0.8885,
+        0.8212,
+        0.6569
+      ],
+      "skylight": 1,
+      "air": 12,
+      "ground": 40.38
+    },
+    {
+      "hours": 6,
+      "clockFace": 18,
+      "sunHeight": 12.505,
+      "sunTowards": [
+        -0.9176,
+        0.2165,
+        -0.3334
+      ],
+      "sunlight": [
+        0.6652,
+        0.5069,
+        0.2347
+      ],
+      "skylight": 0.6252,
+      "air": 12,
+      "ground": 32.31
+    },
+    {
+      "hours": 9,
+      "clockFace": 21,
+      "sunHeight": -19.126,
+      "sunTowards": [
+        -0.6488,
+        -0.3276,
+        -0.6868
+      ],
+      "sunlight": [
+        0,
+        0,
+        0
+      ],
+      "skylight": 0,
+      "air": 12,
+      "ground": 19.18
+    },
+    {
+      "hours": 12,
+      "clockFace": 0,
+      "sunHeight": -33.578,
+      "sunTowards": [
+        0,
+        -0.5531,
+        -0.8331
+      ],
+      "sunlight": [
+        0,
+        0,
+        0
+      ],
+      "skylight": 0,
+      "air": 12,
+      "ground": 13.19
+    },
+    {
+      "hours": 15,
+      "clockFace": 3,
+      "sunHeight": -19.129,
+      "sunTowards": [
+        0.6489,
+        -0.3277,
+        -0.6867
+      ],
+      "sunlight": [
+        0,
+        0,
+        0
+      ],
+      "skylight": 0,
+      "air": 12,
+      "ground": 10.5
+    },
+    {
+      "hours": 18,
+      "clockFace": 6,
+      "sunHeight": 12.501,
+      "sunTowards": [
+        0.9176,
+        0.2165,
+        -0.3333
+      ],
+      "sunlight": [
+        0.6651,
+        0.5068,
+        0.2346
+      ],
+      "skylight": 0.6251,
+      "air": 12,
+      "ground": 10.6
+    },
+    {
+      "hours": 21,
+      "clockFace": 9,
+      "sunHeight": 49.52,
+      "sunTowards": [
+        0.6489,
+        0.7606,
+        0.0201
+      ],
+      "sunlight": [
+        0.8885,
+        0.8212,
+        0.6568
+      ],
+      "skylight": 1,
+      "air": 12,
+      "ground": 22.33
+    },
+    {
+      "hours": 24,
+      "clockFace": 12,
+      "sunHeight": 80.413,
+      "sunTowards": [
+        0,
+        0.986,
+        0.1665
+      ],
+      "sunlight": [
+        0.9128,
+        0.8589,
+        0.7229
+      ],
+      "skylight": 1,
+      "air": 12,
+      "ground": 35.84
+    }
+  ]
+}

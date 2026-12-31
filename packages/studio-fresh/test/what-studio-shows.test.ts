@@ -491,6 +491,26 @@ describe('being warm', () => {
   });
 });
 
+describe('being on a planet', () => {
+  it.each([
+    ['planet: "earth" latitude: 33 start: "2027-06-21 12:00" clock: 3600', []],
+    ['planet: { day: 30 year: 200 tilt: 10 gravity: 3.7 sunlight: 0.43 air: 0.6 }', []],
+    ['planet: "earth" season: "summer"', ['the setting "season"']],
+  ])('environment { %s }', (words, said) => {
+    expect(notShown(scene(`environment { ${words} }\n${ball()}`))).toEqual(said);
+  });
+  it('a word that is wrong does not open, and the line it is on is named', () => {
+    expect(readScene(scene(`environment { planet: "erth" }\n${ball()}`))).toMatchObject({ ok: false, line: expect.any(Number) });
+  });
+  it('is on what the window is given, with where and when', () => {
+    const read = readScene(scene(`environment { planet: "moon" latitude: 10 }\n${ball()}`));
+    expect(JSON.stringify(read)).toMatch(/"gravity":1.62.*"latitude":10/);
+  });
+  it('the house AI is told', () => {
+    expect(studioGuide()).toMatch(/planet: "earth" \(or "moon", "mars"\), latitude: 33.*clock: 3600, which makes it a second/);
+  });
+});
+
 describe('wind', () => {
   const SAID = 'direction: [0, 0, 1], strength: 20, radius: 1.5, falloff: "linear"';
   it.each([

@@ -48,6 +48,8 @@ export interface Air {
   clock: number;
   humidity?: number;
   asked?: boolean;
+  /** There is none: nothing blows and nothing dries. */
+  none?: boolean;
 }
 interface Turns {
   at: number;
@@ -374,7 +376,7 @@ export class Heat {
     // One step does for what only warms and cools. A side heats and cools too fast for that, and so does what boils water.
     const steps = all.some((one) => one.skin || one.boils || isPool(one)) ? Math.min(Math.ceil(time / STEP), 100) : 1;
     const shines = all.flatMap((from) => shinesOn(from, all, touch, air));
-    this.winds = windsIn(root);
+    this.winds = air.none ? [] : windsIn(root);
     const gusts = this.winds.length ? all.flatMap((to) => blownOn(this.winds, to, all).map((gust) => ({ ...gust, to }))) : [];
     for (let i = 0; i < steps; i++) {
       for (const one of all) {

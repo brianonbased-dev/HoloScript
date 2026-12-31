@@ -23,6 +23,7 @@ import {
 } from '@holoscript/core/compiler/scene-render-helpers';
 import { act } from '../utils/behavior';
 import { Bell } from '../utils/bell';
+import { planetIn } from '../utils/planetLife';
 import { Works } from '../utils/works';
 
 export interface PointerListener {
@@ -43,7 +44,7 @@ const thingAt = (node: R3FNode, key: string) => key.split('.').reduce<R3FNode>((
 function useSceneState(node: R3FNode): { drawn: SceneStates; now: SceneStates; bell: Bell; does(key: string, name: string): void } {
   const life = useMemo(() => {
     const bell = new Bell();
-    return { node, now: {} as SceneStates, last: Promise.resolve(), bell, works: new Works(undefined, (across) => bell.ring(across)) };
+    return { node, now: {} as SceneStates, last: Promise.resolve(), bell, works: new Works(planetIn(node)?.gravity, (across) => bell.ring(across)) };
   }, [node]);
   useEffect(() => () => life.bell.close(), [life]);
   const drawnIn = useThree((state) => state.scene);

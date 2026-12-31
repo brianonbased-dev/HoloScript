@@ -51,5 +51,6 @@ export { firstState, nearerStates, sceneWithStates, stateKeeper, type SceneBehav
 export { cutThing } from './CutShape';
 export type { SceneWork, ToothList } from './SceneWorks';
 export { planeLiesFlat } from './ScenePlaces';
+export { planetOf, sunAt, type PlanetFacts, type ScenePlanet, type Sun } from './ScenePlanet';
 export { sizesItsParts, takenBack } from './SceneParts';
 export { drawsNothing, modelFile, shapeName } from './SceneShapes';

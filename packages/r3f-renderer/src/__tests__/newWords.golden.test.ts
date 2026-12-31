@@ -9,6 +9,7 @@
  *           and its colour
  *   warmth  for the scenes that say a temperature or how damp the air is: how warm each thing is, how
  *           much of it is left and whether it glows, after so many seconds of the scene's own clock
+ *   planet  for the scenes that are on a planet: where the sun is, the light and the warmth through its first day
  *
  * The warmth is worked out by the window's own `Heat`, started here and moved on by hand so that it can
  * be asked how warm a thing is; the window keeps its own to itself. Nothing falls here: things stand
@@ -30,6 +31,8 @@ import { parseHolo, SceneIRCompiler, toPlainSceneIR } from '@holoscript/core/com
 import type { R3FNode } from '@holoscript/core';
 import { HoloSceneIRRenderer } from '../components/HoloSceneIRRenderer';
 import { airOf, Heat } from '../utils/heat';
+import { PlanetLife, planetIn } from '../utils/planetLife';
+import { skyLook } from '../utils/planetSky';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 extend(THREE as never);
@@ -55,13 +58,17 @@ function savedAnswer(name: string, now: unknown): unknown {
 }
 
 /** The scenes whose words the window acts on, and after how many seconds of the scene's own clock their warmth is saved. */
-const ALL: Record<string, { warmthAfter?: number[] }> = {
+const ALL: Record<string, { warmthAfter?: number[]; days?: boolean }> = {
   'air-dryer': { warmthAfter: [60, 600] },
   'change-a-part-lamps': {},
   'cut-jar': {},
   'heat-breakfast': { warmthAfter: [60, 600, 3600] },
   'humidity-washing-day': { warmthAfter: [600, 18_000, 72_000] },
   'places-table': {},
+  'planet-beach': { days: true },
+  'planet-moon': { days: true },
+  'planet-own': { days: true },
+  'planet-pinned': { days: true },
   'repeat-herd': {},
   'repeat-stair': {},
   'scale-parts-towers': {},
@@ -168,6 +175,22 @@ function warmth(scene: Object3D, air: ReturnType<typeof airOf>, after: number[])
   return record;
 }
 
+/** A planet's first day in eighths, by its own clock: where the sun is, the light, and how warm the air and the ground are. */
+function aDay(node: R3FNode) {
+  const life = new PlanetLife(planetIn(node)!);
+  const props = node.children?.find(({ type }) => type === 'Environment')?.props;
+  return Array.from({ length: 9 }, () => {
+    const { sun, warmth, hours } = life;
+    const look = skyLook(life.planet, sun);
+    const now = {
+      hours: places(hours, 3), clockFace: places(sun.hour, 3), sunHeight: places(sun.height, 3), sunTowards: sun.towards.map((n) => places(n, 4)),
+      sunlight: look.sun.map((n) => places(n, 4)), skylight: places(look.sky, 4), air: places(life.air(props).temperature, 2), ground: places(warmth.ground, 2),
+    };
+    life.go(life.planet.day / 8, 3600);
+    return now;
+  });
+}
+
 /** The hottest a thing gets in so many seconds of the scene's clock. */
 function hottest(scene: Object3D, air: ReturnType<typeof airOf>, name: string, seconds: number): number {
   const heat = new Heat();
@@ -188,7 +211,7 @@ describe('golden scenes of the new words, in the window', () => {
     expect(savedNames()).toEqual(Object.keys(ALL).sort());
   });
 
-  it.each(Object.entries(ALL))('%s becomes what is saved', async (name, { warmthAfter }) => {
+  it.each(Object.entries(ALL))('%s becomes what is saved', async (name, { warmthAfter, days }) => {
     const node = read(name);
     const { scene } = await open(node);
     const record: Record<string, unknown> = { scene: name, shown: things(scene).map(shown) };
@@ -196,6 +219,7 @@ describe('golden scenes of the new words, in the window', () => {
       const air = airOf(node.children?.find(({ type }) => type === 'Environment')?.props);
       Object.assign(record, { air, warmth: warmth(scene, air, warmthAfter) });
     }
+    if (days) record.planet = aDay(node);
     const now = tidy(record);
     expect(now).toEqual(savedAnswer(name, now));
   }, 120_000);

@@ -40,6 +40,7 @@ const CORE_ALLOWED = new Set([
   'compiler/CutShape.ts', // arithmetic only: it imports nothing
   // What a scene keeps track of (2026-12-30, Estate ruling on the living jar): it only computes.
   'compiler/SceneState.ts',
+  'compiler/ScenePlanet.ts', // sums only: it imports a type and nothing else
   'compiler/SceneParts.ts', // arithmetic only: it imports nothing
   'compiler/SceneShapes.ts', // words only: it imports nothing
   'compiler/SceneWays.ts',

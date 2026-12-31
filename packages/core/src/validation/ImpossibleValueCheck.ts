@@ -15,6 +15,9 @@
  * An environment's `humidity:` is in percent: one outside 0 to 100, or below 1 as a fraction would be, is a
  * warning.
  *
+ * What an environment says of its `planet` is an error when there is no such planet, word or value: a scene would
+ * open on another world than the one that was written (ScenePlanet.ts).
+ *
  * A plain `stays_at:` that is not true or false is a warning too: `stays_at: 400` would do nothing.
  *
  * Only the range check is used. Unknown traits stay `HS1006` (a warning by the 2026-10-07 ruling
@@ -23,6 +26,7 @@
  * contract keeps strict mode about garbage, not vocabulary.
  */
 import { BUILT_IN_TRAIT_SCHEMAS, outOfRange } from '../compiler/identity/trait-schemas';
+import { planetMistakes } from '../compiler/ScenePlanet';
 import { collectTraitUses } from './KnownTraits';
 
 export const IMPOSSIBLE_VALUE_CODE = 'HS1014' as const;
@@ -220,6 +224,13 @@ export function checkImpossibleValues(ast: unknown): ImpossibleValueFinding[] {
         message: `Property "${String(key)}" has value ${JSON.stringify(value)} but takes only true or false, so it does nothing (HS1014).`,
         hint: hint(value),
       });
+    }
+    if (n.type === 'Environment') {
+      const around = Object.fromEntries((Array.isArray(held) ? held : []).map((one) => [one?.key, one?.value]));
+      const worlds = (ast as { domainBlocks?: { keyword?: string; properties?: Record<string, unknown> }[] }).domainBlocks ?? [];
+      const pull = worlds.find((one) => one.keyword === 'world' && one.properties?.gravity !== undefined)?.properties?.gravity;
+      for (const { property, value, message, hint } of planetMistakes({ ...(pull !== undefined && { gravity: pull }), ...around }))
+        findings.push({ severity: 'error', traitName: '', property, value, kind: 'property', useIndex: 0, owner: n.loc?.start ? n : owner, message: `${message} (HS1014).`, hint });
     }
     if (n.type === 'EnvironmentProperty' && n.key === 'humidity' && typeof n.value === 'number') {
       const odd = oddHumidity(n.value);

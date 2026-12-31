@@ -607,6 +607,7 @@ export { registerBuiltinDialects } from './registerBuiltinDialects';
 
 // What a target that cannot make holes leaves out
 export { lostCuts } from './lostCuts';
+export { lostPlanets } from './ScenePlanet';
 
 // Unreal PCG graph compiler
 export {

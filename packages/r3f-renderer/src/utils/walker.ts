@@ -34,6 +34,8 @@ const ROUND = Array.from({ length: 16 }, (_, i) => new Vector3(Math.cos((i * Mat
 const DOWN = new Vector3(0, -1, 0);
 const UP = new Vector3(0, 1, 0);
 const GRAVITY = 9.81;
+/** Nobody is let go for ever: where there is no weight a jump still comes down, in its own time. */
+const LEAST = 0.1;
 /** Nobody goes further than this at once, so nothing is stepped through. */
 const PACE = 0.1;
 
@@ -59,10 +61,13 @@ export class Walker {
   private bottom = 0;
   private groundless = true;
   private ray = new Raycaster();
+  /** What brings them down, in metres a second each second. */
+  private readonly pull: number;
 
-  /** `size` is how tall they are against a person: whoever is a gull has a gull's step and jump. */
-  constructor(readonly size = 1) {
+  /** `size` is how tall they are against a person: whoever is a gull has a gull's step and jump. `gravity` is the planet's. */
+  constructor(readonly size = 1, readonly gravity = GRAVITY) {
     this.eyes = EYES * size;
+    this.pull = Math.max(LEAST, gravity);
   }
 
   /** Look again at what is drawn. Things that fall are not walls: Falling.push() deals with them. What is made of parts is. */
@@ -152,13 +157,14 @@ export class Walker {
     const hits = (up: number) => this.first(new Vector3(feet.x, feet.y + up * this.size, feet.z), way, AHEAD * this.size) !== null;
     // Open at the knees and closed at the head, then low. Closed at the knees and open above, then a step.
     if (this.pose === 'stand' && !hits(0.45) && (hits(TALL - 0.1) || hits(1.2) || hits(0.8))) return 'low';
-    return hits(STAIR + 0.05) && !hits(JUMP + 0.05) && !hits(TALL) ? 'step' : null;
+    return hits(STAIR + 0.05) && !hits((JUMP * GRAVITY) / this.pull + 0.05) && !hits(TALL) ? 'step' : null;
   }
 
   /** Jump, from the ground and not from lying down. */
   jump(): boolean {
     if (this.airborne || this.flying || this.pose === 'prone') return false;
     this.airborne = true;
+    // The push is the one that lifts them so high on Earth. Where they weigh less it takes them higher.
     this.falling = -Math.sqrt(2 * GRAVITY * JUMP * this.size);
     return true;
   }
@@ -198,9 +204,9 @@ export class Walker {
     if (this.flying) return void catchUp();
     if (this.falling < 0) {
       // As far as they really go in that time, so that a slow phone jumps no higher than a fast one.
-      const rising = Math.min(seconds, -this.falling / GRAVITY);
-      const up = -this.falling * rising - (GRAVITY * rising * rising) / 2;
-      this.falling = rising < seconds ? 0 : this.falling + GRAVITY * seconds;
+      const rising = Math.min(seconds, -this.falling / this.pull);
+      const up = -this.falling * rising - (this.pull * rising * rising) / 2;
+      this.falling = rising < seconds ? 0 : this.falling + this.pull * seconds;
       const room = this.first(new Vector3(this.feet.x, before + this.stair, this.feet.z), UP, this.tall - this.stair + up);
       if (room === null) this.feet.y += up;
       else this.falling = 0;
@@ -215,7 +221,7 @@ export class Walker {
       return;
     }
     catchUp();
-    this.falling += GRAVITY * seconds;
+    this.falling += this.pull * seconds;
     this.feet.y = Math.max(ground, before - this.falling * seconds);
   }
 

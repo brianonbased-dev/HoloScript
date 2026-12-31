@@ -26,7 +26,9 @@ import { Being } from '../utils/being';
 import { waysIn, type WorldWays } from '../utils/ways';
 import { Doorways, comeOut } from '../utils/doors';
 import { EYES, Walker } from '../utils/walker';
-import { SceneBodies, type Walking } from './SceneBodies';
+import { PlanetLife, planetIn } from '../utils/planetLife';
+import { PlanetSky } from '../utils/planetSky';
+import { LONGEST, SceneBodies, type Walking } from './SceneBodies';
 import { anyShadow, findNode } from '../utils/sceneForWindow';
 
 /** What shiny things reflect, or null where nothing gives one (MeshNode on its own). */
@@ -61,6 +63,8 @@ export function remakeSurfaces(scene: Object3D): void {
   });
 }
 
+/** The sun and the air move first, then what is in them. */
+const BEFORE_BODIES = -2;
 /** How much is seen at once by somebody standing in the scene, top to bottom, in degrees. */
 const WALKING_VIEW = 70;
 
@@ -141,6 +145,35 @@ export function SceneSurroundings({
     };
   }, [scene, sky, plain, texture, fogText, here]);
 
+  // A planet goes on turning while other things in the scene are changed.
+  const planet = planetIn(node);
+  const planetText = planet ? JSON.stringify(planet) : '';
+  const life = useMemo(() => (planetText ? new PlanetLife(JSON.parse(planetText)) : null), [planetText]);
+  const air = life ? life.air(around) : airOf(around);
+  const airNow = useRef(air);
+  airNow.current = Object.assign(airNow.current, { humidity: undefined, asked: undefined, none: undefined }, air);
+  const planetSky = useRef<PlanetSky | null>(null);
+  const casts = anyShadow(node);
+  // A sky that the scene names is held, with the light that comes with it. The hours and the warmth go on.
+  const sunlit = !!life && here && !skyName;
+  useLayoutEffect(() => {
+    if (!life || !sunlit) return undefined;
+    const mine = (planetSky.current = new PlanetSky(scene, root.current, life.planet, casts));
+    return () => {
+      mine.stop();
+      planetSky.current = null;
+    };
+  }, [scene, root, life, sunlit, casts]);
+  const fogSaid = fog?.color as string | undefined;
+  const lightSaid = around?.lit === true;
+  useFrame((_state, seconds) => {
+    if (!life || !here) return;
+    const time = Math.min(seconds, LONGEST);
+    life.go(time, airNow.current.clock);
+    airNow.current.temperature = life.air(around).temperature;
+    planetSky.current?.show(life.sun, camera, time, fogSaid, lightSaid);
+  }, BEFORE_BODIES);
+
   const view = findNode(node, 'Camera')?.props;
   const { min_distance_m, max_distance_m, min_pitch_deg, max_pitch_deg, min_yaw_deg, max_yaw_deg } =
     view ?? {};
@@ -209,7 +242,7 @@ export function SceneSurroundings({
     lens?.updateProjectionMatrix();
     let stop: (() => void) | undefined;
     if (walk) {
-      const walker = new Walker();
+      const walker = new Walker(1, planet?.gravity);
       const world = root.current ?? scene;
       scene.updateMatrixWorld(true);
       walker.see(world);
@@ -270,6 +303,6 @@ export function SceneSurroundings({
     SurroundingsContext.Provider,
     { value: roomTexture ?? texture },
     children,
-    falls || walk ? createElement(SceneBodies, { root, here, falls, air: airOf(around), walking, onDoor }) : null
+    falls || walk ? createElement(SceneBodies, { root, here, falls, air: airNow.current, gravity: life?.planet.gravity, walking, onDoor }) : null
   );
 }
