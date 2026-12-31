@@ -82,6 +82,8 @@ import { GitChangeDetector } from '../engine/GitChangeDetector';
 import { GraphRAGEngine } from '../engine/GraphRAGEngine';
 import { BrainCoordNodeMapper } from '../engine/BrainCoordNodeMapper';
 import { isTooBig } from '../engine/documents';
+import { PythonUses } from '../engine/functions';
+import { readProjectLines } from '../engine/code-lines';
 import type { ScanResult, SecretRedaction } from '../engine/types';
 import { detectLanguage, getSupportedLanguages } from '../engine/adapters';
 import { auditHoloAbsorbManifest, buildHoloAbsorbManifest } from '../holoabsorb/index';
@@ -6369,7 +6371,7 @@ export const codebaseTools: Tool[] = [
   {
     name: 'holo_impact_analysis',
     description:
-      'Analyze the impact of changing files or symbols. File traversal is cooperatively bounded and returns explicit completeness/truncation metadata. Given a symbol name, returns all files containing callers of that symbol.',
+      'Analyze the impact of changing files or symbols. File traversal is cooperatively bounded and returns explicit completeness/truncation metadata. Given a symbol name, returns the files that use it, directly or through others; in Python the closest come first.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -6387,12 +6389,16 @@ export const codebaseTools: Tool[] = [
           type: 'string',
           description: 'Owner class/struct for the changed symbol',
         },
+        symbolFile: {
+          type: 'string',
+          description: 'File that defines the changed symbol, when several share its name (Python)',
+        },
         maxAffectedFiles: {
           type: 'number',
           minimum: 1,
           maximum: 20000,
           description:
-            'Maximum changed/affected files retained for file impact analysis (default: 10000).',
+            'Maximum changed/affected files retained for file impact analysis (default: 10000), or listed for a symbol (default: 200).',
         },
         maxDepth: {
           type: 'number',
@@ -10891,7 +10897,19 @@ async function handleQuery(args: Record<string, unknown>): Promise<unknown> {
   }
 }
 
+const pythonUses = new WeakMap<CodebaseGraph, Promise<PythonUses>>();
+/** Read from the files at the first question, and kept as long as the graph is. */
+function pythonUsesOf(graph: CodebaseGraph, rootDir: string): Promise<PythonUses> {
+  const before = pythonUses.get(graph);
+  if (before) return before;
+  const uses = PythonUses.read(graph, (file) => readProjectLines(rootDir, file));
+  pythonUses.set(graph, uses);
+  return uses;
+}
+
 const IMPACT_DEFAULT_MAX_AFFECTED_FILES = 10_000;
+/** A symbol used everywhere: the count says so, and thousands of names add nothing. */
+const IMPACT_DEFAULT_SYMBOL_FILES = 200;
 const IMPACT_DEFAULT_MAX_DEPTH = 64;
 const IMPACT_DEFAULT_DEADLINE_MS = 20_000;
 const IMPACT_MAX_CHANGED_FILES = 1_000;
@@ -10928,6 +10946,7 @@ async function handleImpact(args: Record<string, unknown>): Promise<unknown> {
   const changedFiles = args.changedFiles as unknown[] | undefined;
   const changedSymbol = args.changedSymbol as string | undefined;
   const symbolOwner = args.symbolOwner as string | undefined;
+  const symbolFile = args.symbolFile as string | undefined;
 
   if (changedFiles && changedFiles.length > 0) {
     if (changedFiles.length > IMPACT_MAX_CHANGED_FILES) {
@@ -11011,12 +11030,38 @@ async function handleImpact(args: Record<string, unknown>): Promise<unknown> {
   }
 
   if (changedSymbol) {
-    const affected: Set<string> = graph.getSymbolImpact(changedSymbol, symbolOwner);
+    const uses = graphState.rootDir ? await pythonUsesOf(graph, graphState.rootDir) : null;
+    const python = uses?.find(changedSymbol, symbolOwner, symbolFile) ?? [];
+    const defined = graph
+      .findSymbolsByName(changedSymbol)
+      .filter((one) => symbolOwner === undefined || one.owner === symbolOwner);
+    const affected = new Set<string>(python.length > 0 ? uses?.filesUsing(python) : []);
+    if (python.length === 0 || defined.some((one) => one.language !== 'python'))
+      for (const file of graph.getSymbolImpact(changedSymbol, symbolOwner)) affected.add(file);
+    const known = python.length > 0 || defined.length > 0;
+    const shown = boundedImpactInteger(
+      args.maxAffectedFiles,
+      IMPACT_DEFAULT_SYMBOL_FILES,
+      1,
+      IMPACT_DEFAULT_MAX_AFFECTED_FILES
+    );
+    const places =
+      symbolOwner === undefined && defined.length > 1 ? (uses?.places(python) ?? []) : [];
     return {
       changedSymbol: symbolOwner ? `${symbolOwner}.${changedSymbol}` : changedSymbol,
-      affectedFiles: Array.from(affected),
+      affectedFiles: Array.from(affected).slice(0, shown),
       affectedCount: affected.size,
+      ...(affected.size > shown && { notShown: affected.size - shown }),
       blastRadius: `${affected.size} files affected by changes to ${changedSymbol}`,
+      ...(places.length > 1 && {
+        alsoNamed: places.slice(0, 5),
+        hint: 'Several things have this name, and all are counted. Pass symbolOwner or symbolFile to mean one.',
+      }),
+      ...(affected.size === 0 && {
+        hint: known
+          ? 'No use of it was found. That is not proof that nothing breaks: a use through a name made while the program runs is not seen.'
+          : 'This project defines nothing by that name, so this is not a "nothing breaks".',
+      }),
       ...(cacheNote && { cacheNote }),
     };
   }

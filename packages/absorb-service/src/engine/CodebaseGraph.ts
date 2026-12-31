@@ -9,6 +9,7 @@
  */
 
 import { isDocument } from './documents';
+import { type ModuleFinder, pythonModules } from './functions';
 import type {
   ScanResult,
   ScannedFile,
@@ -277,13 +278,12 @@ export class CodebaseGraph {
     // detection, HoloEmitter, and the scene compiler — unable to connect files,
     // yielding zero edges and degenerate communities. Resolve it once here.
     this.normalizedFileIndex = this.buildNormalizedFileIndex();
+    let python: ModuleFinder | undefined;
     for (const imp of this.imports) {
       if (imp.resolvedPath === undefined) {
-        const resolved = this.resolveImportPath(
-          imp.fromFile,
-          imp.toModule,
-          this.normalizedFileIndex
-        );
+        const resolved = /\.py$/i.test(imp.fromFile)
+          ? (python ??= pythonModules(this.files.keys()))(imp.fromFile, imp.toModule)
+          : this.resolveImportPath(imp.fromFile, imp.toModule, this.normalizedFileIndex);
         if (resolved) imp.resolvedPath = resolved;
       }
     }
