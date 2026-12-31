@@ -23,7 +23,7 @@
 import { joinScene, parseHolo, SceneIRCompiler, toPlainSceneIR, type JoinedScene } from '@holoscript/core/compiler/scene-ir';
 import { compile_to_uaal, parse, validate_detailed } from '@holoscript/wasm/node';
 import { outline, sameName } from './gatherParts';
-import { MOTIONS, fromFiles, noSuchPart, notAimed, notControlled, notCut, notFalling, notFollowed, notHollow, notInWays, notNumbers, notPlaced, notPlayed, notShown, notToothed, nowhere } from './whatStudioShows';
+import { MOTIONS, fromFiles, hiddenBySize, noSuchPart, notAimed, notControlled, notCut, notFalling, notFollowed, notHollow, notInWays, notNumbers, notPlaced, notPlayed, notShown, notToothed, nowhere } from './whatStudioShows';
 
 /** Longer answers are refused before they are read. */
 export const MAX_SCENE_CHARS = 100_000;
@@ -100,7 +100,7 @@ function wireBox(node: SceneNode, flat: boolean) {
       visible,
       scale: [x, y, flat ? PICTURE_DEPTH : z],
       color: '#7a7a85',
-      materialProps: { wireframe: true },
+      materialProps: { wireframe: true, fog: false },
       castShadow: false,
     },
     children: [],
@@ -145,6 +145,42 @@ export function withoutFiles(scene: unknown): { scene: unknown; said: string[] }
   } catch {
     return { scene, said: [] };
   }
+}
+
+/**
+ * True when the window cannot draw this shape for its `size`: it does sums on it, and a list, "2m" or
+ * { x, y, z } comes to no number (r3f-renderer utils/materialUtils.tsx, getGeometry; test/sizes.test.ts
+ * holds the two together). A shape that takes all its measures from other words is drawn.
+ */
+export function hidden({ hsType, size, radius, radiusTop, radiusBottom, width, height, cut, blobs, points, anchors }: Record<string, unknown>): boolean {
+  try {
+    const whole = Number(size || 1);
+    if (cut || (whole !== 0 && Number.isFinite(whole))) return false;
+  } catch {
+    // It cannot be made a number at all.
+  }
+  const given = (...either: unknown[]) => either.some((one) => typeof one === 'number');
+  const shape = String(hsType);
+  if (['sphere', 'orb', 'circle', 'disc', 'lilypad', 'tetrahedron', 'octahedron', 'dodecahedron', 'icosahedron'].includes(shape)) return !given(radius);
+  if (shape === 'cylinder' || shape === 'tube') return !(given(radiusTop, radius) && given(radiusBottom, radius) && given(height));
+  if (shape === 'cone') return !(given(radius) && given(height));
+  if (shape === 'plane') return !(given(width) && given(height));
+  if (['hull', 'metaball', 'blob'].includes(shape)) return !Array.isArray(blobs);
+  return !(shape === 'spline' && Array.isArray(points)) && !(shape === 'membrane' && Array.isArray(anchors));
+}
+
+/** The scene with a wire box in place of each shape its size hides. Those shapes are added to `found`. */
+function withBoxes(node: unknown, found: SceneNode[], depth = 0): unknown {
+  if (!node || typeof node !== 'object' || depth > MAX_DEPTH) return node;
+  const thing = node as SceneNode;
+  const unseen = thing.type === 'mesh' && hidden((thing.props ?? {}) as Record<string, unknown>);
+  if (unseen) found.push(thing);
+  const { children } = thing;
+  return {
+    ...thing,
+    ...(unseen ? wireBox(thing, false) : {}),
+    children: Array.isArray(children) ? children.map((child) => withBoxes(child, found, depth + 1)) : children,
+  };
 }
 
 /** True when the scene holds at least one shape the 3D window draws. */
@@ -352,6 +388,12 @@ export function readScene(code: unknown, { standIns = false }: { standIns?: bool
   if (namesAFile(own.scene)) return { ok: false, why: 'files' };
   const missing = [...new Set([...own.said, ...read.missing, ...leftOut(own.scene)])];
   scene = own.scene;
+  const unseen: SceneNode[] = [];
+  const boxed = standIns ? withBoxes(scene, unseen) : scene;
+  if (unseen.length) {
+    scene = boxed;
+    missing.unshift(hiddenBySize(unseen));
+  }
   if (!hasSomethingToSee(scene)) return { ok: false, why: 'empty', missing };
   return { ok: true, scene, missing };
 }

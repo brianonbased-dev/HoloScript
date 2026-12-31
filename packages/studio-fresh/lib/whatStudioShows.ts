@@ -590,9 +590,12 @@ export const MAX_NAMED = 8;
 
 /** The sentence the page adds, or nothing when all of it shows. */
 export function notShownNote(missing: readonly string[]): string {
-  if (!missing.length) return '';
-  const rest = missing.length - MAX_NAMED;
-  return ` Studio can't show this yet: ${missing.slice(0, MAX_NAMED).join('; ')}${rest > 0 ? `; and ${rest} more` : ''}.`;
+  // A whole sentence (hiddenBySize) is said on its own, first.
+  const [said, list] = [missing.filter((one) => one.endsWith('.')), missing.filter((one) => !one.endsWith('.'))];
+  const first = said.map((one) => ` ${one}`).join('');
+  if (!list.length) return first;
+  const rest = list.length - MAX_NAMED;
+  return `${first} Studio can't show this yet: ${list.slice(0, MAX_NAMED).join('; ')}${rest > 0 ? `; and ${rest} more` : ''}.`;
 }
 
 /** What the house AI is told on top of its general guide, which teaches the whole language. */
@@ -661,4 +664,13 @@ export function fromFiles(places: readonly string[], surfaces: readonly string[]
     ...(surfaces.length ? [`the files ${namesOf(surfaces)} ${surfaces.length > 1 ? 'use' : 'uses'}`] : []),
     ...(sounds.length ? [`the sound of ${namesOf(sounds)}`] : []),
   ];
+}
+
+/** What is said of shapes whose size the window cannot use (sceneFromCode.ts, withBoxes), the ground first. */
+export function hiddenBySize(things: readonly { id?: unknown; props?: object }[]): string {
+  const name = ({ id }: { id?: unknown }) => (typeof id === 'string' ? id : '');
+  const ground = things.find((thing) => /(?:^|[^A-Za-z])(?:ground|floor)|Ground|Floor/.test(name(thing))) ?? things.find(({ props }) => (props as { hsType?: unknown })?.hsType === 'plane');
+  const names = namesOf([...things].sort((a, b) => Number(b === ground) - Number(a === ground)).map(name));
+  const many = things.length > 1;
+  return `${things.length} ${many ? 'things' : 'thing'} can't be seen, because Studio can't use ${many ? 'their sizes' : 'its size'}: ${names}. A wire box marks ${many ? 'each' : 'the'} place.`;
 }
