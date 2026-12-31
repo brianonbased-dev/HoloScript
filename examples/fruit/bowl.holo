@@ -26,8 +26,8 @@ composition "Fruit in a glass bowl" {
   }
   object "Apple 1" { geometry: "sphere" radius: 0.036 position: [0.000, 0.105, 0.000] material: "apple" color: "#a81c1c" @physics }
   object "Apple 2" { geometry: "sphere" radius: 0.036 position: [0.063, 0.150, 0.020] material: "apple" color: "#8fae3a" @physics }
-  object "Apple 3" { geometry: "sphere" radius: 0.036 position: [-0.049, 0.150, 0.045] material: "apple" color: "#b3261e" @physics }
-  object "Apple 4" { geometry: "sphere" radius: 0.036 position: [-0.014, 0.150, -0.065] material: "apple" color: "#c9a227" @physics }
+  object "Orange 1" { geometry: "sphere" radius: 0.037 position: [-0.049, 0.150, 0.045] material: "orange" color: "#ec7a12" @physics }
+  object "Orange 2" { geometry: "sphere" radius: 0.037 position: [-0.014, 0.150, -0.065] material: "orange" color: "#ee8418" @physics }
   object "Strawberry 1" using "Strawberry" { position: [0.013, 0.240, 0.048] rotation: [60, 0, 20] @physics }
   object "Strawberry 2" using "Strawberry" { position: [-0.048, 0.270, -0.013] rotation: [85, 70, 20] @physics }
   object "Strawberry 3" using "Strawberry" { position: [0.039, 0.300, -0.032] rotation: [110, 140, 20] @physics }

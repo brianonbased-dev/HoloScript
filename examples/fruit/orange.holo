@@ -1,0 +1,18 @@
+// An orange to take and change. Its dimples, and its segments where it is cut, come with what it is made of,
+// so any shape made of "orange" has them. In metres. The cut one stands with its wheel to you.
+composition "Oranges" {
+  environment { skybox: "studio" temperature: 20 humidity: 60 }
+  camera "perspective" { position: [0, 0.16, 0.24] look_at: [0, 0.03, 0] }
+
+  template "Orange" {
+    object "Fruit" { geometry: "sphere" scale: [0.074, 0.071, 0.074] material: "orange" color: "#ec7a12" }
+    object "Button" { geometry: "cylinder" scale: [0.007, 0.0025, 0.007] position: [0, 0.0352, 0] color: "#6f7f38" roughness: 0.9 }
+  }
+
+  object "Table" { geometry: "box" scale: [0.6, 0.04, 0.4] position: [0, -0.02, 0] material: "wood" color: "#b08a5e" }
+  object "Whole" using "Orange" { position: [-0.045, 0.0355, -0.015] rotation: [20, 0, 15] }
+  object "Half" {
+    geometry: "sphere" radius: 0.037 position: [0.045, 0.036, 0.01] rotation: [62, 0, 0] material: "orange" color: "#ec7a12"
+    cut { geometry: "box" scale: [0.1, 0.06, 0.1] position: [0, 0.03, 0] }
+  }
+}

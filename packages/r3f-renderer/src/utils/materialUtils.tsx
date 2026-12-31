@@ -5,6 +5,7 @@
  */
 
 import type { R3FNode } from '@holoscript/core';
+import { PEEL } from './peel';
 import { SEEDS } from './seeds';
 import { MATERIAL_PRESETS } from '@holoscript/core/compiler/scene-render-helpers';
 import { ProceduralGeometryComponent } from '../components/ProceduralMesh';
@@ -285,8 +286,8 @@ export function getMaterialProps(
   }
 
   // Its own, and not the preset's: what is written on it later would be on all of them.
-  const { seeds, ...userData } = matProps.userData ?? {};
-  if (seeds) Object.assign(matProps, SEEDS, { userData });
+  const { seeds, peel, ...userData } = matProps.userData ?? {};
+  if (seeds || peel) Object.assign(matProps, seeds ? SEEDS : PEEL, { userData });
 
   // Default color if none set
   if (!matProps.color) matProps.color = '#8888cc';

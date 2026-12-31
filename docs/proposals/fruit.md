@@ -1,6 +1,6 @@
 # Fruit: from the molecules out
 
-Status: **the strawberry, dehydration, the glue, browning, the ripening gas the strawberry's look and Studio's question are built and not landed; the rest is a plan**, 2026-12-31. Joseph's words: "keep apple but plan fruit", and then: "the problem with fruit is we are not looking at the molecular level and out". It goes on from [decay](./decay.md), whose apple is on main since 2026-12-31.
+Status: **the strawberry, dehydration, the glue, browning, the ripening gas, the strawberry's look, Studio's question and the orange are built and not landed; the rest is a plan**, 2026-12-31. Joseph's words: "keep apple but plan fruit", and then: "the problem with fruit is we are not looking at the molecular level and out". It goes on from [decay](./decay.md), whose apple is on main since 2026-12-31.
 
 ## The answer in short
 
@@ -114,6 +114,29 @@ A cut side has no seeds. They wrinkle, rot and go under the mould with the skin.
 **Not in it:** the leaves do not dry or go brown, and do not hold to the fruit when it shrinks. A cut side is as red as the skin. No
 strawberry gets darker as it dries. All seeds are alike in colour, and each strawberry has them in the same places. No real phone was tried.
 
+## The orange's numbers
+
+Built on 2026-12-31, by the same rules and one new one. Joseph: "Oranges are interesting the way they decay high amounts of mold". So the mould is what was looked at most.
+
+**The new rule: a cut orange waits too.** A cut apple begins to rot at once. In a cut orange the mould first has to take hold, and then it goes through the fruit five times as fast as grey mould through a strawberry.
+
+|                                  | What was measured                                                                                                                                                       | What went in                                                              |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| Mould in a cut, 25 °C            | nothing until 36 to 48 hours, then 26.02 mm wide at 60 and the whole fruit (69.78 mm) at 108 ([mandarins](https://pmc.ncbi.nlm.nih.gov/articles/PMC6920975/))             | 35 hours at 25 °C, then 10.9 mm a day each way: gives 26 and 69             |
+| Between which °C                 | its spores sprout from 4 to 30, best at 25 ([review](https://pmc.ncbi.nlm.nih.gov/articles/PMC7143998/)); blue mould does not grow at 35 (from a search summary)          | 0, 25 and 35. That it still creeps below 4 is a guess, for the blue one    |
+| How dry stops it                 | no spore sprouts where the water is less than 0.90 free (the same review)                                                                                                 | 0.9                                                                       |
+| How long a whole one waits       | navel oranges began to rot between day 20 and 45 at 26 °C, and from day 90 at 5 °C ([storage](https://pmc.ncbi.nlm.nih.gov/articles/PMC9689076/))                         | 45 days at 20 °C, 1.25 times more or less. Set by the first only; the second then fits |
+| Water through its skin           | 12.8 % of its weight in 105 days at 26 °C, 2.4 % at 5 °C (the same). How humid it was is not told                                                                         | 2.4 × 10⁻¹⁰, about an apple's. Fits at some humidity from 50 to 90 %      |
+| Which mould                      | green is about 90 % of what is lost ([review](https://pmc.ncbi.nlm.nih.gov/articles/PMC8904086/))                                                                        | 90 in 100 green, the rest blue                                            |
+| What it looks like               | a soft wet spot, white threads, then green dust with a thick white band round it, or blue with a narrow one (the same review)                                            | the same, in that order                                                   |
+| How stiff it is                  | 0.691 MPa, pressed along its axis (from a search summary)                                                                                                                | the same                                                                  |
+
+The first row set two numbers from two sizes, so those two are no proof. The hour it begins was not used, and comes out one hour early.
+
+**Guessed:** how wide the bands are, the colours, the dimples and the segments' walls; when it wrinkles; how much it bounces and weighs; how fast it goes soft by itself (from one study in the cold that gives only its softest and firmest). When it freezes and how fast heat goes through were worked out from how much water and sugar an orange usually has.
+
+**Not in it:** how fast it dries differs between studies by ten times, so an orange with no wax may dry much faster than here. Mould opens the skin, so a mouldy one should shrink and end as a dry husk; here it only sags. Nothing goes from a mouldy one to the next, which blue mould does. Its dust does not fly. Up close its dimples stand a little in rows. A cut side does not dry by itself. A yellow or a green one is asked about, or taken for an apple.
+
 ## What a scene would say
 
 ```holo
@@ -130,7 +153,7 @@ The apple and the strawberry work, on the branch they were built on. It is as it
 
 Today `material: "fruit"` gives plastic, and Studio says on the page that it does not show that material.
 
-**In Studio it gets a better answer.** Studio says: "Which fruit is “Snack”? Studio knows apple and strawberry." That is [look first, ask last](./ask-first.md): if the thing is called "Strawberry", or is in or made from one that is, it is not asked. A thing called "Fruit" is. It is one question for all of them, with a button for each fruit, and "Studio picks" when there are more than one: small and red becomes a strawberry, anything else an apple. "A variety of fruit" is not asked about; Studio picks. Built on 2026-12-31.
+**In Studio it gets a better answer.** Studio says: "Which fruit is “Snack”? Studio knows apple and strawberry." That is [look first, ask last](./ask-first.md): if the thing is called "Strawberry", or is in or made from one that is, it is not asked. A thing called "Fruit" is. It is one question for all of them, with a button for each fruit, and "Studio picks" when there are more than one: small and red becomes a strawberry, orange an orange, and anything else an apple. "A variety of fruit" is not asked about; Studio picks. Built on 2026-12-31.
 
 ### The bar: "I want a variety of fruit in a clear glass bowl"
 
@@ -156,7 +179,7 @@ Not chosen, and why:
 | No two alike           | drawn from the name                           | how far apart they are                                            |
 | Look                   | folds, sagging and spots, built for the apple | its colours, its shape                                            |
 
-One thing is still not covered: **the mould on an orange waits a day and a half, then runs.** It needs a rule, and comes only with the orange.
+One more came with the orange: **mould that fell in a cut waits, and then runs.**
 
 ## Order and size
 
@@ -167,7 +190,7 @@ Joseph, 2026-12-31: first the strawberry to the stage the apple reached, then sm
 3. **The glue**, so that they go soft. See below. Built: about 30 lines.
 4. **Leaking**, so that a cut or bruised one browns. See below. Built for the apple: about 80 lines, a third of them its look.
 5. **Studio asks "which fruit?"**, and whether a table or a room should come with it. No new word. Built, see above.
-6. **Orange.** The mould that waits.
+6. **Orange.** The mould that waits, its peel and its segments. Built, see above. About 120 lines, 46 of them its peel.
 7. **Banana.** Starch to sugar, its peel, and a shape that is not a ball. About 80 lines.
 
 ### Dehydration, the first step inwards
@@ -320,7 +343,7 @@ Before any of it: the apple has to be ruled on and landed, as it is. It is not t
 - The insides are thin on numbers. Missing: how much glue, starch and browning stuff each fruit has, how fast each changes, and how warmth speeds each. The one page with an apple's glue sum could not be opened whole here.
 - Softness going straight with the glue is an assumption for the strawberry. For the apple a published sum has it in a straight line with the glue as well; whether a part never goes soft was not looked up.
 - No fruit here has all its numbers. For the strawberry: when it wrinkles, which moulds it gets and how often, how springy it is (a guess), and why one store keeps twice as long as another.
-- A strawberry is drawn as an apple is: a ball or what the scene makes of it, now with seeds. The shape and the leaves have to be taken from the file. For the banana: what it does between 5 and 13 °C. The mandarins were cut and given mould, so how long a whole one keeps is not known.
+- A strawberry is drawn as an apple is: a ball or what the scene makes of it, now with seeds. The shape and the leaves have to be taken from the file. For the banana: what it does between 5 and 13 °C. For the orange: see its own list.
 - Four pages with more of them are on sites this session cannot open: two universities, one research store and a preprint site.
 - One fruit is one kind. A Gala and a Granny Smith are both `apple`.
 - One amount for the whole fruit, so its middle and its edge are alike. No pips, juice or peel apart from the flesh.

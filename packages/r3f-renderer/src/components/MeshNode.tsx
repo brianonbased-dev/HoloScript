@@ -171,8 +171,8 @@ export function MeshNode({
 
   // Default material with procedural textures (no external texture loading)
   // Going from solid to see-through needs a new material: three.js fixes that when it is made.
-  // So does skin with seeds in it.
-  const see = `${matProps.transparent ? 'through' : 'solid'}${matProps.onBeforeCompile ? ' seeds' : ''}`;
+  // So does skin with seeds or dimples in it.
+  const see = `${matProps.transparent ? 'through' : 'solid'}${matProps.onBeforeCompile ? ` ${matProps.customProgramCacheKey()}` : ''}`;
   const defaultMaterial = (
     <meshPhysicalMaterial
       key={see}

@@ -41,12 +41,12 @@ describe('which fruit', () => {
     const code = scene(ball('Snack'), ball('Pineapple'), ball('Apple or strawberry'), ball('Apple'));
     expect(kinds(namedFruit(code))).toEqual(['fruit', 'fruit', 'fruit', 'apple']);
     const { say, offers } = whichFruit(code);
-    expect(say).toBe(' Which fruit are “Snack”, “Pineapple” and “Apple or strawberry”? Studio knows apple and strawberry.');
-    expect(offers.map(({ label }) => label)).toEqual(['Apple', 'Strawberry', 'Studio picks']);
+    expect(say).toBe(' Which fruit are “Snack”, “Pineapple” and “Apple or strawberry”? Studio knows apple, strawberry and orange.');
+    expect(offers.map(({ label }) => label)).toEqual(['Apple', 'Strawberry', 'Orange', 'Studio picks']);
     expect(kinds(allFruit(code, 'strawberry'))).toEqual(['strawberry', 'strawberry', 'strawberry', 'apple']);
     expect(kinds(allFruit(code, ''))).toEqual(['apple', 'apple', 'apple', 'apple']);
     expect(whichFruit(allFruit(code, ''))).toEqual({ say: '', offers: [] });
-    expect(whichFruit(scene(ball('Snack')))).toMatchObject({ say: ' Which fruit is “Snack”? Studio knows apple and strawberry.', offers: [{ label: 'Apple' }, { label: 'Strawberry' }] });
+    expect(whichFruit(scene(ball('Snack')))).toMatchObject({ say: ' Which fruit is “Snack”? Studio knows apple, strawberry and orange.', offers: [{ label: 'Apple' }, { label: 'Strawberry' }, { label: 'Orange' }] });
   });
   it('notes, texts and a fruit the scene made up itself are left alone', () => {
     const quiet = scene('// material: "fruit" in "Apple" {', '/* } material: "fruit" */', 'object "Sign" { geometry: "cube" text: "material: fruit {" }');
@@ -79,6 +79,11 @@ it('what is asked is not told as missing as well, and anything else still is', (
 });
 
 describe('a variety', () => {
+  it('knows an orange by its colour, and not a red or a yellow apple', () => {
+    const like = (color: string) => kinds(allFruit(scene(ball('It').replace('"fruit"', `"fruit" color: "${color}"`)), ''));
+    for (const color of ['#ec7a12', '#ff8c00', '#EE8418']) expect(like(color), color).toEqual(['orange']);
+    for (const color of ['#a81c1c', '#c04a2c', '#c9a227', '#8fae3a']) expect(like(color), color).toEqual(['apple']);
+  });
   it('is what each looks like, small and red being a strawberry, and nothing is asked', () => {
     const like = (n: number, size: string, color: string) => `object "Fruit ${n}" { geometry: "sphere" ${size} material: "fruit" color: "${color}" object "Leaf" { geometry: "cone" scale: 0.001 color: "#00aa00" } }`;
     const code = scene(like(1, 'radius: 0.036', '#aa1111'), like(2, 'scale: [0.03, 0.034, 0.03]', '#aa1111'), like(3, 'radius: 0.015', '#8fae3a'));
@@ -110,7 +115,8 @@ describe('the rest of the room', () => {
   });
   it('is not asked for when the AI already made one, or where a table would be odd', () => {
     for (const name of ['WoodTable', 'Kitchen_Counter 2', 'Back wall']) expect(asks(BAR, made(scene(`object "${name}" { geometry: "cube" }`, ball('Apple')))), name).toEqual([]);
-    for (const said of ['a castle on the hill', 'a red ball bouncing', 'the moon and the stars', 'a bookshop']) expect(asks(said), said).toEqual([]);
+    for (const said of ['a castle on the hill', 'a red ball bouncing', 'the moon and the stars', 'a bookshop', 'an orange balloon', 'orange balls']) expect(asks(said), said).toEqual([]);
+    for (const said of ['oranges', 'an orange', 'an orange, cut in half', 'an orange and a lemon']) expect(asks(said), said).toHaveLength(3);
   });
   it('an answer is a change that keeps what is there', () => {
     const [table, room] = theRest(BAR, bowl);
@@ -129,11 +135,11 @@ describe('what the house AI is told', () => {
     const [, line] = /\n\s+(object "Bowl".*)\n/.exec(guide)!;
     expect(readScene(`composition "S" { ${line} }`)).toMatchObject({ ok: true, missing: [] });
     expect(line).toMatch(/cut \{.*cut \{/);
-    expect(guide).toContain('- fruit: only apple and strawberry, never material: "fruit".');
+    expect(guide).toContain('- fruit: only apple, strawberry, orange, never material: "fruit".');
   });
 });
 
-it.each([['bowl', 9], ['strawberry', 2]])('the %s to take and change shows in full', (file, fruit) => {
+it.each([['bowl', 9], ['strawberry', 2], ['orange', 2]])('the %s to take and change shows in full', (file, fruit) => {
   const { scene: read, code } = made(readFileSync(new URL(`../../../examples/fruit/${file}.holo`, import.meta.url), 'utf8'));
   expect(readScene(code)).toMatchObject({ missing: [] });
   expect(JSON.stringify(read).match(/"rots":/g)).toHaveLength(fruit as number);
