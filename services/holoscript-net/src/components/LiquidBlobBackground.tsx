@@ -1,6 +1,7 @@
 import React, { useRef } from 'react';
 import { Canvas, useFrame } from '@react-three/fiber';
-import { MeshDistortMaterial, Environment, Float } from '@react-three/drei';
+import { MeshDistortMaterial, Float } from '@react-three/drei';
+import { SceneLighting } from './R3FNodeRenderer';
 import * as THREE from 'three';
 
 // Full-viewport ambient version of the pink LiquidBlob, used as the page
@@ -46,7 +47,7 @@ export default function LiquidBlobBackground() {
         <directionalLight position={[10, 10, 5]} intensity={1.6} />
         <pointLight position={[-10, -10, -5]} intensity={1.2} color="#00ffff" />
         <React.Suspense fallback={null}>
-          <Environment preset="city" />
+          <SceneLighting preset="city" />
           <BackgroundSphere />
         </React.Suspense>
       </Canvas>

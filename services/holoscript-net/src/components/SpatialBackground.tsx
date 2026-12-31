@@ -1,7 +1,8 @@
 import React, { useRef, useMemo } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Physics, RigidBody, InstancedRigidBodies, InstancedRigidBodyProps, RapierRigidBody } from '@react-three/rapier';
-import { Environment, Float, MeshDistortMaterial } from '@react-three/drei';
+import { Float, MeshDistortMaterial } from '@react-three/drei';
+import { SceneLighting } from './R3FNodeRenderer';
 import * as THREE from 'three';
 
 // Define the interface for cursors (same as App.tsx)
@@ -195,7 +196,7 @@ export default function SpatialBackground({
         <pointLight position={[-10, -10, -5]} intensity={0.5} color="#ff00ff" />
         
         <React.Suspense fallback={null}>
-          <Environment preset="city" />
+          <SceneLighting preset="city" />
           <CodeToRealityStage scrollY={scrollY} />
 
           <Physics gravity={[0, 0, 0]}>

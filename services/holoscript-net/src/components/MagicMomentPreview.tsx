@@ -2,9 +2,9 @@
 
 import { Suspense, useMemo, Component, type ReactNode } from 'react';
 import { Canvas } from '@react-three/fiber';
-import { OrbitControls, Grid, Environment } from '@react-three/drei';
+import { OrbitControls, Grid } from '@react-three/drei';
 import type { R3FNode } from '@holoscript/core';
-import { R3FNodeRenderer } from './R3FNodeRenderer';
+import { R3FNodeRenderer, SceneLighting } from './R3FNodeRenderer';
 
 // ─── Error Boundary ──────────────────────────────────────────────────────────
 
@@ -80,7 +80,7 @@ function PreviewSceneContent({ r3fTree }: { r3fTree: R3FNode }) {
           <directionalLight position={[-3, 5, -3]} intensity={0.3} color="#8888ff" />
         </>
       )}
-      <Environment preset="apartment" background={false} />
+      <SceneLighting preset="apartment" background={false} />
       <R3FNodeRenderer node={r3fTree} />
     </group>
   );
@@ -91,7 +91,7 @@ function EmptyPreviewScene() {
     <group>
       <ambientLight intensity={0.3} />
       <directionalLight position={[5, 8, 5]} intensity={0.8} />
-      <Environment preset="studio" background={false} />
+      <SceneLighting preset="studio" background={false} />
       {/* Placeholder cube when nothing is compiled */}
       <mesh position={[0, 0.5, 0]}>
         <boxGeometry args={[0.8, 0.8, 0.8]} />

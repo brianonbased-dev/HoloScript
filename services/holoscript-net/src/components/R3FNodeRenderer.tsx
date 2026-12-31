@@ -1,5 +1,6 @@
 'use client';
 
+import { Component, Suspense, type ComponentProps, type ReactNode } from 'react';
 import type { R3FNode } from '@holoscript/core';
 import { Text, Sparkles, Environment } from '@react-three/drei';
 import {
@@ -22,6 +23,50 @@ import { AnimatedTransformGroup } from './scene/AnimatedTransformGroup';
 
 interface R3FNodeRendererProps {
   node: R3FNode;
+}
+
+/**
+ * Keeps a lighting picture that fails to load from taking the page down.
+ *
+ * drei's <Environment preset> fetches an .hdr file from another host. When that one file is
+ * blocked, missing or broken, the load throws while React draws. With nothing to catch it, the
+ * error leaves the 3D canvas and React removes the whole page: a blank site, for a decoration.
+ * This catches it at the lighting itself. The scene goes on with its own lamps.
+ */
+export class LightingBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+
+  static getDerivedStateFromError(): { failed: boolean } {
+    return { failed: true };
+  }
+
+  componentDidCatch(error: unknown) {
+    console.warn(
+      '[holoscript.net] A lighting picture did not load. The scene keeps its own lamps.',
+      error instanceof Error ? error.message : error,
+    );
+  }
+
+  render() {
+    return this.state.failed ? null : this.props.children;
+  }
+}
+
+/**
+ * The only way this service mounts a lighting picture: drei's <Environment>, fenced off twice.
+ * The boundary takes a load that fails. The Suspense of its own takes a load that is slow or
+ * never finishes, so the rest of the scene does not wait on a decoration.
+ * src/components/__tests__/lighting-failure-stays-in-the-scene.test.tsx fails when a scene
+ * mounts <Environment> any other way.
+ */
+export function SceneLighting(props: ComponentProps<typeof Environment>) {
+  return (
+    <LightingBoundary>
+      <Suspense fallback={null}>
+        <Environment {...props} />
+      </Suspense>
+    </LightingBoundary>
+  );
 }
 
 function renderNetChildList(rest: R3FNode[]) {
@@ -204,7 +249,7 @@ export function R3FNodeRenderer({ node }: R3FNodeRendererProps) {
 
     case 'Environment':
       return (
-        <Environment
+        <SceneLighting
           preset={resolveEnvironmentPreset(props)}
           background={props.background ?? false}
         />

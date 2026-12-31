@@ -5,6 +5,7 @@ import LiquidBlob from './components/LiquidBlob';
 import SpatialBackground from './components/SpatialBackground';
 import { MagicMomentWizard } from './components/MagicMomentWizard';
 import LiveEvidenceStrip from './components/LiveEvidenceStrip';
+import { DOC_LINKS } from './docLinks';
 import LotusSection from './components/LotusSection';
 
 // Icons
@@ -126,6 +127,17 @@ const MCP_CONFIG_BLOCK = `{
   }
 }`;
 
+/**
+ * What every block of the lower half sits on.
+ *
+ * The page's 3D backdrop (SpatialBackground) is fixed behind everything, and from about 2000px
+ * of scroll its centre shape glows bright pink. It fills most of a phone screen. No ink reads
+ * on both that pink and the black around it, so the lower half dims the backdrop instead: this
+ * layer lets a quarter of it through. src/__tests__/home-page-links-and-ink.test.ts fails when
+ * a lower block loses it or it gets thinner than 70%.
+ */
+const LOWER_HALF_SCRIM = 'bg-[#080812]/75';
+
 export function HoloScriptLandingComponent() {
   const { peers, localCursor, scrollY, localColor, setLocalColor, localLabel, setLocalLabel } = usePresence();
   const [showMagicMoment, setShowMagicMoment] = useState(false);
@@ -184,10 +196,10 @@ export function HoloScriptLandingComponent() {
               <span>HoloScript</span>
             </a>
             <div className="hidden md:flex items-center gap-6 text-sm font-medium text-gray-300">
-              <a href="/guides" className="hover:text-cyan-400 transition-colors">Docs</a>
-              <a href="/guides/quick-start" className="hover:text-cyan-400 transition-colors">Quick Start</a>
-              <a href="/examples" className="hover:text-cyan-400 transition-colors">Examples</a>
-              <a href="/traits" className="hover:text-cyan-400 transition-colors">Traits</a>
+              <a href={DOC_LINKS.docs} className="hover:text-cyan-400 transition-colors">Docs</a>
+              <a href={DOC_LINKS.quickStart} className="hover:text-cyan-400 transition-colors">Quick Start</a>
+              <a href={DOC_LINKS.examples} className="hover:text-cyan-400 transition-colors">Examples</a>
+              <a href={DOC_LINKS.traits} className="hover:text-cyan-400 transition-colors">Traits</a>
               <a href="https://holoscript.studio" className="text-purple-400 hover:text-purple-300 bg-purple-500/10 px-3 py-1.5 rounded-md transition-colors">Studio</a>
               <a href="https://github.com/brianonbased-dev/HoloScript" className="hover:text-cyan-400 transition-colors">GitHub</a>
             </div>
@@ -235,7 +247,7 @@ export function HoloScriptLandingComponent() {
               >
                 Try the wizard
               </button>
-              <a href="/guides/quick-start" className="w-full sm:w-auto px-8 py-3.5 rounded-lg bg-white/5 border border-white/10 text-white font-bold text-lg hover:bg-white/10 transition-colors text-center">
+              <a href={DOC_LINKS.quickStart} className="w-full sm:w-auto px-8 py-3.5 rounded-lg bg-white/5 border border-white/10 text-white font-bold text-lg hover:bg-white/10 transition-colors text-center">
                 Read quick start
               </a>
             </div>
@@ -297,7 +309,7 @@ export function HoloScriptLandingComponent() {
                   Studio &amp; API keys
                 </a>
                 <a
-                  href="/guides/quick-start"
+                  href={DOC_LINKS.quickStart}
                   className="inline-flex justify-center px-6 py-3 rounded-lg bg-transparent border border-cyan-500/30 text-cyan-200 font-semibold text-center hover:bg-cyan-500/10 transition-colors"
                 >
                   Read the quick start
@@ -354,15 +366,16 @@ export function HoloScriptLandingComponent() {
         <LotusSection />
 
         {/* Claim 1: Build Physics-Aware Worlds */}
-        <section className="py-24 relative flex flex-col gap-3 w-full p-[12px] semantic-layout-priority border-t border-white/5">
+        <section className={`py-24 ${LOWER_HALF_SCRIM} relative flex flex-col gap-3 w-full p-[12px] semantic-layout-priority border-t border-white/5`}>
           <div className="max-w-7xl mx-auto px-6 w-full z-10">
             <div className="grid lg:grid-cols-2 gap-16 items-center">
-              {/* Left (Claim) */}
-              <div>
-                <h2 className="text-4xl font-bold mb-6 text-gray-900 leading-tight">
-                  Build Physics-Aware Worlds <span className="text-blue-800">Without Boilerplate</span>
+              {/* Left (Claim). min-w-0: without it this column is as wide as the longest line of the code
+                  sample, and on a phone the ends of the heading and the text run off the right edge. */}
+              <div className="min-w-0">
+                <h2 className="text-4xl font-bold mb-6 text-white leading-tight">
+                  Build Physics-Aware Worlds <span className="text-blue-400">Without Boilerplate</span>
                 </h2>
-                <p className="text-xl text-gray-800 mb-8 font-medium">
+                <p className="text-xl text-gray-300 mb-8 font-medium">
                    Creating a live, physics-driven fluid simulation in WebGL takes custom shaders and intense math. With HoloScript's semantic AI traits, it takes one declaration.
                 </p>
                 <div className="bg-[#0c0c16] border border-white/10 p-6 rounded-xl font-mono text-sm text-left shadow-2xl">
@@ -393,7 +406,7 @@ export function HoloScriptLandingComponent() {
         </section>
 
         {/* Claim 2: Semantic traits add behavior without boilerplate */}
-        <section className="py-24 bg-[#080812]/40 relative border-y border-white/5 w-full flex flex-col gap-3 p-[12px] semantic-layout-priority">
+        <section className={`py-24 ${LOWER_HALF_SCRIM} relative border-y border-white/5 w-full flex flex-col gap-3 p-[12px] semantic-layout-priority`}>
           <div className="max-w-7xl mx-auto px-6 w-full z-10">
             <div className="grid lg:grid-cols-2 gap-16 items-center">
               {/* Left (Evidence) */}
@@ -412,13 +425,13 @@ export function HoloScriptLandingComponent() {
 
               {/* Right (Claim) */}
               <div>
-                <h2 className="text-4xl font-bold mb-6 text-gray-900 leading-tight">
-                  <span className="text-purple-900">Semantic traits add behavior</span>
+                <h2 className="text-4xl font-bold mb-6 text-white leading-tight">
+                  <span className="text-purple-400">Semantic traits add behavior</span>
                 </h2>
-                <p className="text-xl text-gray-800 mb-6 leading-relaxed font-medium">
+                <p className="text-xl text-gray-300 mb-6 leading-relaxed font-medium">
                   Use readable decorators for spatial UI, robotics, IoT, AI agents, economy, physics, rendering, collaboration, and data workflows.
                 </p>
-                <p className="text-xl text-gray-800 leading-relaxed font-medium">
+                <p className="text-xl text-gray-300 leading-relaxed font-medium">
                   The file stays understandable to a person, while the runtime and compilers still get structured instructions they can execute.
                 </p>
               </div>
@@ -427,15 +440,15 @@ export function HoloScriptLandingComponent() {
         </section>
 
         {/* Claim 3: Live Multi-Agent Sync */}
-        <section className="py-24 relative w-full flex flex-col gap-3 p-[12px] semantic-layout-priority">
+        <section className={`py-24 ${LOWER_HALF_SCRIM} relative w-full flex flex-col gap-3 p-[12px] semantic-layout-priority`}>
           <div className="max-w-7xl mx-auto px-6 w-full z-10">
             <div className="grid lg:grid-cols-2 gap-16 items-center">
               {/* Left (Claim) */}
               <div>
-                <h2 className="text-4xl font-bold mb-6 text-gray-900 leading-tight">
-                  Live <span className="text-green-800">Multi-Agent</span> Sync
+                <h2 className="text-4xl font-bold mb-6 text-white leading-tight">
+                  Live <span className="text-green-400">Multi-Agent</span> Sync
                 </h2>
-                <p className="text-xl text-gray-800 mb-6 leading-relaxed font-medium">
+                <p className="text-xl text-gray-300 mb-6 leading-relaxed font-medium">
                   Every spatial world automatically syncs state across the network through native CRDTs and WebSocket presence out of the box.
                 </p>
                 <div className="inline-flex items-center gap-3 px-4 py-2.5 rounded-full bg-green-500/10 border border-green-500/20 text-green-400 font-mono text-sm shadow-[0_0_15px_rgba(34,197,94,0.1)]">
@@ -446,7 +459,7 @@ export function HoloScriptLandingComponent() {
               
               {/* Right (Evidence) */}
               <div className="lift-card p-8 bg-white/5 border border-white/10 rounded-2xl relative overflow-hidden group hover:bg-white/10 transition-colors shadow-2xl">
-                <span className="absolute top-4 left-4 text-xs font-bold text-gray-500 uppercase tracking-widest z-10 flex items-center gap-2">
+                <span className="absolute top-4 left-4 text-xs font-bold text-gray-400 uppercase tracking-widest z-10 flex items-center gap-2">
                    <span className="text-purple-400">●</span> Sensory Layer
                 </span>
                 <div className="h-64 flex flex-col items-center justify-center border-2 border-dashed border-white/20 rounded-xl group-hover:border-green-400/50 transition-colors mt-6 bg-black/20">
@@ -462,48 +475,48 @@ export function HoloScriptLandingComponent() {
         </section>
 
         {/* The Problem & Solution */}
-        <section className="py-24 bg-[#080812]/40 relative border-y border-white/5 w-full flex flex-col p-[12px] semantic-layout-priority">
+        <section className={`py-24 ${LOWER_HALF_SCRIM} relative border-y border-white/5 w-full flex flex-col p-[12px] semantic-layout-priority`}>
           <div className="max-w-7xl mx-auto px-6 w-full z-10">
             <div className="grid lg:grid-cols-2 gap-16">
               
               {/* The Problem */}
               <div>
-                <h2 className="text-3xl font-bold mb-8 text-gray-900 flex items-center gap-3">
-                  <span className="text-red-800">The Problem</span> with Multi-Target Builds
+                <h2 className="text-3xl font-bold mb-8 text-white flex items-center gap-3">
+                  <span className="text-red-400">The Problem</span> with Multi-Target Builds
                 </h2>
                 <div className="space-y-8">
-                  <div className="bg-white/40 border border-black/10 p-6 rounded-xl shadow-md">
-                    <h3 className="text-xl font-bold text-red-800 mb-2 flex items-center gap-2"><IconX /> Ideas Get Trapped</h3>
-                    <p className="text-gray-800 font-medium">A prototype starts in one framework, but the next target needs a different engine, SDK, schema, or service shape. The original intent gets buried inside glue code.</p>
+                  <div className="bg-white/5 border border-white/10 p-6 rounded-xl shadow-md">
+                    <h3 className="text-xl font-bold text-red-400 mb-2 flex items-center gap-2"><IconX /> Ideas Get Trapped</h3>
+                    <p className="text-gray-300 font-medium">A prototype starts in one framework, but the next target needs a different engine, SDK, schema, or service shape. The original intent gets buried inside glue code.</p>
                   </div>
-                  <div className="bg-white/40 border border-black/10 p-6 rounded-xl shadow-md">
-                    <h3 className="text-xl font-bold text-red-800 mb-2 flex items-center gap-2"><IconX /> Agents Need Structure</h3>
-                    <p className="text-gray-800 font-medium">Prompts are easy to change but hard to verify. Production agents need files, contracts, permissions, tool schemas, and runtime behavior they can inspect before editing.</p>
+                  <div className="bg-white/5 border border-white/10 p-6 rounded-xl shadow-md">
+                    <h3 className="text-xl font-bold text-red-400 mb-2 flex items-center gap-2"><IconX /> Agents Need Structure</h3>
+                    <p className="text-gray-300 font-medium">Prompts are easy to change but hard to verify. Production agents need files, contracts, permissions, tool schemas, and runtime behavior they can inspect before editing.</p>
                   </div>
-                  <div className="bg-white/40 border border-black/10 p-6 rounded-xl shadow-md">
-                    <h3 className="text-xl font-bold text-red-800 mb-2 flex items-center gap-2"><IconX /> Integrations Become Glue</h3>
-                    <p className="text-gray-800 font-medium">Teams end up maintaining one-off bridges between renderers, services, robotics, data systems, and AI tools instead of a shared source of intent.</p>
+                  <div className="bg-white/5 border border-white/10 p-6 rounded-xl shadow-md">
+                    <h3 className="text-xl font-bold text-red-400 mb-2 flex items-center gap-2"><IconX /> Integrations Become Glue</h3>
+                    <p className="text-gray-300 font-medium">Teams end up maintaining one-off bridges between renderers, services, robotics, data systems, and AI tools instead of a shared source of intent.</p>
                   </div>
                 </div>
               </div>
 
               {/* The Solution */}
               <div>
-                <h2 className="text-3xl font-bold mb-8 text-gray-900 flex items-center gap-3">
-                  <span className="text-cyan-800">The HoloScript</span> Solution
+                <h2 className="text-3xl font-bold mb-8 text-white flex items-center gap-3">
+                  <span className="text-cyan-400">The HoloScript</span> Solution
                 </h2>
                 <div className="space-y-8">
-                  <div className="bg-white/40 border border-cyan-800/20 p-6 rounded-xl shadow-md">
-                    <h3 className="text-xl font-bold text-cyan-800 mb-2 flex items-center gap-2"><IconCheck /> Describe Intent</h3>
-                    <p className="text-gray-800 font-medium">Write plain HoloScript files that describe objects, behavior, workflows, data, and agent actions in a form people can review.</p>
+                  <div className="bg-white/5 border border-cyan-500/20 p-6 rounded-xl shadow-md">
+                    <h3 className="text-xl font-bold text-cyan-400 mb-2 flex items-center gap-2"><IconCheck /> Describe Intent</h3>
+                    <p className="text-gray-300 font-medium">Write plain HoloScript files that describe objects, behavior, workflows, data, and agent actions in a form people can review.</p>
                   </div>
-                  <div className="bg-white/40 border border-cyan-800/20 p-6 rounded-xl shadow-md">
-                    <h3 className="text-xl font-bold text-cyan-800 mb-2 flex items-center gap-2"><IconCheck /> Run and Inspect</h3>
-                    <p className="text-gray-800 font-medium">Execute through the runtime, preview in the browser, expose MCP tools, and let agents inspect the same structured project before they modify it.</p>
+                  <div className="bg-white/5 border border-cyan-500/20 p-6 rounded-xl shadow-md">
+                    <h3 className="text-xl font-bold text-cyan-400 mb-2 flex items-center gap-2"><IconCheck /> Run and Inspect</h3>
+                    <p className="text-gray-300 font-medium">Execute through the runtime, preview in the browser, expose MCP tools, and let agents inspect the same structured project before they modify it.</p>
                   </div>
-                  <div className="bg-white/40 border border-cyan-800/20 p-6 rounded-xl shadow-md">
-                    <h3 className="text-xl font-bold text-cyan-800 mb-2 flex items-center gap-2"><IconCheck /> Compile When Needed</h3>
-                    <p className="text-gray-800 font-medium">Translate the same intent to available targets such as renderers, game engines, robotics formats, services, and web runtimes. Verify the current target list from live docs and health checks.</p>
+                  <div className="bg-white/5 border border-cyan-500/20 p-6 rounded-xl shadow-md">
+                    <h3 className="text-xl font-bold text-cyan-400 mb-2 flex items-center gap-2"><IconCheck /> Compile When Needed</h3>
+                    <p className="text-gray-300 font-medium">Translate the same intent to available targets such as renderers, game engines, robotics formats, services, and web runtimes. Verify the current target list from live docs and health checks.</p>
                   </div>
                 </div>
               </div>
@@ -513,12 +526,12 @@ export function HoloScriptLandingComponent() {
         </section>
 
         {/* Studio / More Than A Language */}
-        <section className="py-24 relative overflow-hidden w-full flex flex-col p-[12px] semantic-layout-priority">
+        <section className={`py-24 ${LOWER_HALF_SCRIM} relative overflow-hidden w-full flex flex-col p-[12px] semantic-layout-priority`}>
           <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[800px] h-[800px] bg-purple-500/10 blur-[120px] rounded-full pointer-events-none"></div>
           
           <div className="max-w-7xl mx-auto px-6 relative z-10 text-center mb-16">
-            <h2 className="text-4xl md:text-5xl font-bold mb-6 text-gray-900">Start from a description. Keep the files.</h2>
-            <p className="text-xl text-gray-800 max-w-3xl mx-auto font-medium">
+            <h2 className="text-4xl md:text-5xl font-bold mb-6 text-white">Start from a description. Keep the files.</h2>
+            <p className="text-xl text-gray-300 max-w-3xl mx-auto font-medium">
               HoloScript Studio helps you generate a first draft, preview it, and keep the underlying HoloScript source editable when you need control.
             </p>
           </div>
@@ -541,7 +554,7 @@ export function HoloScriptLandingComponent() {
                   <div className="absolute inset-0 bg-gradient-to-r from-cyan-500 to-purple-500 rounded-full blur-xl opacity-40 animate-pulse"></div>
                   <div className="relative">
                     <input type="text" placeholder="e.g. A neon cyberpunk garden with a rain physics simulation..." className="w-full bg-[#0a0a0a]/90 border border-white/20 rounded-full py-5 pl-8 pr-40 text-lg text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-cyan-500 shadow-2xl backdrop-blur-md pointer-events-none" readOnly />
-                    <button onClick={() => setShowMagicMoment(true)} className="absolute right-2 top-2 bottom-2 bg-gradient-to-r from-purple-500 to-cyan-500 text-white font-bold rounded-full px-8 flex items-center justify-center hover:opacity-90 transition-all font-lg shadow-[0_0_20px_rgba(0,255,255,0.4)] z-50">
+                    <button onClick={() => setShowMagicMoment(true)} className="absolute right-2 top-2 bottom-2 bg-gradient-to-r from-purple-600 to-cyan-700 text-white font-bold rounded-full px-8 flex items-center justify-center hover:opacity-90 transition-all font-lg shadow-[0_0_20px_rgba(0,255,255,0.4)] z-50">
                       Generate
                     </button>
                   </div>
@@ -551,10 +564,10 @@ export function HoloScriptLandingComponent() {
           </div>
 
           <div className="max-w-5xl mx-auto px-6 text-center relative z-10 pb-8">
-            <h2 className="text-4xl font-bold mb-6 text-gray-900 leading-tight">
-              HoloScript <span className="text-cyan-800">Absorb</span>: Codebase Intelligence for Agents
+            <h2 className="text-4xl font-bold mb-6 text-white leading-tight">
+              HoloScript <span className="text-cyan-400">Absorb</span>: Codebase Intelligence for Agents
             </h2>
-            <p className="text-xl text-gray-800 mb-10 leading-relaxed max-w-3xl mx-auto font-medium">
+            <p className="text-xl text-gray-300 mb-10 leading-relaxed max-w-3xl mx-auto font-medium">
               Convert a TS/JS monorepo into a queryable map of files, symbols, imports, calls, and communities. Agents can inspect architecture before editing, and humans can see why a change touches the places it does.
             </p>
             
@@ -565,16 +578,16 @@ export function HoloScriptLandingComponent() {
                   <div className="w-3 h-3 rounded-full bg-yellow-400/80"></div>
                   <div className="w-3 h-3 rounded-full bg-green-400/80"></div>
                 </div>
-                <div className="mx-auto text-xs text-gray-600 font-mono tracking-widest pl-6">AGENT_TERMINAL</div>
+                <div className="mx-auto text-xs text-gray-400 font-mono tracking-widest pl-6">AGENT_TERMINAL</div>
               </div>
               <div className="p-6 font-mono text-sm leading-relaxed text-gray-400">
                 <div className="flex items-center gap-2 mb-3">
                   <span className="text-cyan-400 font-bold">$</span> 
                   <span className="text-white font-semibold">holoscript absorb workspace --strategy semantic</span>
                 </div>
-                <div className="text-gray-600 mb-1">[10:42:01] Scanning workspace files into a graph...</div>
-                <div className="text-gray-600 mb-1">[10:42:04] Grouping symbols, imports, and module communities...</div>
-                <div className="text-gray-600 mb-3">[10:42:09] Mapping call relationships and change impact...</div>
+                <div className="text-gray-400 mb-1">[10:42:01] Scanning workspace files into a graph...</div>
+                <div className="text-gray-400 mb-1">[10:42:04] Grouping symbols, imports, and module communities...</div>
+                <div className="text-gray-400 mb-3">[10:42:09] Mapping call relationships and change impact...</div>
                 <div className="text-purple-400 font-bold mb-2 flex items-center gap-2">
                   <span className="w-2 h-2 rounded-full bg-purple-400 animate-pulse"></span>
                   Compressing knowledge graph...
@@ -586,7 +599,7 @@ export function HoloScriptLandingComponent() {
             </div>
 
             <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
-              <a href="/guides/codebase-intelligence" className="px-8 py-3 rounded-lg bg-cyan-500/10 border border-cyan-500/30 text-cyan-400 font-bold hover:bg-cyan-500/20 transition-all shadow-[0_0_20px_rgba(0,255,255,0.1)] inline-flex items-center gap-2">
+              <a href={DOC_LINKS.absorb} className="px-8 py-3 rounded-lg bg-cyan-500/10 border border-cyan-500/30 text-cyan-400 font-bold hover:bg-cyan-500/20 transition-all shadow-[0_0_20px_rgba(0,255,255,0.1)] inline-flex items-center gap-2">
                 Discover Absorb <span className="text-lg">→</span>
               </a>
             </div>
@@ -594,9 +607,9 @@ export function HoloScriptLandingComponent() {
         </section>
 
         {/* Verticals */}
-        <section className="py-24 bg-[#080812]/40 border-t border-white/5 w-full flex flex-col p-[12px] semantic-layout-priority">
+        <section className={`py-24 ${LOWER_HALF_SCRIM} border-t border-white/5 w-full flex flex-col p-[12px] semantic-layout-priority`}>
           <div className="max-w-7xl mx-auto px-6 w-full z-10">
-            <h2 className="text-4xl font-bold mb-16 text-center text-gray-900">Built for Teams That Need One Source of Intent</h2>
+            <h2 className="text-4xl font-bold mb-16 text-center text-white">Built for Teams That Need One Source of Intent</h2>
             
             <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-8">
               {[
@@ -607,9 +620,9 @@ export function HoloScriptLandingComponent() {
                 { t: 'Robotics', d: 'Describe environments and behaviors, then use available robotics and simulation outputs as the bridge to hardware workflows.' },
                 { t: 'IoT and Digital Twins', d: 'Model devices, telemetry, dashboards, and live state so physical systems can share the same source of intent as the UI.' }
               ].map((v, i) => (
-                <div key={i} className="p-6 bg-white/40 border border-black/10 rounded-xl shadow-md transition-colors">
-                  <h3 className="text-xl font-bold text-gray-900 mb-3">{v.t}</h3>
-                  <p className="text-gray-800 font-medium">{v.d}</p>
+                <div key={i} className="p-6 bg-white/5 border border-white/10 rounded-xl shadow-md transition-colors">
+                  <h3 className="text-xl font-bold text-white mb-3">{v.t}</h3>
+                  <p className="text-gray-300 font-medium">{v.d}</p>
                 </div>
               ))}
             </div>
@@ -617,27 +630,27 @@ export function HoloScriptLandingComponent() {
         </section>
 
         {/* Footer */}
-        <footer className="py-16 bg-[#080812]/40 border-t border-white/5 w-full flex flex-col p-[12px] semantic-layout-priority">
+        <footer className={`py-16 ${LOWER_HALF_SCRIM} border-t border-white/5 w-full flex flex-col p-[12px] semantic-layout-priority`}>
           <div className="max-w-7xl mx-auto px-6 w-full z-10 text-center">
-            <h2 className="text-4xl font-bold mb-4 text-gray-900">Ready to build from one description?</h2>
-            <p className="text-xl text-gray-800 mb-10 font-medium">Start in the browser, keep the source files, and compile when a target needs native output.</p>
+            <h2 className="text-4xl font-bold mb-4 text-white">Ready to build from one description?</h2>
+            <p className="text-xl text-gray-300 mb-10 font-medium">Start in the browser, keep the source files, and compile when a target needs native output.</p>
             <div>
-              <a href="/guides/quick-start" className="inline-block px-10 py-4 rounded-lg bg-cyan-500 text-black font-bold text-lg hover:bg-cyan-400 hover:scale-105 transition-all shadow-[0_0_20px_rgba(0,255,255,0.2)]">
+              <a href={DOC_LINKS.quickStart} className="inline-block px-10 py-4 rounded-lg bg-cyan-500 text-black font-bold text-lg hover:bg-cyan-400 hover:scale-105 transition-all shadow-[0_0_20px_rgba(0,255,255,0.2)]">
                 Start Building Now
               </a>
             </div>
             
-            <div className="mt-16 flex flex-wrap justify-center gap-6 text-gray-800 font-bold mb-12">
-              <a href="https://github.com/brianonbased-dev/HoloScript" className="hover:text-cyan-800 transition-colors">GitHub</a>
-              <a href="/guides/" className="hover:text-cyan-800 transition-colors">Docs</a>
-              <a href="/guides/quick-start" className="hover:text-cyan-800 transition-colors">Quick Start</a>
-              <a href="/examples/" className="hover:text-cyan-800 transition-colors">Examples</a>
-              <a href="https://holoscript.studio" className="hover:text-cyan-800 transition-colors">Studio</a>
-              <a href="https://x.com/holoscript" className="hover:text-cyan-800 transition-colors">X / Twitter</a>
+            <div className="mt-16 flex flex-wrap justify-center gap-6 text-gray-300 font-bold mb-12">
+              <a href="https://github.com/brianonbased-dev/HoloScript" className="hover:text-cyan-400 transition-colors">GitHub</a>
+              <a href={DOC_LINKS.docs} className="hover:text-cyan-400 transition-colors">Docs</a>
+              <a href={DOC_LINKS.quickStart} className="hover:text-cyan-400 transition-colors">Quick Start</a>
+              <a href={DOC_LINKS.examples} className="hover:text-cyan-400 transition-colors">Examples</a>
+              <a href="https://holoscript.studio" className="hover:text-cyan-400 transition-colors">Studio</a>
+              <a href="https://x.com/holoscript" className="hover:text-cyan-400 transition-colors">X / Twitter</a>
             </div>
 
-            <div className="border-t border-black/10 pt-8 flex flex-col gap-2 text-gray-800 font-medium text-sm">
-              <p>Made with <span className="text-green-600">💚</span> for the spatial computing community by <a href="https://x.com/OnBaseBrian" className="font-bold hover:text-cyan-800">Brian X Base LLC / @onbasebrian</a></p>
+            <div className="border-t border-white/10 pt-8 flex flex-col gap-2 text-gray-300 font-medium text-sm">
+              <p>Made with <span className="text-green-600">💚</span> for the spatial computing community by <a href="https://x.com/OnBaseBrian" className="font-bold hover:text-cyan-400">Brian X Base LLC / @onbasebrian</a></p>
               <p>Released under the MIT License.</p>
               <p>Copyright © 2024-2026 Hololand</p>
             </div>

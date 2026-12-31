@@ -1,6 +1,7 @@
 import React, { useRef } from 'react';
 import { Canvas, useFrame } from '@react-three/fiber';
-import { MeshDistortMaterial, Environment, Float } from '@react-three/drei';
+import { MeshDistortMaterial, Float } from '@react-three/drei';
+import { SceneLighting } from './R3FNodeRenderer';
 import * as THREE from 'three';
 
 function LiquidSphere() {
@@ -44,7 +45,7 @@ export default function LiquidBlob() {
           <directionalLight position={[10, 10, 5]} intensity={2} />
           <pointLight position={[-10, -10, -5]} intensity={1} color="#00ffff" />
           <React.Suspense fallback={null}>
-            <Environment preset="city" />
+            <SceneLighting preset="city" />
             <LiquidSphere />
           </React.Suspense>
         </Canvas>

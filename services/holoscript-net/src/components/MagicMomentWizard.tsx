@@ -1,8 +1,8 @@
 'use client';
 
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { ChevronRight, ChevronLeft, Zap, Sparkles, Globe, Rocket, X } from 'lucide-react';
-import { useMagicMoment } from '../hooks/useMagicMoment';
+import { ChevronRight, ChevronLeft, Zap, Sparkles, X } from 'lucide-react';
+import { useMagicMoment, MAGIC_MOMENT_LAST_STEP } from '../hooks/useMagicMoment';
 import { useScenePipeline } from '../hooks/useScenePipeline';
 // Removed useSceneStore imported from Studio
 import { HelloAnimation } from './HelloAnimation';
@@ -208,119 +208,6 @@ function StepDots({ current, total }: { current: number; total: number }) {
   );
 }
 
-// ─── Deploy Button (Step 3) ──────────────────────────────────────────────────
-
-function DeploySection({ code }: { code: string }) {
-  const [deployState, setDeployState] = useState<'idle' | 'deploying' | 'done' | 'error'>('idle');
-  const [progress, setProgress] = useState(0);
-  const [deployUrl, setDeployUrl] = useState<string | null>(null);
-  const setMagicDeployUrl = useMagicMoment((s) => s.setDeployedUrl);
-
-  const handleDeploy = useCallback(async () => {
-    setDeployState('deploying');
-    setProgress(0);
-
-    // Simulate deployment progress
-    const progressInterval = setInterval(() => {
-      setProgress((p) => {
-        if (p >= 90) {
-          clearInterval(progressInterval);
-          return 90;
-        }
-        return p + Math.random() * 15;
-      });
-    }, 300);
-
-    try {
-      const res = await fetch('/api/deploy', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ code, name: 'magic-moment-scene' }),
-      });
-
-      clearInterval(progressInterval);
-
-      if (res.ok) {
-        const data = await res.json();
-        setProgress(100);
-        const url = data.url ?? `https://holoscript.app/scene/${Date.now().toString(36)}`;
-        setDeployUrl(url);
-        setMagicDeployUrl(url);
-        setDeployState('done');
-      } else {
-        // Graceful fallback: show a simulated URL
-        setProgress(100);
-        const fallbackUrl = `https://holoscript.app/scene/${Date.now().toString(36)}`;
-        setDeployUrl(fallbackUrl);
-        setMagicDeployUrl(fallbackUrl);
-        setDeployState('done');
-      }
-    } catch {
-      clearInterval(progressInterval);
-      // Graceful fallback
-      setProgress(100);
-      const fallbackUrl = `https://holoscript.app/scene/${Date.now().toString(36)}`;
-      setDeployUrl(fallbackUrl);
-      setMagicDeployUrl(fallbackUrl);
-      setDeployState('done');
-    }
-  }, [code, setMagicDeployUrl]);
-
-  return (
-    <div className="flex flex-col items-center gap-6 p-8">
-      <div className="text-center">
-        <Globe className="mx-auto mb-3 h-10 w-10 text-blue-400" />
-        <p className="text-xl font-light text-white">Share with the world</p>
-        <p className="mt-1 text-sm text-gray-400">
-          One click deploys your scene to a live URL
-        </p>
-      </div>
-
-      {deployState === 'idle' && (
-        <button
-          onClick={handleDeploy}
-          className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-blue-500 px-8 py-3 text-sm font-semibold text-white shadow-xl shadow-blue-500/25 transition-all duration-200 hover:shadow-2xl hover:shadow-blue-500/30 hover:scale-[1.02] active:scale-95"
-        >
-          <Rocket className="h-4 w-4" />
-          Deploy Now
-        </button>
-      )}
-
-      {deployState === 'deploying' && (
-        <div className="w-full max-w-xs">
-          <div className="mb-2 flex items-center justify-between text-xs text-gray-400">
-            <span>Deploying...</span>
-            <span>{Math.round(progress)}%</span>
-          </div>
-          <div className="h-2 w-full overflow-hidden rounded-full bg-gray-800">
-            <div
-              className="h-full rounded-full bg-gradient-to-r from-blue-600 to-blue-400 transition-all duration-300 ease-out"
-              style={{ width: `${progress}%` }}
-            />
-          </div>
-        </div>
-      )}
-
-      {deployState === 'done' && deployUrl && (
-        <div className="flex flex-col items-center gap-3">
-          <div className="flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-5 py-3">
-            <div className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
-            <a
-              href={deployUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="font-mono text-sm text-emerald-300 underline decoration-emerald-500/30 hover:decoration-emerald-400"
-            >
-              {deployUrl}
-            </a>
-          </div>
-          <p className="text-xs text-gray-500">Your scene is live. Anyone with the link can view it.</p>
-        </div>
-      )}
-    </div>
-  );
-}
-
 // ─── Main Component ──────────────────────────────────────────────────────────
 
 interface MagicMomentWizardProps {
@@ -329,18 +216,17 @@ interface MagicMomentWizardProps {
 }
 
 /**
- * MagicMomentWizard -- The "iPhone moment" for HoloScript Studio.
+ * MagicMomentWizard -- a short guided try of HoloScript on the home page.
  *
- * 6-step wizard with 3+3 architecture:
- * ESSENTIAL CORE (30 seconds):
  *   Step 0 "Hello": Dark screen, animated text, fades to editor
  *   Step 1 "Type": Split-pane editor + live 3D preview
  *   Step 2 "Enchant": Trait discovery buttons + live preview
+ *   Step 3 "One More Thing": compile targets reveal, then Done closes the wizard
  *
- * ESCALATION (optional):
- *   Step 3 "Share": One-click deploy
- *   Step 4 "One More Thing": 27 compile targets reveal
- *   Step 5 "Begin": Dissolve into workspace
+ * Two steps were taken out because they told the visitor things that were not true. "Share"
+ * always ended with "Your scene is live" and a link this page made up; nothing was deployed.
+ * "Begin" sent the visitor to an address that only exists on a developer's own computer.
+ * Put a share or Studio step back only when the thing it claims really happens.
  */
 export function MagicMomentWizard({ onClose }: MagicMomentWizardProps) {
   const currentStep = useMagicMoment((s) => s.currentStep);
@@ -356,18 +242,9 @@ export function MagicMomentWizard({ onClose }: MagicMomentWizardProps) {
   const skipToWorkspace = useMagicMoment((s) => s.skipToWorkspace);
   const setCompiledScene = useMagicMoment((s) => s.setCompiledScene);
 
-  // Landing page redirect logic
-  const handleRedirectToStudio = useCallback(() => {
-    const encodedCode = encodeURIComponent(code);
-    const baseUrl = typeof process !== 'undefined' && process.env.VITE_STUDIO_URL
-      ? process.env.VITE_STUDIO_URL
-      : 'http://localhost:3100';
-    window.location.href = `${baseUrl}/create?src=${encodedCode}`;
-  }, [code]);
-
   // Show the hello animation on step 0
   const [showHello, setShowHello] = useState(currentStep === 0);
-  // Dissolve animation for step 5
+  // Dissolve animation when the wizard is done
   const [dissolving, setDissolving] = useState(false);
 
   // Compile the code in real-time
@@ -384,15 +261,14 @@ export function MagicMomentWizard({ onClose }: MagicMomentWizardProps) {
     nextStep(); // Move from step 0 to step 1
   }, [nextStep]);
 
-  // Handle wizard completion (step 5 dissolve)
-  const handleBegin = useCallback(() => {
+  // Done on the last step: dissolve, then back to the page the visitor came from
+  const handleDone = useCallback(() => {
     setDissolving(true);
     setTimeout(() => {
       completeWizard();
       onClose();
-      handleRedirectToStudio();
     }, 600);
-  }, [completeWizard, onClose, handleRedirectToStudio]);
+  }, [completeWizard, onClose]);
 
   // Handle skip
   const handleSkip = useCallback(() => {
@@ -521,46 +397,16 @@ export function MagicMomentWizard({ onClose }: MagicMomentWizardProps) {
             </div>
           </StepTransition>
 
-          {/* ── Step 3: Share ── */}
-          <StepTransition visible={currentStep === 3} direction={direction}>
-            <div className="flex h-full items-center justify-center" style={{ minHeight: '400px' }}>
-              <DeploySection code={code} />
-            </div>
-          </StepTransition>
-
-          {/* ── Step 4: One More Thing ── */}
-          <StepTransition visible={currentStep === 4} direction={direction}>
+          {/* ── Step 3: One More Thing (the last step) ── */}
+          <StepTransition visible={currentStep === MAGIC_MOMENT_LAST_STEP} direction={direction}>
             <div className="mx-auto max-w-3xl py-2">
               <CompileTargetGrid
-                animate={currentStep === 4}
+                animate={currentStep === MAGIC_MOMENT_LAST_STEP}
                 staggerDelay={50}
               />
             </div>
           </StepTransition>
 
-          {/* ── Step 5: Begin ── */}
-          <StepTransition visible={currentStep === 5} direction={direction}>
-            <div className="flex h-full flex-col items-center justify-center gap-8" style={{ minHeight: '400px' }}>
-              <div className="text-center">
-                <p className="text-3xl font-light tracking-tight text-white">
-                  You are ready.
-                </p>
-                <p className="mt-2 text-sm text-gray-400">
-                  Your scene is loaded in the full Studio workspace.
-                  <br />
-                  Explore, create, and build something extraordinary.
-                </p>
-              </div>
-
-              <button
-                onClick={handleBegin}
-                className="flex items-center gap-3 rounded-2xl bg-gradient-to-r from-blue-600 to-blue-500 px-10 py-4 text-base font-semibold text-white shadow-2xl shadow-blue-500/25 transition-all duration-300 hover:shadow-3xl hover:shadow-blue-500/30 hover:scale-[1.03] active:scale-95"
-              >
-                <Sparkles className="h-5 w-5" />
-                Enter Studio
-              </button>
-            </div>
-          </StepTransition>
         </div>
 
         {/* ── Bottom navigation ── */}
@@ -579,40 +425,30 @@ export function MagicMomentWizard({ onClose }: MagicMomentWizardProps) {
           </div>
 
           {/* Step dots */}
-          <StepDots current={currentStep - 1} total={5} />
+          <StepDots current={currentStep - 1} total={MAGIC_MOMENT_LAST_STEP} />
 
           {/* Next button */}
           <div className="w-24 flex justify-end">
-            {currentStep >= 1 && currentStep < 5 && (
+            {currentStep >= 1 && currentStep < MAGIC_MOMENT_LAST_STEP && (
               <button
-                onClick={() => {
-                  if (currentStep === 2) {
-                    // After "Enchant", the escalation steps are optional
-                    nextStep();
-                  } else {
-                    nextStep();
-                  }
-                }}
+                onClick={nextStep}
                 className="flex items-center gap-1 rounded-lg bg-blue-500/20 px-4 py-1.5 text-sm font-medium text-blue-400 transition hover:bg-blue-500/30"
               >
                 {currentStep === 2 ? 'More' : 'Next'}
                 <ChevronRight className="h-4 w-4" />
               </button>
             )}
+            {currentStep === MAGIC_MOMENT_LAST_STEP && (
+              <button
+                onClick={handleDone}
+                className="flex items-center gap-1 rounded-lg bg-blue-500/20 px-4 py-1.5 text-sm font-medium text-blue-400 transition hover:bg-blue-500/30"
+              >
+                Done
+              </button>
+            )}
           </div>
         </div>
 
-        {/* Escalation indicator after step 2 */}
-        {currentStep === 2 && (
-          <div className="mt-4 text-center">
-            <button
-              onClick={handleBegin}
-              className="text-xs text-gray-600 transition hover:text-gray-400"
-            >
-              or press Enter to start building now
-            </button>
-          </div>
-        )}
       </div>
     </div>
   );
