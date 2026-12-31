@@ -25,12 +25,15 @@
  *
  * What is hot, and still more what burns, also warms what is near and does not touch it. Nothing gives shade.
  *
+ * Fruit rots and dries out by itself, each in its own time (rot.ts). It gets smaller as water leaves it.
+ *
  * Blown air (wind.ts) takes more heat to a side and from it than still air does. It neither feeds a fire nor
  * puts it out, for how much air a fire gets is not worked out.
  */
 import { Box3, Color, CylinderGeometry, Group, Mesh, Vector3, type MeshPhysicalMaterial, type Object3D } from 'three';
 import { dampOn, driesWith } from './damp';
 import { DEW, lidOver, type Lid } from './lid';
+import { nameOf, ownOf, rotOn, soundOf, type Rots, type Rotting } from './rot';
 import { FLAME, highOf, Puffs, STEAM } from './steam';
 import { airAt, blownOn, windsIn, type Wind } from './wind';
 import { OBB } from 'three/examples/jsm/math/OBB.js';
@@ -66,6 +69,9 @@ export interface Warmth {
   boils?: Turns & { solid: number };
   /** From how many °C it burns, the metres that go from every side in a second, and the watts a square metre then sends out. */
   burns?: Burns & { sends: number };
+  rots?: Rots & { weighs: number };
+  /** The middle of what is first cut out of it, from its own middle. */
+  cut?: number[];
 }
 interface Burns {
   at: number;
@@ -74,7 +80,7 @@ interface Burns {
 }
 
 /** As the compiler sends it, from its table of materials. */
-type Said = Partial<typeof PLAIN> & { burns?: Partial<Burns>; boils?: Partial<Turns>; melts?: Partial<Turns & typeof PLAIN> & { boils?: Partial<Turns> } };
+type Said = Partial<typeof PLAIN> & { burns?: Partial<Burns>; rots?: Rots; boils?: Partial<Turns>; melts?: Partial<Turns & typeof PLAIN> & { boils?: Partial<Turns> } };
 const isTurn = (one?: Partial<Turns>) => !!one && Number.isFinite(one.at) && Number.isFinite(one.takes) && one.takes! > 0;
 
 /** What says nothing of what it is made of takes heat as a plastic does. */
@@ -131,6 +137,10 @@ export function airOf(props: Record<string, unknown> = {}): Air {
   return { temperature: between(props.temperature, COLDEST, 5000, ROOM), clock: between(props.clock, 0, 100_000, 1), humidity: between(props.humidity, 0, 100, ORDINARY), ...(Number.isFinite(props.humidity) && { asked: true }) };
 }
 
+/** How far the skin of a ball that big is from its middle. */
+const roundOf = (volume: number) => Math.cbrt((3 * volume) / 4 / Math.PI);
+const placeOf = (said: unknown): number[] => (Array.isArray(said) && said.length === 3 && said.every(Number.isFinite) ? said : [0, 0, 0]);
+
 export function warmthOf(props: Record<string, unknown>): Warmth {
   const made = (props.madeOf ?? {}) as Said;
   const { burns } = made;
@@ -151,6 +161,7 @@ export function warmthOf(props: Record<string, unknown>): Warmth {
       },
     }),
     ...(boils && { boils: { at: boils.at, takes: boils.takes, solid } }),
+    ...(made.rots && { rots: { ...made.rots, weighs: solid }, ...(Array.isArray(props.cut) && { cut: placeOf(props.cut[0]?.position) }) }),
     ...(burns && Number.isFinite(burns.at) && burns.eats! > 0 && burns.gives! > 0 && { burns: { ...(burns as Burns), sends: RADIATES * burns.eats! * solid * burns.gives! } }),
   };
 }
@@ -214,6 +225,8 @@ interface Warm extends Warmth {
   /** How clear the scene has it, where it is fainter because it got thin. */
   clear?: Pick<MeshPhysicalMaterial, 'opacity' | 'transparent'>;
   charred?: Color;
+  /** Of what rots: how far that has gone. */
+  rot?: Rotting;
   /** How much room all of it takes, where an animation can change its size: that makes it no more and no less. */
   whole: number;
   /** Where and how big the scene has it, where it was put here, and what has melted off it. */
@@ -364,7 +377,12 @@ export class Heat {
     this.winds = windsIn(root);
     const gusts = this.winds.length ? all.flatMap((to) => blownOn(this.winds, to, all).map((gust) => ({ ...gust, to }))) : [];
     for (let i = 0; i < steps; i++) {
-      for (const one of all) one.dried = 0;
+      for (const one of all) {
+        one.dried = 0;
+        if (!one.rot) continue;
+        rotOn(one.rot, one.rots!, time / steps, one.now, air, 3 / (roundOf(one.whole) * one.rots!.weighs));
+        one.left = 1 - (one.rot.dried * one.rots!.weighs) / 1000;
+      }
       const before = lidded.map(({ water }) => water.left);
       this.pass(all, touch, shines, time / steps, air);
       for (const { to, wind, share, speed, kept } of gusts) {
@@ -492,6 +510,12 @@ export class Heat {
     return this.things.get(mesh as Mesh)?.left;
   }
 
+  /** How much of it is not rotten, 1 to 0. */
+  sound(mesh: Object3D): number | undefined {
+    const one = this.things.get(mesh as Mesh);
+    return one && (one.rot ? soundOf(roundOf(one.whole), one.rot.spot) : 1);
+  }
+
   /** Everything looks as the scene has it. */
   stop(): void {
     for (const one of this.things.values()) this.letGo(one);
@@ -605,6 +629,7 @@ export class Heat {
   private letGo(one: Warm): void {
     this.dim(one);
     this.clean(one);
+    one.rot = undefined;
     if (one.clear) {
       Object.assign(one.mesh.material, one.clear, { needsUpdate: true });
       delete (one.mesh.material as MeshPhysicalMaterial).userData.glows;
@@ -639,17 +664,24 @@ export class Heat {
     return all.filter(({ left, pool, side }) => (left ? side : pool));
   }
 
+  /** Fresh, with what this one has of its own. The second of a name is another than the first. */
+  private whole(mesh: Mesh, { rots, cut }: Warmth): Warm['rot'] {
+    const name = nameOf(mesh);
+    const nth = [...this.things.keys()].filter((other) => other !== mesh && nameOf(other) === name).length;
+    return { ...ownOf(nth ? `${name} ${nth + 1}` : name, rots!), waited: cut ? 1 : 0, spot: 0, dried: 0 };
+  }
+
   /** As it was, or anew when the scene changed what it is. */
   private take(mesh: Mesh, warmth: Warmth, air: Air): Warm {
     const { rest } = mesh.userData; // an animation can move it from there
-    const said = Object.values({ ...warmth, melts: warmth.melts?.at, boils: warmth.boils?.at, burns: warmth.burns?.at, rest: JSON.stringify(rest) }).join();
+    const said = Object.values({ ...warmth, melts: warmth.melts?.at, boils: warmth.boils?.at, burns: warmth.burns?.at, rots: !!warmth.rots, rest: JSON.stringify(rest) }).join();
     let one = this.things.get(mesh);
     // The scene says something else of it, or has it elsewhere: it is whole again.
     if (one?.put && (one.said !== said || !one.put.position.equals(mesh.position) || !one.put.scale.equals(mesh.scale))) {
       this.letGo(one);
       one = { ...one, left: 1, drawn: 1, was: undefined, put: undefined, pool: undefined, clear: undefined, size: '' };
     }
-    if (one && one.said !== said) this.clean(one);
+    if (one && one.said !== said) (this.clean(one), (one.rot = undefined));
     const shape = one?.left === 0 && one.pool ? one.pool : mesh;
     const { geometry, matrixWorld } = shape;
     if (!geometry.boundingBox) geometry.computeBoundingBox();
@@ -672,7 +704,8 @@ export class Heat {
       const turn = turnOf(warmth);
       const before = one?.said === said && one.left < 1 ? one : { left: 1, drawn: 1, melting: room * (turn?.solid ?? 0) * (turn?.takes ?? 0) };
       const radius = geometry.type === 'SphereGeometry' ? turned.halfSize.toArray() : [0, 1];
-      one = { ...one, ...warmth, left: before.left, drawn: before.drawn, melting: before.melting, wet: 1, boiling, steams: false, hottest: one?.said === said ? one.hottest : COLDEST, whole, mesh, said, size, now, skin, takes: takes - skins, side, top, dried: 0, shut: 0, box, turned, ball: Math.max(...radius) - Math.min(...radius) < 1e-3 ? radius[0] : 0 };
+      const rot = warmth.rots && (one?.rot ?? this.whole(mesh, warmth));
+      one = { ...one, ...warmth, rot, left: before.left, drawn: before.drawn, melting: before.melting, wet: 1, boiling, steams: false, hottest: one?.said === said ? one.hottest : COLDEST, whole, mesh, said, size, now, skin, takes: takes - skins, side, top, dried: 0, shut: 0, box, turned, ball: Math.max(...radius) - Math.min(...radius) < 1e-3 ? radius[0] : 0 };
       this.things.set(mesh, one);
       this.warm(one, 0); // said to be warmer than it can be, it has begun to melt
     }
