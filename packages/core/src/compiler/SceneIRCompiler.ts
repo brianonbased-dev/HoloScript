@@ -1778,6 +1778,7 @@ export const MATERIAL_PRESETS: Record<string, Record<string, unknown>> = {
     transparent: true,
     opacity: 0.88,
   },
+  apple: { roughness: 0.35, metalness: 0.0, clearcoat: 0.3, clearcoatRoughness: 0.35 },
   foam: { roughness: 0.95, metalness: 0.0, color: '#f0f0f0' },
   composite: { roughness: 0.5, metalness: 0.25, color: '#333338' },
   carbon_fiber: {
@@ -3625,8 +3626,8 @@ export class SceneIRCompiler {
           const currentMaterialProps = (props.materialProps || {}) as Record<string, unknown>;
           // What it is made of, for whoever draws it to work out its weight, bounce, grip and warmth.
           const { material, defaulted } = resolveMaterial((value as { preset?: unknown } | null)?.preset ?? value);
-          const { name, density, restitution, friction, youngsModulus, conductivity, specificHeat, melts, boils, burns } = material;
-          if (!defaulted) props.madeOf = { name, density, restitution, friction, youngsModulus, conductivity, specificHeat, ...(melts && { melts }), ...(boils && { boils }), ...(burns && { burns }) };
+          const { name, density, restitution, friction, youngsModulus, conductivity, specificHeat, melts, boils, burns, rots } = material;
+          if (!defaulted) props.madeOf = { name, density, restitution, friction, youngsModulus, conductivity, specificHeat, ...(melts && { melts }), ...(boils && { boils }), ...(burns && { burns }), ...(rots && { rots }) };
           const own = typeof value === 'string' ? this._sceneMaterials.get(value) : undefined;
           if (own) {
             props.materialProps = { ...own, ...currentMaterialProps };

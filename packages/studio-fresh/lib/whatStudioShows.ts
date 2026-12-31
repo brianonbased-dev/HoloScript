@@ -39,7 +39,7 @@ const SCENE_SHADOWS = new Set(['true', 'false', 'pcf', 'pcf_soft', 'soft']);
  */
 export const MATERIALS = [
   'metal', 'chrome', 'gold', 'copper', 'glass', 'plastic', 'fabric', 'leather', 'stone', 'marble', 'cotton',
-  'steel', 'wood', 'rubber', 'ice', 'clay', 'foam', 'water',
+  'steel', 'wood', 'rubber', 'ice', 'clay', 'foam', 'water', 'apple',
 ];
 /** Words in a sky's name the renderer has a sky for (r3f-renderer skies.ts). A colour works too. */
 export const SKIES = [
