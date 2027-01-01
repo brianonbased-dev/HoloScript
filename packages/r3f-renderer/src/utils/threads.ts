@@ -6,6 +6,7 @@
 import { Mesh, MeshStandardMaterial, Vector3, type Group, type IUniform } from 'three';
 import type { OBB } from 'three/examples/jsm/math/OBB.js';
 import { WALLS } from './damp';
+import { FLESH } from './seeds';
 import { drawnFrom, nameOf, spreadAt, type Rots, type Rotting } from './rot';
 
 /** What they can be on. */
@@ -41,9 +42,10 @@ export const creepsAt = (degrees: number) => (CREEPS * spreadAt(degrees, WARMTH)
 const carries = ({ boils, melts, rots, now }: Ground) => !boils && !melts?.boils && !rots?.water && now < DIES;
 const isDamp = ({ water, damp, drinks }: Ground, humidity: number) => water * (drinks?.most ?? 0) > WALLS || humidity + (1 - humidity) * (water && damp) >= DAMP;
 
-const PLACE = /* glsl */ `varying vec3 vThread; uniform vec3 threadWide;`;
+const PLACE = /* glsl */ `${FLESH}
+varying float vThreadCut; varying vec3 vThread; uniform vec3 threadWide;`;
 const PATTERN = /* glsl */ `
-varying vec3 vThread; uniform vec3 threadFrom; uniform float threadFar; uniform float threadOwn;
+varying vec3 vThread; varying float vThreadCut; uniform vec3 threadFrom; uniform float threadFar; uniform float threadOwn;
 // The eight corners round it of its cell, worked out four at a time.
 float threadNoise(vec3 p) {
   p += threadOwn;
@@ -73,7 +75,7 @@ const COLOUR = /* glsl */ `
 {
   vec3 off = vThread - threadFrom, side = normalize(cross(dFdx(vThread), dFdy(vThread)));
   float far = length(off);
-  if (far > threadFar) discard; // most of a floor has none
+  if (far > threadFar || vThreadCut > 0.5) discard; // most of a floor has none
   off -= side * dot(off, side);
   // The edge goes on in fans, and no fan is further than they are. Few centimetres deep, or bits of it would lie apart.
   float in_ = threadFar - min(0.3 * threadFar, 0.035) * (1.0 - smoothstep(0.25, 0.75, 0.7 * threadNoise(vThread * 22.0) + 0.3 * threadNoise(vThread * 90.0))) - far;
@@ -94,7 +96,7 @@ export function threadLook(told: Record<string, IUniform>): MeshStandardMaterial
   const look = new MeshStandardMaterial({ color: '#efece2', roughness: 0.95, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   look.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, told);
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${PLACE}`).replace('#include <begin_vertex>', '#include <begin_vertex>\nvThread = position * threadWide;');
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${PLACE}`).replace('#include <begin_vertex>', '#include <begin_vertex>\nvThread = position * threadWide; vThreadCut = flesh;');
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${PATTERN}`).replace('#include <color_fragment>', COLOUR);
   };
   look.customProgramCacheKey = () => 'threads';

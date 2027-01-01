@@ -1,6 +1,6 @@
 /**
  * The deathwatch beetle (docs/proposals/wet.md). Its grubs live for years in wood that a fungus has softened, and are not
- * seen there. What is seen is where the beetles come out: round holes, a little heap of dust under each, and for some
+ * seen there but where it was cut (tunnels.ts). What is seen is where the beetles come out: round holes, a little heap of dust under each, and for some
  * weeks the beetle.
  */
 import { BoxGeometry, CircleGeometry, ConeGeometry, InstancedMesh, Matrix4, MeshStandardMaterial, Quaternion, SphereGeometry, Triangle, Vector3, type BufferGeometry, type Group, type Mesh } from 'three';
@@ -8,6 +8,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { heldAt } from './damp';
 import { drawnFrom, nameOf } from './rot';
 import type { Ground } from './threads';
+import { Tunnels, sidesOf, tunnelTo, wallsOf, type Tunnel } from './tunnels';
 
 const YEAR = 365 * 86_400;
 /** How long a grub eats at 20 °C: a middle one, and how many times more or less two in three stay within. One to 13 years were seen. */
@@ -31,11 +32,16 @@ interface Hole {
   way: number;
   /** When its beetle comes out, in seconds of a grub's life at 20 °C. */
   after: number;
+  /** What its grub ate, where the thing was cut so that this can be seen. */
+  tunnel?: Tunnel;
 }
 interface Nest {
   grown: number;
   holes: Hole[];
   out: Hole[];
+  /** Those that died, and how far they had got. */
+  dead: { hole: Hole; done: number }[];
+  inside?: Tunnels;
   drawn?: { holes: InstancedMesh; dust: InstancedMesh; beetles: InstancedMesh };
 }
 
@@ -56,13 +62,15 @@ function holesIn(mesh: Mesh, all: readonly Ground[], name: string): Hole[] {
   const draw = drawnFrom(`${name}/beetles`);
   const at = geometry.getAttribute('position');
   const corner = (i: number) => geometry.index?.getX(i) ?? i;
+  const flesh = geometry.getAttribute('flesh');
   const sides: { own: Triangle; upTo: number; out: Vector3 }[] = [];
   let area = 0;
   for (let i = 0; i < (geometry.index?.count ?? at.count); i += 3) {
     const own = new Triangle().setFromAttributeAndIndices(at, corner(i), corner(i + 1), corner(i + 2));
     const world = new Triangle(...([own.a, own.b, own.c].map((one) => one.clone().applyMatrix4(matrixWorld)) as [Vector3, Vector3, Vector3]));
     const out = world.getNormal(new Vector3());
-    if (world.getArea() > 0 && out.y > -0.5) sides.push({ own, out, upTo: (area += world.getArea()) });
+    // A cut is there to look in by, and was made when all this had been.
+    if (world.getArea() > 0 && out.y > -0.5 && !((flesh?.getX(corner(i)) ?? 0) > 0.5)) sides.push({ own, out, upTo: (area += world.getArea()) });
   }
   return Array.from({ length: sides.length && Math.min(MOST, Math.round(area * HOLES)) }, () => {
     const [where, a, b, way, one, two] = [draw() * area, Math.sqrt(draw()), draw(), draw() * 2 * Math.PI, draw(), draw()];
@@ -96,10 +104,13 @@ export class Beetles {
     for (const one of all) {
       const { mesh, rot, now } = one;
       let nest = this.nests.get(mesh);
-      if (!nest && rot?.eaten && rot.eaten >= SOFT) this.nests.set(mesh, (nest = { grown: 0, holes: holesIn(mesh, all, nameOf(mesh)), out: [] }));
+      if (!nest && rot?.eaten && rot.eaten >= SOFT) this.nests.set(mesh, (nest = { grown: 0, holes: holesIn(mesh, all, nameOf(mesh)), out: [], dead: [] })), this.open(mesh, nest, group);
       if (!nest) continue;
       // All that are in it die of heat. The holes stay.
-      if (now >= DIES) nest.holes = [];
+      if (now >= DIES) {
+        nest.dead.push(...nest.holes.map((hole) => ({ hole, done: Math.min(1, nest!.grown / hole.after) })));
+        nest.holes = [];
+      }
       if (one.water * (one.drinks?.most ?? 0) + heldAt(humidity) >= LIVES) nest.grown += growsAt(now) * time;
       const ready = nest.holes.filter(({ after, at }) => after <= nest.grown && (!rot?.reached || this.apart(mesh, at, rot.reached.from) <= rot.reached.far));
       if (ready.length) {
@@ -108,7 +119,26 @@ export class Beetles {
         nest.out.push(...ready.map((hole) => ({ ...hole, after: Math.max(hole.after, nest.grown - growsAt(now) * time) })));
       }
       if (nest.out.length) this.draw(mesh, nest, all, group);
+      if (!nest.inside) continue;
+      const eaten = [...nest.out.map((hole) => ({ hole, done: 1, lives: false })), ...nest.dead.map((one) => ({ ...one, lives: false })), ...nest.holes.map((hole) => ({ hole, done: Math.min(1, nest!.grown / hole.after), lives: true }))];
+      // Only as far as the fungus has come.
+      const wide = mesh.getWorldScale(new Vector3());
+      const there = rot?.reached && ((place: Vector3) => this.apart(mesh, place.clone().divide(wide), rot.reached!.from) <= rot.reached!.far);
+      nest.inside.draw(mesh, eaten.map(({ hole, ...one }) => ({ ...one, tunnel: hole.tunnel! })), there || undefined);
     }
+  }
+
+  /** Where it was cut, each grub gets the tunnel that it will eat. */
+  private open(mesh: Mesh, nest: Nest, group: Group): void {
+    const wide = mesh.getWorldScale(new Vector3());
+    const cuts = sidesOf(mesh, wide, true);
+    if (!cuts.length || !nest.holes.length) return;
+    const walls = wallsOf(sidesOf(mesh, wide, false));
+    nest.holes.forEach((hole, i) => {
+      const at = hole.at.clone().multiply(wide);
+      hole.tunnel = tunnelTo(at, hole.tip.clone().multiply(wide).sub(at).normalize(), walls, cuts, wide, drawnFrom(`${nameOf(mesh)}/tunnel ${i}`));
+    });
+    nest.inside = new Tunnels(cuts, wide, nest.holes.length, group);
   }
 
   /** They go round slowly on the side they came out of, by the time of who looks on. */
@@ -162,6 +192,7 @@ export class Beetles {
   }
 
   private off(mesh: Mesh): void {
+    this.nests.get(mesh)!.inside?.off();
     for (const one of Object.values(this.nests.get(mesh)!.drawn ?? {})) {
       one.removeFromParent();
       one.geometry.dispose();

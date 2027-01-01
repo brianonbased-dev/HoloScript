@@ -392,7 +392,8 @@ float rotBehind() { return (rotSpot - rotOff()) / rotAcross; }
 float rotFurOf() {
   if (rotMould < 0.5) return 0.0;
   // On wood and paper small specks all over it, in patches, and more of them the longer it has been there.
-  if (rotMould > 5.5) return 0.85 * (1.0 - 0.75 * smoothstep(0.1, 0.6, rotGone())) * smoothstep(0.0, 0.14, 0.45 * rotNoise(vRotAt * 190.0) + 0.3 * rotNoise(vRotAt * 75.0) + 0.25 * rotNoise(vRotAt * 480.0)
+  // Not where it was cut: that was inside.
+  if (rotMould > 5.5) return vFlesh > 0.5 ? 0.0 : 0.85 * (1.0 - 0.75 * smoothstep(0.1, 0.6, rotGone())) * smoothstep(0.0, 0.14, 0.45 * rotNoise(vRotAt * 190.0) + 0.3 * rotNoise(vRotAt * 75.0) + 0.25 * rotNoise(vRotAt * 480.0)
     + 0.45 * rotNoise(vRotAt * 17.0) - 1.12 + 0.6 * min(1.0, rotSpot / 0.03));
   if (rotMould > 4.5) return smoothstep(0.0, 0.03, rotBehind() + 0.02 * rotNoise(vRotAt / rotAcross * 60.0));
   // On an orange it leaves nothing bare.
