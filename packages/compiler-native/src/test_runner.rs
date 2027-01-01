@@ -123,6 +123,21 @@ pub fn run_tests(
     )
 }
 
+/// A folder no other run uses. The clock alone is not enough: two runs started together in one
+/// process can read the same time, then overwrite and delete each other's programs.
+fn unique_artifact_root() -> PathBuf {
+    static RUNS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    std::env::temp_dir().join(format!(
+        "holotest-{}-{}-{}",
+        std::process::id(),
+        RUNS.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos()
+    ))
+}
+
 pub fn run_tests_with_options(
     root: &Path,
     filter: Option<&str>,
@@ -131,14 +146,7 @@ pub fn run_tests_with_options(
 ) -> io::Result<HoloTestReport> {
     let root = fs::canonicalize(root)?;
     let tests = discover_tests(&root, filter)?;
-    let artifact_root = std::env::temp_dir().join(format!(
-        "holotest-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_nanos()
-    ));
+    let artifact_root = unique_artifact_root();
     fs::create_dir_all(&artifact_root)?;
 
     let mut cases = Vec::with_capacity(tests.len());
@@ -383,6 +391,27 @@ mod tests {
             1
         );
         fs::remove_dir_all(root).expect("remove test root");
+    }
+
+    #[test]
+    fn runs_started_at_the_same_moment_do_not_share_a_folder() {
+        for _ in 0..200 {
+            let gate = std::sync::Barrier::new(8);
+            let roots = std::thread::scope(|scope| {
+                let runs = (0..8)
+                    .map(|_| {
+                        scope.spawn(|| {
+                            gate.wait();
+                            unique_artifact_root()
+                        })
+                    })
+                    .collect::<Vec<_>>();
+                runs.into_iter()
+                    .map(|run| run.join().expect("name a run folder"))
+                    .collect::<std::collections::HashSet<_>>()
+            });
+            assert_eq!(roots.len(), 8, "two runs were given the same folder");
+        }
     }
 
     #[test]
