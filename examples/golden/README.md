@@ -145,15 +145,45 @@ While the ball is colder than the dew point the air leaves dew on it, and that w
 The dew itself is not kept: it does not wet the ball and does not dry from it. What `humidity` does to what is wet stands
 under `drying.holo`, and to mould under `mould.holo`.
 
-**Each of the 56 answers in these four was changed, one at a time, and each turned its own test red.**
+**Each of the 56 answers in these four (`repeat`, `cut`, `temperature`, `humidity`) was changed, one at a time, and each turned its own test red.**
+
+## `fruit.holo`: apples and strawberries left alone at 20 °C
+
+No two are alike, so the paper answers for the middle one of its kind, and the run takes the middle one of 396. Chance
+alone puts that off by some 2 to 6%. How many times as much or as long is asked of one and the same fruit, and is exact.
+
+Water goes through the skin at `skin x pascals between the juice and the air`, and a ball has `3/(radius x density)` of skin
+to the kilogram. Browning and the glue halve again and again. An apple's gas grows from 0.05 to 1 millionth in the days it
+waits, then to 200, and its glue goes 30 times as slowly without it. 0.45 of that stays.
+
+| | | Paper | Run | May be off by |
+|---|---|---|---|---|
+| F1 | an apple of 8 cm in air of 50%: lost in ten days | 2.246% of its weight | 2.218% | 5% |
+| F2 | a strawberry of 3 cm: lost in a day | 4.146% | 4.250% | 5% |
+| F3 | the apple in air of 80% loses | 0.3846 times as much | 0.3843 | 2% |
+| F4 | one twice as wide | 0.5034 times as much | 0.5031 | 2% |
+| F5 | at 5 °C | 0.2246 times as much | 0.2244 | 2% |
+| B1 | a cut apple: how brown after 2 h and after 6 h | 0.5 and 0.875 | 0.498 and 0.874 | 8%, 5% |
+| B2 | at 10 °C | twice as long | the same | 1% |
+| | at -5 °C | never | not in 5 days | |
+| S1 | a strawberry's glue after 9 and 18 days | 0.5 and 0.25 | 0.515 and 0.265 | 8%, 16% |
+| A1 | an apple's gas takes hold | after 9 days | between 8 and 10 | 1 day |
+| A2 | its glue is at 0.6, by 6001 apples drawn on paper | after 43.45 days | 0.590 after 43.5 | 4% |
+| A3 | gas 8 cm from a ripe apple, `Q/4πD x (1/0.08 - 1/0.3)` | 0.2684 millionths | 0.2647 | 2% |
+
+A3 is 1.4% under, as a drawn ball is that much smaller than a round one.
+
+**Each of the 15 answers here was changed, one at a time, and each turned its own test red.**
+
+**What is a guess or the house's own** here stands in `docs/proposals/fruit.md` and `decay.md`.
 
 ## What the scenes are compiled to
 
-The same test keeps what seventeen scenes are compiled to, in `src/__tests__/golden/`. If one changes,
+The same test keeps what eighteen scenes are compiled to, in `src/__tests__/golden/`. If one changes,
 look at what changed before you take it. `npx vitest run src/__tests__/golden.test.ts -u` takes it.
 
 ## Still without a golden example
 
-Fruit drying out, browning, softening and the ripening gas, mould that spreads, rot that eats wood, threads and beetles
-have tests of their own, but no scene file with answers worked out on paper first. No other AI family has checked the sums
-above yet. None of these checks the program against a real cube of ice, board or beam.
+Mould that spreads, a strawberry that spoils sooner in an apple's gas, bruises, rot that eats wood, threads and beetles
+have tests of their own, but no scene file with answers worked out on paper first. Another AI family, Gemini, worked out the
+slopes anew and agreed on 2027-01-01. Nobody has checked the other sums yet. None of these checks the program against real ice, wood or fruit.

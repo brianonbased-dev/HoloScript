@@ -1,0 +1,16 @@
+// Three apples, three with a slice out, and three strawberries, each a metre from the next so that none changes another.
+// One more strawberry lies 8 cm from the first apple, in its gas. A day goes by in a second.
+composition "Fruit left alone" {
+  environment { skybox: "studio" temperature: 20 humidity: 50 clock: 86400 }
+  camera "perspective" { position: [1, 1.6, 2] look_at: [1, 1, -0.5] }
+  repeat 3 {
+    move: [1, 0, 0]
+    object "Apple" { geometry: "sphere" radius: 0.04 position: [0, 1, 0] material: "apple" color: "#a5281c" }
+    object "Cut apple" {
+      geometry: "sphere" radius: 0.04 position: [0, 1, -1] material: "apple" color: "#a5281c"
+      cut { geometry: "box" scale: [0.04, 0.1, 0.1] position: [0.04, 0, 0] }
+    }
+    object "Strawberry" { geometry: "sphere" radius: 0.015 position: [0, 1, -2] material: "strawberry" color: "#b3141c" }
+  }
+  object "Beside" { geometry: "sphere" radius: 0.015 position: [0, 1, 0.08] material: "strawberry" color: "#b3141c" }
+}

@@ -17,18 +17,22 @@ type Three = [number, number, number];
 interface Node { id?: string; props: Record<string, any>; children?: Node[] }
 const all = (node: Node): Node[] => [node, ...(node.children ?? []).flatMap(all)];
 const file = (name: string) => readFileSync(fileURLToPath(new URL(`../../../../examples/${name}`, import.meta.url)), 'utf8');
+const known = new Map<string, Node>();
 function compiled(text: string): Node {
+  if (known.has(text)) return known.get(text)!;
   const { ast, errors } = parseHolo(text);
   expect(errors ?? []).toEqual([]);
-  return new SceneIRCompiler().compileComposition(ast!) as unknown as Node;
+  known.set(text, new SceneIRCompiler().compileComposition(ast!) as unknown as Node);
+  return known.get(text)!;
 }
 
-/** The scene, drawn and let go. */
-function open(text: string) {
+/** The scene, or only those things of it, drawn and let go. */
+function open(text: string, only?: string[]) {
   const root = new Scene();
   const nodes = all(compiled(text));
   for (const { id, props } of nodes) {
     if (!props.cut && !['box', 'cube', 'sphere'].includes(props.hsType)) continue;
+    if (only && !only.includes(id!)) continue;
     const ball = props.hsType === 'sphere';
     const shape = () => (props.cut ? new HoloCutGeometry(...((getGeometry(props.hsType, props.size, props) as any).props.args as [string])) : new BoxGeometry(1, 1, 1));
     const mesh = new Mesh(ball ? new SphereGeometry(...(props.args as Three)) : shape());
@@ -256,9 +260,53 @@ describe('golden: `humidity`', () => {
   });
 });
 
+describe('golden: fruit left alone', () => {
+  type Spoiling = { dried: number; glue: number; brown: number; gas: number; near: number };
+  const after = (days: number, names: string[], words: [string, string][] = [], row = '') => {
+    const { root, mesh, heat, when } = open(but('golden/fruit.holo', ...words), names.length > 1 ? names : undefined);
+    // What each has of its own is drawn from its name.
+    root.traverse(({ userData }) => void (userData.nodeId &&= row + userData.nodeId));
+    for (let i = 0; i < 8; i++) when((days * DAY) / 8, (days * DAY) / 8, () => false);
+    // Not all of it can be asked for from outside.
+    return names.map((name) => (heat as unknown as { things: Map<Mesh, { rot: Spoiling }> }).things.get(mesh(row + name))!.rot);
+  };
+  /** The middle one of 396, in four rows with names of their own, for no two are alike. */
+  const middle = (kind: string, days: number, what: keyof Spoiling) => {
+    const names = Array.from({ length: 99 }, (_, i) => `${kind} ${i + 1}`);
+    const all = ['A ', 'B ', 'C ', 'D '].flatMap((row) => after(days, names, [['repeat 3', 'repeat 99']], row).map((one) => one[what]));
+    return all.sort((a, b) => a - b)[198];
+  };
+  it('F1 the middle apple loses 2.2 % of its weight in ten days', () => within(middle('Apple', 10, 'dried'), 0.02246, 5));
+  it('F2 the middle strawberry loses 4.1 % in one day', () => within(middle('Strawberry', 1, 'dried'), 0.04146, 5));
+  it.each<[string, number, [string, string]]>([
+    ['F3 in air of 80 % the same apple loses 0.38 times as much', 0.3846, ['humidity: 50', 'humidity: 80']],
+    ['F4 one twice as wide half as much', 0.5034, ['radius: 0.04', 'radius: 0.08']],
+    ['F5 and at 5 degrees 0.22 times as much', 0.2246, ['temperature: 20', 'temperature: 5']],
+  ])('%s', (_, times, words) => within(after(10, ['Apple 1'], [words])[0].dried / after(10, ['Apple 1'])[0].dried, times, 2));
+  it('B1 a cut apple is half as brown as it gets after two hours, and seven eighths after six', () => {
+    within(middle('Cut apple', 1 / 12, 'brown'), 0.5, 8);
+    within(middle('Cut apple', 1 / 4, 'brown'), 0.875, 5);
+  });
+  it('B2 ten degrees colder it takes twice as long, and in frost it stays pale', () => {
+    const [warm, cold, frost] = [after(1 / 8, ['Cut apple 1']), after(1 / 4, ['Cut apple 1'], [['temperature: 20', 'temperature: 10']]), after(5, ['Cut apple 1'], [['temperature: 20', 'temperature: -5']])];
+    within(cold[0].brown, warm[0].brown, 1);
+    expect(frost[0].brown).toBe(0);
+  });
+  it('S1 half the glue of the middle strawberry is cut after nine days, and three quarters after eighteen', () => {
+    within(middle('Strawberry', 9, 'glue'), 0.5, 8);
+    within(middle('Strawberry', 18, 'glue'), 0.25, 16);
+  });
+  it('A1 the gas of the middle apple takes hold after nine days', () => {
+    expect(middle('Apple', 8, 'gas')).toBeLessThan(1);
+    expect(middle('Apple', 10, 'gas')).toBeGreaterThan(1);
+  });
+  it('A2 and its glue is at 0.6 after 43 days', () => within(middle('Apple', 43.5, 'glue'), 0.6, 4));
+  it('A3 beside a ripe apple there is 0.27 millionths of it', () => within(after(120, ['Beside'])[0].near, 0.2684, 2));
+});
+
 /** What the language makes of our fruit and wood. Any change to these is to be looked at before it is taken. */
 describe('golden: what the scenes are compiled to', () => {
-  it.each(['golden/repeat', 'golden/cut', 'golden/temperature', 'golden/humidity', 'golden/slopes', 'golden/melting', 'golden/drying', 'golden/mould', 'fruit/bowl', 'fruit/together', 'fruit/orange', 'fruit/strawberry', 'damp/after-the-flood', 'damp/cellar', 'damp/creeping', 'damp/deathwatch', 'damp/forgotten'])('%s', async (name) => {
+  it.each(['golden/fruit', 'golden/repeat', 'golden/cut', 'golden/temperature', 'golden/humidity', 'golden/slopes', 'golden/melting', 'golden/drying', 'golden/mould', 'fruit/bowl', 'fruit/together', 'fruit/orange', 'fruit/strawberry', 'damp/after-the-flood', 'damp/cellar', 'damp/creeping', 'damp/deathwatch', 'damp/forgotten'])('%s', async (name) => {
     await expect(JSON.stringify(compiled(file(`${name}.holo`)), null, 1) + '\n').toMatchFileSnapshot(`./golden/${name.replace('/', '-')}.json`);
   });
 });
