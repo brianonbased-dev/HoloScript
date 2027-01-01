@@ -17,3 +17,6 @@ run('tsup');
 run('tsc -p tsconfig.dts.json', {
   label: 'tsc dts emit',
 });
+// tsc keeps the extensionless relative specifiers from src/, which break consumers
+// using moduleResolution node16/nodenext. Add explicit .js / /index.js extensions.
+run('node scripts/fix-dts-extensions.mjs dist');
