@@ -238,8 +238,8 @@ function tokensOf(code: string): Token[] {
 /** The AI's own notes of what it left out: `// can't show: rain, music` (asked for in studioGuide). */
 const LEFT_OUT = /^\s*can(?:'|’)?(?:no)?t show\s*:\s*(.+)$/i;
 
-/** What a scene's text asks for that the window will not show. Empty when it shows all of it. `goes` when parts of it make each other go. */
-export function notShown(code: string, goes = false): string[] {
+/** What a scene's text asks for that the window will not show. Empty when it shows all of it. `goes` when parts of it make each other go, `watched` when what must stay true in it is watched. */
+export function notShown(code: string, goes = false, watched = false): string[] {
   const found = new Set<string>();
   const all = tokensOf(code);
   for (const { kind, text } of all) {
@@ -484,6 +484,13 @@ export function notShown(code: string, goes = false): string[] {
       else if (place === 'root' && ((kind === 'controls' && !header.length) || (kind === 'way' && header[0]?.kind === 'text'))) {
         at--;
         bracket();
+      } else if (watched && place === 'root' && kind === 'on_wrong') {
+        at--;
+        bracket();
+      } else if (watched && place === 'root' && kind === 'sim_contract' && !header.length) {
+        at--;
+        // Only what must stay true is watched, not what comes before or after.
+        for (const { kind: is, text } of bracket()) if (is === 'word' && (text === 'precondition' || text === 'receipt')) missing(text, 'the word');
       } else if (kind === 'portal' && place === 'root') inside('portal');
       else if (kind === 'camera' && place === 'root' && (!header[0] || header[0].text === 'perspective')) inside('camera');
       else if (kind === 'cut' && place === 'object') inside('cut');

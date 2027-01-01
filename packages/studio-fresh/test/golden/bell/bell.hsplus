@@ -1,0 +1,8 @@
+// bell.hsplus: how the bell behaves. What is right is decided in bell.hs.
+@import { struck_right } from "./bell.hs"
+composition "Counting" {
+  state { beats: 0  left: 100000  going: true  blows: 0  pull: 100000  caught: true  alarms: 0  said: "" }
+  logic {
+    action noticed(failed) { state.alarms = state.alarms + 1  state.said = failed }
+  }
+}
