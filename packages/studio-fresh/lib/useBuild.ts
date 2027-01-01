@@ -31,6 +31,10 @@
  * which change nothing until the visitor says yes. Every change keeps the scene from before it, so
  * there is a way back. The lists and buttons for that are in useHelpers.ts.
  *
+ * A message is said once, beside what was pressed. What Open has to say is beside Open, far down the
+ * page from the line everything else speaks in, and is scrolled to when it would be out of sight. An
+ * answer never moves the page of a visitor who has gone to look at something else meanwhile.
+ *
  * What the screen shows is reported apart from the status, because the screen's show/hide
  * rule matches one value: `view` is "scene" while there is a scene to show, and `signin`
  * is "yes" when the sign-in link should show, and `home` when the way back to the starter should.
@@ -161,9 +165,21 @@ export function homeOf(status: BuildStatus, view: string): string {
   return view || status === 'building' ? '' : 'yes';
 }
 
+/** Whether the line under Open is in the window: the visitor is still where they pressed it. */
+function besideOpen(): boolean {
+  const line = document.querySelector('[data-open-said]')?.getBoundingClientRect();
+  return !!line && line.bottom >= 0 && line.top <= innerHeight;
+}
+
+/** What a visitor does to move the page themselves. */
+const MOVING = ['wheel', 'touchmove', 'keydown', 'pointerdown'];
+
 export function useBuild() {
   const [status, setStatus] = useState<BuildStatus>('idle');
-  const [message, setMessage] = useState(MSG_STARTER);
+  // What is said, whether it is said beside the Open button or in the page's own line, and whether
+  // the page is scrolled to it.
+  const [said, setSaid] = useState({ text: MSG_STARTER, byOpen: false, show: false });
+  const setMessage = useCallback((text: string) => setSaid({ text, byOpen: false, show: false }), []);
   const [code, setCode] = useState(STARTER_CODE);
   const [scene, setScene] = useState<unknown>(STARTER_SCENE);
   // Whether what is on screen was saved ("yes"), could not be ("no"), or is Studio's own ("").
@@ -409,15 +425,16 @@ export function useBuild() {
   /** Opens a scene the visitor, or their own AI agent, already wrote. */
   const openScene = useCallback(
     async (pasted: string) => {
+      const sayByOpen = (text: string, show = true) => setSaid({ text, byOpen: true, show });
       const text = typeof pasted === 'string' ? pasted.trim() : '';
       if (!text) {
-        setMessage(MSG_OPEN_EMPTY);
+        sayByOpen(MSG_OPEN_EMPTY);
         return;
       }
       const had = { code, scene };
       const ticket = ++latest.current;
       setStatus('building');
-      setMessage(MSG_OPENING);
+      sayByOpen(MSG_OPENING);
       try {
         const res = await fetch('/api/build', {
           method: 'POST',
@@ -427,15 +444,32 @@ export function useBuild() {
         const body = (await res.json().catch(() => ({}))) as { code?: unknown; scene?: unknown; missing?: unknown; message?: unknown };
         if (ticket !== latest.current) return;
         const outcome = openOutcomeOf(res.ok, res.status, body, had.code, had.scene);
+        const there = besideOpen();
         if (outcome.scene === had.scene) show(outcome);
         else showMade(outcome, { who: 'You', what: 'Opened a scene' });
+        sayByOpen(outcome.message, there);
       } catch {
         if (ticket !== latest.current) return;
         show({ ...openOutcomeOf(false, 0, { message: MSG_OPEN_OFFLINE }, had.code, had.scene) });
+        sayByOpen(MSG_OPEN_OFFLINE, besideOpen());
       }
     },
     [code, scene, show, showMade]
   );
+  useEffect(() => {
+    if (!said.show) return undefined;
+    const look = () => document.querySelector('[data-open-said]')?.scrollIntoView({ block: 'nearest' });
+    look();
+    // An opened scene is added to the list of what happened, above, a moment later. Whoever moves the
+    // page themselves before then is left where they go.
+    const settled = setTimeout(look, 300);
+    const leave = () => clearTimeout(settled);
+    for (const how of MOVING) addEventListener(how, leave, { passive: true });
+    return () => {
+      leave();
+      for (const how of MOVING) removeEventListener(how, leave);
+    };
+  }, [said]);
 
   const view = viewOf(code, scene);
   const signin = status === 'signin' ? 'yes' : '';
@@ -449,8 +483,10 @@ export function useBuild() {
   const canStartOver = saved || helpers.anything;
   const walking = useWalk(single, arrived);
   const controls = useMemo(() => controlChoices(scene), [scene]);
+  const message = said.byOpen ? '' : said.text;
+  const openSaid = said.byOpen ? said.text : '';
   return {
-    status, message, code, scene, view, signin, home, build, change, openScene, openStarter, openBeach, visit: arrived, ...walking, controls, setControl,
+    status, message, openSaid, code, scene, view, signin, home, build, change, openScene, openStarter, openBeach, visit: arrived, ...walking, controls, setControl,
     offers: { any: offers.length ? 'yes' : '', all: offers }, pick, tapped,
     single, canStartOver, helpers: helpers.shown, addHelper: helpers.add, removeHelper: helpers.remove, showCard: helpers.showCard,
     startIdea: helpers.startIdea, dropIdea: helpers.dropIdea, leaveIdea: helpers.leave, lookAt: helpers.look, stopLooking: helpers.stopLooking,
