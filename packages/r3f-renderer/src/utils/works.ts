@@ -63,7 +63,7 @@ export class Works {
   /** For each hammer: how much of a blow has passed, and how long until its bell may be heard again. */
   private readonly hammers = new Map<number, { part: number; quiet: number }>();
   /** `ring` is told how wide the bell is, once for each fall that can be heard. */
-  constructor(private readonly gravity = 9.80665, private readonly ring: (across: number) => void = () => {}) {}
+  constructor(readonly gravity = 9.80665, private readonly ring: (across: number) => void = () => {}) {}
 
   /** Runs one hammer's train on by `time` seconds, and says how it then is. `lifts` is when a pin comes to its latch. */
   private strike(works: SceneWork, was: SceneStateValues, time: number, lifts: number[]): SceneStateValues {

@@ -24,6 +24,7 @@ import {
 } from '@holoscript/core/compiler/scene-render-helpers';
 import { act, Watch } from '../utils/behavior';
 import { Bell } from '../utils/bell';
+import { rehearser } from '../utils/rehearse';
 import { Works } from '../utils/works';
 
 export interface PointerListener {
@@ -44,10 +45,18 @@ const thingAt = (node: R3FNode, key: string) => key.split('.').reduce<R3FNode>((
 function useSceneState(node: R3FNode): { drawn: SceneStates; now: SceneStates; bell: Bell; does(key: string, name: string): void } {
   const life = useMemo(() => {
     const bell = new Bell();
-    const watch = node.behavior?.watch ? new Watch(node.behavior) : undefined;
-    return { node, now: {} as SceneStates, last: Promise.resolve(), bell, works: new Works(undefined, (across) => bell.ring(across)), watch, seen: undefined as SceneStateValues | undefined };
+    const open = { closed: false };
+    const rehearse = node.behavior?.copies && rehearser(node.behavior, () => open.closed);
+    const watch = node.behavior?.watch?.does ? new Watch(node.behavior, rehearse) : undefined;
+    return { node, open, rehearse, now: {} as SceneStates, last: Promise.resolve(), bell, works: new Works(undefined, (across) => bell.ring(across)), watch, seen: undefined as SceneStateValues | undefined };
   }, [node]);
-  useEffect(() => () => life.bell.close(), [life]);
+  useEffect(() => {
+    life.open.closed = false;
+    return () => {
+      life.open.closed = true;
+      life.bell.close();
+    };
+  }, [life]);
   const drawnIn = useThree((state) => state.scene);
   const [seen, setSeen] = useState({ life, drawn: life.now });
   const drawn = seen.life === life ? seen.drawn : life.now;
@@ -77,7 +86,7 @@ function useSceneState(node: R3FNode): { drawn: SceneStates; now: SceneStates; b
       const keeper = stateKeeper(node, key);
       // One at a time, so that two quick clicks are two actions.
       life.last = life.last
-        .then(() => act(node.behavior!, life.now[keeper] ?? firstState(node, keeper), name))
+        .then(() => act(node.behavior!, () => life.now[keeper] ?? firstState(node, keeper), name, {}, life.rehearse))
         .then(
           (after) => void (life.now = { ...life.now, [keeper]: after }),
           (stopped) => console.error(`"${name}" stopped, so nothing changed.`, stopped)

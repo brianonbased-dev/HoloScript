@@ -21,12 +21,18 @@ export interface SceneBehavior {
   rules: Record<string, { file: number; at: number; takes: number }>;
   /** What must stay so, and the action done when one of these stops being so. */
   watch?: SceneWatch;
+  /** The copies of the scene that its actions can `rehearse`, by the change made in each (`rehearsed`). */
+  copies?: Record<string, SceneCopy>;
 }
+/** A changed scene, cut down to what moves in it and what it does; or why it cannot be run. */
+export type SceneCopy = { scene: SceneIRNode } | { why: string };
+/** What the copy with one number changed is kept under. */
+export const rehearsed = (part: string, property: string, value: number): string => JSON.stringify([part, property, value]);
 export interface SceneWatch {
   /** Each `invariant`, by its name. Its action puts yes or no in the word `holds` of the state it is given. */
   must: { name: string; ask: HoloAction }[];
-  /** The action `on_wrong` does, and what it calls the name it is told, when it is told one. */
-  does: string;
+  /** The action `on_wrong` does, if the scene has one, and what it calls the name it is told, when it is told one. */
+  does?: string;
   told?: string;
 }
 /** The state now, by the place in the tree of the thing that keeps it ('' is the scene). */
