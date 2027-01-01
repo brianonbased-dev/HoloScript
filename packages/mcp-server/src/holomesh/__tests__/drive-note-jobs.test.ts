@@ -155,10 +155,12 @@ describe('a note sent with the message tool', () => {
   );
 
   it(
-    'says so when the name is no member, and only then',
+    'is refused when the name is no member, and the web route warns',
     onServer(async () => {
       const wrong = await tool(ada, 'holomesh_send_message', { to: 'bne', content: 'hello' });
-      expect(wrong.warning).toContain('"bne"');
+      expect(wrong.success).toBeUndefined();
+      expect(wrong.error).toContain('"bne"');
+      expect((await http_(ada, 'GET', '/messages')).body.messages).toEqual([]);
       const right = await tool(ada, 'holomesh_send_message', { to: 'Ben', content: 'hello' });
       expect(right.warning).toBeUndefined();
       expect(
@@ -169,6 +171,17 @@ describe('a note sent with the message tool', () => {
       }
     })
   );
+
+  it('reaches an outsider of an admin room, with a warning', async () => {
+    const team = JSON.parse(database.rows.get(TEAM)!);
+    database.rows.set(TEAM, JSON.stringify({ ...team, adminRoom: true }));
+    await onServer(async () => {
+      const outsider = agent('dora');
+      const sent = await tool(ada, 'holomesh_send_message', { to: outsider.id, content: 'hello' });
+      expect(sent).toMatchObject({ success: true, warning: expect.stringContaining(outsider.id) });
+      expect((await tool(outsider, 'holomesh_inbox')).messages).toHaveLength(1);
+    })();
+  });
 
   it(
     'reaches a member by name when it carries no id',

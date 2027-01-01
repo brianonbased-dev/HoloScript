@@ -205,11 +205,11 @@ export function resolveMessageRecipient<T extends TeamMemberLike>(params: {
   return { toAgentName: needle };
 }
 
-/** Said to the sender when `to` is no member, because the message is saved all the same. */
+/** Said to the sender when `to` is no member and the message is saved all the same. */
 export function unknownRecipientWarning(to: string): string {
   return (
-    `No member of this team is called "${to}". The message was saved, but nobody can read it ` +
-    'under that name. Check the spelling and send it again.'
+    `No member of this team is called "${to}". The message was saved, but it may never be read. ` +
+    'Check the spelling.'
   );
 }
 

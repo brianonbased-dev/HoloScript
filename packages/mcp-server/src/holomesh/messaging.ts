@@ -499,6 +499,12 @@ export async function handleMessagingTool(
 
       const fromName = callerName(team, caller);
       const recipient = findTeamMember(team.members, to);
+      // An admin room is also read by agents that are not its members.
+      if (!recipient && team.adminRoom !== true) {
+        return {
+          error: `Not sent: no member of this team is called "${to}". Check the spelling and send it again.`,
+        };
+      }
       const messages = hydrateTeamMessageStore(teamId);
       const msg: TeamMessage = {
         id: `msg_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
