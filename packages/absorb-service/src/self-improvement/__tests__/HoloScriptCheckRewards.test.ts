@@ -169,6 +169,16 @@ describe('gradeHoloScriptCompletion — the reward ladder', () => {
     expect(receipt.detail).toContain('madeUpTrait');
   });
 
+  it.each([
+    ['in its body', 'data "D" { @madeUpTrait }', 'data "D" { @grabbable }'],
+    ['before its {', 'data "D" @madeUpTrait { x: 1 }', 'data "D" @grabbable { x: 1 }'],
+  ])('a trait the language does not know on a domain block, %s: 0.75', (_, unknown, known) => {
+    const grade = (block: string) => gradeHoloScriptCompletion(`composition "T" {\n${block}\n}`);
+    expect(grade(unknown).rung).toBe('unknown-traits');
+    expect(grade(unknown).detail).toContain('madeUpTrait');
+    expect(grade(known).rung).toBe('clean');
+  });
+
   // (kebab-case cannot be written in source: the lexer splits `@spatial-audio` at the
   // hyphen; it matters only for registry ids, which the vocabulary normalizes.)
   it('trait spellings compare like the strict layer: case and camelCase', () => {
@@ -247,9 +257,13 @@ describe('the mirrored rules equal the strict layer on its corpus (real/ include
 
   it('compares enough of the corpus for "equal" to mean something', () => {
     expect(compared.length, compared.join(', ')).toBeGreaterThanOrEqual(MIN_COMPARED);
-    // Both warn files, so HS1006 is compared where strict actually fires it.
+    // Every warn file, so HS1006 is compared where strict actually fires it.
     expect(compared).toEqual(
-      expect.arrayContaining(['warns/unknown-trait.holo', 'warns/composition-2d-canvas.holo'])
+      expect.arrayContaining([
+        'warns/unknown-trait.holo',
+        'warns/composition-2d-canvas.holo',
+        'warns/unknown-trait-domain-block.holo',
+      ])
     );
   });
 });

@@ -122,10 +122,12 @@ is used:
 
 Names compare across spellings: `@fooBar`, `@foo-bar` and `@foo_bar` are the
 same trait. Every surface checks parsed trait uses, not raw text, so an `@name`
-in a comment is not a trait use. On the canonical path `HS1006` is a warning
-and never changes the verdict or an exit code. On `.hsplus`, `HS1006` is the
-authoritative report: the parser's own `HSP001` "Unknown directive" is not
-repeated for the same `@`.
+in a comment is not a trait use. A domain block's traits are checked too, before
+its `{` and in its body (`simulation "A" @x { @y }`). On the canonical path
+`HS1006` is a warning and never changes the verdict or an exit code. On
+`.hsplus`, `HS1006` is the authoritative report: the parser's own `HSP001`
+"Unknown directive" is not repeated for the same `@`. Where the `.hsplus` parser passes over a domain block
+(inside a composition or an object), it still says its unknown traits.
 
 An unknown trait (`HS1006`) is not the `.hs` `@unknown` value: a struct field
 that may be unknown, read with `load(record.field) ?? fallback`

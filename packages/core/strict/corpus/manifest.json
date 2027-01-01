@@ -184,6 +184,15 @@
       "file": "warns/composition-2d-canvas.holo",
       "objects": 1,
       "warnings": []
+    },
+    {
+      "file": "warns/unknown-trait-domain-block.holo",
+      "objects": 0,
+      "warnings": [
+        ["HS1006", 2, 15],
+        ["HS1006", 3, 5],
+        ["HS1006", 7, 5]
+      ]
     }
   ],
   "invalid": [

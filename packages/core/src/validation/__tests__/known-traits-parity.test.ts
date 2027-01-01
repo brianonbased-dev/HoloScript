@@ -138,7 +138,6 @@ const STRICT_HSPLUS_GRAMMAR_GAP = new Set([
   'compositions/caveman-npc-brain.hsplus',
   'compositions/environments/forest-clearing.hsplus',
   'compositions/frame-declaration-example.hsplus',
-  'compositions/reconstruct-train-twin-brain.hsplus',
   'examples/autonomous-ecosystems/agent-portal-federation.hsplus',
   'examples/autonomous-ecosystems/cultural-evolution.hsplus',
   'examples/autonomous-ecosystems/feedback-driven-npc.hsplus',
