@@ -1,0 +1,404 @@
+{
+  "scene": "keys-shop",
+  "words": [
+    "vault"
+  ],
+  "read": {
+    "mistakes": [],
+    "warnings": []
+  },
+  "checked": {
+    "passes": true,
+    "mistakes": [],
+    "warnings": []
+  },
+  "written": {
+    "type": "Composition",
+    "name": "Shop",
+    "templates": [],
+    "objects": [
+      {
+        "type": "Object",
+        "name": "Helper",
+        "properties": [
+          {
+            "type": "ObjectProperty",
+            "key": "geometry",
+            "value": "box"
+          }
+        ],
+        "traits": [
+          {
+            "type": "ObjectTrait",
+            "name": "needs_key",
+            "config": {
+              "ref": "vault:OPENAI_API_KEY",
+              "purpose": "answer questions"
+            }
+          }
+        ],
+        "directives": [
+          {
+            "type": "trait",
+            "name": "needs_key",
+            "config": {
+              "ref": "vault:OPENAI_API_KEY",
+              "purpose": "answer questions"
+            }
+          }
+        ]
+      }
+    ],
+    "spatialGroups": [],
+    "lights": [],
+    "imports": [],
+    "timelines": [],
+    "audio": [],
+    "zones": [],
+    "transitions": [],
+    "conditionals": [],
+    "iterators": [],
+    "npcs": [],
+    "quests": [],
+    "abilities": [],
+    "dialogues": [],
+    "stateMachines": [],
+    "achievements": [],
+    "talentTrees": [],
+    "shapes": [],
+    "spawnGroups": [],
+    "waypointSets": [],
+    "constraints": [],
+    "terrains": [],
+    "domainBlocks": [
+      {
+        "type": "DomainBlock",
+        "domain": "custom",
+        "keyword": "vault",
+        "name": "House",
+        "traits": [],
+        "properties": {
+          "tier": "device",
+          "owner": "infra",
+          "serves": [
+            "vault:OPENAI_API_KEY"
+          ]
+        }
+      }
+    ],
+    "norms": [],
+    "metanorms": [],
+    "spawnPoints": [],
+    "triggers": [],
+    "lootTables": [],
+    "worldChunks": [],
+    "worldLayers": [],
+    "dungeonInstances": [],
+    "worldShards": [],
+    "movementPaths": [],
+    "reactionTriggers": [],
+    "policyPacks": [],
+    "logic": {
+      "type": "Logic",
+      "handlers": [],
+      "actions": [
+        {
+          "type": "Action",
+          "name": "answer",
+          "parameters": [
+            {
+              "type": "Parameter",
+              "name": "question"
+            }
+          ],
+          "body": [
+            {
+              "type": "BorrowStatement",
+              "name": "key",
+              "from": {
+                "type": "Literal",
+                "value": "vault:OPENAI_API_KEY"
+              },
+              "operations": [
+                "ask"
+              ],
+              "until": {
+                "type": "Literal",
+                "value": "5m"
+              },
+              "body": [
+                {
+                  "type": "VariableDeclaration",
+                  "kind": "let",
+                  "name": "reply",
+                  "value": {
+                    "type": "CallExpression",
+                    "callee": {
+                      "type": "Identifier",
+                      "name": "ask"
+                    },
+                    "arguments": [
+                      {
+                        "type": "Identifier",
+                        "name": "key"
+                      },
+                      {
+                        "type": "Identifier",
+                        "name": "question"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "type": "RevokeStatement",
+                  "target": {
+                    "type": "Identifier",
+                    "name": "key"
+                  }
+                },
+                {
+                  "type": "EmitStatement",
+                  "event": "answered",
+                  "data": {
+                    "type": "Identifier",
+                    "name": "reply"
+                  }
+                }
+              ]
+            }
+          ],
+          "async": false
+        },
+        {
+          "type": "Action",
+          "name": "stop",
+          "parameters": [],
+          "body": [
+            {
+              "type": "RevokeStatement",
+              "target": {
+                "type": "Literal",
+                "value": "vault:OPENAI_API_KEY"
+              }
+            }
+          ],
+          "async": false
+        }
+      ]
+    }
+  },
+  "drawn": {
+    "type": "group",
+    "props": {},
+    "id": "Shop",
+    "children": [
+      {
+        "type": "ambientLight",
+        "props": {
+          "intensity": 0.4,
+          "color": "#ffffff"
+        },
+        "children": [],
+        "traits": {},
+        "directives": []
+      },
+      {
+        "type": "directionalLight",
+        "props": {
+          "intensity": 1,
+          "position": [
+            5,
+            10,
+            5
+          ],
+          "castShadow": true,
+          "shadow-mapSize": [
+            2048,
+            2048
+          ],
+          "color": "#ffffff"
+        },
+        "children": [],
+        "traits": {},
+        "directives": []
+      },
+      {
+        "type": "mesh",
+        "props": {
+          "needs_key": {
+            "ref": "vault:OPENAI_API_KEY",
+            "purpose": "answer questions"
+          },
+          "__unrecognizedTraits": [
+            "needs_key"
+          ],
+          "hsType": "box",
+          "args": [
+            1,
+            1,
+            1
+          ]
+        },
+        "id": "Helper",
+        "children": [],
+        "traits": {},
+        "directives": []
+      }
+    ],
+    "traits": {},
+    "directives": []
+  },
+  "ran": {
+    "answer": {
+      "results": [
+        {
+          "success": true
+        }
+      ],
+      "lenderWasAsked": [
+        {
+          "ref": "vault:OPENAI_API_KEY",
+          "operations": [
+            "ask"
+          ],
+          "seconds": 300
+        }
+      ],
+      "operationGot": [
+        [
+          "ask",
+          "(the key)",
+          null
+        ]
+      ],
+      "loanEnded": [
+        "revoked"
+      ],
+      "lenderTookBack": [],
+      "emitted": [
+        [
+          "answered",
+          "an answer"
+        ]
+      ]
+    },
+    "stop": {
+      "results": [
+        {
+          "success": true
+        }
+      ],
+      "lenderWasAsked": [],
+      "operationGot": [],
+      "loanEnded": [],
+      "lenderTookBack": [
+        "vault:OPENAI_API_KEY"
+      ],
+      "emitted": []
+    }
+  },
+  "exports": {
+    "unity": {
+      "becomes": "different with the word",
+      "warnings": [],
+      "onlyWithTheWord": [
+        "        ",
+        "        // === v4.2 Domain Blocks ===",
+        "        // Domain block: custom/vault \"House\""
+      ],
+      "onlyWithoutIt": []
+    },
+    "godot": {
+      "becomes": "different with the word",
+      "warnings": [],
+      "onlyWithTheWord": [
+        "",
+        "# === v4.2 Domain Blocks ===",
+        "# Domain block: custom/vault \"House\""
+      ],
+      "onlyWithoutIt": []
+    },
+    "usd": {
+      "becomes": "different with the word",
+      "warnings": [],
+      "onlyWithTheWord": [
+        "",
+        "    # === v4.2 Domain Blocks ===",
+        "",
+        "    # Domain block: custom/vault \"House\""
+      ],
+      "onlyWithoutIt": []
+    },
+    "usdz": {
+      "becomes": "different with the word",
+      "warnings": [],
+      "onlyWithTheWord": [
+        "UEsDBBQAAAAAAAAAAAAsa9ixWAMAAFgDAAAJABkAU2hvcC51c2RhAAAAAAAAAAAAAAAAAAAAAAAAAAAA ... (1332 characters, sha256 2daeb0c3372ff407)"
+      ],
+      "onlyWithoutIt": [
+        "UEsDBBQAAAAAAAAAAADG7yK9FQMAABUDAAAJABkAU2hvcC51c2RhAAAAAAAAAAAAAAAAAAAAAAAAAAAA ... (1240 characters, sha256 cbb5b35b52152294)"
+      ]
+    },
+    "urdf": {
+      "becomes": "different with the word",
+      "warnings": [],
+      "onlyWithTheWord": [
+        "",
+        "  <!-- v4.2 Domain Blocks -->",
+        "  <!-- Domain block: custom/vault \"House\" -->"
+      ],
+      "onlyWithoutIt": []
+    },
+    "sdf": {
+      "becomes": "different with the word",
+      "warnings": [],
+      "onlyWithTheWord": [
+        "    ",
+        "    <!-- v4.2 Domain Blocks -->",
+        "    <!-- Domain block: custom/vault \"House\" -->"
+      ],
+      "onlyWithoutIt": []
+    },
+    "mjcf": {
+      "becomes": "different with the word",
+      "warnings": [],
+      "onlyWithTheWord": [
+        "    ",
+        "    <!-- v4.2 Domain Blocks (no direct MJCF equivalent) -->",
+        "    <!-- Domain block: custom/vault \"House\" -->"
+      ],
+      "onlyWithoutIt": []
+    },
+    "webgpu": {
+      "becomes": "different with the word",
+      "warnings": [],
+      "onlyWithTheWord": [
+        "// === v4.2 Domain Blocks ===",
+        "const db0_custom_vault_HouseDomainBlock = {\"domain\":\"custom\",\"keyword\":\"vault\",\"name\":\"House\",\"traits\":[],\"properties\":{\"tier\":\"device\",\"owner\":\"infra\",\"serves\":[\"vault:OPENAI_API_KEY\"]},\"childCount\":0};",
+        "",
+        ""
+      ],
+      "onlyWithoutIt": []
+    },
+    "visionos": {
+      "becomes": "different with the word",
+      "warnings": [],
+      "onlyWithTheWord": [
+        "",
+        "// === v4.2 Domain Blocks ===",
+        "// Domain block: custom/vault \"House\""
+      ],
+      "onlyWithoutIt": []
+    },
+    "openxr": {
+      "becomes": "different with the word",
+      "warnings": [],
+      "onlyWithTheWord": [
+        "    ",
+        "    // === v4.2 Domain Blocks ===",
+        "    // Domain block: custom/vault \"House\""
+      ],
+      "onlyWithoutIt": []
+    }
+  }
+}

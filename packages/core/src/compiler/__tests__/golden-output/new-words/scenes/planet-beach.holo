@@ -1,0 +1,13 @@
+// For docs/proposals/planet.md: planet, latitude, start
+// A scene says which planet it is on, how far from the equator, and when. The sun, the seasons and the
+// warmth of the air follow. An hour goes by in a second.
+composition "Beach" {
+  environment {
+    clock: 3600
+    planet: "earth" //~
+    latitude: 33 //~
+    start: "2027-06-21 12:00" //~
+  }
+  object "Sand" { geometry: "box" scale: [20, 0.1, 20] position: [0, -0.05, 0] material: "stone" color: "#e6cf9c" }
+  object "Pole" { geometry: "cylinder" radius: 0.05 height: 2 position: [0, 1, 0] color: "#884422" }
+}

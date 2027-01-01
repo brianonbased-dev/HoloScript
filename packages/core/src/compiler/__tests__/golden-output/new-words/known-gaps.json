@@ -1,0 +1,4 @@
+[
+  {"page": "EXTENDED_GEOMETRIES_PROPOSAL.md", "why": "An older page about more shapes. Its shapes have not been checked against a golden scene."},
+  {"page": "decay.md", "why": "Arrives with pull request 871, which was written before this rule. It needs a golden scene once it is in."}
+]

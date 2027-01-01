@@ -1,0 +1,334 @@
+{
+  "scene": "planet-own",
+  "words": [
+    "planet",
+    "day",
+    "year",
+    "tilt",
+    "gravity",
+    "sunlight",
+    "air",
+    "latitude",
+    "start"
+  ],
+  "read": {
+    "mistakes": [],
+    "warnings": []
+  },
+  "checked": {
+    "passes": true,
+    "mistakes": [],
+    "warnings": []
+  },
+  "written": {
+    "type": "Composition",
+    "name": "Rust",
+    "templates": [],
+    "objects": [
+      {
+        "type": "Object",
+        "name": "Floor",
+        "properties": [
+          {
+            "type": "ObjectProperty",
+            "key": "geometry",
+            "value": "box"
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "scale",
+            "value": [
+              6,
+              0.1,
+              6
+            ]
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "position",
+            "value": [
+              0,
+              -0.05,
+              0
+            ]
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "material",
+            "value": "stone"
+          }
+        ],
+        "traits": [],
+        "directives": []
+      },
+      {
+        "type": "Object",
+        "name": "Ball",
+        "properties": [
+          {
+            "type": "ObjectProperty",
+            "key": "geometry",
+            "value": "sphere"
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "radius",
+            "value": 0.2
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "position",
+            "value": [
+              0,
+              5.2,
+              0
+            ]
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "material",
+            "value": "steel"
+          }
+        ],
+        "traits": [
+          {
+            "type": "ObjectTrait",
+            "name": "physics",
+            "config": {}
+          }
+        ],
+        "directives": []
+      }
+    ],
+    "spatialGroups": [],
+    "lights": [],
+    "imports": [],
+    "timelines": [],
+    "audio": [],
+    "zones": [],
+    "transitions": [],
+    "conditionals": [],
+    "iterators": [],
+    "npcs": [],
+    "quests": [],
+    "abilities": [],
+    "dialogues": [],
+    "stateMachines": [],
+    "achievements": [],
+    "talentTrees": [],
+    "shapes": [],
+    "spawnGroups": [],
+    "waypointSets": [],
+    "constraints": [],
+    "terrains": [],
+    "domainBlocks": [],
+    "norms": [],
+    "metanorms": [],
+    "spawnPoints": [],
+    "triggers": [],
+    "lootTables": [],
+    "worldChunks": [],
+    "worldLayers": [],
+    "dungeonInstances": [],
+    "worldShards": [],
+    "movementPaths": [],
+    "reactionTriggers": [],
+    "policyPacks": [],
+    "environment": {
+      "type": "Environment",
+      "properties": [
+        {
+          "type": "EnvironmentProperty",
+          "key": "planet",
+          "value": {
+            "day": 30,
+            "year": 200,
+            "tilt": 10,
+            "gravity": 3.7,
+            "sunlight": 0.43,
+            "air": 0.6
+          }
+        },
+        {
+          "type": "EnvironmentProperty",
+          "key": "latitude",
+          "value": 50
+        },
+        {
+          "type": "EnvironmentProperty",
+          "key": "start",
+          "value": "2027-06-21 12:00"
+        }
+      ]
+    }
+  },
+  "drawn": {
+    "type": "group",
+    "props": {},
+    "id": "Rust",
+    "children": [
+      {
+        "type": "Environment",
+        "props": {
+          "planet": {
+            "day": 30,
+            "year": 200,
+            "tilt": 10,
+            "gravity": 3.7,
+            "sunlight": 0.43,
+            "air": 0.6,
+            "latitude": 50,
+            "season": 0.25462,
+            "hour": 12
+          }
+        },
+        "children": [],
+        "traits": {},
+        "directives": []
+      },
+      {
+        "type": "mesh",
+        "props": {
+          "scale": [
+            6,
+            0.1,
+            6
+          ],
+          "position": [
+            0,
+            -0.05,
+            0
+          ],
+          "madeOf": {
+            "name": "stone",
+            "density": 2600,
+            "restitution": 0.35,
+            "friction": 0.7,
+            "youngsModulus": 50000000000,
+            "conductivity": 2.8,
+            "specificHeat": 790
+          },
+          "materialProps": {
+            "roughness": 0.85,
+            "metalness": 0,
+            "color": "#808080"
+          },
+          "hsType": "box",
+          "args": [
+            1,
+            1,
+            1
+          ]
+        },
+        "id": "Floor",
+        "children": [],
+        "traits": {},
+        "directives": []
+      },
+      {
+        "type": "mesh",
+        "props": {
+          "size": 0.4,
+          "position": [
+            0,
+            5.2,
+            0
+          ],
+          "madeOf": {
+            "name": "steel",
+            "density": 7850,
+            "restitution": 0.6,
+            "friction": 0.6,
+            "youngsModulus": 200000000000,
+            "conductivity": 50,
+            "specificHeat": 490
+          },
+          "materialProps": {
+            "roughness": 0.28,
+            "metalness": 1
+          },
+          "rigidBody": {
+            "type": "dynamic"
+          },
+          "collider": {
+            "type": "auto"
+          },
+          "hsType": "sphere",
+          "args": [
+            0.2,
+            32,
+            32
+          ]
+        },
+        "id": "Ball",
+        "children": [],
+        "traits": {},
+        "directives": []
+      }
+    ],
+    "traits": {},
+    "directives": []
+  },
+  "exports": {
+    "unity": {
+      "becomes": "the same with and without the word",
+      "warnings": [
+        "The planet is lost: unity does not know \"planet\", so this scene has no day, night or seasons there."
+      ]
+    },
+    "godot": {
+      "becomes": "the same with and without the word",
+      "warnings": [
+        "The planet is lost: godot does not know \"planet\", so this scene has no day, night or seasons there."
+      ]
+    },
+    "usd": {
+      "becomes": "the same with and without the word",
+      "warnings": [
+        "The planet is lost: usd does not know \"planet\", so this scene has no day, night or seasons there."
+      ]
+    },
+    "usdz": {
+      "becomes": "the same with and without the word",
+      "warnings": [
+        "The planet is lost: usdz does not know \"planet\", so this scene has no day, night or seasons there."
+      ]
+    },
+    "urdf": {
+      "becomes": "the same with and without the word",
+      "warnings": [
+        "The planet is lost: urdf does not know \"planet\", so this scene has no day, night or seasons there."
+      ]
+    },
+    "sdf": {
+      "becomes": "the same with and without the word",
+      "warnings": [
+        "The planet is lost: sdf does not know \"planet\", so this scene has no day, night or seasons there."
+      ]
+    },
+    "mjcf": {
+      "becomes": "the same with and without the word",
+      "warnings": [
+        "The planet is lost: mjcf does not know \"planet\", so this scene has no day, night or seasons there."
+      ]
+    },
+    "webgpu": {
+      "becomes": "the same with and without the word",
+      "warnings": [
+        "The planet is lost: webgpu does not know \"planet\", so this scene has no day, night or seasons there."
+      ]
+    },
+    "visionos": {
+      "becomes": "the same with and without the word",
+      "warnings": [
+        "The planet is lost: visionos does not know \"planet\", so this scene has no day, night or seasons there."
+      ]
+    },
+    "openxr": {
+      "becomes": "the same with and without the word",
+      "warnings": [
+        "The planet is lost: openxr does not know \"planet\", so this scene has no day, night or seasons there."
+      ]
+    }
+  }
+}

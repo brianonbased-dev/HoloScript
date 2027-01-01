@@ -25,7 +25,8 @@ import { cornersOf, drawnBodies, placed, unseenGround, volumeOf, type DrawnBody,
 const STEP = 1 / 180;
 /** A tab that slept, or a slow frame, moves on by at most this much. */
 const LONGEST = 0.1;
-const GRAVITY = 9.81;
+/** Where a scene says no planet. */
+export const GRAVITY = 9.81;
 /** How far things may rest in each other: less than can be seen, or a lid sinks into its jar. */
 const SLOP = 0.0005;
 /** Faster than this, a small thing could pass through a thin floor between two steps. */
@@ -151,7 +152,7 @@ function movesItself(mesh: Object3D): boolean {
 }
 
 export class Falling {
-  private world = new PhysicsWorldImpl({ gravity: [0, -GRAVITY, 0], fixedTimestep: STEP, maxSubsteps: 1, contactSlop: SLOP });
+  private world: PhysicsWorldImpl;
   private things = new Map<Object3D, Thing>();
   private lowest = 0;
   /** How high the unseen ground is, if the scene needs one. */
@@ -161,6 +162,11 @@ export class Falling {
   private spare = 0;
   private count = 0;
   private looked = Infinity;
+
+  /** `airless` where nothing can blow. */
+  constructor(private readonly gravity = GRAVITY, private readonly airless = false) {
+    this.world = new PhysicsWorldImpl({ gravity: [0, -gravity, 0], fixedTimestep: STEP, maxSubsteps: 1, contactSlop: SLOP });
+  }
 
   /** The things that fall, as last seen. */
   get falling(): Thing[] {
@@ -181,7 +187,7 @@ export class Falling {
 
   private feelWind(root: Object3D, falling: Thing[]): void {
     this.looked = 0;
-    const winds = windsIn(root);
+    const winds = this.airless ? [] : windsIn(root);
     const solid = ({ mesh, ball }: { mesh: Mesh; ball: number }): Solid => {
       if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
       return { mesh, ball, turned: new OBB().fromBox3(mesh.geometry.boundingBox!).applyMatrix4(mesh.matrixWorld) };
@@ -397,7 +403,7 @@ export class Falling {
       }
       if (held !== undefined) {
         // What lies flat holds on all over, on average 0.54 of the way out to its corners.
-        const slow = (3 * 0.54 * held * GRAVITY * STEP) / Math.sqrt(thing.round);
+        const slow = (3 * 0.54 * held * this.gravity * STEP) / Math.sqrt(thing.round);
         thing.spin = Math.sign(thing.spin) * Math.max(0, Math.abs(thing.spin) - slow);
       }
       if (thing.spin) thing.turn.premultiply(new Quaternion().setFromAxisAngle(UP, thing.spin * STEP)).normalize();
@@ -406,7 +412,7 @@ export class Falling {
         x = z = 0;
         this.world.setPosition(id, [thing.from.x, (now.position as unknown as Three)[1], thing.from.z]);
       } else if (held !== undefined && speed > 0) {
-        const slow = thing.ball ? ROLLING + speed * 0.4 : held * GRAVITY;
+        const slow = thing.ball ? ROLLING + speed * 0.4 : held * this.gravity;
         const left = Math.max(0, speed - slow * STEP) / speed;
         if (thing.ball) roll(thing, x, z);
         x *= left;

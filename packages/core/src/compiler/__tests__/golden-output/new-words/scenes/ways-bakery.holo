@@ -1,0 +1,24 @@
+// For docs/proposals/ways.md: way
+// For docs/proposals/controls.md: controls
+// way and controls: who you can be in a world, and how what you can do is shown
+// (docs/proposals/ways.md, controls.md).
+composition "Bakery" {
+  object "Joe" { geometry: "capsule" position: [0, 0.9, 0] @character_controller {} }
+  object "StarterJar" { geometry: "cylinder" radius: 0.05 height: 0.147 position: [1, 0.0735, 0] @viewable { inside: [0, 0.12, 0] } }
+  way "Baker" { //~
+    icon: "chef" //~
+    @body { of: "Joe" } //~
+    @view { kind: "first_person", also: ["third_person"] } //~
+    @moves { walk, run, crouch, interact, knead: { label: "Knead", icon: "hands" } } //~
+  } //~
+  way "Starter jar" { //~
+    icon: "jar" //~
+    @body { of: "StarterJar", control: "ride" } //~
+    @view { kind: "inside" } //~
+  } //~
+  controls { //~
+    show: "shapes" //~
+    until: "always" //~
+    jump: { geometry: "star" color: "#ffd166" } //~
+  } //~
+}

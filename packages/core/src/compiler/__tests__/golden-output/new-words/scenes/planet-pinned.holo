@@ -1,0 +1,14 @@
+// For docs/proposals/planet.md: planet, latitude, start
+// What a scene says itself is held still, and everything else goes on: always 12 degrees and always
+// foggy, while the sun still rises and sets.
+composition "Foggy beach" {
+  environment {
+    clock: 3600
+    temperature: 12
+    fog: { color: "#c8d0d4" near: 2 far: 30 }
+    planet: "earth" //~
+    latitude: 33 //~
+    start: "2027-06-21 12:00" //~
+  }
+  object "Sand" { geometry: "box" scale: [20, 0.1, 20] position: [0, -0.05, 0] material: "stone" color: "#e6cf9c" }
+}

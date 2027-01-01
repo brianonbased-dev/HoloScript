@@ -24,6 +24,7 @@ import {
 } from '@holoscript/core/compiler/scene-render-helpers';
 import { act, Watch } from '../utils/behavior';
 import { Bell } from '../utils/bell';
+import { planetIn } from '../utils/planetLife';
 import { Works } from '../utils/works';
 
 export interface PointerListener {
@@ -45,7 +46,7 @@ function useSceneState(node: R3FNode): { drawn: SceneStates; now: SceneStates; b
   const life = useMemo(() => {
     const bell = new Bell();
     const watch = node.behavior?.watch ? new Watch(node.behavior) : undefined;
-    return { node, now: {} as SceneStates, last: Promise.resolve(), bell, works: new Works(undefined, (across) => bell.ring(across)), watch, seen: undefined as SceneStateValues | undefined };
+    return { node, now: {} as SceneStates, last: Promise.resolve(), bell, works: new Works(planetIn(node)?.gravity, (across) => bell.ring(across)), watch, seen: undefined as SceneStateValues | undefined };
   }, [node]);
   useEffect(() => () => life.bell.close(), [life]);
   const drawnIn = useThree((state) => state.scene);

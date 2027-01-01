@@ -1,0 +1,485 @@
+{
+  "scene": "ways-bakery",
+  "words": [
+    "way",
+    "controls"
+  ],
+  "read": {
+    "mistakes": [],
+    "warnings": []
+  },
+  "checked": {
+    "passes": true,
+    "mistakes": [],
+    "warnings": []
+  },
+  "written": {
+    "type": "Composition",
+    "name": "Bakery",
+    "templates": [],
+    "objects": [
+      {
+        "type": "Object",
+        "name": "Joe",
+        "properties": [
+          {
+            "type": "ObjectProperty",
+            "key": "geometry",
+            "value": "capsule"
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "position",
+            "value": [
+              0,
+              0.9,
+              0
+            ]
+          }
+        ],
+        "traits": [
+          {
+            "type": "ObjectTrait",
+            "name": "character_controller",
+            "config": {}
+          }
+        ],
+        "directives": [
+          {
+            "type": "trait",
+            "name": "character_controller",
+            "config": {}
+          }
+        ]
+      },
+      {
+        "type": "Object",
+        "name": "StarterJar",
+        "properties": [
+          {
+            "type": "ObjectProperty",
+            "key": "geometry",
+            "value": "cylinder"
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "radius",
+            "value": 0.05
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "height",
+            "value": 0.147
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "position",
+            "value": [
+              1,
+              0.0735,
+              0
+            ]
+          }
+        ],
+        "traits": [
+          {
+            "type": "ObjectTrait",
+            "name": "viewable",
+            "config": {
+              "inside": [
+                0,
+                0.12,
+                0
+              ]
+            }
+          }
+        ],
+        "directives": [
+          {
+            "type": "trait",
+            "name": "viewable",
+            "config": {
+              "inside": [
+                0,
+                0.12,
+                0
+              ]
+            }
+          }
+        ]
+      }
+    ],
+    "spatialGroups": [],
+    "lights": [],
+    "imports": [],
+    "timelines": [],
+    "audio": [],
+    "zones": [],
+    "transitions": [],
+    "conditionals": [],
+    "iterators": [],
+    "npcs": [],
+    "quests": [],
+    "abilities": [],
+    "dialogues": [],
+    "stateMachines": [],
+    "achievements": [],
+    "talentTrees": [],
+    "shapes": [],
+    "spawnGroups": [],
+    "waypointSets": [],
+    "constraints": [],
+    "terrains": [],
+    "domainBlocks": [
+      {
+        "type": "DomainBlock",
+        "domain": "custom",
+        "keyword": "controls",
+        "name": "unnamed",
+        "traits": [],
+        "properties": {
+          "show": "shapes",
+          "until": "always",
+          "jump": {
+            "geometry": "star",
+            "color": "#ffd166"
+          }
+        }
+      }
+    ],
+    "norms": [],
+    "metanorms": [],
+    "spawnPoints": [],
+    "triggers": [],
+    "lootTables": [],
+    "worldChunks": [],
+    "worldLayers": [],
+    "dungeonInstances": [],
+    "worldShards": [],
+    "movementPaths": [],
+    "reactionTriggers": [],
+    "policyPacks": [],
+    "ways": [
+      {
+        "type": "Way",
+        "name": "Baker",
+        "moves": [
+          {
+            "name": "walk",
+            "props": {}
+          },
+          {
+            "name": "run",
+            "props": {}
+          },
+          {
+            "name": "crouch",
+            "props": {}
+          },
+          {
+            "name": "interact",
+            "props": {}
+          },
+          {
+            "name": "knead",
+            "props": {
+              "label": "Knead",
+              "icon": "hands"
+            }
+          }
+        ],
+        "icon": "chef",
+        "body": {
+          "of": "Joe"
+        },
+        "view": {
+          "kind": "first_person",
+          "also": [
+            "third_person"
+          ]
+        }
+      },
+      {
+        "type": "Way",
+        "name": "Starter jar",
+        "moves": [],
+        "icon": "jar",
+        "body": {
+          "of": "StarterJar",
+          "control": "ride"
+        },
+        "view": {
+          "kind": "inside"
+        }
+      }
+    ]
+  },
+  "drawn": {
+    "type": "group",
+    "props": {},
+    "id": "Bakery",
+    "children": [
+      {
+        "type": "ambientLight",
+        "props": {
+          "intensity": 0.4,
+          "color": "#ffffff"
+        },
+        "children": [],
+        "traits": {},
+        "directives": []
+      },
+      {
+        "type": "directionalLight",
+        "props": {
+          "intensity": 1,
+          "position": [
+            5,
+            10,
+            5
+          ],
+          "castShadow": true,
+          "shadow-mapSize": [
+            2048,
+            2048
+          ],
+          "color": "#ffffff"
+        },
+        "children": [],
+        "traits": {},
+        "directives": []
+      },
+      {
+        "type": "mesh",
+        "props": {
+          "position": [
+            0,
+            0.9,
+            0
+          ],
+          "character_controller": {},
+          "__unrecognizedTraits": [
+            "character_controller"
+          ],
+          "hsType": "capsule",
+          "args": [
+            0.3,
+            0.5,
+            4,
+            16
+          ]
+        },
+        "id": "Joe",
+        "children": [],
+        "traits": {},
+        "directives": []
+      },
+      {
+        "type": "mesh",
+        "props": {
+          "size": 0.1,
+          "height": 0.147,
+          "position": [
+            1,
+            0.0735,
+            0
+          ],
+          "viewable": {
+            "inside": [
+              0,
+              0.12,
+              0
+            ]
+          },
+          "__unrecognizedTraits": [
+            "viewable"
+          ],
+          "hsType": "cylinder",
+          "args": [
+            0.05,
+            0.05,
+            0.1,
+            32
+          ]
+        },
+        "id": "StarterJar",
+        "children": [],
+        "traits": {},
+        "directives": []
+      }
+    ],
+    "traits": {},
+    "directives": [],
+    "controls": {
+      "show": "shapes",
+      "until": "always",
+      "shapes": {
+        "jump": {
+          "geometry": "star",
+          "color": "#ffd166"
+        }
+      }
+    },
+    "ways": [
+      {
+        "name": "Baker",
+        "icon": "chef",
+        "body": {
+          "of": "Joe",
+          "control": "drive"
+        },
+        "view": {
+          "kind": "first_person",
+          "also": [
+            "third_person"
+          ]
+        },
+        "moves": [
+          {
+            "name": "walk",
+            "label": "Walk",
+            "icon": "walk"
+          },
+          {
+            "name": "run",
+            "label": "Run",
+            "icon": "run"
+          },
+          {
+            "name": "crouch",
+            "label": "Crouch",
+            "icon": "crouch"
+          },
+          {
+            "name": "interact",
+            "label": "Use",
+            "icon": "hand"
+          },
+          {
+            "name": "knead",
+            "label": "Knead",
+            "icon": "hands"
+          }
+        ]
+      },
+      {
+        "name": "Starter jar",
+        "icon": "jar",
+        "body": {
+          "of": "StarterJar",
+          "control": "ride"
+        },
+        "view": {
+          "kind": "inside",
+          "also": []
+        },
+        "moves": []
+      }
+    ],
+    "startWay": "Baker"
+  },
+  "exports": {
+    "unity": {
+      "becomes": "different with the word",
+      "warnings": [],
+      "onlyWithTheWord": [
+        "        ",
+        "        // === v4.2 Domain Blocks ===",
+        "        // Domain block: custom/controls \"unnamed\""
+      ],
+      "onlyWithoutIt": []
+    },
+    "godot": {
+      "becomes": "different with the word",
+      "warnings": [],
+      "onlyWithTheWord": [
+        "",
+        "# === v4.2 Domain Blocks ===",
+        "# Domain block: custom/controls \"unnamed\""
+      ],
+      "onlyWithoutIt": []
+    },
+    "usd": {
+      "becomes": "different with the word",
+      "warnings": [],
+      "onlyWithTheWord": [
+        "",
+        "    # === v4.2 Domain Blocks ===",
+        "",
+        "    # Domain block: custom/controls \"unnamed\""
+      ],
+      "onlyWithoutIt": []
+    },
+    "usdz": {
+      "becomes": "different with the word",
+      "warnings": [],
+      "onlyWithTheWord": [
+        "UEsDBBQAAAAAAAAAAABFKjDPFdAAABXQAAALABcAQmFrZXJ5LnVzZGEAAAAAAAAAAAAAAAAAAAAAAAAA ... (71216 characters, sha256 f92b22a664189d80)"
+      ],
+      "onlyWithoutIt": [
+        "UEsDBBQAAAAAAAAAAADtKNJSzc8AAM3PAAALABcAQmFrZXJ5LnVzZGEAAAAAAAAAAAAAAAAAAAAAAAAA ... (71120 characters, sha256 531c2b08f0b39945)"
+      ]
+    },
+    "urdf": {
+      "becomes": "different with the word",
+      "warnings": [],
+      "onlyWithTheWord": [
+        "",
+        "  <!-- v4.2 Domain Blocks -->",
+        "  <!-- Domain block: custom/controls \"unnamed\" -->"
+      ],
+      "onlyWithoutIt": []
+    },
+    "sdf": {
+      "becomes": "different with the word",
+      "warnings": [],
+      "onlyWithTheWord": [
+        "    ",
+        "    <!-- v4.2 Domain Blocks -->",
+        "    <!-- Domain block: custom/controls \"unnamed\" -->"
+      ],
+      "onlyWithoutIt": []
+    },
+    "mjcf": {
+      "becomes": "different with the word",
+      "warnings": [],
+      "onlyWithTheWord": [
+        "    ",
+        "    <!-- v4.2 Domain Blocks (no direct MJCF equivalent) -->",
+        "    <!-- Domain block: custom/controls \"unnamed\" -->"
+      ],
+      "onlyWithoutIt": []
+    },
+    "webgpu": {
+      "becomes": "different with the word",
+      "warnings": [],
+      "onlyWithTheWord": [
+        "// === v4.2 Domain Blocks ===",
+        "const db0_custom_controls_unnamedDomainBlock = {\"domain\":\"custom\",\"keyword\":\"controls\",\"name\":\"unnamed\",\"traits\":[],\"properties\":{\"show\":\"shapes\",\"until\":\"always\",\"jump\":{\"geometry\":\"star\",\"color\":\"#ffd166\"}},\"childCount\":0};",
+        "",
+        ""
+      ],
+      "onlyWithoutIt": []
+    },
+    "visionos": {
+      "becomes": "different with the word",
+      "warnings": [],
+      "onlyWithTheWord": [
+        "",
+        "// === v4.2 Domain Blocks ===",
+        "// Domain block: custom/controls \"unnamed\""
+      ],
+      "onlyWithoutIt": []
+    },
+    "openxr": {
+      "becomes": "different with the word",
+      "warnings": [],
+      "onlyWithTheWord": [
+        "    ",
+        "    // === v4.2 Domain Blocks ===",
+        "    // Domain block: custom/controls \"unnamed\""
+      ],
+      "onlyWithoutIt": []
+    }
+  }
+}

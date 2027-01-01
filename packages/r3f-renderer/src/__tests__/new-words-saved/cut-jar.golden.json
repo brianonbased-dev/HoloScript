@@ -1,0 +1,62 @@
+{
+  "scene": "cut-jar",
+  "shown": [
+    {
+      "name": "Jar",
+      "shape": "BufferGeometry",
+      "corners": 448,
+      "faces": 252,
+      "cubicMetres": 0.000141,
+      "middle": [
+        0,
+        0.0735,
+        0
+      ],
+      "size": [
+        0.1038,
+        0.147,
+        0.1038
+      ],
+      "colour": "#8888cc",
+      "seen": true
+    },
+    {
+      "name": "Wall",
+      "shape": "BufferGeometry",
+      "corners": 4952,
+      "faces": 2374,
+      "cubicMetres": 0.821829,
+      "middle": [
+        3,
+        1,
+        0
+      ],
+      "size": [
+        3,
+        2,
+        0.2
+      ],
+      "colour": "#8888cc",
+      "seen": true
+    },
+    {
+      "name": "Block",
+      "shape": "BoxGeometry",
+      "corners": 24,
+      "faces": 12,
+      "cubicMetres": 1,
+      "middle": [
+        -2,
+        0.5,
+        0
+      ],
+      "size": [
+        1,
+        1,
+        1
+      ],
+      "colour": "#8888cc",
+      "seen": true
+    }
+  ]
+}

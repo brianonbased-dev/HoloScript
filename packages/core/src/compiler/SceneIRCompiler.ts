@@ -1,3 +1,4 @@
+import { planetOf, type ScenePlanet } from './ScenePlanet';
 import { HSPlusAST, ASTNode, HSPlusDirective, VRTraitName } from '../types';
 import type { HoloComposition, CompositionChild } from '../types/index';
 import type { HoloDomainBlock, HoloEffect, HoloEventHandler, HoloState, HoloValue } from '../parser/HoloCompositionTypes';
@@ -3421,7 +3422,7 @@ export class SceneIRCompiler {
     }
 
     // Shadows for the whole scene. Kept on the Environment node, for the renderer to follow.
-    const kept: { shadows?: boolean; temperature?: number; humidity?: number; clock?: number } =
+    const kept: { shadows?: boolean; temperature?: number; humidity?: number; clock?: number; planet?: ScenePlanet; lit?: boolean } =
       typeof envProps.shadows === 'boolean'
         ? { shadows: envProps.shadows }
         : SHADOW_STYLES.has(envProps.shadows)
@@ -3432,6 +3433,13 @@ export class SceneIRCompiler {
     if (typeof envProps.temperature === 'number') kept.temperature = envProps.temperature;
     if (typeof envProps.humidity === 'number') kept.humidity = envProps.humidity;
     if (typeof envProps.clock === 'number') kept.clock = envProps.clock;
+    // The planet it is on, where on it and when (ScenePlanet.ts). Its sun is the light, so the scene needs no lamps of
+    // its own; `lit` says that it writes its own `ambient_light`, and that is then held.
+    const planet = planetOf(envProps);
+    if (planet) {
+      kept.planet = planet;
+      if (envProps.ambient_light !== undefined) kept.lit = true;
+    }
 
     // Environment preset (skybox or preset name)
     const presetName = (envProps.skybox || envProps.preset) as string | undefined;
@@ -4722,7 +4730,7 @@ export class SceneIRCompiler {
   // ─── Shared Helpers ───────────────────────────────────────────────────
 
   private injectDefaultLighting(root: R3FNode): void {
-    if (!this._defaultLighting) return;
+    if (!this._defaultLighting || this.treeHasSun(root)) return;
     if (!this.treeHasLights(root)) {
       const shadowSize = this.tierScales.shadowMapSize;
       root.children?.unshift(
@@ -4736,6 +4744,12 @@ export class SceneIRCompiler {
         })
       );
     }
+  }
+
+  /** On a planet the sun is the light, unless the scene names a sky: that is held, with the light that goes with it. */
+  private treeHasSun(node: R3FNode): boolean {
+    if (node.type === 'Environment' && node.props.planet && !node.props.preset) return true;
+    return node.children?.some((c) => this.treeHasSun(c)) || false;
   }
 
   private treeHasLights(node: R3FNode): boolean {

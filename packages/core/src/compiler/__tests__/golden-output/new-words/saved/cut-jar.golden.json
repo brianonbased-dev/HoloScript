@@ -1,0 +1,407 @@
+{
+  "scene": "cut-jar",
+  "words": [
+    "cut"
+  ],
+  "read": {
+    "mistakes": [],
+    "warnings": []
+  },
+  "checked": {
+    "passes": true,
+    "mistakes": [],
+    "warnings": []
+  },
+  "written": {
+    "type": "Composition",
+    "name": "Cuts",
+    "templates": [],
+    "objects": [
+      {
+        "type": "Object",
+        "name": "Jar",
+        "properties": [
+          {
+            "type": "ObjectProperty",
+            "key": "geometry",
+            "value": "cylinder"
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "radiusTop",
+            "value": 0.0519
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "radiusBottom",
+            "value": 0.0416
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "height",
+            "value": 0.147
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "position",
+            "value": [
+              0,
+              0.0735,
+              0
+            ]
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "cut",
+            "value": {
+              "geometry": "cylinder",
+              "radiusTop": 0.0492,
+              "radiusBottom": 0.039,
+              "height": 0.142,
+              "position": [
+                0,
+                0.0025,
+                0
+              ]
+            }
+          }
+        ],
+        "traits": [],
+        "directives": []
+      },
+      {
+        "type": "Object",
+        "name": "Wall",
+        "properties": [
+          {
+            "type": "ObjectProperty",
+            "key": "geometry",
+            "value": "cube"
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "scale",
+            "value": [
+              3,
+              2,
+              0.2
+            ]
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "position",
+            "value": [
+              3,
+              1,
+              0
+            ]
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "cut",
+            "value": {
+              "geometry": "cube",
+              "scale": [
+                0.9,
+                1.8,
+                0.2
+              ],
+              "position": [
+                -0.8,
+                -0.1,
+                0
+              ]
+            }
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "cut",
+            "value": {
+              "geometry": "sphere",
+              "radius": 0.3,
+              "position": [
+                0.8,
+                0.3,
+                0
+              ]
+            }
+          }
+        ],
+        "traits": [],
+        "directives": []
+      },
+      {
+        "type": "Object",
+        "name": "Block",
+        "properties": [
+          {
+            "type": "ObjectProperty",
+            "key": "geometry",
+            "value": "cube"
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "position",
+            "value": [
+              -2,
+              0.5,
+              0
+            ]
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "cut",
+            "value": {
+              "geometry": "torus",
+              "radius": 0.3
+            }
+          }
+        ],
+        "traits": [],
+        "directives": []
+      }
+    ],
+    "spatialGroups": [],
+    "lights": [],
+    "imports": [],
+    "timelines": [],
+    "audio": [],
+    "zones": [],
+    "transitions": [],
+    "conditionals": [],
+    "iterators": [],
+    "npcs": [],
+    "quests": [],
+    "abilities": [],
+    "dialogues": [],
+    "stateMachines": [],
+    "achievements": [],
+    "talentTrees": [],
+    "shapes": [],
+    "spawnGroups": [],
+    "waypointSets": [],
+    "constraints": [],
+    "terrains": [],
+    "domainBlocks": [],
+    "norms": [],
+    "metanorms": [],
+    "spawnPoints": [],
+    "triggers": [],
+    "lootTables": [],
+    "worldChunks": [],
+    "worldLayers": [],
+    "dungeonInstances": [],
+    "worldShards": [],
+    "movementPaths": [],
+    "reactionTriggers": [],
+    "policyPacks": []
+  },
+  "drawn": {
+    "type": "group",
+    "props": {},
+    "id": "Cuts",
+    "children": [
+      {
+        "type": "ambientLight",
+        "props": {
+          "intensity": 0.4,
+          "color": "#ffffff"
+        },
+        "children": [],
+        "traits": {},
+        "directives": []
+      },
+      {
+        "type": "directionalLight",
+        "props": {
+          "intensity": 1,
+          "position": [
+            5,
+            10,
+            5
+          ],
+          "castShadow": true,
+          "shadow-mapSize": [
+            2048,
+            2048
+          ],
+          "color": "#ffffff"
+        },
+        "children": [],
+        "traits": {},
+        "directives": []
+      },
+      {
+        "type": "mesh",
+        "props": {
+          "radiusTop": 0.0519,
+          "radiusBottom": 0.0416,
+          "height": 0.147,
+          "position": [
+            0,
+            0.0735,
+            0
+          ],
+          "hsType": "cylinder",
+          "args": [
+            0.5,
+            0.5,
+            1,
+            32
+          ],
+          "cut": [
+            {
+              "geometry": "cylinder",
+              "radiusTop": 0.0492,
+              "radiusBottom": 0.039,
+              "height": 0.142,
+              "position": [
+                0,
+                0.0025,
+                0
+              ]
+            }
+          ]
+        },
+        "id": "Jar",
+        "children": [],
+        "traits": {},
+        "directives": []
+      },
+      {
+        "type": "mesh",
+        "props": {
+          "scale": [
+            3,
+            2,
+            0.2
+          ],
+          "position": [
+            3,
+            1,
+            0
+          ],
+          "hsType": "cube",
+          "args": [
+            1,
+            1,
+            1
+          ],
+          "cut": [
+            {
+              "geometry": "cube",
+              "scale": [
+                0.9,
+                1.8,
+                0.2
+              ],
+              "position": [
+                -0.8,
+                -0.1,
+                0
+              ]
+            },
+            {
+              "geometry": "sphere",
+              "radius": 0.3,
+              "position": [
+                0.8,
+                0.3,
+                0
+              ]
+            }
+          ]
+        },
+        "id": "Wall",
+        "children": [],
+        "traits": {},
+        "directives": []
+      },
+      {
+        "type": "mesh",
+        "props": {
+          "position": [
+            -2,
+            0.5,
+            0
+          ],
+          "hsType": "cube",
+          "args": [
+            1,
+            1,
+            1
+          ]
+        },
+        "id": "Block",
+        "children": [],
+        "traits": {},
+        "directives": [],
+        "cutLeftOut": 1
+      }
+    ],
+    "traits": {},
+    "directives": []
+  },
+  "exports": {
+    "unity": {
+      "becomes": "the same with and without the word",
+      "warnings": [
+        "Holes are lost: unity does not know \"cut\", so it gives \"Jar\", \"Wall\", \"Block\" whole."
+      ]
+    },
+    "godot": {
+      "becomes": "the same with and without the word",
+      "warnings": [
+        "Holes are lost: godot does not know \"cut\", so it gives \"Jar\", \"Wall\", \"Block\" whole."
+      ]
+    },
+    "usd": {
+      "becomes": "the same with and without the word",
+      "warnings": [
+        "Holes are lost: usd does not know \"cut\", so it gives \"Jar\", \"Wall\", \"Block\" whole."
+      ]
+    },
+    "usdz": {
+      "becomes": "the same with and without the word",
+      "warnings": [
+        "Holes are lost: usdz does not know \"cut\", so it gives \"Jar\", \"Wall\", \"Block\" whole."
+      ]
+    },
+    "urdf": {
+      "becomes": "the same with and without the word",
+      "warnings": [
+        "Holes are lost: urdf does not know \"cut\", so it gives \"Jar\", \"Wall\", \"Block\" whole."
+      ]
+    },
+    "sdf": {
+      "becomes": "the same with and without the word",
+      "warnings": [
+        "Holes are lost: sdf does not know \"cut\", so it gives \"Jar\", \"Wall\", \"Block\" whole."
+      ]
+    },
+    "mjcf": {
+      "becomes": "the same with and without the word",
+      "warnings": [
+        "Holes are lost: mjcf does not know \"cut\", so it gives \"Jar\", \"Wall\", \"Block\" whole."
+      ]
+    },
+    "webgpu": {
+      "becomes": "the same with and without the word",
+      "warnings": [
+        "Holes are lost: webgpu does not know \"cut\", so it gives \"Jar\", \"Wall\", \"Block\" whole."
+      ]
+    },
+    "visionos": {
+      "becomes": "the same with and without the word",
+      "warnings": [
+        "Holes are lost: visionos does not know \"cut\", so it gives \"Jar\", \"Wall\", \"Block\" whole."
+      ]
+    },
+    "openxr": {
+      "becomes": "the same with and without the word",
+      "warnings": [
+        "Holes are lost: openxr does not know \"cut\", so it gives \"Jar\", \"Wall\", \"Block\" whole."
+      ]
+    }
+  }
+}

@@ -1,0 +1,21 @@
+// For docs/proposals/on-top-of-and-next-to.md: on_top_of, next_to
+// on_top_of and next_to: a place said by naming another thing (docs/proposals/on-top-of-and-next-to.md).
+composition "Places" {
+  object "Table" { geometry: "box" position: [2, 0.5, 0] scale: [2, 1, 1] }
+  object "Lamp" {
+    geometry: "sphere"
+    on_top_of: "Table" //~
+  }
+  object "Chair" {
+    geometry: "box"
+    next_to: "Table" //~
+  }
+  object "Dog" {
+    geometry: "capsule"
+    next_to: ["Table", "left"] //~
+  }
+  object "Shade" {
+    geometry: "cone"
+    on_top_of: "Lamp" //~
+  }
+}

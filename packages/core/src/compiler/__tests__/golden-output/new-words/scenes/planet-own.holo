@@ -1,0 +1,12 @@
+// For docs/proposals/planet.md: planet, day, year, tilt, sunlight, air, latitude, start
+// A planet of your own: say what differs from Earth. What is not said is as on Earth.
+// `gravity` is in the language already. Here it is the planet's, and the ball falls by it.
+composition "Rust" {
+  environment {
+    planet: { day: 30 year: 200 tilt: 10 gravity: 3.7 sunlight: 0.43 air: 0.6 } //~
+    latitude: 50 //~
+    start: "2027-06-21 12:00" //~
+  }
+  object "Floor" { geometry: "box" scale: [6, 0.1, 6] position: [0, -0.05, 0] material: "stone" }
+  object "Ball" @physics { geometry: "sphere" radius: 0.2 position: [0, 5.2, 0] material: "steel" }
+}

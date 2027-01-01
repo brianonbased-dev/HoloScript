@@ -56,7 +56,9 @@ function castsShadow(node: R3FNode): boolean | undefined {
 
 /** What the scene's environment says about shadows for everything in it. Undefined when it does not. */
 function sceneShadows(node: R3FNode): boolean | undefined {
-  return firstTrue(findNode(node, 'Environment')?.props?.shadows);
+  const around = findNode(node, 'Environment')?.props;
+  // Where the sun goes round, its shadows do too.
+  return firstTrue(around?.shadows, around?.planet && !around.preset ? true : undefined);
 }
 
 function castsAny(node: R3FNode, all: boolean): boolean {

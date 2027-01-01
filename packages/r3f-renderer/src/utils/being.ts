@@ -312,7 +312,7 @@ export class Being {
     holder.updateWorldMatrix(true, true);
     const box = new Box3().setFromObject(holder);
     const middle = box.getCenter(new Vector3());
-    const walker = new Walker(MathUtils.clamp((box.max.y - box.min.y) / TALL, ...SIZES));
+    const walker = new Walker(MathUtils.clamp((box.max.y - box.min.y) / TALL, ...SIZES), this.own.gravity);
     if (!thing.falls && !this.moved.has(holder)) this.moved.set(holder, { position: holder.position.clone(), turn: holder.quaternion.clone() });
     holder.userData.driven = true;
     const feet = new Vector3(middle.x, box.min.y, middle.z);

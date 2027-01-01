@@ -18,6 +18,7 @@
  */
 
 import { lostCuts } from './lostCuts';
+import { lostPlanets } from './ScenePlanet';
 import type { HoloComposition } from '../parser/HoloCompositionTypes';
 import {
   CircuitBreakerRegistry,
@@ -525,7 +526,7 @@ export class ExportManager {
       const result = opts.useCircuitBreaker
         ? await this.exportWithCircuitBreaker(target, composition, opts, startTime)
         : await this.exportDirect(target, composition, opts, startTime);
-      return result.success ? { ...result, warnings: [...result.warnings, ...lostCuts(composition, target)] } : result;
+      return result.success ? { ...result, warnings: [...result.warnings, ...lostCuts(composition, target), ...lostPlanets(composition, target)] } : result;
     } catch (error) {
       const result: ExportResult = {
         target,

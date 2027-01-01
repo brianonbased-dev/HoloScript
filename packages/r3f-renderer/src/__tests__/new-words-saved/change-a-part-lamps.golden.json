@@ -1,0 +1,119 @@
+{
+  "scene": "change-a-part-lamps",
+  "shown": [
+    {
+      "name": "Left / Post",
+      "shape": "CylinderGeometry",
+      "corners": 196,
+      "faces": 128,
+      "cubicMetres": 0.039954,
+      "middle": [
+        -2,
+        1,
+        0
+      ],
+      "size": [
+        0.16,
+        2,
+        0.16
+      ],
+      "colour": "#3a3f4b",
+      "seen": true
+    },
+    {
+      "name": "Left / Flame",
+      "shape": "ConeGeometry",
+      "corners": 131,
+      "faces": 64,
+      "cubicMetres": 0.035252,
+      "middle": [
+        -2,
+        2.35,
+        0
+      ],
+      "size": [
+        0.44,
+        0.7,
+        0.44
+      ],
+      "colour": "#ff8a1e",
+      "seen": true
+    },
+    {
+      "name": "Middle / Post",
+      "shape": "CylinderGeometry",
+      "corners": 196,
+      "faces": 128,
+      "cubicMetres": 0.039954,
+      "middle": [
+        0,
+        1,
+        0
+      ],
+      "size": [
+        0.16,
+        2,
+        0.16
+      ],
+      "colour": "#3a3f4b",
+      "seen": true
+    },
+    {
+      "name": "Middle / Flame",
+      "shape": "ConeGeometry",
+      "corners": 131,
+      "faces": 64,
+      "cubicMetres": 0.035252,
+      "middle": [
+        0,
+        2.35,
+        0
+      ],
+      "size": [
+        0.44,
+        0.7,
+        0.44
+      ],
+      "colour": "#2f7bff",
+      "seen": true
+    },
+    {
+      "name": "Right / Post",
+      "shape": "CylinderGeometry",
+      "corners": 196,
+      "faces": 128,
+      "cubicMetres": 0.039954,
+      "middle": [
+        2,
+        1,
+        0
+      ],
+      "size": [
+        0.16,
+        2,
+        0.16
+      ],
+      "colour": "#3a3f4b",
+      "seen": true
+    },
+    {
+      "name": "Right / Flame",
+      "shape": "ConeGeometry",
+      "corners": 131,
+      "faces": 64,
+      "cubicMetres": 0.035252,
+      "middle": [
+        2,
+        2.35,
+        0
+      ],
+      "size": [
+        0.44,
+        0.7,
+        0.44
+      ],
+      "colour": "#ff8a1e",
+      "seen": true
+    }
+  ]
+}
