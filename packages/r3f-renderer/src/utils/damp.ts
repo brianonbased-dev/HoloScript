@@ -36,3 +36,30 @@ export function dampOn(degrees: number, wet: boolean, carries: number, { humidit
   const slope = (fullAt(at) * 17.62 * 243.12) / (243.12 + at) ** 2;
   return { now: degrees - more / slope, each: (carries / STEP) * slope };
 }
+
+/** How a material takes up water, as core's material-registry.ts has it. */
+export interface Drinks {
+  /** Kilograms of water in a kilo of it when it is soaked. */
+  most: number;
+  /** How fast what its walls hold comes out through it at 20 °C, in square metres a second. */
+  lets: number;
+}
+/** Kilograms of water that the walls of a kilo of wood hold. What is over stands free in its pores. */
+export const WALLS = 0.3;
+/** How fast that comes out, in square metres a second. A guess. */
+const FREE = 1e-9;
+
+/**
+ * How wet the side is of something that has `water` kilograms in each of its own, 1 to 0. The air takes from
+ * there what comes out to there. So thick wood is soon dry outside, and dries on at the speed of its inside.
+ */
+export function leavesAt(degrees: number, water: number, { sizes, whole, side, blown }: { sizes: number[]; whole: number; side: number; blown: number }, { lets, weighs }: Drinks & { weighs: number }, air: Air): number {
+  // Over 100 °C its steam drives itself out.
+  if (degrees >= 100) return 1;
+  const takes = (Math.max(0, fullAt(degrees) - ((air.humidity ?? 0) / 100) * fullAt(Math.min(air.temperature, 100))) * blown) / STEP / driesWith(degrees);
+  // The slowest way that a block evens out, which is soon the only one left.
+  const way = Math.PI ** 2 * sizes.reduce((sum, wide) => sum + 1 / Math.max(wide, 1e-4) ** 2, 0);
+  const warmer = fullAt(degrees) / fullAt(20);
+  const comes = (way * warmer * (lets * Math.min(water, WALLS) + FREE * Math.max(0, water - WALLS)) * weighs * whole) / side;
+  return comes ? comes / (comes + takes) : 0;
+}

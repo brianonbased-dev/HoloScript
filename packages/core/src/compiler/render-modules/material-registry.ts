@@ -81,6 +81,14 @@ export interface Rots {
   readonly damper?: number;
 }
 
+/** How it takes up water (docs/proposals/wet.md). On what does not, water is a film. */
+export interface Drinks {
+  /** Kilograms of water that a kilo of it holds when it is soaked. */
+  readonly most: number;
+  /** How fast the water held in its walls comes out through it at 20 °C, in square metres a second. */
+  readonly lets: number;
+}
+
 /** How a solid turns to liquid. */
 export interface Melts {
   /** In °C. */
@@ -119,6 +127,8 @@ export interface Material {
   readonly burns?: Burns;
   /** Absent for what does not rot, or is not known to. */
   readonly rots?: Rots;
+  /** Absent for what does not take up water, or is not known to. */
+  readonly drinks?: Drinks;
   /** Relative hardness 0..1 (Mohs-ish, normalized). */
   readonly hardness: number;
   // ── render ("paint the window") ──────────────────────────────────────────────
@@ -206,6 +216,7 @@ const MATERIALS: Record<string, Material> = {
     burns: { at: 350, eats: 0.65e-3 / 60, gives: 12.5e6 },
     // Where each is from, and which are guesses, stands in docs/proposals/decay.md.
     rots: { ...DRY, waits: [14.2 * DAY, 1.5], spreads: [0.001 / DAY, 1.3] },
+    drinks: { most: 0.68, lets: 1.5e-11 },
     hardness: 0.6,
     albedo: [0.42, 0.28, 0.14],
     roughness: 0.78,
@@ -335,6 +346,7 @@ const MATERIALS: Record<string, Material> = {
     youngsModulus: 1.0e5,
     conductivity: 0.06,
     specificHeat: 1300,
+    drinks: { most: 0.65, lets: 1e-10 },
     hardness: 0.05,
     albedo: [0.8, 0.8, 0.78],
     roughness: 0.95,
@@ -449,6 +461,7 @@ const MATERIALS: Record<string, Material> = {
       moulds: [0, 0, 0, 0, 0],
       bare: true,
     },
+    drinks: { most: 1, lets: 1e-10 },
     hardness: 0.05,
     albedo: [0.45, 0.22, 0.08],
     roughness: 0.8,
@@ -464,6 +477,7 @@ const MATERIALS: Record<string, Material> = {
     conductivity: 0.06,
     specificHeat: 1340,
     rots: { ...DRY, waits: [5.3 * DAY, 1.8], spreads: [0.002 / DAY, 1.3] },
+    drinks: { most: 2.2, lets: 1e-10 },
     hardness: 0.15,
     albedo: [0.9, 0.87, 0.78],
     roughness: 0.9,

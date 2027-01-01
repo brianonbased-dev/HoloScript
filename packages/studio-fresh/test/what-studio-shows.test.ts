@@ -467,6 +467,9 @@ describe('being warm', () => {
     ['stays_at: false', []],
     ['temperature: "hot"', ['the temperature "hot"']],
     ['stays_at: 400', ['the stays at "400"']],
+    ['wet: true', []],
+    ['wet: 30', []],
+    ['wet: "very"', ['the wet "very"']],
   ])('%s', (words, said) => {
     expect(notShown(scene(ball(words)))).toEqual(said);
   });

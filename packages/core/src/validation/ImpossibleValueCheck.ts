@@ -15,6 +15,8 @@
  * An environment's `humidity:` is in percent: one outside 0 to 100, or below 1 as a fraction would be, is a
  * warning.
  *
+ * So is a plain `wet:`, where `true` is soaked.
+ *
  * A plain `stays_at:` that is not true or false is a warning too: `stays_at: 400` would do nothing.
  *
  * Only the range check is used. Unknown traits stay `HS1006` (a warning by the 2026-10-07 ruling
@@ -46,12 +48,12 @@ const TRUE_OR_FALSE: ReadonlyMap<unknown, (value: unknown) => string> = new Map(
   ],
 ]);
 
-/** What is odd about how damp an environment says its air is, and what to write. It is in percent. */
-function oddHumidity(value: number): [string, string] | undefined {
+/** What is odd about how damp the air is said to be, or how wet a thing, and what to write. It is in percent. */
+function oddPercent(key: 'humidity' | 'wet', value: number): [string, string] | undefined {
   if (value < 0 || value > 100)
-    return ['is from 0 to 100', `Write humidity: ${value < 0 ? 0 : 100}.`];
+    return ['is from 0 to 100', `Write ${key}: ${value < 0 ? 0 : 100}.`];
   if (value > 0 && value < 1)
-    return ['is in percent, so that is almost no damp at all', `Write humidity: ${Math.round(value * 100)} if you mean ${Math.round(value * 100)} percent.`];
+    return ['is in percent, so that is almost no damp at all', `Write ${key}: ${Math.round(value * 100)} if you mean ${Math.round(value * 100)} percent.`];
   return undefined;
 }
 
@@ -221,18 +223,22 @@ export function checkImpossibleValues(ast: unknown): ImpossibleValueFinding[] {
         hint: hint(value),
       });
     }
-    if (n.type === 'EnvironmentProperty' && n.key === 'humidity' && typeof n.value === 'number') {
-      const odd = oddHumidity(n.value);
+    // In sound, `wet` is a share of echo from 0 to 1. Of a thing it is said beside what that is made of or shaped as.
+    const properties = (owner as { properties?: { key?: unknown }[] } | null)?.properties;
+    const ofThing = n.type === 'ObjectProperty' && n.key === 'wet' && Array.isArray(properties) && properties.some(({ key }) => key === 'material' || key === 'geometry');
+    const percent = n.type === 'EnvironmentProperty' && n.key === 'humidity' ? 'humidity' : ofThing ? 'wet' : undefined;
+    if (percent && typeof n.value === 'number') {
+      const odd = oddPercent(percent, n.value);
       if (odd)
         findings.push({
           severity: 'warning',
           traitName: '',
-          property: 'humidity',
+          property: percent,
           value: n.value,
           kind: 'property',
           useIndex: 0,
           owner,
-          message: `Property "humidity" has value ${n.value} but ${odd[0]} (HS1014).`,
+          message: `Property "${percent}" has value ${n.value} but ${odd[0]} (HS1014).`,
           hint: odd[1],
         });
     }
