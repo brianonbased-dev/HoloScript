@@ -8,7 +8,8 @@
  *
  *   1. Every answer is in the line right under Open, and nowhere else on the page.
  *   2. The page is asked to bring that line into sight.
- *   3. The next thing pressed elsewhere takes it away and speaks in the page's own line.
+ *   3. It goes away when the page's own line speaks: a message is said once.
+ *   4. An answer never moves the page of a visitor who has gone elsewhere on it meanwhile.
  */
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -36,6 +37,7 @@ async function fromRoute(body: unknown): Promise<Answer> {
   return { ok: out.status < 400, status: out.status, json: async () => out.body };
 }
 
+const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
 const button = (name: string) => [...document.querySelectorAll('button')].find((one) => one.textContent?.trim() === name)!;
 const byOpen = () => document.querySelector('[data-open-said]')!;
 /** Every line of the page that holds these words. */
@@ -111,7 +113,34 @@ describe('what Open says', () => {
     // The list grows above it just after, and would push it out of sight again.
     await vi.waitFor(() => act(async () => expect(listed).toBe(true)));
   });
-  it('goes away when something else is pressed, which speaks in its own line', async () => {
+  it('leaves the page where it is for a visitor who has gone elsewhere while it opens', async () => {
+    for (const [text, words] of [[BALL, MSG_OPENED], [BAD, 'near line 3'], ['offline', MSG_OPEN_OFFLINE]]) {
+      let arrive = () => {};
+      answer = (body) => new Promise((done, fail) => (arrive = () => (text === 'offline' ? fail(new Error('offline')) : done(fromRoute(body)))));
+      await open(text);
+      await act(async () => pause(350)); // past the second look at "Opening"
+      const times = scrolled.length;
+      // They went up to the scene: the line under Open is below the window now, however they got there.
+      byOpen().getBoundingClientRect = () => ({ top: innerHeight + 900, bottom: innerHeight + 920 }) as DOMRect;
+      await act(async () => arrive());
+      await vi.waitFor(() => act(async () => expect(byOpen().textContent).toContain(words)));
+      await act(async () => pause(350));
+      expect(linesWith(words)).toEqual([byOpen()]);
+      expect(scrolled, words).toHaveLength(times);
+      delete (byOpen() as Partial<Element>).getBoundingClientRect;
+    }
+  });
+  it('does not look again for a visitor who moves the page just after the answer', async () => {
+    for (const how of ['wheel', 'touchmove', 'keydown', 'pointerdown']) {
+      await open(BAD);
+      saidByOpen('Nothing was opened.');
+      const times = scrolled.length;
+      await act(async () => document.body.dispatchEvent(new Event(how, { bubbles: true })));
+      await act(async () => pause(350));
+      expect(scrolled, how).toHaveLength(times);
+    }
+  });
+  it('goes away when something else speaks, in the page\'s own line', async () => {
     await open(BAD);
     const times = scrolled.length;
     await act(async () => button('Build').click());
