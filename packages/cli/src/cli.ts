@@ -332,6 +332,9 @@ async function runNodeDeviceCommand(options: ReturnType<typeof parseArgs>): Prom
     console.log(`  Files: ${materialization.receipt.files.length + 1}`);
     console.log(`  Phase: ${materialization.receipt.phase}`);
     console.log(`  Receipt SHA-256: ${materialization.receipt.materializationSha256}`);
+    for (const property of materialization.receipt.notCarried) {
+      console.log(`  No effect on the program: ${property}`);
+    }
     return;
   }
 

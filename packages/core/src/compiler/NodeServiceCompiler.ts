@@ -54,6 +54,11 @@ import type {
 import { assertAuthorityEffects } from './safety/AuthorityEffectEnforcer';
 import { DialectRegistry } from './DialectRegistry';
 import {
+  checkNodeServiceCoverage,
+  UnsupportedConstructError,
+  type NodeServiceCoverage,
+} from './NodeServiceRefusals';
+import {
   KNOWN_CONNECTORS,
   CONNECTOR_ENV_REQUIREMENTS,
   CONNECTOR_PACKAGES,
@@ -78,6 +83,12 @@ export interface NodeServiceCompilerOptions {
   includeDocker?: boolean;
   /** Node.js version target */
   nodeVersion?: '18' | '20' | '22';
+  /**
+   * Stop with an UnsupportedConstructError when the file holds a trait, action, handler or block
+   * that the built program would not carry out. Off by default: a plain compile of a scene keeps
+   * its services and leaves the rest. A build that gets installed turns it on.
+   */
+  refuseUnsupported?: boolean;
 }
 
 interface RouteInfo {
@@ -135,6 +146,7 @@ export class NodeServiceCompiler extends CompilerBase {
       typescript: options.typescript ?? true,
       nodeVersion: options.nodeVersion ?? '20',
       includeDocker: options.includeDocker ?? false,
+      refuseUnsupported: options.refuseUnsupported ?? false,
     };
   }
 
@@ -149,6 +161,11 @@ export class NodeServiceCompiler extends CompilerBase {
   ): Record<string, string> {
     this.validateCompilerAccess(agentToken, outputPath);
     assertAuthorityEffects(composition, { moduleId: composition.name || this.compilerName });
+
+    if (this.options.refuseUnsupported) {
+      const { unsupported } = this.checkCoverage(composition);
+      if (unsupported.length > 0) throw new UnsupportedConstructError('node-service', unsupported);
+    }
 
     // Reset state
     this.services = [];
@@ -208,6 +225,19 @@ export class NodeServiceCompiler extends CompilerBase {
     this.validateConnectorIntegration();
 
     return output;
+  }
+
+  /** What the built program would leave out of this composition. */
+  checkCoverage(composition: HoloComposition): NodeServiceCoverage {
+    const facts = (route: RouteInfo | null) =>
+      route && { handlerName: route.handlerName, hasBody: Boolean(route.handlerBody) };
+    return checkNodeServiceCoverage(composition, {
+      port: this.options.port,
+      isServiceBlock: (block) => this.isServiceBlock(block),
+      isServiceObject: (object) => this.hasServiceTraits(object),
+      routeOfObject: (object) => facts(this.extractRoute(object, object.name)),
+      routeOfBlock: (block) => facts(this.extractInlineRoute(block)),
+    });
   }
 
   // ── Extraction ─────────────────────────────────────────────────────────
@@ -336,9 +366,14 @@ export class NodeServiceCompiler extends CompilerBase {
     const handlerTrait = this.findTrait(traitObjects, 'handler');
 
     // Look for @http or route properties
-    const method =
-      (this.resolveString(propMap.get('method'))?.toUpperCase() as HttpMethod) || 'GET';
-    const path = this.resolveString(propMap.get('path')) || `/${this.toKebab(obj.name)}`;
+    // A property on the object wins over the same setting in `@http { ... }` or `@route { ... }`.
+    const routeTrait =
+      this.findTrait(traitObjects, 'http') ?? this.findTrait(traitObjects, 'route');
+    const routeSetting = (key: string): string | undefined =>
+      this.resolveString(propMap.get(key)) ||
+      this.resolveString(this.readTraitConfig(routeTrait, key) as HoloValue | undefined);
+    const method = (routeSetting('method')?.toUpperCase() as HttpMethod) || 'GET';
+    const path = routeSetting('path') || `/${this.toKebab(obj.name)}`;
     const handlerName =
       this.resolveString(propMap.get('handler')) ||
       this.resolveString(

@@ -557,6 +557,8 @@ export type {
 // v6 Service compilers (v5.2 experimental)
 export { NodeServiceCompiler } from './NodeServiceCompiler';
 export type { NodeServiceCompilerOptions } from './NodeServiceCompiler';
+export { UnsupportedConstructError } from './NodeServiceRefusals';
+export type { NodeServiceCoverage, UnsupportedConstruct } from './NodeServiceRefusals';
 export { SDKCompiler } from './SDKCompiler';
 export type { SDKCompilerLanguage, SDKCompilerOptions } from './SDKCompiler';
 
@@ -785,9 +787,4 @@ export {
   targetTier,
   describeTargetLimits,
 } from './target-tiers';
-export type {
-  TargetTier,
-  TargetTierEntry,
-  TargetRuntimeProof,
-  TierAuditIO,
-} from './target-tiers';
+export type { TargetTier, TargetTierEntry, TargetRuntimeProof, TierAuditIO } from './target-tiers';
