@@ -90,3 +90,15 @@ it('names the tests that break, through two methods and another name, and no oth
   ]);
   expect(notice).toBeUndefined();
 });
+
+it('keeps the tests when not all files fit', async () => {
+  const reply = (await handleCodebaseTool('holo_impact_analysis', {
+    changedSymbol: 'limit',
+    maxAffectedFiles: 2,
+  })) as { affectedFiles: string[]; notShown: number };
+  expect(reply.affectedFiles.map((file) => path.basename(file)).sort()).toEqual([
+    'cap.test.ts',
+    'refund.test.ts',
+  ]);
+  expect(reply.notShown).toBeGreaterThan(0);
+});

@@ -186,12 +186,29 @@ export class ScriptUses extends Uses {
         ts.isBinaryExpression(one) &&
         one.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
         ts.isPropertyAccessExpression(one.left) &&
-        this.isFunction(one.right)
+        this.isFunction(this.assigned(one))
       ) {
-        add(one.left.name.text, one, [one, one.left, one.right]);
+        // One function may get several names: `response.set = response.header = function`.
+        let first: number | undefined;
+        for (let at: Node = one; ts.isBinaryExpression(at); at = at.right) {
+          if (!ts.isPropertyAccessExpression(at.left)) continue;
+          const part = add(at.left.name.text, at, [at, at.left]);
+          first ??= part;
+          this.use(first, part);
+        }
+        if (first !== undefined) this.partOf.set(this.assigned(one), first);
       } else if (!ts.isFunctionLike(one)) ts.forEachChild(one, visit);
     };
     visit(node);
+  }
+
+  /** What the last `=` of a chain gives. */
+  private assigned(node: Node): Node {
+    const { ts } = this;
+    let at = node;
+    while (ts.isBinaryExpression(at) && at.operatorToken.kind === ts.SyntaxKind.EqualsToken)
+      at = at.right;
+    return at;
   }
 
   private isFunction(node: Node): node is FunctionNode {
@@ -491,7 +508,8 @@ function moduleFinder(
   files: ReadonlySet<string>,
   { packages, aliases }: Settings
 ): (from: string, module: string) => string | undefined {
-  const fileAt = (base: string): string | undefined => {
+  const fileAt = (place: string): string | undefined => {
+    const base = place.replace(/\/$/, ''); // `require('../')` means the folder.
     const bare = base.replace(/\.([cm]?)jsx?$/, '');
     const all = [base, ...ENDINGS.map((ending) => bare + ending)];
     all.push(...ENDINGS.map((ending) => base + ending));

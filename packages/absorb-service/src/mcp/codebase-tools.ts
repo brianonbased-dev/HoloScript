@@ -10913,6 +10913,18 @@ function usesIn(graph: CodebaseGraph, rootDir: string): Promise<Uses[]> {
   return uses;
 }
 
+/** When not all fit, tests go before other files: they are what to run after the change. */
+function mostUseful(files: ReadonlySet<string>, most: number): string[] {
+  const all = [...files];
+  if (all.length <= most) return all;
+  const isTest = (file: string): boolean =>
+    /(?:^|[\\/])(?:tests?|__tests__|specs?)[\\/]|[._](?:test|spec)\.\w+$|(?:^|[\\/])test_[^\\/]*$/i.test(
+      file
+    );
+  const kept = new Set([...all.filter(isTest), ...all].slice(0, most));
+  return all.filter((file) => kept.has(file));
+}
+
 const IMPACT_DEFAULT_MAX_AFFECTED_FILES = 10_000;
 /** A symbol used everywhere: the count says so, and thousands of names add nothing. */
 const IMPACT_DEFAULT_SYMBOL_FILES = 200;
@@ -11062,7 +11074,7 @@ async function handleImpact(args: Record<string, unknown>): Promise<unknown> {
         : [];
     return {
       changedSymbol: symbolOwner ? `${symbolOwner}.${changedSymbol}` : changedSymbol,
-      affectedFiles: Array.from(affected).slice(0, shown),
+      affectedFiles: mostUseful(affected, shown),
       affectedCount: affected.size,
       ...(affected.size > shown && { notShown: affected.size - shown }),
       blastRadius: `${affected.size} files affected by changes to ${changedSymbol}`,

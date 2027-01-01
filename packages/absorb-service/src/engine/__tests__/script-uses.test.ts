@@ -63,6 +63,25 @@ it('counts every method of a name when the object has no known type, but not a p
   expect(await usersOf(files, 'send')).toEqual(['test/any.js']);
 });
 
+it('follows CommonJS: a folder with a slash, a whole file as one thing, two names for one function', async () => {
+  const files = {
+    'index.js': "module.exports = require('./lib/main')",
+    'lib/main.js': [
+      "var set = require('./set')",
+      'exports = module.exports = create',
+      'function create() { return set }',
+      'exports.set = set',
+    ].join('\n'),
+    'lib/set.js': 'var set = module.exports = {}\nset.header = set.field = function () {}',
+    'test/make.js': "var make = require('../')\nit('', function () { make() })",
+    'test/field.js': "var set = require('../lib/set')\nit('', function () { set.field() })",
+    'test/header.js': "var set = require('../lib/set')\nit('', function () { set.header() })",
+  };
+  expect(await usersOf(files, 'create')).toContain('test/make.js');
+  expect(await usersOf(files, 'header')).toContain('test/field.js');
+  expect(await usersOf(files, 'field')).toContain('test/header.js');
+});
+
 it('counts a method that an interface or a pulled-out name stands for', async () => {
   const files = {
     'src/box.ts':
