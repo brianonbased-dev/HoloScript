@@ -46,6 +46,7 @@ import { spawnSync } from 'node:child_process';
 import { lstatSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { stripVTControlCharacters } from 'node:util';
 
 const __dir = dirname(fileURLToPath(import.meta.url));
 const coreRoot = resolve(__dir, '..');
@@ -184,6 +185,9 @@ if (fromLog) {
     process.exit(2);
   }
 }
+
+// Vitest prints in colour on GitHub, and the codes sit inside the words read below.
+out = stripVTControlCharacters(out);
 
 // Fail closed on an unverifiable run — see SUITE_RAN above. Without this, an
 // empty/truncated log or a suite that crashed on startup exits 0 ("no new

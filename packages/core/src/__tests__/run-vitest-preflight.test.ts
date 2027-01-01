@@ -146,3 +146,40 @@ describe('run-vitest.mjs build preflight (task_1786984409320_7d3l)', () => {
     expect(r.status).not.toBe(2);
   });
 });
+
+/**
+ * On GitHub vitest prints in colour. The gate read none of it: the summary, so it
+ * refused a green run, and the failures, so a coloured one could pass unseen.
+ */
+describe('the baseline gate reads a run printed in colour', () => {
+  const E = '\u001b';
+  const PASSED = `${E}[2m Test Files ${E}[22m ${E}[1m${E}[32m34 passed${E}[39m${E}[22m${E}[90m (34)${E}[39m`;
+  const FAILED = `${E}[41m${E}[1m FAIL ${E}[22m${E}[49m src/a.test.ts${E}[2m > ${E}[22mbreaks`;
+
+  function classify(log: string) {
+    const core = stagedCore();
+    const file = path.join(core, 'run.log');
+    writeFileSync(file, log);
+    const gate = path.join(core, 'scripts', 'check-core-test-baseline.mjs');
+    return spawnSync(process.execPath, [gate, '--from-log', file], { cwd: core, encoding: 'utf8' });
+  }
+
+  it('a run that passed is green', () => {
+    const run = classify(`${PASSED}\n`);
+    expect(run.stderr).toContain('no failures outside the captured baseline');
+    expect(run.status).toBe(0);
+  });
+
+  it.each([
+    ['a coloured', PASSED],
+    ['a plain', ' Test Files  1 failed (34)'],
+  ])('a coloured failure above %s summary is a new failure, by its name', (_, summary) => {
+    const run = classify(`${FAILED}\n${summary}\n`);
+    expect(run.stderr).toContain('✗ src/a.test.ts > breaks\n');
+    expect(run.status).toBe(1);
+  });
+
+  it('colour alone is not a run', () => {
+    expect(classify(`${E}[2m nothing here ${E}[22m\n`).status).toBe(2);
+  });
+});

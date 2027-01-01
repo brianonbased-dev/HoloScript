@@ -22,3 +22,5 @@ here until moved back. Revival thread:
 `ai-ecosystem/idea-seeds/2026-06-01_restore-holoscript-github-actions-workflows-*.md`.
 
 **Do not add new CI as Actions YAML** — add gates to HoloCI `gates.mjs` (F.107).
+Two workflows are exceptions that Joseph approved: `absorb-service-tests.yml` (2026-12-02) and
+`holoscript-checks.yml` (2026-12-29), the pull-request checks that issue #805 asks for.

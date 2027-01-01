@@ -1,0 +1,113 @@
+name: HoloScript checks
+
+# Types and tests for the language, its runners and the command line, on every
+# pull request (issue #805; Joseph approved building this 2026-12-29).
+#
+# No paths filter: a check that did not run looks the same as one that is not
+# needed. No branches filter: stacked pull requests have other branches as base.
+# It reads the code and nothing else: no secrets, no deploy, no publish.
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    # `bash` by name also stops on a failure inside a pipe.
+    shell: bash
+
+env:
+  HOLO_SKIP_HOOKS: '1'
+  ONNXRUNTIME_NODE_INSTALL_CUDA: skip
+  # .npmrc asks for a 16 GB heap, which is the whole runner.
+  npm_config_node_options: '--max-old-space-size=8192'
+  # Run every package's install step, also when the package comes from the saved
+  # store. Puppeteer's downloads the browser that a command line test draws with;
+  # skipped, that test passes on a first run and fails on every later one.
+  npm_config_side_effects_cache: 'false'
+
+jobs:
+  core:
+    name: core tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      # The pnpm version comes from packageManager in the root package.json.
+      - uses: pnpm/action-setup@0e279bb959325dab635dd2c09392533439d90093 # v6
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      # The packages that packages/core/run-vitest.mjs lists in REQUIRED_BUILDS.
+      # It refuses to start when one is missing.
+      - name: Build
+        run: >-
+          pnpm --workspace-concurrency=1
+          --filter "@holoscript/core..."
+          --filter "@holoscript/mesh..."
+          --filter "@holoscript/engine..."
+          --filter "@holoscript/framework..."
+          --filter "@holoscript/auth..."
+          --filter "@holoscript/openusd-plugin..."
+          run build
+      # Red on any failure that packages/core/test-baseline.json does not list.
+      - name: Core tests
+        run: pnpm --filter @holoscript/core test:baseline
+
+  runners:
+    name: types, runners and command line
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@0e279bb959325dab635dd2c09392533439d90093 # v6
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      # mesh is an optional peer, so the command line does not bring it, but the
+      # type check of core reads its types.
+      - name: Build
+        run: >-
+          pnpm --workspace-concurrency=1
+          --filter "@holoscript/cli..."
+          --filter "@holoscript/mesh..."
+          run build
+      # Each step below runs also when an earlier one failed, so one run names
+      # everything that is broken. The job is red if any of them is.
+      - name: Types
+        if: ${{ !cancelled() }}
+        run: |
+          failed=0
+          for package in core-types core secrets-broker framework engine runtime cli; do
+            node scripts/holo-ci/typecheck.mjs --package "$package" || failed=1
+          done
+          pnpm --filter @holoscript/core test:public-types || failed=1
+          exit "$failed"
+      - name: Runtime tests
+        if: ${{ !cancelled() }}
+        run: pnpm --filter @holoscript/runtime exec vitest run
+      - name: Engine runtime tests
+        if: ${{ !cancelled() }}
+        run: pnpm --filter @holoscript/engine exec vitest run src/runtime
+      - name: Key lending tests
+        if: ${{ !cancelled() }}
+        run: pnpm --filter @holoscript/secrets-broker exec vitest run
+      - name: Command line tests
+        if: ${{ !cancelled() }}
+        run: pnpm --filter @holoscript/cli exec vitest run
