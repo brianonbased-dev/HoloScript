@@ -12,7 +12,10 @@ A PR merges only through the merge gate: a distinct second-seat review on the ex
   snatch peer in-flight files in the shared tree).
 - On Windows desktop, prefer `.\scripts\safe-commit.ps1` (uses `git commit --only`
   to avoid the multi-agent index race).
-- Railway auto-deploys on every merge to `main`, so validate locally before opening the PR.
+- Do not treat a merge to `main` as a deploy. `mcp-server` (HoloMesh) goes live only by a
+  manual upload, and the GitHub deploy workflow is archived; see the deploy note in
+  `docs/ops/RUNBOOK.md`. Validate locally before opening the PR, and say "merged", not
+  "live", until the running service shows the new build.
 
 **CI is HoloCI, not GitHub Actions.** Validation runs on the vast.ai fleet via the
 mcp-orchestrator queue and reports through free GitHub commit statuses
