@@ -416,7 +416,7 @@ export class CodebaseScanner {
         try {
           content = await readFile(filePath);
           sizeBytes = Buffer.byteLength(content, 'utf-8');
-          if (sizeBytes > maxFileSize) continue;
+          if (isTooBig(filePath, content.length, maxFileSize)) continue;
         } catch (e: unknown) {
           errors.push({
             file: filePath,
@@ -871,7 +871,7 @@ export class CodebaseScanner {
         try {
           const content = await readFile(filePath);
           const sizeBytes = Buffer.byteLength(content, 'utf-8');
-          if (sizeBytes > maxFileSize) return null;
+          if (isTooBig(filePath, content.length, maxFileSize)) return null;
 
           return { filePath, content, language, sizeBytes, adapter };
         } catch (e: unknown) {
@@ -956,7 +956,7 @@ export class CodebaseScanner {
     try {
       content = await readFile(filePath);
       sizeBytes = Buffer.byteLength(content, 'utf-8');
-      if (sizeBytes > maxFileSize) return {};
+      if (isTooBig(filePath, content.length, maxFileSize)) return {};
     } catch (e: unknown) {
       return {
         error: { file: filePath, error: e instanceof Error ? e.message : String(e), phase: 'read' },

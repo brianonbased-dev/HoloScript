@@ -80,3 +80,30 @@ it('answers from a PDF, masks keys in it, and names the documents it could not r
   expect(sure.verdict).toBe('not here');
   expect(sure.hint).not.toContain('No text could be read');
 });
+
+it('still answers when a file grows over the size limit as it is read', async () => {
+  const repo = tmp('holoabsorb-grows-');
+  fs.writeFileSync(path.join(repo, 'pay.ts'), 'export function pay() {\n  return 1;\n}\n');
+  // Not UTF-8, as old text and unknown pictures are: each byte becomes a sign of three.
+  fs.writeFileSync(path.join(repo, 'old.txt'), Buffer.alloc(600_000, 0xe9));
+  const word = Buffer.from(`BT /F1 12 Tf 72 700 Td (${'rent '.repeat(250_000)}) Tj ET`);
+  fs.writeFileSync(path.join(repo, 'long.pdf'), pdf(word.toString()));
+  Object.assign(process.env, {
+    HOLOSCRIPT_CACHE_DIR: tmp('holoabsorb-grows-cache-'),
+    HOLOSCRIPT_WORKSPACE_ROOT: repo,
+    ABSORB_AUTO_BACKGROUND: '0',
+    ABSORB_REQUIRE_ISOLATION: '0',
+    ABSORB_MIN_SYSTEM_FREE_MB: '64',
+  });
+  resetCodebaseToolStateForTests();
+  const { execFileSync } = await import('node:child_process');
+  execFileSync('git', ['init', '-q'], { cwd: repo });
+  await handleCodebaseTool('holo_absorb_repo', {
+    rootDir: repo,
+    force: true,
+    outputFormat: 'graph',
+  });
+  const reply = await handleCodebaseTool('holo_impact_analysis', { changedSymbol: 'pay' });
+  expect(reply).not.toHaveProperty('error');
+  expect(reply).toMatchObject({ changedSymbol: 'pay' });
+});

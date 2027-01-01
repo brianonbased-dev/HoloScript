@@ -22,9 +22,13 @@ export function isDocument(file: string): boolean {
   return DOCUMENT.test(file);
 }
 
-/** The scanner's size limit, with more room for files that are mostly pictures. */
-export function isTooBig(file: string, bytes: number, limit: number): boolean {
-  return bytes > (READ_HERE.test(file) ? Math.max(limit, MAX_DOCUMENT_BYTES) : limit);
+/**
+ * The scanner's size limit, with more room for files that are mostly pictures. Give it the size on
+ * disk, or the length of the text read: never its size as UTF-8. That can be three times the size
+ * on disk, and a file that is chosen to be read and then dropped makes the project look unread.
+ */
+export function isTooBig(file: string, size: number, limit: number): boolean {
+  return size > (READ_HERE.test(file) ? Math.max(limit, MAX_DOCUMENT_BYTES) : limit);
 }
 
 /** A file's text. A document that cannot be read gives none. */
