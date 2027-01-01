@@ -26,6 +26,7 @@ import type {
   PipelineSink,
   PipelineValidate,
 } from './PipelineParser';
+import { notCarried, notRead, type PipelineCarries } from './PipelineRefusals';
 import {
   CONFIGURED_MCP_SERVER_FORM,
   DEFAULT_PIPELINE_MCP_SERVER,
@@ -166,6 +167,14 @@ function hasMcpStage(pipeline: Pipeline): boolean {
     pipeline.sinks.some((s) => s.type === 'mcp')
   );
 }
+
+const CARRIES: PipelineCarries = {
+  target: 'Node',
+  // A source of type stdout gives no records, and is there for tests.
+  sources: ['rest', 'webhook', 'filesystem', 'database', 'mcp', 'list', 'stdout', 'stream'],
+  transforms: ['field_mapping', 'mcp', 'llm', 'http'],
+  sinks: ['rest', 'webhook', 'filesystem', 'database', 'mcp', 'stdout', 'holo'],
+};
 
 function genSource(source: PipelineSource): string {
   const lines: string[] = [];
@@ -853,6 +862,10 @@ export function compilePipelineSourceToNode(
       errors: refusals.map((e) => e.message),
     };
   }
+
+  // Refuse what the program would leave out (PipelineRefusals.ts).
+  const leftOut = [...notRead(source), ...notCarried(parseResult.pipeline, CARRIES)];
+  if (leftOut.length > 0) return { success: false, errors: leftOut };
 
   const code = compilePipeline(parseResult.pipeline);
   return { success: true, code };
