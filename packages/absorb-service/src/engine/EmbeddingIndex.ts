@@ -821,7 +821,7 @@ export class EmbeddingIndex {
       const { line, text } = entry.symbol;
       const alsoIn = copies.get(item.idx);
       return {
-        ...(alsoIn && { alsoIn }),
+        ...(alsoIn && { alsoIn: [...alsoIn] }),
         ...(text && { excerpt: excerpt({ line, text }, passageScore) }),
         symbol: entry.symbol,
         score: Math.round(item.score * 10_000) / 10_000,
@@ -1227,9 +1227,9 @@ export class EmbeddingIndex {
   private foldCopies<T extends { idx: number }>(
     ranked: T[],
     fingerprint?: FileFingerprint
-  ): { kept: T[]; copies: Map<number, string[]> } {
+  ): { kept: T[]; copies: Map<number, Set<string>> } {
     const firstByText = new Map<string, number>();
-    const copies = new Map<number, string[]>();
+    const copies = new Map<number, Set<string>>();
     const kept = ranked.filter(({ idx }) => {
       const { text, filePath, type, name, line, column } = this.entries[idx].symbol;
       const whole = text ? undefined : fingerprint?.(filePath);
@@ -1240,9 +1240,10 @@ export class EmbeddingIndex {
         firstByText.set(same, idx);
         return true;
       }
-      const others = copies.get(first) ?? [];
-      if (filePath !== this.entries[first].symbol.filePath && !others.includes(filePath)) {
-        copies.set(first, [...others, filePath]);
+      if (filePath !== this.entries[first].symbol.filePath) {
+        const others = copies.get(first);
+        if (others) others.add(filePath);
+        else copies.set(first, new Set([filePath]));
       }
       return false;
     });

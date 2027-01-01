@@ -186,7 +186,7 @@ export class FilePicker {
       if ((pages.get(this.files[at].page) ?? at) !== at) continue;
       const same = text || fingerprint?.(file);
       const first = same ? byText.get(same) : undefined;
-      if (first) first.alsoIn = [...(first.alsoIn ?? []), file];
+      if (first) (first.alsoIn ??= []).push(file);
       if (first || picked.length === max) continue;
       const one: PickedFile = { entry, score: score / most };
       picked.push(one);
