@@ -90,6 +90,66 @@ const PLANTED: ReadonlyArray<readonly [what: string, body: string, named: string
     'service "S" { object "H" { @http { path: "/go" } @handler { body: "res.json({});" } @retry } }',
     '@retry',
   ],
+  [
+    'a method in @http that is none',
+    'object "A" { @http { method: "FETCH", path: "/go" } @handler { body: "res.json({});" } }',
+    'method: "FETCH"',
+  ],
+  [
+    'a method of an object that is none',
+    'object "A" { @http method: "FETCH" path: "/go" @handler { body: "res.json({});" } }',
+    'method: "FETCH"',
+  ],
+  [
+    'two objects with one name',
+    'object "A" { @http { path: "/one" } @handler { body: "res.json(1);" } } object "A" { @http { path: "/two" } @handler { body: "res.json(2);" } }',
+    'gets the same file in the program',
+  ],
+  [
+    'two names that make one name in the program',
+    'object "StatusCard" { @http { path: "/one" } @handler { body: "res.json(1);" } } object "Statuscard" { @http { path: "/two" } @handler { body: "res.json(2);" } }',
+    'object "StatusCard" gets the same file',
+  ],
+  [
+    'a name that makes none in the program',
+    'object "1" { @http { path: "/go" } @handler { body: "res.json(1);" } }',
+    'start with a letter',
+  ],
+  [
+    'a second handler',
+    'object "A" { @http { path: "/go" } @handler { body: "res.json(1);" } @handler { body: "res.json(2);" } }',
+    'only the @handler before it is read',
+  ],
+  [
+    'an @http and a @route',
+    'object "A" { @http { path: "/one" } @route { path: "/two" } @handler { body: "res.json(1);" } }',
+    'only the @http before it is read',
+  ],
+  [
+    'two paths on one object',
+    'object "A" { path: "/one" @http { path: "/two" } @handler { body: "res.json(1);" } }',
+    'the object has another path',
+  ],
+  [
+    'two sets of steps',
+    'object "A" { body: "res.json(1);" @http { path: "/go" } @handler { body: "res.json(2);" } }',
+    'already has the steps of body',
+  ],
+  [
+    'an endpoint behind another at its place',
+    'object "A" { @http { path: "/go/:id" } @handler { body: "res.json(1);" } } object "B" { @http { path: "/Go/:name/" } @handler { body: "res.json(2);" } }',
+    'object "A" answers there first',
+  ],
+  [
+    'an endpoint behind the one a service gets by itself',
+    'object "A" { @env env_name: "X" } object "B" { @http { path: "/health" } @handler { body: "res.json(2);" } }',
+    'object "A" (by itself) answers there first',
+  ],
+  [
+    'a path without its slash',
+    'object "A" { @http { path: "go" } @handler { body: "res.json(1);" } }',
+    'Write "/go"',
+  ],
   ['a connector nobody knows', 'object "A" { @connector connector_name: "nope" }', '@connector'],
   ['a variable with no name', 'object "A" { @env }', '@env'],
 ];
@@ -121,6 +181,11 @@ describe('a device package refuses what it cannot carry out', () => {
     ['an action', 'object "A" { action run() { emit("x") } }', 'action "run"'],
     ['a click handler', 'object "A" { on_click() { emit("x") } }', 'on_click()'],
     ['a schedule', 'schedule "Nightly" { every: "1d" }', 'schedule "Nightly"'],
+    [
+      'a setting it does not read',
+      'object "A" { @haptic_intensity { intensity: 0.9 } }',
+      '@haptic_intensity { intensity }',
+    ],
     [
       'a button inside a part',
       'object "A" { object "B" { @button } }',
@@ -178,6 +243,33 @@ describe('a device package still builds what it can carry out', () => {
       };
     });
     expect(dropped.unsupported.map((part) => part.name)).toEqual(['@noted']);
+  });
+
+  it('builds endpoints that differ by method, or by path', () => {
+    const on = (name: string, method: string, path: string) =>
+      `object "${name}" { @http { method: "${method}", path: "${path}" } @handler { body: "res.json(1);" } }`;
+    const { receipt } = build(
+      [on('A', 'GET', '/go'), on('B', 'POST', '/go'), on('C', 'GET', '/go/:id')].join('\n')
+    );
+    expect(receipt.onlyHealth).toBe(false);
+  });
+
+  it('says when the program will only answer /health', () => {
+    expect(build('object "A" { role: "owned_edge_agent" }').receipt.onlyHealth).toBe(true);
+  });
+
+  it('keeps a setting that is read, also one that changes nothing now', () => {
+    const { ast } = new HoloCompositionParser().parse(
+      inComposition('object "A" { @torch { on: true, color: "red", note: "x" } }')
+    );
+    const dropped = findDroppedParts(ast!, (composition) => {
+      const torch = composition.objects[0].traits.find(
+        (trait: { name: string }) => trait.name === 'torch'
+      );
+      const { on = true, color } = (torch?.config ?? {}) as { on?: boolean; color?: string };
+      return { 'a.kt': torch ? `torch(${on}, ${color})` : '' };
+    });
+    expect(dropped.unsupported.map((part) => part.name)).toEqual(['@torch { note }']);
   });
 
   it('reports the plain properties that have no effect', () => {

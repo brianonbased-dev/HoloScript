@@ -335,6 +335,11 @@ async function runNodeDeviceCommand(options: ReturnType<typeof parseArgs>): Prom
     for (const property of materialization.receipt.notCarried) {
       console.log(`  No effect on the program: ${property}`);
     }
+    if (materialization.receipt.onlyHealth) {
+      console.log(
+        '  This file has no endpoint. The program answers /health and does nothing else.'
+      );
+    }
     return;
   }
 

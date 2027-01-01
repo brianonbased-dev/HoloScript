@@ -39,6 +39,8 @@ export interface NodeServiceCoverage {
   readonly unsupported: readonly UnsupportedConstruct[];
   /** Plain properties that stay in the source and have no effect on the program. */
   readonly notCarried: readonly string[];
+  /** The file has no endpoint, so the program does nothing but answer `/health`. */
+  readonly onlyHealth: boolean;
 }
 
 export class UnsupportedConstructError extends Error {
@@ -62,6 +64,8 @@ export class UnsupportedConstructError extends Error {
 
 /** The route the compiler makes from an object or block, or null when it makes none. */
 export interface RouteFacts {
+  readonly method: string;
+  readonly path: string;
   readonly handlerName: string;
   readonly hasBody: boolean;
 }
@@ -69,6 +73,8 @@ export interface RouteFacts {
 export interface NodeServiceFacts {
   /** The port the program will listen on. */
   readonly port: number;
+  /** The file and the name in the program that a service of this name gets. */
+  namesOf(service: string): { readonly file: string; readonly variable: string };
   isServiceBlock(block: HoloDomainBlock): boolean;
   isServiceObject(object: HoloObjectDecl): boolean;
   routeOfObject(object: HoloObjectDecl): RouteFacts | null;
@@ -175,6 +181,7 @@ export function checkNodeServiceCoverage(
 ): NodeServiceCoverage {
   const unsupported: UnsupportedConstruct[] = [];
   const notCarried: string[] = [];
+  const whole = `composition "${composition.name}"`;
 
   /** The line of the object or block being checked, for parts the parser gives no place. */
   let ownerLine: number | undefined;
@@ -269,16 +276,58 @@ export function checkNodeServiceCoverage(
     }
   };
 
-  const checkRoute = (
-    route: RouteFacts,
-    get: (key: string) => unknown,
-    where: string,
-    node: unknown
-  ): void => {
-    const method = text(get('method'));
-    if (method && !METHODS.has(method.toUpperCase())) {
+  /** Who has each file, name and endpoint of the program. The first one would get all of it. */
+  const taken = new Map<string, string>();
+  let routes = 0;
+
+  const checkService = (name: string, where: string, node: unknown, hasRoute: boolean): void => {
+    const { file, variable } = facts.namesOf(name);
+    if (!/^[a-z]/i.test(variable)) {
+      refuse('service', where, whole, 'its name has to start with a letter', node);
+    }
+    // Some disks take "Status" and "status" for the same file.
+    const keys = [`file ${file.toLowerCase()}`, `name ${variable}`];
+    const other = keys.map((key) => taken.get(key)).find(Boolean);
+    if (other) {
+      refuse(
+        'service',
+        where,
+        whole,
+        `${other} gets the same file in the program, so one of them would be lost. Give it another name`,
+        node
+      );
+    }
+    for (const key of keys) if (!taken.has(key)) taken.set(key, where);
+    // The compiler gives a service without an endpoint this one.
+    if (!hasRoute && !taken.has('GET /health')) taken.set('GET /health', `${where} (by itself)`);
+  };
+
+  const checkRoute = (route: RouteFacts, where: string, node: unknown): void => {
+    routes++;
+    const { method, path } = route;
+    if (!METHODS.has(method)) {
       refuse('setting', `method: "${method}"`, where, 'it is not an HTTP method', node);
     }
+    if (!path.startsWith('/')) {
+      refuse('setting', `path: "${path}"`, where, `it never answers. Write "/${path}"`, node);
+    }
+    // A path answers in any case, with or without a slash at its end, and a part like `:id` takes all.
+    const place = path
+      .toLowerCase()
+      .replace(/:\w+/g, ':')
+      .replace(/(?!^)\/$/, '');
+    const other =
+      taken.get(`${method} ${place}`) ??
+      (method === 'HEAD' ? taken.get(`GET ${place}`) : undefined);
+    if (other) {
+      refuse(
+        'endpoint',
+        `${method} ${path}`,
+        where,
+        `${other} answers there first, so this would never run`,
+        node
+      );
+    } else taken.set(`${method} ${place}`, where);
     if (!route.hasBody) {
       refuse('endpoint', `endpoint "${route.handlerName}"`, where, 'it has no steps to run', node);
     }
@@ -295,7 +344,10 @@ export function checkNodeServiceCoverage(
     const isService = inBlock || facts.isServiceObject(object);
     const route = isService ? facts.routeOfObject(object) : null;
     const read = new Set<string>(route ? ROUTE_PROPERTIES : []);
+    if (isService && !inBlock) checkService(object.name, where, object, Boolean(route));
 
+    /** The traits the compiler reads once. `@http` and `@route` are one to it. */
+    const seen = new Map<string, string>();
     for (const trait of object.traits ?? []) {
       const name = bare(trait.name);
       const settings = Object.keys(trait.config ?? {});
@@ -317,11 +369,28 @@ export function checkNodeServiceCoverage(
         refuse('trait', `@${name}`, where, 'it needs @http, or a method and a path', trait);
         continue;
       }
+      const once = name === 'route' ? 'http' : name;
+      const before = seen.get(once);
+      if (before && (ROUTE_TRAITS.has(name) || SETUP_TRAITS.has(name))) {
+        refuse('trait', `@${name}`, where, `only the @${before} before it is read`, trait);
+        continue;
+      }
+      seen.set(once, name);
       if (SETUP_TRAITS.has(name)) {
         SETUP_PROPERTIES[name].forEach((key) => read.add(key));
         checkSetup(name, get, where);
       }
       for (const setting of settings) {
+        const own = get(setting);
+        if (once === 'http' && own !== undefined && own !== (trait.config as Fields)[setting]) {
+          refuse(
+            'setting',
+            `@${name} { ${setting} }`,
+            where,
+            `the object has another ${setting}, and that one is read`,
+            trait
+          );
+        }
         if (!TRAIT_SETTINGS[name].includes(setting)) {
           refuse(
             'setting',
@@ -334,7 +403,7 @@ export function checkNodeServiceCoverage(
       }
     }
 
-    if (route) checkRoute(route, get, where, object);
+    if (route) checkRoute(route, where, object);
     else if (inBlock && !(object.traits ?? []).length) {
       refuse(
         'object',
@@ -350,9 +419,16 @@ export function checkNodeServiceCoverage(
 
     const handlerSettings = (object.traits ?? []).find((trait) => bare(trait.name) === 'handler')
       ?.config as Fields | undefined;
-    const hasOwnBody =
-      ['handlerBody', 'handler_body', 'body'].some((key) => !isEmpty(get(key))) ||
-      ['body', 'code', 'implementation'].some((key) => !isEmpty(handlerSettings?.[key]));
+    const bodies = [
+      ...['handlerBody', 'handler_body', 'body'].filter((key) => !isEmpty(get(key))),
+      ...['body', 'code', 'implementation']
+        .filter((key) => !isEmpty(handlerSettings?.[key]))
+        .map((key) => `@handler { ${key} }`),
+    ];
+    const hasOwnBody = bodies.length > 0;
+    for (const extra of bodies.slice(1)) {
+      refuse('setting', extra, where, `the endpoint already has the steps of ${bodies[0]}`, object);
+    }
     for (const directive of (object.directives ?? []) as Fields[]) {
       const type = String(directive['type'] ?? '');
       const name = String(directive['name'] ?? '');
@@ -399,6 +475,7 @@ export function checkNodeServiceCoverage(
     const properties = block.properties ?? {};
     const get = (key: string): unknown => properties[key];
     const route = facts.routeOfBlock(block);
+    const hasChildRoute = (block.children ?? []).some((child) => facts.routeOfObject(child));
     const read = new Set<string>(route ? ROUTE_PROPERTIES : []);
 
     for (const written of block.traits ?? []) {
@@ -419,7 +496,8 @@ export function checkNodeServiceCoverage(
       }
     }
 
-    if (route) checkRoute(route, get, where, block);
+    checkService(block.name, where, block, Boolean(route) || hasChildRoute);
+    if (route) checkRoute(route, where, block);
     for (const child of block.children ?? []) checkObject(child, ` of "${block.name}"`, true);
     for (const handler of block.eventHandlers ?? []) {
       if (route && handler.event === route.handlerName) {
@@ -432,10 +510,9 @@ export function checkNodeServiceCoverage(
     refuseOtherFields(block, BLOCK_FIELDS, where);
   };
 
-  const whole = `composition "${composition.name}"`;
   refuseOtherFields(composition, COMPOSITION_FIELDS, whole);
   for (const block of composition.domainBlocks ?? []) checkBlock(block);
   for (const object of composition.objects ?? []) checkObject(object, '', false);
 
-  return { unsupported, notCarried };
+  return { unsupported, notCarried, onlyHealth: routes === 0 };
 }

@@ -230,9 +230,18 @@ export class NodeServiceCompiler extends CompilerBase {
   /** What the built program would leave out of this composition. */
   checkCoverage(composition: HoloComposition): NodeServiceCoverage {
     const facts = (route: RouteInfo | null) =>
-      route && { handlerName: route.handlerName, hasBody: Boolean(route.handlerBody) };
+      route && {
+        method: route.method,
+        path: route.path,
+        handlerName: route.handlerName,
+        hasBody: Boolean(route.handlerBody),
+      };
     return checkNodeServiceCoverage(composition, {
       port: this.options.port,
+      namesOf: (service) => ({
+        file: this.toFileName(service),
+        variable: this.toCamelCase(service),
+      }),
       isServiceBlock: (block) => this.isServiceBlock(block),
       isServiceObject: (object) => this.hasServiceTraits(object),
       routeOfObject: (object) => facts(this.extractRoute(object, object.name)),

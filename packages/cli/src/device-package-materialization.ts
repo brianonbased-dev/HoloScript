@@ -64,6 +64,8 @@ export interface DevicePackageMaterializationReceipt {
   readonly files: readonly DevicePackageFileReceipt[];
   /** Plain properties of the source that have no effect on the built program. */
   readonly notCarried: readonly string[];
+  /** The file has no endpoint, so the program does nothing but answer `/health`. */
+  readonly onlyHealth: boolean;
   readonly gates: readonly {
     readonly id: string;
     readonly status: 'passed' | 'required';
@@ -78,7 +80,10 @@ export interface DevicePackageMaterialization {
 
 interface MultiFileCompiler {
   compile(composition: unknown, agentToken: string): unknown;
-  checkCoverage(composition: unknown): { readonly notCarried: readonly string[] };
+  checkCoverage(composition: unknown): {
+    readonly notCarried: readonly string[];
+    readonly onlyHealth: boolean;
+  };
 }
 
 interface AndroidFileCompiler {
@@ -317,6 +322,7 @@ export function materializeDevicePackage(
   let compiledFiles: Record<string, string>;
   let platformFiles: Record<string, string>;
   let notCarried: readonly string[] = [];
+  let onlyHealth = false;
 
   if (plan.profile.operatingSystem === 'android') {
     compilerName = 'AndroidCompiler';
@@ -363,7 +369,7 @@ export function materializeDevicePackage(
       refuseUnsupported: true,
     }) as unknown as MultiFileCompiler;
     const compiledOutput = compiler.compile(parsed.ast, '');
-    notCarried = compiler.checkCoverage(parsed.ast).notCarried;
+    ({ notCarried, onlyHealth } = compiler.checkCoverage(parsed.ast));
     if (
       !compiledOutput ||
       typeof compiledOutput !== 'object' ||
@@ -425,6 +431,7 @@ export function materializeDevicePackage(
     },
     files: fileReceipts,
     notCarried,
+    onlyHealth,
     gates: materializationGates(),
   };
   const receipt: DevicePackageMaterializationReceipt = {

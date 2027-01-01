@@ -5,6 +5,9 @@
  * taken out of the whole file, and put alone into the file without any. Two parts that ask for the
  * same feature would each look useless in the first test, and the second one tells them apart.
  * Comments in the output don't count, since a comment does nothing.
+ *
+ * A setting of a trait is tried in the same way next to its trait, and with another value too: one
+ * that says what is the case anyway is still read.
  */
 
 import type { HoloComposition } from '@holoscript/core';
@@ -19,6 +22,8 @@ interface Part {
   readonly line?: number;
   /** A plain property asks for nothing to happen, so it is reported and not refused. */
   readonly plain: boolean;
+  /** For a setting, the trait it is in. */
+  readonly of?: Part;
 }
 
 export interface DroppedParts {
@@ -59,7 +64,11 @@ const isEmpty = (value: unknown): boolean =>
   (typeof value === 'object' && Object.keys(value as object).length === 0);
 
 /** Copies the composition with the parts `keep` turns down left out. */
-function copyWith(composition: Node, keep: (part: Part) => boolean): Node {
+function copyWith(
+  composition: Node,
+  keep: (part: Part) => boolean,
+  valueOf: (part: Part, value: unknown) => unknown
+): Node {
   const otherFields = (node: Node, known: ReadonlySet<string>, where: string): Node => {
     const copy: Node = {};
     for (const [field, value] of Object.entries(node)) {
@@ -89,23 +98,30 @@ function copyWith(composition: Node, keep: (part: Part) => boolean): Node {
     const where = `object "${String(object['name'])}"${parent}`;
     const copy = otherFields(object, OBJECT_FIELDS, where);
     const list = (field: string): Node[] => (object[field] as Node[] | undefined) ?? [];
-    const traitKept = (trait: Node): boolean =>
-      keep({
-        kind: 'trait',
-        name: `@${String(trait['name']).replace(/^@/, '')}`,
-        where,
-        line: lineOf(trait) ?? lineOf(object),
-        plain: false,
-      });
+    const withSettings = (trait: Node): Node[] => {
+      const name = `@${String(trait['name']).replace(/^@/, '')}`;
+      const line = lineOf(trait) ?? lineOf(object);
+      const part: Part = { kind: 'trait', name, where, line, plain: false };
+      if (!keep(part)) return [];
+      const config = trait['config'];
+      if (!config || typeof config !== 'object' || Array.isArray(config)) return [trait];
+      const kept: Node = {};
+      for (const [key, value] of Object.entries(config)) {
+        const setting = { ...part, kind: 'setting', name: `${name} { ${key} }`, of: part };
+        if (keep(setting)) kept[key] = valueOf(setting, value);
+      }
+      return [{ ...trait, config: kept }];
+    };
     const handlerKept = (event: string): boolean =>
       keep({ kind: 'handler', name: `${event}()`, where, line: lineOf(object), plain: false });
 
-    copy['traits'] = list('traits').filter(traitKept);
-    copy['directives'] = list('directives').filter((directive) => {
-      if (directive['type'] === 'trait') return traitKept(directive);
+    copy['traits'] = list('traits').flatMap(withSettings);
+    copy['directives'] = list('directives').flatMap((directive) => {
+      if (directive['type'] === 'trait') return withSettings(directive);
       const kind = directive['type'] === 'method' ? 'action' : String(directive['type'] ?? 'part');
       const name = directive['name'] ? `${kind} "${String(directive['name'])}"` : kind;
-      return keep({ kind, name, where, line: lineOf(directive) ?? lineOf(object), plain: false });
+      const line = lineOf(directive) ?? lineOf(object);
+      return keep({ kind, name, where, line, plain: false }) ? [directive] : [];
     });
     copy['properties'] = list('properties').filter((property) =>
       (property['value'] as Node | null)?.['type'] === 'EventHandler'
@@ -132,6 +148,13 @@ function copyWith(composition: Node, keep: (part: Part) => boolean): Node {
   return copy;
 }
 
+/** A value that is not this one, to see whether anybody looks at it. */
+const another = (value: unknown): unknown => {
+  if (typeof value === 'boolean') return !value;
+  if (typeof value === 'number') return value + 1;
+  return typeof value === 'string' ? `${value}x` : undefined;
+};
+
 const withoutComments = (source: string): string =>
   source
     .replace(/<!--[\s\S]*?-->|\/\*[\s\S]*?\*\//g, '')
@@ -144,8 +167,11 @@ export function findDroppedParts(
 ): DroppedParts {
   const source = composition as unknown as Node;
   const keyOf = (part: Part): string => `${part.where}\0${part.kind}\0${part.name}`;
-  const output = (keep: (part: Part) => boolean): string => {
-    const files = compileToFiles(copyWith(source, keep) as unknown as HoloComposition);
+  const output = (
+    keep: (part: Part) => boolean,
+    valueOf: (part: Part, value: unknown) => unknown = (_part, value) => value
+  ): string => {
+    const files = compileToFiles(copyWith(source, keep, valueOf) as unknown as HoloComposition);
     return Object.keys(files)
       .sort()
       .map((path) => `${path}\0${withoutComments(files[path])}`)
@@ -161,11 +187,21 @@ export function findDroppedParts(
 
   const unsupported: UnsupportedConstruct[] = [];
   const notCarried: string[] = [];
+  const dropped = new Set<string>();
   for (const [key, part] of parts) {
+    const trait = part.of && keyOf(part.of);
+    if (trait && dropped.has(trait)) continue; // its trait is named already
     const hasEffect =
       output((other) => keyOf(other) !== key) !== whole ||
-      output((other) => keyOf(other) === key) !== bare;
+      output((other) => keyOf(other) === key || keyOf(other) === trait) !==
+        (trait ? output((other) => keyOf(other) === trait) : bare) ||
+      (trait !== undefined &&
+        output(
+          () => true,
+          (other, value) => (keyOf(other) === key ? another(value) : value)
+        ) !== whole);
     if (hasEffect) continue;
+    dropped.add(key);
     if (part.plain) {
       notCarried.push(`${part.where}: ${part.name}`);
       continue;
