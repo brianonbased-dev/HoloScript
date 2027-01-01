@@ -1,0 +1,19 @@
+// A loaf to take and change. Its crust, and its crumb where it is cut, come with what it is made of.
+// The air is damp, as in a closed bag, so it moulds after some days. With humidity: 50 it only goes dry.
+// Two of its days go by in two seconds.
+composition "Bread" {
+  environment { skybox: "studio" temperature: 22 humidity: 88 clock: 90000 }
+  camera "perspective" { position: [0.08, 0.34, 0.4] look_at: [0.02, 0.02, 0.01] }
+
+  object "Board" { geometry: "box" scale: [0.5, 0.02, 0.32] position: [0.03, -0.01, 0] material: "wood" color: "#9c7248" }
+  object "Loaf" {
+    geometry: "sphere" scale: [0.24, 0.12, 0.14] position: [-0.05, 0.05, -0.03] material: "bread" color: "#b9722f"
+    cut { geometry: "box" scale: [0.1, 0.2, 0.2] position: [0.09, 0, 0] }
+    cut { geometry: "box" scale: [0.3, 0.02, 0.2] position: [0, -0.06, 0] }
+  }
+  object "Slice" {
+    geometry: "sphere" scale: [0.24, 0.12, 0.14] position: [0.11, 0.008, 0.06] rotation: [0, -20, 90] material: "bread" color: "#b9722f"
+    cut { geometry: "box" scale: [0.12, 0.2, 0.2] position: [0.068, 0, 0] }
+    cut { geometry: "box" scale: [0.12, 0.2, 0.2] position: [-0.068, 0, 0] }
+  }
+}

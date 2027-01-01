@@ -48,9 +48,9 @@ export interface Rots {
   /** How much of its weight is water. */
   readonly water: number;
   /** What share of its weight is dried out when it begins to wrinkle. */
-  readonly wrinkles: readonly [number, number];
+  readonly wrinkles?: readonly [number, number];
   /** Seconds at 20 °C until half of the glue between its cells is cut, and it is half as firm. */
-  readonly softens: readonly [number, number];
+  readonly softens?: readonly [number, number];
   /** What makes a gas (ethylene) that ripens it. It waits, and then `softens` counts. What does not say softens from the start. */
   readonly gas?: {
     /** Seconds at 20 °C until its own gas takes hold. */
@@ -75,6 +75,8 @@ export interface Rots {
   readonly moulds?: readonly number[];
   /** Seconds at 20 °C until mould that fell in a cut takes hold. If left out a cut one rots at once. */
   readonly catches?: number;
+  /** It has no skin. So its side is nearly as damp as the air is, rot has nothing to open, and it is no fruit that gas ripens. */
+  readonly bare?: boolean;
 }
 
 /** How a solid turns to liquid. */
@@ -419,6 +421,34 @@ const MATERIALS: Record<string, Material> = {
     metalness: 0.0,
     subsurface: 0.3,
   },
+  bread: {
+    name: 'bread',
+    density: 250,
+    restitution: 0.1,
+    friction: 0.6,
+    youngsModulus: 1.0e4,
+    conductivity: 0.25,
+    specificHeat: 2800,
+    // Where each is from, and which are guesses, stands in docs/proposals/decay.md.
+    rots: {
+      waits: [5.6 * DAY, 1.35],
+      catches: 5.6 * DAY,
+      spreads: [0.004 / DAY, 1.2],
+      between: [0, 25, 33],
+      freezes: -5,
+      skin: [1.65e-9, 1.2],
+      water: 0.454,
+      dissolved: 0.058,
+      needs: 0.83,
+      moulds: [0, 0, 0, 0, 0],
+      bare: true,
+    },
+    hardness: 0.05,
+    albedo: [0.45, 0.22, 0.08],
+    roughness: 0.8,
+    metalness: 0.0,
+    subsurface: 0.1,
+  },
   // Toward "limbs and body" (D.125) — soft, subsurface-heavy matter for later deformation.
   flesh: {
     name: 'flesh',
@@ -493,6 +523,7 @@ const ALIAS: Record<string, string> = {
   apple: 'apple',
   strawberry: 'strawberry',
   orange: 'orange',
+  bread: 'bread',
   flesh: 'flesh',
   skin: 'flesh',
   meat: 'flesh',

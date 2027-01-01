@@ -51,9 +51,9 @@ describe('no two are alike', () => {
   const twenty = Array.from({ length: 20 }, (_, i) => ownOf(i ? `Apple ${i + 1}` : 'Apple', rots));
   it('each has numbers of its own', () => {
     for (const of of ['waits', 'spreads', 'skin', 'wrinkles'] as const) {
-      const all = twenty.map((one) => one[of] / rots[of][0]);
+      const all = twenty.map((one) => one[of] / rots[of]![0]);
       expect(new Set(all).size).toBe(20);
-      expect(Math.max(...all) / Math.min(...all)).toBeGreaterThan(rots[of][1] ** 2);
+      expect(Math.max(...all) / Math.min(...all)).toBeGreaterThan(rots[of]![1] ** 2);
     }
     expect(new Set(twenty.map(({ way }) => way.toArray().join())).size).toBe(20);
     expect(new Set(twenty.map(({ pattern }) => pattern)).size).toBe(20);

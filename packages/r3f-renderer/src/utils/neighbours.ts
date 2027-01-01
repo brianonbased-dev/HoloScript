@@ -30,7 +30,7 @@ const MADE = (93 * 1e-9) / 3600;
 const THROUGH = 1.6e-5;
 const ROOM = 0.3;
 /** How often touching a rotten one is enough, by which rot it is (rot.ts). Green mould: rare, and one in ten is a guess. */
-const EASILY = [1, 1, 1, 0.1, 1];
+const EASILY = [1, 1, 1, 0.1, 1, 1];
 /** Seconds at 20 °C until rot from a neighbour is in. As long as mould takes in a cut orange, which for whole skin is a guess. */
 const TAKES = 2 * 86_400;
 

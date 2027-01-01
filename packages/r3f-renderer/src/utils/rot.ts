@@ -26,8 +26,8 @@ export interface Rots {
   freezes: number;
   skin: readonly [number, number];
   water: number;
-  wrinkles: readonly [number, number];
-  softens: readonly [number, number];
+  wrinkles?: readonly [number, number];
+  softens?: readonly [number, number];
   gas?: { starts: readonly [number, number]; warmer: number; leaves: number };
   browns?: readonly [number, number];
   bruises?: number;
@@ -35,6 +35,7 @@ export interface Rots {
   needs: number;
   moulds?: readonly number[];
   catches?: number;
+  bare?: boolean;
 }
 
 /** What one has of its own. */
@@ -53,7 +54,7 @@ export interface Own {
   browns?: number;
   /** Which way its spot is from its middle, if it has no cut. */
   way: Vector3;
-  /** Which rot it gets, and it is only a look: 0 is firm and brown, 1 blue mould, 2 grey mould, and on an orange 3 green and 4 blue. */
+  /** Which rot it gets, and it is only a look: 0 is firm and brown, 1 blue mould, 2 grey mould, on an orange 3 green and 4 blue, and on bread 5, in many spots. */
   mould: number;
   /** From 0 to 1: the less, the sooner it takes over the rot of one it touches. */
   touched: number;
@@ -112,7 +113,7 @@ function gasOn(one: Rotting, works: number): number {
   return (most / all) * (1 + Math.log((all + half * few * Math.exp(-grows)) / (all + half * few)) / grows);
 }
 
-export function ownOf(name: string, { waits, spreads, skin, wrinkles, softens, gas, browns, moulds = [0.63, 0.91] }: Rots): Own {
+export function ownOf(name: string, { waits, spreads, skin, wrinkles = [Infinity, 1], softens = [Infinity, 1], gas, browns, moulds = [0.63, 0.91] }: Rots): Own {
   // Each thing is drawn from a name of its own, so that one more thing to draw changes none of the others.
   const share = (what: string) => drawnFrom(`${name}/${what}`)();
   // Most are near the middle one, and few are far from it. None is further than two in a hundred are.
@@ -141,7 +142,7 @@ export const gets = (mould: number, { moulds = [0.63, 0.91] }: Rots): boolean =>
  * it, each kept as much shorter for each ten times more: on average 1.6 times as long at 0.005 as at 0.1. No more is
  * counted than at 1, though it was measured to 10. How an apple keeps was measured among apples, so that has it already.
  */
-export const hurriedBy = (near: number, { gas }: Rots): number => (gas ? 1 : 1 / (1 - 0.288 * Math.log10(Math.min(Math.max(near, 0.005), 1) / 0.005)));
+export const hurriedBy = (near: number, { gas, bare }: Rots): number => (gas || bare ? 1 : 1 / (1 - 0.288 * Math.log10(Math.min(Math.max(near, 0.005), 1) / 0.005)));
 
 /** How long a cut one waits: not at all, or until what fell in the cut takes hold. One that keeps well holds that off longer too. */
 export const waitsCut = (own: Own, { waits, catches = 0 }: Rots): number => (catches * own.waits) / waits[0];
@@ -184,9 +185,11 @@ export function freeOf(dried: number, { water, dissolved }: Rots): number {
  */
 export function rotOn(one: Rotting, rots: Rots, time: number, degrees: number, air: { temperature: number; humidity?: number }, skin: number, across = Infinity): void {
   const { water, dissolved, needs } = rots;
-  const wet = dryOn(one, rots, time, degrees, air, skin * leakier(one, across), water - (dissolved * water * needs) / (1 - needs));
+  const wet = dryOn(one, rots, time, degrees, air, skin * (rots.bare ? 1 : leakier(one, across)), water - (dissolved * water * needs) / (1 - needs));
   // Enzymes need water that is free as well. That they stop where mould does is a guess.
   const works = worksAt(degrees, rots) * wet;
+  // With no skin, mould lives on a side that is between as damp as the air and as it is inside. That it is halfway is a guess.
+  const grows = rots.bare && air.humidity !== undefined && (freeOf(one.dried, rots) + air.humidity / 100) / 2 < needs ? 0 : wet;
   // There is never less in it than round it.
   if (one.gas) one.gas = Math.max(one.gas, one.near ?? 0);
   const pull = one.starts ? WITHOUT + (1 - WITHOUT) * gasOn(one, works) : 1;
@@ -198,8 +201,8 @@ export function rotOn(one: Rotting, rots: Rots, time: number, degrees: number, a
     for (const hurt of one.bruises ?? []) hurt.brown = browner(hurt.brown, UNDER_SKIN);
   }
   const each = waitsAt(degrees, rots, one) * hurriedBy(one.near ?? 0, rots);
-  const left = one.waited < 1 ? (each ? Math.max(0, wet - (1 - one.waited) / each) : 0) : wet;
-  one.waited = Math.min(1, one.waited + each * wet);
+  const left = one.waited < 1 ? (each ? Math.max(0, grows - (1 - one.waited) / each) : 0) : grows;
+  one.waited = Math.min(1, one.waited + each * grows);
   one.spot += one.spreads * spreadAt(degrees, rots.between) * left;
 }
 
@@ -254,6 +257,8 @@ interface Told {
   rotAcross: IUniform<number>;
   /** How far the spot goes, how soft it is, how dry, and how folded. The last three from 0 to 1. */
   rotSpot: IUniform<number>;
+  /** Half of how big it is each way. */
+  rotAbout: IUniform<Vector3>;
   rotSoft: IUniform<number>;
   rotDry: IUniform<number>;
   rotFolds: IUniform<number>;
@@ -270,7 +275,7 @@ interface Look {
 }
 
 const NUMBERS = /* glsl */ `
-uniform vec3 rotFrom; uniform vec3 rotWide; uniform vec3 rotDown;
+uniform vec3 rotFrom; uniform vec3 rotWide; uniform vec3 rotDown; uniform vec3 rotAbout;
 uniform float rotAcross; uniform float rotSpot; uniform float rotSoft; uniform float rotDry; uniform float rotFolds; uniform float rotMould; uniform float rotPattern;
 uniform float rotBrown; uniform vec4 rotHurt[4]; uniform vec4 rotHurts;
 varying vec3 vRotAt; varying float vFlesh;
@@ -304,13 +309,25 @@ float rotFold(vec3 p) {
   q.xz += 0.12 * rotNoise(q * 4.0 + 9.0);
   return 0.62 * rotPuff(rotNoise(q * vec3(9.0, 1.8, 9.0) + 20.0)) + 0.38 * rotPuff(rotNoise(q * vec3(18.0, 3.4, 18.0) + 24.0));
 }
-float rotOff() { return distance(vRotAt, rotFrom) + (rotNoise(vRotAt / rotAcross * 6.0) - 0.5) * 0.14 * rotAcross * min(1.0, rotSpot / (0.1 * rotAcross)); }
+float rotNear = -1.0;
+float rotOff() {
+  if (rotNear >= 0.0) return rotNear;
+  rotNear = distance(vRotAt, rotFrom);
+  // On bread more spots come after the first, each a little later.
+  if (rotMould > 4.5) for (int i = 1; i < 9; i++) {
+    vec3 by = vec3(float(i) * 7.1, rotPattern, float(i) * 3.3);
+    vec3 at = vec3(rotDice(by), rotDice(by + 5.0), rotDice(by + 9.0)) - 0.5;
+    rotNear = min(rotNear, distance(vRotAt, at * 2.0 * rotAbout) + 0.02 * float(i) * rotAcross);
+  }
+  return rotNear += (rotNoise(vRotAt / rotAcross * 6.0) - 0.5) * 0.14 * rotAcross * min(1.0, rotSpot / (0.1 * rotAcross));
+}
 float rotOpen() { return rotBrown < 0.0 ? 0.0 : step(0.5, vFlesh); }
 float rotBad() { return rotSpot > 0.0 ? smoothstep(-0.01 * rotAcross, 0.012 * rotAcross, rotSpot - rotOff()) : 0.0; }
 /** How far behind the edge of the rot, as a share of how wide the fruit is. */
 float rotBehind() { return (rotSpot - rotOff()) / rotAcross; }
 float rotFur() {
   if (rotMould < 0.5) return 0.0;
+  if (rotMould > 4.5) return smoothstep(0.0, 0.03, rotBehind() + 0.02 * rotNoise(vRotAt / rotAcross * 60.0));
   // On an orange it leaves nothing bare.
   if (rotMould > 2.5) return smoothstep(0.1, 0.16, rotBehind() + 0.04 * rotNoise(vRotAt / rotAcross * 40.0));
   float old = smoothstep(0.1, 0.45, (rotSpot - rotOff()) / rotAcross);
@@ -339,6 +356,7 @@ const COLOUR = /* glsl */ `
   // An orange's peel goes soft and wet, and keeps some of its colour.
   if (rotMould > 2.5) brown = mix(diffuseColor.rgb * 0.75, vec3(0.42, 0.17, 0.03), 0.5);
   brown = mix(brown, vec3(0.035, 0.013, 0.006), 0.8 * rotDry * old);
+  if (rotMould > 4.5) brown = diffuseColor.rgb * 0.9; // mould lies on bread, and it does not go brown
   diffuseColor.rgb = mix(diffuseColor.rgb, brown, bad * 0.96);
   // Mould comes white, and turns blue-green or grey.
   float speck = 0.75 + 0.5 * rotNoise(vRotAt / rotAcross * 90.0);
@@ -347,6 +365,7 @@ const COLOUR = /* glsl */ `
   if (rotMould > 2.5) fur = rotMould < 3.5
     ? mix(vec3(0.8, 0.79, 0.71), vec3(0.17, 0.215, 0.075), smoothstep(0.36, 0.5, rotBehind() + 0.1 * rotNoise(vRotAt / rotAcross * 12.0)))
     : mix(vec3(0.8, 0.79, 0.71), vec3(0.13, 0.23, 0.26), smoothstep(0.2, 0.28, rotBehind() + 0.05 * rotNoise(vRotAt / rotAcross * 12.0)));
+  if (rotMould > 4.5) fur = mix(vec3(0.8, 0.8, 0.74), vec3(0.11, 0.2, 0.15), smoothstep(0.035, 0.07, rotBehind()));
   diffuseColor.rgb = mix(diffuseColor.rgb, fur * speck, rotFur() * 0.92);
   diffuseColor.rgb *= 1.0 - 0.5 * rotFolds * (1.0 - fold);
 }
@@ -373,11 +392,11 @@ const SHINE = /* glsl */ `
 `;
 
 /** Its surface shows how it goes, from now on by the numbers that come back. All with the same skin are drawn by the same program. */
-export function showsRot(surface: MeshPhysicalMaterial, { from, wide, mould, pattern }: Pick<Own, 'mould' | 'pattern'> & { from: Vector3; wide: Vector3 }, across: number): Look {
+export function showsRot(surface: MeshPhysicalMaterial, { from, wide, mould, pattern }: Pick<Own, 'mould' | 'pattern'> & { from: Vector3; wide: Vector3 }, across: number, about = new Vector3().setScalar(across / 2)): Look {
   const { onBeforeCompile, customProgramCacheKey } = surface;
   const none = () => ({ value: 0 });
   const told: Told = {
-    rotFrom: { value: from.clone().multiply(wide) }, rotWide: { value: wide.clone() }, rotDown: { value: new Vector3(0, -1, 0) },
+    rotFrom: { value: from.clone().multiply(wide) }, rotWide: { value: wide.clone() }, rotDown: { value: new Vector3(0, -1, 0) }, rotAbout: { value: about },
     rotAcross: { value: across }, rotSpot: none(), rotSoft: none(), rotDry: none(), rotFolds: none(), rotMould: { value: mould }, rotPattern: { value: pattern },
     rotBrown: { value: -1 }, rotHurt: { value: Array.from({ length: MOST_BRUISES }, () => new Vector4(0, 0, 0, 0)) }, rotHurts: { value: new Vector4(0, 0, 0, 0) },
   };

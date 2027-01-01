@@ -445,6 +445,7 @@ export const MATERIAL_PRESETS: Record<string, Record<string, unknown>> = {
     attenuationDistance: 0.4,
   },
   bread: {
+    userData: { crumb: true },
     roughness: 0.95,
     metalness: 0.0,
     color: '#c4a35a',
