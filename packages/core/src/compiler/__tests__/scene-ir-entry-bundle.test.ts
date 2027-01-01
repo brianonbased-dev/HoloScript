@@ -73,7 +73,8 @@ async function bundle() {
 }
 
 function packageOf(file: string): string | null {
-  const m = file.match(/node_modules\/(?:\.pnpm\/[^/]+\/node_modules\/)?((?:@[^/]+\/)?[^/]+)\//);
+  // path.resolve gives backslashes on Windows; the pattern below is written with slashes.
+  const m = file.split(path.sep).join('/').match(/node_modules\/(?:\.pnpm\/[^/]+\/node_modules\/)?((?:@[^/]+\/)?[^/]+)\//);
   return m ? m[1] : null;
 }
 
