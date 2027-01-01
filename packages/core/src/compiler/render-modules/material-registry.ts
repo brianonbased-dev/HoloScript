@@ -45,7 +45,7 @@ export interface Rots {
   readonly freezes: number;
   /** Kilograms of water through a square metre of skin in a second for each pascal, at 20 °C. */
   readonly skin: readonly [number, number];
-  /** How much of its weight is water. */
+  /** How much of its weight is water. 0 for what is dry, and only as damp as the air round it. */
   readonly water: number;
   /** What share of its weight is dried out when it begins to wrinkle. */
   readonly wrinkles?: readonly [number, number];
@@ -77,6 +77,8 @@ export interface Rots {
   readonly catches?: number;
   /** It has no skin. So its side is nearly as damp as the air is, rot has nothing to open, and it is no fruit that gas ripens. */
   readonly bare?: boolean;
+  /** How much sooner mould comes the damper its side is: with that to this power. Left out, it is as soon at all that it can live on. */
+  readonly damper?: number;
 }
 
 /** How a solid turns to liquid. */
@@ -134,6 +136,9 @@ export interface Material {
 // restitution/friction measured against a hard surface). Adding a material is one entry.
 const WATER = { density: 1000, specificHeat: 4186, boils: { at: 100, takes: 2_256_000 } };
 const DAY = 86_400;
+/** What wood and paper share: dry, with no skin, and mould on it where the air is damp. */
+const DRY = { between: [0, 30, 50], freezes: 0, skin: [1e-9, 1.1], water: 0, dissolved: 0, needs: 0.8, moulds: [0, 0, 0, 0, 0, 0], bare: true, damper: 12.72 } as const;
+
 const MATERIALS: Record<string, Material> = {
   water: {
     name: 'water',
@@ -199,6 +204,8 @@ const MATERIALS: Record<string, Material> = {
     conductivity: 0.15,
     specificHeat: 1700,
     burns: { at: 350, eats: 0.65e-3 / 60, gives: 12.5e6 },
+    // Where each is from, and which are guesses, stands in docs/proposals/decay.md.
+    rots: { ...DRY, waits: [14.2 * DAY, 1.5], spreads: [0.001 / DAY, 1.3] },
     hardness: 0.6,
     albedo: [0.42, 0.28, 0.14],
     roughness: 0.78,
@@ -432,7 +439,6 @@ const MATERIALS: Record<string, Material> = {
     // Where each is from, and which are guesses, stands in docs/proposals/decay.md.
     rots: {
       waits: [5.6 * DAY, 1.35],
-      catches: 5.6 * DAY,
       spreads: [0.004 / DAY, 1.2],
       between: [0, 25, 33],
       freezes: -5,
@@ -446,6 +452,21 @@ const MATERIALS: Record<string, Material> = {
     hardness: 0.05,
     albedo: [0.45, 0.22, 0.08],
     roughness: 0.8,
+    metalness: 0.0,
+    subsurface: 0.1,
+  },
+  paper: {
+    name: 'paper',
+    density: 750,
+    restitution: 0.2,
+    friction: 0.5,
+    youngsModulus: 3.0e9,
+    conductivity: 0.06,
+    specificHeat: 1340,
+    rots: { ...DRY, waits: [5.3 * DAY, 1.8], spreads: [0.002 / DAY, 1.3] },
+    hardness: 0.15,
+    albedo: [0.9, 0.87, 0.78],
+    roughness: 0.9,
     metalness: 0.0,
     subsurface: 0.1,
   },
@@ -524,6 +545,8 @@ const ALIAS: Record<string, string> = {
   strawberry: 'strawberry',
   orange: 'orange',
   bread: 'bread',
+  paper: 'paper',
+  cardboard: 'paper',
   flesh: 'flesh',
   skin: 'flesh',
   meat: 'flesh',

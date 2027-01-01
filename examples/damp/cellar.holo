@@ -1,0 +1,13 @@
+// What was left in a damp cellar, to take and change. Mould comes on paper first, and weeks later on wood.
+// Stone and steel stay clean. With humidity: 70 nothing comes at all. Eight days go by in seven seconds.
+composition "Damp cellar" {
+  environment { skybox: "studio" temperature: 20 humidity: 96 clock: 100000 }
+  camera "perspective" { position: [0.35, 0.6, 0.95] look_at: [0.02, 0.1, 0] }
+
+  object "Floor" { geometry: "box" scale: [1.6, 0.04, 1.2] position: [0, -0.02, 0] material: "stone" color: "#8d8b86" }
+  object "Crate" { geometry: "box" scale: [0.34, 0.24, 0.24] position: [-0.2, 0.12, -0.08] material: "wood" color: "#b58a57" }
+  object "Board" { geometry: "box" scale: [0.5, 0.03, 0.12] position: [0.12, 0.015, 0.22] material: "wood" color: "#c69c66" }
+  object "Box" { geometry: "box" scale: [0.22, 0.16, 0.18] position: [0.18, 0.08, -0.05] material: "cardboard" color: "#b88c58" }
+  object "Book" { geometry: "box" scale: [0.13, 0.03, 0.18] position: [-0.2, 0.255, -0.08] rotation: [0, 18, 0] material: "paper" color: "#e9e2cc" }
+  object "Can" { geometry: "cylinder" scale: [0.07, 0.1, 0.07] position: [0.4, 0.05, 0.02] material: "steel" color: "#9aa0a6" }
+}

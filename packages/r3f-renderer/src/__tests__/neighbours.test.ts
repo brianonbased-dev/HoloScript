@@ -178,7 +178,7 @@ describe('the gas of ripe apples', () => {
 it('the fruit to take and change has two cut ones, and what lies apart touches nothing', () => {
   const { ast, errors } = parseHolo(readFileSync(new URL('../../../../examples/fruit/together.holo', import.meta.url), 'utf8'));
   expect(errors ?? []).toEqual([]);
-  const made = all(new SceneIRCompiler().compileComposition(ast!) as unknown as Node).filter(({ props }) => props.madeOf?.rots);
+  const made = all(new SceneIRCompiler().compileComposition(ast!) as unknown as Node).filter(({ props }) => props.madeOf?.rots?.water);
   expect(made.map(({ props }) => props.madeOf.name).sort()).toEqual(['apple', 'apple', 'orange', 'orange', 'orange', 'strawberry']);
   expect(made.filter(({ props }) => props.cut)).toHaveLength(2);
 });
