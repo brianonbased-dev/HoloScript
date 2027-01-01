@@ -124,6 +124,7 @@
     "prepare": "node scripts/prepare-hooks.mjs",
     "check:hooks-runnable": "node scripts/holo-ci/check-hooks-runnable.mjs",
     "check:hooks-runnable:test": "node --test scripts/__tests__/check-hooks-runnable.test.mjs",
+    "check:validate-edit:test": "node --test scripts/__tests__/validate-edit-hook.test.mjs",
     "health:repo": "node scripts/repo-health.js",
     "health:repo:quick": "node scripts/repo-health.js --skip-tests",
     "health:deps": "node scripts/bounded-pnpm-audit.mjs --audit-level=moderate --timeout-ms=25000",
