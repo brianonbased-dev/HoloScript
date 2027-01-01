@@ -933,6 +933,8 @@ async function main(): Promise<void> {
             column: e.loc?.column,
             message: e.message,
           }));
+          for (const { loc, message, suggestion } of result.warnings)
+            errorList.push({ ...loc, message, suggestion, severity: 'warning' });
         } else if (isHsplus) {
           if (options.verbose)
             console.log(`\x1b[2m[TRACE] Importing HoloScriptPlusParser...\x1b[0m`);
@@ -2144,6 +2146,11 @@ async function main(): Promise<void> {
             );
             process.exit(1);
           }
+
+          for (const { loc, message, suggestion } of result.warnings)
+            process.stderr.write(
+              `\x1b[33m⚠ Line ${loc?.line}:${loc?.column}: ${message}${suggestion ? ` ${suggestion}` : ''}\x1b[0m\n`
+            );
 
           // Map HoloComposition AST to Generator AST
           ast = {

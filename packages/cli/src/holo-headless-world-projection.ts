@@ -1512,8 +1512,11 @@ export function executeHoloWorldProjection(source: string): HoloWorldProjectionE
   if (!parseResult.success) {
     fail(`parser reported errors: ${formatParserDiagnostics(parseResult.errors)}`);
   }
-  if (parseResult.warnings.length > 0) {
-    fail(`parser reported warnings: ${formatParserDiagnostics(parseResult.warnings)}`);
+  // Not HS1020 (a shape nothing draws): nothing is drawn here, and shapes are read in this file's own
+  // way, `Cone` as `cone`. What the physics cannot use, it refuses itself.
+  const warnings = parseResult.warnings.filter(({ code }: { code?: string }) => code !== 'HS1020');
+  if (warnings.length > 0) {
+    fail(`parser reported warnings: ${formatParserDiagnostics(warnings)}`);
   }
   const parsedRoot = asRecord(parseResult.ast);
   if (Array.isArray(parsedRoot.imports) && parsedRoot.imports.length > 0) {

@@ -163,6 +163,7 @@ import {
   impossibleValuePosition,
   IMPOSSIBLE_VALUE_CODE,
 } from '../validation/ImpossibleValueCheck';
+import { UNKNOWN_SHAPE_CODE, checkShapes } from '../validation/ShapeCheck';
 import { VAULT_CODE, checkVaults } from '../validation/VaultCheck';
 import { BORROW_CODE, checkBorrows } from '../validation/BorrowCheck';
 import { REVOKE_CODE, checkRevokes } from '../validation/RevokeCheck';
@@ -329,6 +330,9 @@ export class HoloCompositionParser {
       }
       if (this.repeated) nameKeptParts(ast);
       this.warnings.push(...missingTemplateWarnings(ast));
+      // HS1020: here, not in parseHolo, so that every reader of a scene hears of it, and once.
+      for (const { message, hint, line, column } of checkShapes(ast, source))
+        this.warnings.push({ message, suggestion: hint, loc: { line, column }, code: UNKNOWN_SHAPE_CODE });
       for (const { name, template, word, loc } of this.leaning)
         if (ast.templates?.some((one) => one.name === template && one.properties.some(({ key }) => key === word)))
           this.errors.push({ message: `say the ${word} of "${name}" where it is repeated: the one in "${template}" is not looked at`, loc, severity: 'error' });
