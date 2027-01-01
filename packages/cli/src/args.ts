@@ -331,6 +331,9 @@ export function parseArgs(args: string[]): CLIOptions {
     if (!arg.startsWith('-')) {
       if (options.command === 'node' && !options.subcommand) {
         options.subcommand = arg;
+      } else if (options.command === 'holoabsorb') {
+        // `meaning on <folder>`: a folder may be called like a command.
+        options.args = [...(options.args ?? []), arg];
       } else if (arg === 'test' && i === 0) {
         // Only as the first word: `test` is also an ordinary file, folder, or package name.
         options.command = 'test';
@@ -888,6 +891,10 @@ Usage: holoscript <command> [options] [input]
   holoabsorb       Print the official HoloAbsorb capability, ownership,
                     compatibility, paper-evidence, and workstream manifest
                     Alias: absorb-manifest. Use --json for the full receipt
+  holoabsorb meaning [on|off]
+                    Search by meaning as well as by words, on this computer.
+                    "on" downloads a 135 MB language model once; "on <folder>"
+                    takes it from a folder instead. Nothing is ever sent out
   absorb <dir>      Scan a codebase and emit a spatial .holo knowledge graph
                     Use --for-agent for agent-optimized manifest output
                     Use --depth shallow|medium|deep to control detail

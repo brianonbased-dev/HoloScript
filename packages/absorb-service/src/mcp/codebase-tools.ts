@@ -45,6 +45,7 @@ import {
   markAsUpload,
   uploadBelongsToCaller,
 } from './upload-owner';
+import { meaningState } from '../engine/meaning';
 import { absorbRootRefusal } from '../engine/absorb-root-policy';
 import {
   isOutsideGit,
@@ -7394,7 +7395,7 @@ export async function handleCodebaseTool(
     case 'holo_detect_changes':
       return handleDetectChanges(args);
     case 'holo_graph_status':
-      return handleGraphStatus(args);
+      return { ...((await handleGraphStatus(args)) as object), searchByMeaning: meaningState() };
     case 'holo_detect_drift':
       return handleDetectDrift(args);
     case 'holo_resolve_symbol':

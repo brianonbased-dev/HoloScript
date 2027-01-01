@@ -724,6 +724,8 @@ function printGraphStatus(status: unknown): void {
   console.log(`  Graph RAG ready:        ${payload.graphRAGReady ? 'yes' : 'no'}`);
   console.log(`  Authoritative:          ${payload.graphAuthoritative ? 'yes' : 'no'}`);
   console.log(`  Fresh for current repo: ${payload.freshForCurrentRepo ? 'yes' : 'no'}`);
+  if (payload.searchByMeaning)
+    console.log(`  Search by meaning:      ${String(payload.searchByMeaning)}`);
   console.log(`  Current cwd:            ${String(payload.currentCwd ?? 'n/a')}`);
   console.log(`  Root dir:               ${String(payload.rootDir ?? diskCache.rootDir ?? 'n/a')}`);
   console.log(`  Disk cache:             ${diskCache.exists ? 'yes' : 'no'}`);
@@ -5088,6 +5090,16 @@ addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updat
 
     case 'holoabsorb':
     case 'absorb-manifest': {
+      const [topic, ...words] = options.args ?? [];
+      if (topic !== undefined) {
+        if (topic !== 'meaning') {
+          console.error(`Unknown: holoabsorb ${topic}. Did you mean "holoabsorb meaning"?`);
+          process.exit(1);
+        }
+        const { runMeaning } = await import('./commands/meaning');
+        const load = () => import('@holoscript/absorb-service/mcp');
+        process.exit((await runMeaning(words, load, (line) => console.log(line))) ? 0 : 1);
+      }
       try {
         const { buildHoloAbsorbManifest, auditHoloAbsorbManifest } =
           await import('@holoscript/absorb-service/holoabsorb');

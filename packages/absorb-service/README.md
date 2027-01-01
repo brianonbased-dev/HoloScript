@@ -704,19 +704,36 @@ tracking.
 
 ### Environment Variables
 
-| Variable                 | Required         | Description                                                                                                                                                                                            |
-| ------------------------ | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `ABSORB_API_KEY`         | For paid tools   | API key for Studio authentication                                                                                                                                                                      |
-| `OPENAI_API_KEY`         | Optional         | OpenAI key, used ONLY for the generic factory with explicit `provider: 'openai'`. The GraphRAG path (`detectBestEmbeddingProvider`) ignores it entirely (F.106).                                       |
-| `ABSORB_LANGUAGE_MODEL`  | Optional         | Local folder of a small sentence model, e.g. all-MiniLM-L6-v2 with `onnx/model.onnx`. It then orders the results instead of the built-in search. Off when unset; it never downloads or sends anything. |
-| `OLLAMA_URL`             | Optional         | Ollama base URL (default: `http://localhost:11434`)                                                                                                                                                    |
-| `HOLOLLAMA_PROFILE`      | Optional         | Default HoloLlama profile for `llmProvider: "holollama"` answer synthesis (`jetson-orin`, `laptop-windows`, or `vast-linux-gpu`). Resolved through HoloKey-aware config first, then env fallback.      |
-| `HOLOLLAMA_ENDPOINT`     | Optional         | OpenAI-compatible HoloLlama endpoint override for answer synthesis. Accepts a base URL, `/v1` URL, or `/v1/chat/completions` URL. Resolved through HoloKey-aware config first, then env fallback.      |
-| `EMBEDDING_PROVIDER`     | Optional         | GraphRAG override — only `holoembed` is accepted (`structural` is a legacy alias mapped to `holoembed`); any other value (incl. `openai`) is rejected (F.106).                                         |
-| `HOLOSCRIPT_STUDIO_URL`  | Optional         | Studio URL override (default: `https://holoscript.studio`)                                                                                                                                             |
-| `HOLOSCRIPT_MCP_API_KEY` | For orchestrator | MCP orchestrator API key                                                                                                                                                                               |
-| `ANTHROPIC_API_KEY`      | Optional         | Anthropic API key for LLM-powered queries                                                                                                                                                              |
-| `GEMINI_API_KEY`         | Optional         | Google Gemini API key for LLM-powered queries                                                                                                                                                          |
+| Variable                 | Required         | Description                                                                                                                                                                                       |
+| ------------------------ | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ABSORB_API_KEY`         | For paid tools   | API key for Studio authentication                                                                                                                                                                 |
+| `OPENAI_API_KEY`         | Optional         | OpenAI key, used ONLY for the generic factory with explicit `provider: 'openai'`. The GraphRAG path (`detectBestEmbeddingProvider`) ignores it entirely (F.106).                                  |
+| `ABSORB_LANGUAGE_MODEL`  | Optional         | Local folder of a small sentence model of your own (`onnx/model.onnx`), instead of the one below. `off` keeps search by meaning off, whatever the switch says.                                    |
+| `OLLAMA_URL`             | Optional         | Ollama base URL (default: `http://localhost:11434`)                                                                                                                                               |
+| `HOLOLLAMA_PROFILE`      | Optional         | Default HoloLlama profile for `llmProvider: "holollama"` answer synthesis (`jetson-orin`, `laptop-windows`, or `vast-linux-gpu`). Resolved through HoloKey-aware config first, then env fallback. |
+| `HOLOLLAMA_ENDPOINT`     | Optional         | OpenAI-compatible HoloLlama endpoint override for answer synthesis. Accepts a base URL, `/v1` URL, or `/v1/chat/completions` URL. Resolved through HoloKey-aware config first, then env fallback. |
+| `EMBEDDING_PROVIDER`     | Optional         | GraphRAG override — only `holoembed` is accepted (`structural` is a legacy alias mapped to `holoembed`); any other value (incl. `openai`) is rejected (F.106).                                    |
+| `HOLOSCRIPT_STUDIO_URL`  | Optional         | Studio URL override (default: `https://holoscript.studio`)                                                                                                                                        |
+| `HOLOSCRIPT_MCP_API_KEY` | For orchestrator | MCP orchestrator API key                                                                                                                                                                          |
+| `ANTHROPIC_API_KEY`      | Optional         | Anthropic API key for LLM-powered queries                                                                                                                                                         |
+| `GEMINI_API_KEY`         | Optional         | Google Gemini API key for LLM-powered queries                                                                                                                                                     |
+
+### Search by meaning
+
+Words alone miss an answer that is written in other words than the question. A small language model
+on your own computer helps:
+
+```bash
+holoscript holoabsorb meaning on           # downloads 135 MB once, tries it, turns it on
+holoscript holoabsorb meaning on <folder>  # takes the model from a folder: no internet needed
+holoscript holoabsorb meaning off
+holoscript holoabsorb meaning              # is it on?
+```
+
+It is off until you turn it on. Documents and questions never leave the computer, and a search never
+downloads anything. A running server notices the switch at the next question. The command and the
+server must use the same `HOLOSCRIPT_CACHE_DIR` (default `~/.holoscript`). The model is
+multilingual-e5-small by Microsoft (MIT licence); it knows many languages.
 
 ### Embedding Provider Auto-Detection
 

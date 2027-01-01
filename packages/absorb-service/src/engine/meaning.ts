@@ -1,9 +1,10 @@
 /**
  * Optional: a small language model that knows "login" and "session lifetime" are related.
  *
- * Off unless ABSORB_LANGUAGE_MODEL names a folder on this machine that holds one
- * (config.json, tokenizer.json, tokenizer_config.json, onnx/model.onnx). It is never
- * downloaded, and nothing leaves the machine. Words choose a short list of places and
+ * Off until someone turns it on with `holoscript holoabsorb meaning on` (see meaning-switch), or
+ * ABSORB_LANGUAGE_MODEL names a folder on this machine that holds one (config.json, tokenizer.json,
+ * tokenizer_config.json, onnx/model.onnx). A search never downloads anything, and nothing leaves
+ * the machine. Words choose a short list of places and
  * the model only orders those, so absorbing a project costs nothing extra. Lines that
  * give a setting its value or raise an error are compared one by one: in a block they drown.
  *
@@ -11,6 +12,7 @@
  * model how close its best ones are, to order them and to tell "not here" from "in other words".
  */
 import * as fs from 'fs';
+import * as os from 'os';
 import * as path from 'path';
 import { readProjectLines } from './code-lines';
 import { scoreBlocks, scoreLines } from './HybridRetrieval';
@@ -30,8 +32,29 @@ const LATER_LINES = 8;
 
 let loaded: { folder: string; embed: Promise<Embed> } | undefined;
 
+/** Where `meaning on` keeps its model, and the small file that says it is on. */
+export function houseModel(): { folder: string; onFile: string } {
+  const home = process.env.HOLOSCRIPT_CACHE_DIR?.trim() || path.join(os.homedir(), '.holoscript');
+  return {
+    folder: path.join(home, 'models', 'multilingual-e5-small'),
+    onFile: path.join(home, 'meaning-on.json'),
+  };
+}
+
+/** Looked up for every question, so turning it on or off needs no restart. */
 export function languageModelFolder(): string | undefined {
-  return process.env.ABSORB_LANGUAGE_MODEL?.trim() || undefined;
+  const named = process.env.ABSORB_LANGUAGE_MODEL?.trim();
+  if (named !== undefined) return /^(?:off)?$/i.test(named) ? undefined : named;
+  const { folder, onFile } = houseModel();
+  return fs.existsSync(onFile) ? folder : undefined;
+}
+
+/** For a person or an AI that asks how things stand. Names no folder: a caller may be far away. */
+export function meaningState(): string {
+  if (languageModelFolder()) return 'on';
+  return process.env.ABSORB_LANGUAGE_MODEL !== undefined
+    ? 'off: ABSORB_LANGUAGE_MODEL is set to keep it off'
+    : 'off: answers in other words than the question are often missed. On the machine that runs HoloAbsorb, `holoscript holoabsorb meaning on` turns it on; it downloads 135 MB once, so ask the person first';
 }
 
 /** The places in these files that best fit the question, best first. Throws when the model cannot be used. */

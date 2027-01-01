@@ -41,6 +41,8 @@ export {
   isGraphRAGReady,
   handleGraphRagTool,
 } from './graph-rag-tools';
+export { turnMeaningOff, turnMeaningOn } from '../engine/meaning-switch';
+export { meaningState } from '../engine/meaning';
 export { runAsCaller, type Caller } from './upload-owner';
 export { oracleTools, handleOracleTool } from './oracle-tools';
 export {
