@@ -912,6 +912,28 @@ function restitutionOf(a: IPhysicsMaterial, b: IPhysicsMaterial): number {
   return (a.restitution * b.stiffness + b.restitution * a.stiffness) / both;
 }
 
+/** Two bodies where they touch, for working that out again. */
+interface Touch {
+  a: RigidBody;
+  b: RigidBody;
+  contact: { normal: IVector3; impulse: number };
+  /** From the middle of each to there, for a ball. Anything else is not turned by it. */
+  arms: [IVector3, IVector3];
+  /** How fast they part after a bounce. */
+  parts: number;
+  friction: number;
+  /** What has held them from slipping so far, as an impulse. */
+  held: IVector3;
+}
+
+/** How fast the second goes past the first where they touch. */
+function slipOf(a: RigidBody, b: RigidBody, arms: Touch['arms']): IVector3 {
+  const [mine, its] = [a, b].map((body, i) =>
+    body.shape.type === 'sphere' ? vec3Add(body.linearVelocity, vec3Cross(body.angularVelocity, arms[i])) : body.linearVelocity
+  );
+  return vec3Sub(its, mine);
+}
+
 /**
  * Physics world implementation
  */
@@ -949,6 +971,7 @@ export class PhysicsWorldImpl implements IPhysicsWorld {
       allowSleep: config?.allowSleep ?? true,
       broadphase: config?.broadphase ?? 'aabb',
       contactSlop: config?.contactSlop ?? 0.01,
+      contactPasses: config?.contactPasses ?? 0,
     };
 
     this.islandDetector = new IslandDetector();
@@ -1220,6 +1243,7 @@ export class PhysicsWorldImpl implements IPhysicsWorld {
 
   private narrowphase(): void {
     const newContacts = new Map<string, boolean>();
+    const touches: Touch[] = [];
 
     for (const pair of this.collisionPairs) {
       const contactKey = this.getContactKey(pair.bodyA.id, pair.bodyB.id);
@@ -1240,9 +1264,11 @@ export class PhysicsWorldImpl implements IPhysicsWorld {
         });
 
         // Apply collision response
+        if (this.config.contactPasses) touches.push(...this.touchesOf(pair.bodyA, pair.bodyB, collision.contacts));
         this.resolveCollision(pair.bodyA, pair.bodyB, collision);
       }
     }
+    for (let i = 0; i < this.config.contactPasses; i++) for (const touch of touches) this.settle(touch);
 
     // Detect ended collisions
     for (const [key] of this.activeContacts) {
@@ -1686,6 +1712,49 @@ export class PhysicsWorldImpl implements IPhysicsWorld {
 
     // Dot with n
     return tx * n[0] + ty * n[1] + tz * n[2];
+  }
+
+  private touchesOf(a: RigidBody, b: RigidBody, contacts: Array<{ normal: IVector3; impulse: number }>): Touch[] {
+    const round = (body: RigidBody) => (body.shape.type === 'sphere' ? body.shape.radius : 0);
+    return contacts.map((contact) => {
+      const arms: Touch['arms'] = [vec3Scale(contact.normal, round(a)), vec3Scale(contact.normal, -round(b))];
+      const near = vec3Dot(slipOf(a, b, arms), contact.normal);
+      return {
+        a,
+        b,
+        contact,
+        arms,
+        parts: near < -0.5 ? -near * restitutionOf(a.material, b.material) : 0,
+        friction: Math.min(a.material.friction, b.material.friction),
+        held: [0, 0, 0],
+      };
+    });
+  }
+
+  /** They are kept from going into each other, and from slipping, by what is still wanting of that. */
+  private settle({ a, b, contact, arms, parts, friction, held }: Touch): void {
+    const { normal } = contact;
+    const light = a.inverseMass + b.inverseMass;
+    if (!light) return;
+    const push = (by: IVector3) => {
+      a.applySolverImpulse(vec3Negate(by));
+      b.applySolverImpulse(by);
+      if (a.shape.type === 'sphere') a.applySolverTorqueImpulse(vec3Cross(arms[0], vec3Negate(by)));
+      if (b.shape.type === 'sphere') b.applySolverTorqueImpulse(vec3Cross(arms[1], by));
+    };
+    const more = Math.max(-contact.impulse, (parts - vec3Dot(slipOf(a, b, arms), normal)) / light);
+    contact.impulse += more;
+    push(vec3Scale(normal, more));
+    const slip = slipOf(a, b, arms);
+    const along = vec3Sub(slip, vec3Scale(normal, vec3Dot(slip, normal)));
+    // A full ball gives way by turning as well, two and a half times as easily as by going.
+    const gives = a.inverseMass * (a.shape.type === 'sphere' ? 3.5 : 1) + b.inverseMass * (b.shape.type === 'sphere' ? 3.5 : 1);
+    const wants = vec3Sub(held, vec3Scale(along, 1 / gives));
+    const size = Math.sqrt(vec3Dot(wants, wants));
+    const most = friction * contact.impulse;
+    const now = size > most ? vec3Scale(wants, most / size) : wants;
+    push(vec3Sub(now, held));
+    [held[0], held[1], held[2]] = now;
   }
 
   /**

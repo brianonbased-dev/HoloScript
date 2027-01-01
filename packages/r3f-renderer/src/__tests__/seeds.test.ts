@@ -36,7 +36,8 @@ const key = (mesh: Mesh) => (mesh.material as MeshPhysicalMaterial).customProgra
 describe('seeds', () => {
   it('are on a strawberry, and on nothing else', () => {
     expect(propsOf('strawberry').customProgramCacheKey()).toBe('seeds');
-    for (const other of ['apple', 'wood', 'dragon_scale']) expect(propsOf(other).onBeforeCompile, other).toBeUndefined();
+    expect(propsOf('dragon_scale').onBeforeCompile).toBeUndefined();
+    for (const other of ['apple', 'wood']) expect(propsOf(other).customProgramCacheKey(), other).not.toBe('seeds');
   });
   it('each berry has notes of its own, and what it is made of stays as it was', () => {
     const [one, other] = [propsOf('strawberry'), propsOf('strawberry')];

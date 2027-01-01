@@ -175,6 +175,13 @@ describe('what it weighs', () => {
     expect(falling.falling[0].body.mass).toBeCloseTo(7850 * 0.002 + 750 * 0.00048, 1);
   });
 
+  it('what is made of parts weighs what the scene says, when it says so', () => {
+    const hammer = new Group();
+    hammer.userData = { holds: bodyOf({ rigidBody: { type: 'dynamic', mass: 3 } }) };
+    hammer.add(thing(box(), [0, 1, 0], [0.1, 0.1, 0.2], { madeOf: 'steel' }));
+    expect(run(new Scene().add(floor(), hammer), 0.05).falling[0].body.mass).toBe(3);
+  });
+
   /** A ball of this rolls into a wooden one that lies still. How fast each goes just after. */
   function hit(stuff: string) {
     const rolling = thing(ball(), [-1, 0.1, 0], [0.2, 0.2, 0.2], of(stuff));

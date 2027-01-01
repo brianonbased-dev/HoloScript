@@ -61,10 +61,11 @@ describe('wind pushes', () => {
     expect(x / far).toBeCloseTo(1, 1);
     expect([Math.abs(y) < 0.002, Math.abs(z) < 1e-6, Math.abs(round) < 1e-6]).toEqual([true, true, true]);
   });
+  // Of what pushes a full ball that rolls, two parts in seven go into turning it.
   it('a ball half as hard, and it rolls', () => {
     const { x } = blown(0.2, thing('@physics(mass: 0.06)', [0, 0.02, 0], 0.02), floor(), blower());
-    expect(x / (0.5 * ((0.384 * 0.5 * Math.PI) / 4 / 0.06 - 0.35) * 0.2 ** 2)).toBeGreaterThan(0.8);
-    expect(x / (0.5 * ((0.384 * 0.5 * Math.PI) / 4 / 0.06 - 0.35) * 0.2 ** 2)).toBeLessThan(1.2);
+    expect(x / (0.5 * (((0.384 * 0.5 * Math.PI) / 4 / 0.06) * (5 / 7) - 0.35) * 0.2 ** 2)).toBeGreaterThan(0.8);
+    expect(x / (0.5 * (((0.384 * 0.5 * Math.PI) / 4 / 0.06) * (5 / 7) - 0.35) * 0.2 ** 2)).toBeLessThan(1.2);
   });
   it('not at all what holds on harder, however long', () => {
     const { x, round } = blown(5, thing('@physics(mass: 0.3, friction: 0.5)', [0, 0.02, 0], CUBE), floor(), blower());

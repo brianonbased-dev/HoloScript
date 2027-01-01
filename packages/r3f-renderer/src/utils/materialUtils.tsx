@@ -8,6 +8,7 @@ import type { R3FNode } from '@holoscript/core';
 import { CRUMB, CRUST } from './crumb';
 import { PEEL } from './peel';
 import { SEEDS } from './seeds';
+import { skinOf } from './skins';
 import { MATERIAL_PRESETS } from '@holoscript/core/compiler/scene-render-helpers';
 import { ProceduralGeometryComponent } from '../components/ProceduralMesh';
 import { traitMapOf } from './traitMap';
@@ -289,6 +290,7 @@ export function getMaterialProps(
   // Its own, and not the preset's: what is written on it later would be on all of them.
   const { seeds, peel, crumb, ...userData } = matProps.userData ?? {};
   if (seeds || peel || crumb) Object.assign(matProps, seeds ? SEEDS : peel ? PEEL : CRUMB, { userData });
+  else if (!matProps.map) Object.assign(matProps, skinOf(props.madeOf?.name, props.hsType, node.id ?? ''));
   // The preset has a colour, which would go before what the scene says.
   if (crumb) matProps.color = props.color ?? CRUST;
 

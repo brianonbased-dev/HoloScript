@@ -43,12 +43,14 @@ describe('what falls', () => {
   });
   it('round things wedged together do not go on turning against each other', () => {
     const { root, on } = room();
-    const walls = [[-0.1, 0], [0.1, 0], [0, -0.1], [0, 0.1]].map(([x, z]) => thing('sphere', [2 + x, 0, z], [0.14, 0.14, 0.14]));
-    const balls = [0.2, 0.3, 0.4].map((y, i) => thing('sphere', [2 + 0.01 * i, y, 0.005 * i], [0.07, 0.07, 0.07], true));
+    // In a square box of 13 cm, where five balls of 7 cm lie on each other.
+    const walls = [[-0.09, 0], [0.09, 0], [0, -0.09], [0, 0.09]].map(([x, z]) => thing('box', [1 + x, 0.15, z], [x ? 0.05 : 0.23, 0.3, x ? 0.13 : 0.05]));
+    const balls = [0.05, 0.13, 0.21, 0.29, 0.37].map((y, i) => thing('sphere', [1 + 0.03 * Math.cos(i * 2), y, 0.03 * Math.sin(i * 2)], [0.07, 0.07, 0.07], true));
     root.add(...walls, ...balls);
     on(4);
     const before = balls.map(({ quaternion }) => quaternion.clone());
     on(3);
+    expect(Math.max(...balls.map(high))).toBeGreaterThan(0.07);
     balls.forEach(({ quaternion }, i) => expect(quaternion.angleTo(before[i])).toBeLessThan(1e-6));
   });
   it('is not at rest while it falls a long way, or rolls', () => {

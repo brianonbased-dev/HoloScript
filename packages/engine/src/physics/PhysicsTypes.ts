@@ -560,6 +560,11 @@ export interface IPhysicsWorldConfig {
   broadphase?: 'naive' | 'aabb' | 'sap' | 'bvh';
   /** How far things may rest inside each other, in metres. 0.01 unless a world of small things says less. */
   contactSlop?: number;
+  /**
+   * How many more times each touch is worked out in a step, so that all of them in a heap agree. With any, things
+   * hold on to what they touch by the friction of the smoother of the two, and balls roll. 0 unless a world says so.
+   */
+  contactPasses?: number;
 }
 
 /**

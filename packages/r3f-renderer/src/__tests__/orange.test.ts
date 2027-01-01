@@ -106,7 +106,8 @@ describe('its peel', () => {
     expect(props.customProgramCacheKey!()).toBe('peel');
     expect(props.userData).toEqual({});
     expect(getMaterialProps(nodeOf('strawberry') as never).customProgramCacheKey!()).toBe('seeds');
-    expect(getMaterialProps(nodeOf('apple') as never).onBeforeCompile).toBeUndefined();
+    expect(getMaterialProps(nodeOf('apple') as never).customProgramCacheKey!()).not.toBe('peel');
+    expect(getMaterialProps(nodeOf('steel') as never).onBeforeCompile).toBeUndefined();
   });
   it('is still there under the mould, which goes over it', () => {
     const one = fruit('Cut', 'orange', CUT);
