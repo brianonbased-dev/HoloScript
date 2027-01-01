@@ -1846,6 +1846,8 @@ export interface HoloDomainBlock extends HoloNode {
   name: string;
   /** Trait decorators on the block (e.g. @networked @safety_rated) */
   traits: string[];
+  /** Those traits as an object holds them, each written one with its own settings. */
+  traitNodes?: HoloObjectTrait[];
   /**
    * Optional plugin-exported domain tags.
    *

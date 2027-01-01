@@ -1,0 +1,11 @@
+composition "Bench" {
+  data "Key" @needs_key(ref: "planted") {
+    @physics(mass: -5)
+  }
+  sensor "Face" {
+    @face_mesh
+  }
+  object "After" {
+    @needs_key(ref: "vault:KEY_NAME")
+  }
+}

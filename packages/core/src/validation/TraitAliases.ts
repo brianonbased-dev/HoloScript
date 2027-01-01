@@ -50,6 +50,13 @@ export interface TraitAliasFound {
   loc?: { line: number; column: number };
 }
 
+/** A `.holo` domain block also lists its traits by name, and keeps settings from its body by name. */
+function renameOnDomainBlock(block: Settings, name: string, { now, settings }: Alias): void {
+  block.traits = (block.traits as string[]).map((one) => (one === name ? now : one));
+  const { [`@${name}`]: old, ...others } = block.properties as Settings;
+  if (old) block.properties = { [`@${now}`]: settings(old as Settings), ...others };
+}
+
 /** Rename them in `ast`, in place, and say which. */
 export function settleTraitAliases(ast: unknown): TraitAliasFound[] {
   const found: TraitAliasFound[] = [];
@@ -64,6 +71,7 @@ export function settleTraitAliases(ast: unknown): TraitAliasFound[] {
       owner.traits.delete(name);
       owner.traits.set(now, trait.config);
     }
+    if (owner?.type === 'DomainBlock') renameOnDomainBlock(owner, name, TRAIT_ALIASES[was]);
     found.push({
       was,
       now,

@@ -11,6 +11,7 @@
  */
 
 import { avatarEmbodimentNeedsGrant, carriesRealLikeness } from '../traits/AvatarLikeness';
+import { inSourceOrder } from './KnownTraits';
 import { normalizeTraitName, resolveTraitName, traitNameKey } from './TraitName';
 
 export type LikenessSource = 'face' | 'voice' | 'body';
@@ -129,6 +130,12 @@ function collect(
   return found;
 }
 
+/** The traits of `owner`. A domain block (`data "A" { ... }`) has names in `traits`, nodes beside them. */
+function traitsOf(owner: NodeLike | null): TraitLike[] {
+  const traits = owner?.type === 'DomainBlock' ? owner.traitNodes : owner?.traits;
+  return Array.isArray(traits) ? (traits as TraitLike[]) : [];
+}
+
 /**
  * Likeness traits in a `.holo` AST that may not render, in source order. Positions are the
  * caller's job (each layer has its own locator).
@@ -136,7 +143,7 @@ function collect(
 export function checkLikeness(ast: unknown, consentRules?: ConsentRules | null): LikenessFinding[] {
   const rules = rulesOf(consentRules);
   const findings: LikenessFinding[] = [];
-  for (const { trait, owner } of collect(ast, [], null)) {
+  for (const { trait, owner } of inSourceOrder(collect(ast, [], null))) {
     const traitName = likenessTraitName(trait.name);
     let source: LikenessSource | undefined = LIKENESS_SOURCES[traitName];
     let tracking = '';
@@ -156,7 +163,7 @@ export function checkLikeness(ast: unknown, consentRules?: ConsentRules | null):
       // Trust: gate on whose likeness the avatar carries (traits/AvatarLikeness.ts, shared with
       // the runtime). Synthetic avatars are exempt for any source.
       const value = trait.config ? trait.config.tracking_source : undefined;
-      const siblings = (Array.isArray(owner?.traits) ? (owner!.traits as TraitLike[]) : []).map((t) => t?.name);
+      const siblings = traitsOf(owner).map((t) => t?.name);
       if (!avatarEmbodimentNeedsGrant(value, carriesRealLikeness(siblings))) continue;
       source = 'body';
       tracking =
@@ -177,8 +184,7 @@ export function checkLikeness(ast: unknown, consentRules?: ConsentRules | null):
       );
       continue;
     }
-    const ownerTraits = Array.isArray(owner?.traits) ? (owner!.traits as TraitLike[]) : [];
-    const gate = ownerTraits.find(
+    const gate = traitsOf(owner).find(
       (t) =>
         t &&
         traitNameKey(t.name) === 'consentgate' &&

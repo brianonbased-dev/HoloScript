@@ -341,6 +341,14 @@
       "errors": [
         ["HS1011", 2, 3]
       ]
+    },
+    {
+      "file": "invalid/domain-block-settings.holo",
+      "errors": [
+        ["HS1014", 3, 14],
+        ["HS1015", 2, 25],
+        ["HS1011", 6, 5]
+      ]
     }
   ]
 }

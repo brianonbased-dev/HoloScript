@@ -30,11 +30,10 @@
  *    So does a leading `import`: `import "x"` before an empty composition reaches 1, as it
  *    passes strict. Kept equal to strict on purpose; changing it means changing HS1004.
  *  - Unknown trait: the strict layer's HS1006 rule. Traits are read from the AST (every
- *    `ObjectTrait`/`Trait` node, on any block, and the names a domain block keeps), checked
- *    against core's known set, the traits `.holo` files declare and the trait registry, with its
- *    spelling rules (@camelCase, kebab-case and snake_case compare alike, and so do names without
- *    underscores), and against what the source declares itself (`@trait { name: ... }`,
- *    `trait X { ... }`).
+ *    `ObjectTrait`/`Trait` node, on any block), checked against core's known set, the traits
+ *    `.holo` files declare and the trait registry, with its spelling rules (@camelCase,
+ *    kebab-case and snake_case compare alike, and so do names without underscores), and
+ *    against what the source declares itself (`@trait { name: ... }`, `trait X { ... }`).
  * The strict layer is not importable from here (it is not a workspace package), so these
  * rules are mirrored; HoloScriptCheckRewards.test.ts holds them equal to the strict layer
  * on its corpus (real/ included) with a vocabulary built independently, so a drift goes red.
@@ -281,8 +280,7 @@ function isOneBareComposition(s: string): boolean {
 type Node = Record<string, unknown>;
 
 /**
- * Every trait in the AST, wherever it sits, in source order: the `ObjectTrait` / `Trait` nodes, and
- * the plain names a domain block (`simulation "A" @x { @y }`) keeps, as the strict layer reads them.
+ * Every trait node in the AST (`ObjectTrait` / `Trait`), wherever it sits, in source order.
  * A loop with its own stack, not recursion: a completion nested hundreds of thousands deep
  * would overflow the call stack, and a throw here would zero the whole batch's term.
  */
@@ -298,12 +296,6 @@ function collectTraitNodes(root: unknown): Node[] {
     if (!Array.isArray(node)) {
       const n = node as Node;
       if (n.type === 'ObjectTrait' || n.type === 'Trait') found.push(n);
-      if (n.type === 'DomainBlock' && Array.isArray(n.traits)) {
-        const settings = (n.properties ?? {}) as Node;
-        for (const name of n.traits) {
-          if (typeof name === 'string') found.push({ name, config: settings[`@${name}`] });
-        }
-      }
     }
     for (let i = children.length - 1; i >= 0; i--) {
       if (children[i] && typeof children[i] === 'object') stack.push(children[i]);

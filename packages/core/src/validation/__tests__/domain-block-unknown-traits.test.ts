@@ -1,11 +1,10 @@
 /**
- * HS1006 on domain blocks (`simulation "A" @x { @y }`). The `.holo` parser keeps their traits as
- * plain names, and the `.hsplus` parser passes over a domain block inside a composition or an
- * object, so neither once said a misspelled trait there.
+ * HS1006 on domain blocks (`simulation "A" @x { @y }`). The `.holo` parser once kept their
+ * traits only as plain names, and the `.hsplus` parser passes over a domain block inside a
+ * composition or an object, so neither said a misspelled trait there.
  */
 import { describe, expect, it } from 'vitest';
 import { validateCanonicalSource } from '../CanonicalSourceValidator';
-import { collectTraitUses } from '../KnownTraits';
 import * as parser from '../../parser/index';
 import { KEYWORDS } from '../../parser/composition/tokens';
 import { HoloCompositionParser } from '../../parser/HoloCompositionParser';
@@ -152,16 +151,4 @@ describe('what the parser keeps of such a trait', () => {
     expect(pipeline?.pipelineAST?.schedule).toContain('daily');
     expect(pipeline?.pipelineAST?.steps.map((step) => step.kind)).toEqual(['source']);
   });
-});
-
-it('a check of settings does not get them by default: those before the { are not kept', () => {
-  const { ast } = parser.parseHolo(
-    'composition "T" {\n  data "A" @needs_key(ref: "vault:A") { x: 1 }\n}'
-  );
-  expect(collectTraitUses(ast)).toEqual([]);
-  const [use] = collectTraitUses(ast, { domainBlocks: true });
-  expect([use.name, use.trait.config]).toEqual(['needs_key', undefined]);
-  // So this correct program is not refused for a `ref` that only the parser left out.
-  const source = 'composition "T" {\n  data "A" @needs_key(ref: "vault:A") { x: 1 }\n}';
-  expect(canonical(source, 't.holo').errors).toEqual([]);
 });
