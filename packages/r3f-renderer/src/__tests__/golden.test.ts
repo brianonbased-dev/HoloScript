@@ -237,9 +237,13 @@ describe('golden: `temperature`', () => {
   it('T6 two blocks that touch are half as far apart, and meet in the middle', () => {
     const { mesh, heat, when } = open(file('golden/temperature.holo'));
     const [hot, cold] = [() => heat.of(mesh('Hot block'))!, () => heat.of(mesh('Cold block'))!];
-    // 6 % sooner than on paper: the heat counts each side as 5 mm wider than it is (heat.test.ts says so too).
-    within(when(1, HOUR, () => hot() - cold() <= 40) / 60, 5.22, 7);
+    within(when(1, HOUR, () => hot() - cold() <= 40) / 60, 5.22, 2);
     expect((hot() + cold()) / 2).toBeCloseTo(20, 0);
+  });
+  it('T8 two of 2 cm are so after 23 seconds', () => {
+    const small: [string, string][] = ['-0.05', '0.05'].map((x) => [`scale: [0.1, 0.1, 0.1] position: [${x}, 2`, `scale: [0.02, 0.02, 0.02] position: [${Number(x) / 5}, 2`]);
+    const { mesh, heat, when } = open(but('golden/temperature.holo', ...small));
+    within(when(0.1, HOUR, () => heat.of(mesh('Hot block'))! - heat.of(mesh('Cold block'))! <= 40), 23.46, 1);
   });
   it('T7 what nothing is said of is as warm as the room, and stays so', () => {
     const { mesh, heat, when } = open(file('golden/temperature.holo'));

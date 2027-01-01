@@ -210,9 +210,9 @@ describe('a fire that burns out', () => {
     }
     expect(heat.side(splinter)).toBeGreaterThan(150);
   });
-  it('leaves everything as warm as it can be, down to the last splinter', () => {
+  it.each([['5 mm off cold steel, to the last splinter', -0.055], ['lying on it, until that puts it out', -0.05]])('leaves everything as warm as it can be, %s', (_, high) => {
     const sticks = Array.from({ length: 8 }, (_, i) => STICK(420, '', [0, 0.01 + 0.03 * (i % 2), i * 0.04], [0.26, 0.012, 0.03]));
-    const [ground, log] = [thing('material: "steel" temperature: 20', [0, -0.05, 0], [2, 0.1, 2]), STICK(20, '', [0, 0.12, 0.14], [0.36, 0.09, 0.09])];
+    const [ground, log] = [thing('material: "steel" temperature: 20', [0, high, 0], [2, 0.1, 2]), STICK(20, '', [0, 0.12, 0.14], [0.36, 0.09, 0.09])];
     const [root, heat] = [scene(ground, log, ...sticks), new Heat()];
     for (let i = 0; i < 200; i++) {
       heat.update(root, 0.1, { ...AIR, clock: 60 });
@@ -222,7 +222,8 @@ describe('a fire that burns out', () => {
         expect(heat.side(one)).toBeLessThan(1000);
       }
     }
-    for (const one of sticks) expect(heat.left(one)).toBeLessThan(0.2);
+    // The lower ones lie on the steel, and thin wood passes heat to it well.
+    sticks.forEach((one, i) => (high === -0.05 && i % 2 === 0 ? expect(Math.abs(heat.left(one)! - 0.19)).toBeLessThan(0.06) : expect(heat.left(one)).toBe(0)));
     expect(heat.of(ground)).toBeLessThan(100);
   });
 });
@@ -243,7 +244,17 @@ describe('across the air', () => {
   it('what touches it gets its heat by touching alone', () => {
     const one = thing('material: "plastic" temperature: 20', [0, 0.115, 0], [0.03, 0.03, 0.03]);
     const heat = run(scene(HOT(600), one), 10);
-    expect((heat.of(one)! - 20) / (((0.035 ** 2 * 580) / (0.0175 / 0.2 + 1 / 2000) * 10) / (0.03 ** 3 * 1050 * 1500))).toBeCloseTo(1, 1);
+    expect((heat.of(one)! - 20) / (((0.03 ** 2 * 580) / (0.015 / 0.2 + 1 / 2000) * 10) / (0.03 ** 3 * 1050 * 1500))).toBeCloseTo(1, 1);
+  });
+  it('of what hangs over it that much is in its flames as lies over it', () => {
+    const over = thing('material: "copper" temperature: 20', [0, 0.15, 0], [0.3, 0.01, 0.3]);
+    const heat = run(scene(STICK(600, 'stays_at: true', [0, 0, 0], [0.1, 0.1, 0.1]), over), 10);
+    const [fire, wide, share] = [0.1 ** 2, 2 * 0.3 ** 2 + 4 * 0.3 * 0.01, 1 / 9];
+    // 50 watts a square metre for each degree, from flames of 800. Besides, it gets a quarter of what the wood gives, as light.
+    const flames = 50 * (fire + share ** 2 * (wide - fire)) * 780;
+    const light = 0.25 * (0.00065 / 60) * 750 * 12.5e6 * 6 * fire * (wide / 4 / (4 * Math.PI * 0.15 ** 2 + wide / 4));
+    const got = ((heat.of(over)! - 20) * 0.3 * 0.3 * 0.01 * 8960 * 385) / 10;
+    expect(Math.abs(got / (flames + light) - 1)).toBeLessThan(0.03);
   });
   it('a fire warms what is beside it by a quarter of what the wood gives', () => {
     const one = plate(0.8);

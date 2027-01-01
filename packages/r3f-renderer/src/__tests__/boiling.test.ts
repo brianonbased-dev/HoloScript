@@ -34,8 +34,8 @@ const steamOf = (heat: Heat) => {
 };
 const WATER = (at = 100, size: Three = [0.1, 0.1, 0.1], stands: Three = [0, 0.05, 0]) => thing(`material: "water" temperature: ${at}`, stands, size);
 const STOVE = (at: number) => thing(`material: "steel" temperature: ${at} stays_at: true`, [0, -0.05, 0], [2, 0.1, 2]);
-/** Its foot, with the hand's breadth it touches with, by 2000 watts a square metre for each degree. */
-const WATTS = 0.105 ** 2 * 2000 * 20;
+/** Its foot, by 2000 watts a square metre for each degree. */
+const WATTS = 0.1 ** 2 * 2000 * 20;
 
 describe('boiling', () => {
   it('takes 2256 kJ a kilo, and it gets no warmer while it lasts', () => {
@@ -49,7 +49,7 @@ describe('boiling', () => {
     const air = { temperature: 95, clock: 1 };
     const heat = run(scene(water, STOVE(120)), 60, new Heat(), air);
     expect(heat.left(water)).toBe(1);
-    expect(heat.of(water)! - 90).toBeCloseTo((0.105 ** 2 * 2000 * 27 * 60) / 4186, 0);
+    expect(heat.of(water)! - 90).toBeCloseTo((0.1 ** 2 * 2000 * 27 * 60) / 4186, 0);
   });
   it('at 95 it does not boil, however long', () => {
     const water = WATER(20);

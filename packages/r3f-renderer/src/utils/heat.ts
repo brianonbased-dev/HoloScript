@@ -329,22 +329,25 @@ function touching(a: Warm, b: Warm): boolean {
   return a.turned.intersectsOBB(b.turned);
 }
 
+/** A box is TOUCH wider than what is in it, so as to find what touches. This is how long that is itself, or how long two lie on each other. */
+const own = (long: number) => Math.max(long - TOUCH, 0);
+
 /** How many watts go from one to the other for each degree between them, where they touch with `most` square metres at most. */
 function passes(a: Warm, b: Warm, most = Infinity): number {
   const over = a.box.clone().intersect(b.box).getSize(new Vector3()).toArray();
   const way = over.indexOf(Math.min(...over));
   // A ball touches with next to nothing of itself.
-  const wide = Math.min(most, over[(way + 1) % 3] * over[(way + 2) % 3], ...[a, b].map(({ ball }) => (ball ? 2 * Math.PI * ball * TOUCH : Infinity)));
+  const wide = Math.min(most, own(over[(way + 1) % 3]) * own(over[(way + 2) % 3]), ...[a, b].map(({ ball }) => (ball ? 2 * Math.PI * ball * TOUCH : Infinity)));
   // From its middle to its side. What stays at a warmth has it at its side too, and a liquid stirs itself.
-  const deep = [a, b].map(({ box, conductivity, stays, boils }) => (stays || boils ? 0 : box.getSize(new Vector3()).getComponent(way) / 2 / conductivity));
+  const deep = [a, b].map(({ box, conductivity, stays, boils }) => (stays || boils ? 0 : own(box.getSize(new Vector3()).getComponent(way)) / 2 / conductivity));
   return wide / (deep[0] + 1 / JOINT + deep[1]);
 }
 
 /** The square metres of it that are in the flames over `fire`: all round what is no wider than they are, and else from below. */
 function inFlames({ box: { min, max }, side }: Warm, { box }: Warm): number {
   if (max.y < box.max.y || min.y > box.max.y + highOf(FLAME, box)) return 0;
-  const over = Math.max(0, Math.min(max.x, box.max.x) - Math.max(min.x, box.min.x)) * Math.max(0, Math.min(max.z, box.max.z) - Math.max(min.z, box.min.z));
-  const share = over / ((max.x - min.x) * (max.z - min.z));
+  const over = own(Math.min(max.x, box.max.x) - Math.max(min.x, box.min.x)) * own(Math.min(max.z, box.max.z) - Math.max(min.z, box.min.z));
+  const share = over / (own(max.x - min.x) * own(max.z - min.z) || 1);
   return over + share * share * Math.max(0, side - over);
 }
 
@@ -470,7 +473,7 @@ export class Heat {
     const { water, lid, closed } = one;
     const cold = outside(lid);
     const under = water.box.max.clone().sub(water.box.min);
-    const each = (under.x * under.z) / (1 / DEW + (lid.skin ? 0 : lid.box.max.y - lid.box.min.y) / 2 / lid.conductivity);
+    const each = (own(under.x) * own(under.z)) / (1 / DEW + (lid.skin ? 0 : own(lid.box.max.y - lid.box.min.y)) / 2 / lid.conductivity);
     const most = Math.max(0, water.boils!.at - cold.now) * (lid.stays ? each * time : cold.takes * (1 - Math.exp((-each * time) / cold.takes)));
     const back = Math.max(0, Math.min(joules * closed, most));
     this.warm(cold, back);
