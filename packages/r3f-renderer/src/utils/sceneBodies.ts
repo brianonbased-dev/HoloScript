@@ -17,6 +17,8 @@ export interface SceneBody {
   solid: boolean;
   falls: boolean;
   mass: number;
+  /** Its weight, when the scene says one. */
+  says?: number;
   /** How well it grips: 0 slides like ice. */
   friction: number;
   /** How much of its speed it keeps when it bounces, 0 to 1. Null when the scene does not say. */
@@ -63,6 +65,7 @@ export function bodyOf(props: Record<string, unknown>, animated = false): SceneB
     solid: !off,
     falls,
     mass: mass ?? 1,
+    ...(mass !== null && { says: mass }),
     friction: number(said.friction ?? made.friction, 0, 2) ?? 0.5,
     bounce: bounce ?? itsBounce,
     // What stays and does not say leaves the bounce to the other.
@@ -89,12 +92,13 @@ export function drawnBodies(root: Object3D): DrawnBody[] {
     // Somebody is it (being.ts): it goes where they go, and is not in its own way.
     if (!thing.visible || thing.userData.driven) return;
     if ((thing.userData.holds as SceneBody | undefined)?.falls) whole ??= thing;
+    const says = (whole?.userData.holds as SceneBody | undefined)?.says;
     let falls = false;
     for (const child of thing.children) {
       const body = child.userData.body as SceneBody | undefined;
       if (!body || !(child as Mesh).isMesh || !child.visible) continue;
       falls ||= body.falls;
-      if (body.solid && (child as Mesh).geometry?.getAttribute('position')) found.push({ ...body, mesh: child as Mesh, ...(whole && { whole, falls: true }) });
+      if (body.solid && (child as Mesh).geometry?.getAttribute('position')) found.push({ ...body, mesh: child as Mesh, ...(whole && { whole, falls: true, says, mass: says ?? body.mass }) });
     }
     if (falls && !whole) {
       const own = found[found.length - 1];

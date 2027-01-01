@@ -1,0 +1,418 @@
+{
+ "type": "group",
+ "props": {},
+ "id": "Oranges",
+ "children": [
+  {
+   "type": "Environment",
+   "props": {
+    "background": true,
+    "preset": "studio",
+    "temperature": 20,
+    "humidity": 60
+   },
+   "children": [],
+   "traits": {},
+   "directives": []
+  },
+  {
+   "type": "ambientLight",
+   "props": {
+    "color": "#ffffff",
+    "intensity": 0.4
+   },
+   "children": [],
+   "traits": {},
+   "directives": []
+  },
+  {
+   "type": "directionalLight",
+   "props": {
+    "color": "#ffffff",
+    "intensity": 1,
+    "position": [
+     5,
+     10,
+     5
+    ],
+    "castShadow": true,
+    "shadow-mapSize": [
+     2048,
+     2048
+    ]
+   },
+   "children": [],
+   "traits": {},
+   "directives": []
+  },
+  {
+   "type": "mesh",
+   "props": {
+    "hsType": "plane",
+    "rotation": [
+     -1.5707963267948966,
+     0,
+     0
+    ],
+    "position": [
+     0,
+     -0.01,
+     0
+    ],
+    "receiveShadow": true,
+    "args": [
+     200,
+     200
+    ],
+    "color": "#cccccc",
+    "materialProps": {
+     "roughness": 0.8,
+     "metalness": 0
+    }
+   },
+   "id": "__ground",
+   "children": [],
+   "traits": {},
+   "directives": []
+  },
+  {
+   "type": "mesh",
+   "props": {
+    "scale": [
+     0.6,
+     0.04,
+     0.4
+    ],
+    "position": [
+     0,
+     -0.02,
+     0
+    ],
+    "madeOf": {
+     "name": "wood",
+     "density": 750,
+     "restitution": 0.5,
+     "friction": 0.5,
+     "youngsModulus": 11000000000,
+     "conductivity": 0.15,
+     "specificHeat": 1700,
+     "burns": {
+      "at": 350,
+      "eats": 0.000010833333333333334,
+      "gives": 12500000
+     },
+     "rots": {
+      "between": [
+       0,
+       30,
+       50
+      ],
+      "freezes": 0,
+      "skin": [
+       1e-9,
+       1.1
+      ],
+      "water": 0,
+      "dissolved": 0,
+      "needs": 0.8,
+      "moulds": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       0
+      ],
+      "bare": true,
+      "damper": 12.72,
+      "waits": [
+       1226880,
+       1.5
+      ],
+      "spreads": [
+       1.1574074074074074e-8,
+       1.3
+      ],
+      "eats": [
+       1.890432098765432e-8,
+       1.3
+      ]
+     },
+     "drinks": {
+      "most": 0.68,
+      "lets": 1.5e-11
+     }
+    },
+    "materialProps": {
+     "roughness": 0.8,
+     "metalness": 0
+    },
+    "color": "#b08a5e",
+    "hsType": "box",
+    "args": [
+     1,
+     1,
+     1
+    ]
+   },
+   "id": "Table",
+   "children": [],
+   "traits": {},
+   "directives": []
+  },
+  {
+   "type": "mesh",
+   "props": {
+    "position": [
+     -0.045,
+     0.0355,
+     -0.015
+    ],
+    "rotation": [
+     20,
+     0,
+     15
+    ],
+    "hsType": "cube",
+    "holds": true,
+    "args": [
+     1,
+     1,
+     1
+    ]
+   },
+   "id": "Whole",
+   "children": [
+    {
+     "type": "mesh",
+     "props": {
+      "scale": [
+       0.074,
+       0.071,
+       0.074
+      ],
+      "madeOf": {
+       "name": "orange",
+       "density": 950,
+       "restitution": 0.3,
+       "friction": 0.5,
+       "youngsModulus": 690000,
+       "conductivity": 0.57,
+       "specificHeat": 3750,
+       "rots": {
+        "waits": [
+         3888000,
+         1.25
+        ],
+        "catches": 177119.99999999997,
+        "spreads": [
+         1.2615740740740742e-7,
+         1.15
+        ],
+        "between": [
+         0,
+         25,
+         35
+        ],
+        "freezes": -1.1,
+        "skin": [
+         2.4e-10,
+         1.6
+        ],
+        "water": 0.87,
+        "wrinkles": [
+         0.07,
+         1.2
+        ],
+        "softens": [
+         2246400,
+         1.5
+        ],
+        "dissolved": 0.0105,
+        "needs": 0.9,
+        "moulds": [
+         0,
+         0,
+         0,
+         0.9
+        ]
+       }
+      },
+      "materialProps": {
+       "roughness": 0.45,
+       "metalness": 0,
+       "clearcoat": 0.25,
+       "clearcoatRoughness": 0.4,
+       "userData": {
+        "peel": true
+       }
+      },
+      "color": "#ec7a12",
+      "hsType": "sphere",
+      "args": [
+       0.5,
+       32,
+       32
+      ]
+     },
+     "id": "Fruit",
+     "children": [],
+     "traits": {},
+     "directives": []
+    },
+    {
+     "type": "mesh",
+     "props": {
+      "scale": [
+       0.007,
+       0.0025,
+       0.007
+      ],
+      "position": [
+       0,
+       0.0352,
+       0
+      ],
+      "color": "#6f7f38",
+      "materialProps": {
+       "roughness": 0.9
+      },
+      "hsType": "cylinder",
+      "args": [
+       0.5,
+       0.5,
+       1,
+       32
+      ]
+     },
+     "id": "Button",
+     "children": [],
+     "traits": {},
+     "directives": []
+    }
+   ],
+   "traits": {},
+   "directives": []
+  },
+  {
+   "type": "mesh",
+   "props": {
+    "size": 0.074,
+    "position": [
+     0.045,
+     0.036,
+     0.01
+    ],
+    "rotation": [
+     62,
+     0,
+     0
+    ],
+    "madeOf": {
+     "name": "orange",
+     "density": 950,
+     "restitution": 0.3,
+     "friction": 0.5,
+     "youngsModulus": 690000,
+     "conductivity": 0.57,
+     "specificHeat": 3750,
+     "rots": {
+      "waits": [
+       3888000,
+       1.25
+      ],
+      "catches": 177119.99999999997,
+      "spreads": [
+       1.2615740740740742e-7,
+       1.15
+      ],
+      "between": [
+       0,
+       25,
+       35
+      ],
+      "freezes": -1.1,
+      "skin": [
+       2.4e-10,
+       1.6
+      ],
+      "water": 0.87,
+      "wrinkles": [
+       0.07,
+       1.2
+      ],
+      "softens": [
+       2246400,
+       1.5
+      ],
+      "dissolved": 0.0105,
+      "needs": 0.9,
+      "moulds": [
+       0,
+       0,
+       0,
+       0.9
+      ]
+     }
+    },
+    "materialProps": {
+     "roughness": 0.45,
+     "metalness": 0,
+     "clearcoat": 0.25,
+     "clearcoatRoughness": 0.4,
+     "userData": {
+      "peel": true
+     }
+    },
+    "color": "#ec7a12",
+    "hsType": "sphere",
+    "args": [
+     0.037,
+     32,
+     32
+    ],
+    "cut": [
+     {
+      "geometry": "box",
+      "scale": [
+       0.1,
+       0.06,
+       0.1
+      ],
+      "position": [
+       0,
+       0.03,
+       0
+      ]
+     }
+    ]
+   },
+   "id": "Half",
+   "children": [],
+   "traits": {},
+   "directives": []
+  },
+  {
+   "type": "Camera",
+   "props": {
+    "position": [
+     0,
+     0.16,
+     0.24
+    ],
+    "lookAt": [
+     0,
+     0.03,
+     0
+    ],
+    "cameraType": "perspective"
+   },
+   "id": "__camera",
+   "children": [],
+   "traits": {},
+   "directives": []
+  }
+ ],
+ "traits": {},
+ "directives": []
+}

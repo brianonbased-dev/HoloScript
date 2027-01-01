@@ -165,8 +165,9 @@ describe('something made of parts', () => {
     const falling = after(1, world(ground(), it));
     expect(falling.push([0.35, 0, 0], 1.7, 0.3, [0, 0])).toEqual([0, 0]);
   });
-  it('is not moved by a ball that hits its side', () => {
-    const it = made([0, 1, 0], FALLS, thing([0, 0, 0], [1, 2, 1]));
+  /** A ball of 1 kg is pushed against its side for a second. */
+  const hit = (mass: number) => {
+    const it = made([0, 1, 0], { rigidBody: { type: 'dynamic', mass } }, thing([0, 0, 0], [1, 2, 1]));
     const ball = thing([-1.5, 0.3, 0], [0.6, 0.6, 0.6], FALLS, true);
     const root = world(ground(), it, ball);
     const falling = after(1, root);
@@ -174,8 +175,18 @@ describe('something made of parts', () => {
       falling.push([ball.children[0].getWorldPosition(new Vector3()).x - 0.4, 0, 0], 1.7, 0.3, [3, 0]);
       after(1 / 60, root, falling);
     }
-    expect(new Box3().setFromObject(it, true).min.x).toBeCloseTo(-0.5, 2);
-    expect(new Box3().setFromObject(ball, true).max.x).toBeLessThan(-0.45);
+    return [it, ball].map((one) => new Box3().setFromObject(one, true));
+  };
+  it('is not moved by a ball that hits its side, when it is heavy', () => {
+    const [it, ball] = hit(5000);
+    expect(it.min.x).toBeCloseTo(-0.5, 2);
+    expect(ball.max.x).toBeLessThan(-0.45);
+  });
+  it('is moved by it when it weighs no more than the ball, and stays upright', () => {
+    const [it, ball] = hit(1);
+    expect(it.min.x).toBeGreaterThan(0);
+    expect(it.max.y - it.min.y).toBeCloseTo(2, 2);
+    expect(ball.max.x).toBeLessThan(it.min.x + 0.05);
   });
   it('a ball lands in the yard between its walls, not on top of them', () => {
     const wall = (x: number, z: number, along: boolean) => thing([x, 1.5, z], along ? [6, 3, 0.4] : [0.4, 3, 6]);

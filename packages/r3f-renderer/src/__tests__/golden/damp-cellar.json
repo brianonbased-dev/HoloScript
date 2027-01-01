@@ -1,0 +1,511 @@
+{
+ "type": "group",
+ "props": {},
+ "id": "Damp cellar",
+ "children": [
+  {
+   "type": "Environment",
+   "props": {
+    "background": true,
+    "preset": "studio",
+    "temperature": 20,
+    "humidity": 96,
+    "clock": 100000
+   },
+   "children": [],
+   "traits": {},
+   "directives": []
+  },
+  {
+   "type": "ambientLight",
+   "props": {
+    "color": "#ffffff",
+    "intensity": 0.4
+   },
+   "children": [],
+   "traits": {},
+   "directives": []
+  },
+  {
+   "type": "directionalLight",
+   "props": {
+    "color": "#ffffff",
+    "intensity": 1,
+    "position": [
+     5,
+     10,
+     5
+    ],
+    "castShadow": true,
+    "shadow-mapSize": [
+     2048,
+     2048
+    ]
+   },
+   "children": [],
+   "traits": {},
+   "directives": []
+  },
+  {
+   "type": "mesh",
+   "props": {
+    "hsType": "plane",
+    "rotation": [
+     -1.5707963267948966,
+     0,
+     0
+    ],
+    "position": [
+     0,
+     -0.01,
+     0
+    ],
+    "receiveShadow": true,
+    "args": [
+     200,
+     200
+    ],
+    "color": "#cccccc",
+    "materialProps": {
+     "roughness": 0.8,
+     "metalness": 0
+    }
+   },
+   "id": "__ground",
+   "children": [],
+   "traits": {},
+   "directives": []
+  },
+  {
+   "type": "mesh",
+   "props": {
+    "scale": [
+     1.6,
+     0.04,
+     1.2
+    ],
+    "position": [
+     0,
+     -0.02,
+     0
+    ],
+    "madeOf": {
+     "name": "stone",
+     "density": 2600,
+     "restitution": 0.35,
+     "friction": 0.7,
+     "youngsModulus": 50000000000,
+     "conductivity": 2.8,
+     "specificHeat": 790
+    },
+    "materialProps": {
+     "roughness": 0.85,
+     "metalness": 0,
+     "color": "#808080"
+    },
+    "color": "#8d8b86",
+    "hsType": "box",
+    "args": [
+     1,
+     1,
+     1
+    ]
+   },
+   "id": "Floor",
+   "children": [],
+   "traits": {},
+   "directives": []
+  },
+  {
+   "type": "mesh",
+   "props": {
+    "scale": [
+     0.34,
+     0.24,
+     0.24
+    ],
+    "position": [
+     -0.2,
+     0.12,
+     -0.08
+    ],
+    "madeOf": {
+     "name": "wood",
+     "density": 750,
+     "restitution": 0.5,
+     "friction": 0.5,
+     "youngsModulus": 11000000000,
+     "conductivity": 0.15,
+     "specificHeat": 1700,
+     "burns": {
+      "at": 350,
+      "eats": 0.000010833333333333334,
+      "gives": 12500000
+     },
+     "rots": {
+      "between": [
+       0,
+       30,
+       50
+      ],
+      "freezes": 0,
+      "skin": [
+       1e-9,
+       1.1
+      ],
+      "water": 0,
+      "dissolved": 0,
+      "needs": 0.8,
+      "moulds": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       0
+      ],
+      "bare": true,
+      "damper": 12.72,
+      "waits": [
+       1226880,
+       1.5
+      ],
+      "spreads": [
+       1.1574074074074074e-8,
+       1.3
+      ],
+      "eats": [
+       1.890432098765432e-8,
+       1.3
+      ]
+     },
+     "drinks": {
+      "most": 0.68,
+      "lets": 1.5e-11
+     }
+    },
+    "materialProps": {
+     "roughness": 0.8,
+     "metalness": 0
+    },
+    "color": "#b58a57",
+    "hsType": "box",
+    "args": [
+     1,
+     1,
+     1
+    ]
+   },
+   "id": "Crate",
+   "children": [],
+   "traits": {},
+   "directives": []
+  },
+  {
+   "type": "mesh",
+   "props": {
+    "scale": [
+     0.5,
+     0.03,
+     0.12
+    ],
+    "position": [
+     0.12,
+     0.015,
+     0.22
+    ],
+    "madeOf": {
+     "name": "wood",
+     "density": 750,
+     "restitution": 0.5,
+     "friction": 0.5,
+     "youngsModulus": 11000000000,
+     "conductivity": 0.15,
+     "specificHeat": 1700,
+     "burns": {
+      "at": 350,
+      "eats": 0.000010833333333333334,
+      "gives": 12500000
+     },
+     "rots": {
+      "between": [
+       0,
+       30,
+       50
+      ],
+      "freezes": 0,
+      "skin": [
+       1e-9,
+       1.1
+      ],
+      "water": 0,
+      "dissolved": 0,
+      "needs": 0.8,
+      "moulds": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       0
+      ],
+      "bare": true,
+      "damper": 12.72,
+      "waits": [
+       1226880,
+       1.5
+      ],
+      "spreads": [
+       1.1574074074074074e-8,
+       1.3
+      ],
+      "eats": [
+       1.890432098765432e-8,
+       1.3
+      ]
+     },
+     "drinks": {
+      "most": 0.68,
+      "lets": 1.5e-11
+     }
+    },
+    "materialProps": {
+     "roughness": 0.8,
+     "metalness": 0
+    },
+    "color": "#c69c66",
+    "hsType": "box",
+    "args": [
+     1,
+     1,
+     1
+    ]
+   },
+   "id": "Board",
+   "children": [],
+   "traits": {},
+   "directives": []
+  },
+  {
+   "type": "mesh",
+   "props": {
+    "scale": [
+     0.22,
+     0.16,
+     0.18
+    ],
+    "position": [
+     0.18,
+     0.08,
+     -0.05
+    ],
+    "madeOf": {
+     "name": "paper",
+     "density": 750,
+     "restitution": 0.2,
+     "friction": 0.5,
+     "youngsModulus": 3000000000,
+     "conductivity": 0.06,
+     "specificHeat": 1340,
+     "rots": {
+      "between": [
+       0,
+       30,
+       50
+      ],
+      "freezes": 0,
+      "skin": [
+       1e-9,
+       1.1
+      ],
+      "water": 0,
+      "dissolved": 0,
+      "needs": 0.8,
+      "moulds": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       0
+      ],
+      "bare": true,
+      "damper": 12.72,
+      "waits": [
+       457920,
+       1.8
+      ],
+      "spreads": [
+       2.3148148148148148e-8,
+       1.3
+      ]
+     },
+     "drinks": {
+      "most": 2.2,
+      "lets": 1e-10
+     }
+    },
+    "materialProps": {
+     "roughness": 0.88,
+     "metalness": 0,
+     "color": "#b88c58"
+    },
+    "color": "#b88c58",
+    "hsType": "box",
+    "args": [
+     1,
+     1,
+     1
+    ]
+   },
+   "id": "Box",
+   "children": [],
+   "traits": {},
+   "directives": []
+  },
+  {
+   "type": "mesh",
+   "props": {
+    "scale": [
+     0.13,
+     0.03,
+     0.18
+    ],
+    "position": [
+     -0.2,
+     0.255,
+     -0.08
+    ],
+    "rotation": [
+     0,
+     18,
+     0
+    ],
+    "madeOf": {
+     "name": "paper",
+     "density": 750,
+     "restitution": 0.2,
+     "friction": 0.5,
+     "youngsModulus": 3000000000,
+     "conductivity": 0.06,
+     "specificHeat": 1340,
+     "rots": {
+      "between": [
+       0,
+       30,
+       50
+      ],
+      "freezes": 0,
+      "skin": [
+       1e-9,
+       1.1
+      ],
+      "water": 0,
+      "dissolved": 0,
+      "needs": 0.8,
+      "moulds": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       0
+      ],
+      "bare": true,
+      "damper": 12.72,
+      "waits": [
+       457920,
+       1.8
+      ],
+      "spreads": [
+       2.3148148148148148e-8,
+       1.3
+      ]
+     },
+     "drinks": {
+      "most": 2.2,
+      "lets": 1e-10
+     }
+    },
+    "materialProps": {
+     "roughness": 0.9,
+     "metalness": 0,
+     "color": "#f3f0e5"
+    },
+    "color": "#e9e2cc",
+    "hsType": "box",
+    "args": [
+     1,
+     1,
+     1
+    ]
+   },
+   "id": "Book",
+   "children": [],
+   "traits": {},
+   "directives": []
+  },
+  {
+   "type": "mesh",
+   "props": {
+    "scale": [
+     0.07,
+     0.1,
+     0.07
+    ],
+    "position": [
+     0.4,
+     0.05,
+     0.02
+    ],
+    "madeOf": {
+     "name": "steel",
+     "density": 7850,
+     "restitution": 0.6,
+     "friction": 0.6,
+     "youngsModulus": 200000000000,
+     "conductivity": 50,
+     "specificHeat": 490
+    },
+    "materialProps": {
+     "roughness": 0.28,
+     "metalness": 1
+    },
+    "color": "#9aa0a6",
+    "hsType": "cylinder",
+    "args": [
+     0.5,
+     0.5,
+     1,
+     32
+    ]
+   },
+   "id": "Can",
+   "children": [],
+   "traits": {},
+   "directives": []
+  },
+  {
+   "type": "Camera",
+   "props": {
+    "position": [
+     0.35,
+     0.6,
+     0.95
+    ],
+    "lookAt": [
+     0.02,
+     0.1,
+     0
+    ],
+    "cameraType": "perspective"
+   },
+   "id": "__camera",
+   "children": [],
+   "traits": {},
+   "directives": []
+  }
+ ],
+ "traits": {},
+ "directives": []
+}

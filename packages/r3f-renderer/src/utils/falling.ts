@@ -5,11 +5,14 @@
  *
  * In a scene with no ground they land on the unseen one the visitor walks on (sceneBodies.ts).
  *
- * What is made of parts, and has no shape of its own, is one body with all of them in it. It is not
- * pushed along, does not bounce, and does not slide or tip.
+ * What is made of parts, and has no shape of its own, is one body with all of them in it. What bumps into it
+ * moves it, but wind and the visitor do not, and it does not bounce or tip.
  *
  * Wind (wind.ts) pushes it, and turns it about its height where it blows on one side of it more. Ice that
  * melts stands on its own water, and hardly holds on.
+ *
+ * Things hold on to what they touch by their skin, as hard as they are pressed together and as well as what they are
+ * made of grips. So a ball that turns drags the next along, and those that are wedged hold each other still.
  *
  * What it does not do: only balls roll. Anything else keeps the way up it was given, so a box
  * lands, slides and turns round but never tips over. A shape with a hole or a dent counts as filled in, except
@@ -28,6 +31,8 @@ const LONGEST = 0.1;
 const GRAVITY = 9.81;
 /** How far things may rest in each other: less than can be seen, or a lid sinks into its jar. */
 const SLOP = 0.0005;
+/** How many more times each touch is worked out, so that those in a heap agree. */
+const PASSES = 10;
 /** Faster than this, a small thing could pass through a thin floor between two steps. */
 const FASTEST = 12;
 /** A flat shape has no thickness to land on, so it is given some, behind it. */
@@ -80,8 +85,8 @@ interface Thing {
   /** Half its width and height, to be pushed by. */
   half: Three;
   gone: boolean;
-  /** Where it was when they last began to lie still. */
-  stood?: Vector3;
+  /** Where it was when they last began to lie still, and how it was turned. */
+  stood?: { at: Vector3; turn: Quaternion };
   /** The box it fitted in where the scene put it. */
   box: Box3;
 }
@@ -162,7 +167,7 @@ const GENTLE = 0.44;
 export class Falling {
   /** What hit something since these were last taken: which way of it that was, and how hard, in joules. */
   readonly hits: { mesh: Mesh; way: Vector3; joules: number }[] = [];
-  private world = new PhysicsWorldImpl({ gravity: [0, -GRAVITY, 0], fixedTimestep: STEP, maxSubsteps: 1, contactSlop: SLOP });
+  private world = new PhysicsWorldImpl({ gravity: [0, -GRAVITY, 0], fixedTimestep: STEP, maxSubsteps: 1, contactSlop: SLOP, contactPasses: PASSES });
   private things = new Map<Object3D, Thing>();
   private lowest = 0;
   /** How high the unseen ground is, if the scene needs one. */
@@ -196,8 +201,8 @@ export class Falling {
       const body = this.world.getBody(thing.ids[0]);
       if (!body) continue;
       const at = new Vector3(...(body.position as unknown as Three));
-      if (thing.stood && thing.stood.distanceTo(at) < TREMBLES) continue;
-      thing.stood = at;
+      if (thing.stood && thing.stood.at.distanceTo(at) + thing.stood.turn.angleTo(thing.turn) * thing.ball < TREMBLES) continue;
+      thing.stood = { at, turn: thing.turn.clone() };
       this.still = 0;
     }
     return steps > 0 && falling.map((thing) => this.show(thing)).some(Boolean);
@@ -246,8 +251,12 @@ export class Falling {
       const now = linearVelocity as unknown as Three;
       const already = now[0] * ax + now[2] * az;
       this.still = 0;
-      if (sent > already)
-        this.world.setLinearVelocity(thing.ids[0], [now[0] + ax * (sent - already), now[1], now[2] + az * (sent - already)]);
+      if (sent > already) {
+        const [x, z] = [now[0] + ax * (sent - already), now[2] + az * (sent - already)];
+        this.world.setLinearVelocity(thing.ids[0], [x, now[1], z]);
+        // Who walks into a ball rolls it along.
+        if (thing.ball) this.world.setAngularVelocity(thing.ids[0], [z / thing.ball, 0, -x / thing.ball]);
+      }
       back[0] -= ax * into;
       back[1] -= az * into;
     }
@@ -297,14 +306,15 @@ export class Falling {
       // It got smaller where it is, and goes on from there.
       const melted = had?.key === key && had.left !== left;
       if (!melted && had?.key === key && had.where.every((n, i) => Math.abs(n - where[i]) < 1e-5)) continue;
-      const speed = melted && !had.gone && this.world.getBody(had.ids[0])!.linearVelocity;
+      const went = melted && !had.gone && this.world.getBody(had.ids[0])!;
       if (melted) had.ids.forEach((id) => this.world.removeBody(id));
       else if (had) this.forget(had);
       if (!melted && (!had || !movesItself(mesh))) same = false;
-      const now = { ...this.make(one, holder, key, where), left, wet: !!mesh.userData.warmth?.melts && mesh.userData.left < 1 };
+      const now = { ...this.make(one, holder, key, where), left };
       this.things.set(mesh, now);
-      if (speed && holder) {
-        this.world.setLinearVelocity(now.ids[0], speed as IVector3);
+      if (went && holder) {
+        this.world.setLinearVelocity(now.ids[0], went.linearVelocity as IVector3);
+        this.world.setAngularVelocity(now.ids[0], went.angularVelocity as IVector3);
         Object.assign(now, { spin: had.spin, gusts: had.gusts, round: had.round });
       }
       changed = true;
@@ -352,10 +362,11 @@ export class Falling {
     one.mesh.updateWorldMatrix(true, false);
     const shapes = shapesOf(one, one.mesh.matrixWorld);
     const all = cornersOf(one.mesh.geometry, one.mesh.matrixWorld, false)[0];
-    if (holder && (one.whole || one.density !== null)) {
+    if (holder && (one.whole ? one.says === undefined : one.density !== null)) {
       const kilos = [one.mesh, ...(one.parts ?? [])].map((mesh) => ((mesh.userData.body as SceneBody).density ?? 0) * volumeOf(mesh));
       one.mass = MathUtils.clamp(kilos.reduce((sum, each) => sum + each), 0, 100_000) || one.mass;
     }
+    const wet = !!one.mesh.userData.warmth?.melts && one.mesh.userData.left < 1;
     const ids = shapes.map(({ shape, middle, turn }) =>
       this.world.createBody({
         id: `thing ${++this.count}`,
@@ -363,13 +374,14 @@ export class Falling {
         mass: one.mass,
         shape,
         transform: { position: middle, rotation: turn },
-        material: { friction: one.friction, restitution: one.bounce ?? (holder ? 0.1 : 1), stiffness: one.stiffness },
+        material: { friction: wet ? Math.min(WET, one.friction) : one.friction, restitution: one.bounce ?? (holder ? 0.1 : 1), stiffness: one.stiffness },
         linearDamping: 0,
       })
     );
     return {
       key,
       where,
+      wet,
       ids,
       body: one,
       holder,
@@ -416,6 +428,7 @@ export class Falling {
       if (!now || thing.gone) continue;
       let [x, y, z] = now.linearVelocity as unknown as Three;
       const was = [x, y, z];
+      const whirl = new Vector3(...(now.angularVelocity as unknown as Three)).multiplyScalar(thing.ball && 1);
       const under = touching.get(id);
       const held = under && Math.min(under, thing.body.friction, thing.wet ? WET : Infinity);
       for (const { wind, push, off } of thing.gusts) {
@@ -437,20 +450,18 @@ export class Falling {
       }
       if (thing.spin) thing.turn.premultiply(new Quaternion().setFromAxisAngle(UP, thing.spin * STEP)).normalize();
       const speed = Math.hypot(x, z);
-      if (thing.body.whole) {
-        x = z = 0;
-        this.world.setPosition(id, [thing.from.x, (now.position as unknown as Three)[1], thing.from.z]);
-      } else if (held !== undefined && speed > 0) {
-        const slow = thing.ball ? ROLLING + speed * 0.4 : held * GRAVITY;
-        const left = Math.max(0, speed - slow * STEP) / speed;
-        if (thing.ball) roll(thing, x, z);
+      if (thing.ball && held !== undefined) {
+        const goes = Math.max(speed, whirl.length() * thing.ball);
+        const left = goes && Math.max(0, goes - (ROLLING + goes * 0.4) * STEP) / goes;
+        whirl.multiplyScalar(left);
         x *= left;
         z *= left;
       }
+      const whirls = whirl.length();
+      if (whirls) thing.turn.premultiply(new Quaternion().setFromAxisAngle(whirl.clone().divideScalar(whirls), whirls * STEP)).normalize();
       y = MathUtils.clamp(y, -FASTEST, FASTEST);
       if (x !== was[0] || y !== was[1] || z !== was[2]) this.world.setLinearVelocity(id, [x, y, z]);
-      const [ax, ay, az] = now.angularVelocity as unknown as Three;
-      if (ax || ay || az) this.world.setAngularVelocity(id, [0, 0, 0]);
+      this.world.setAngularVelocity(id, whirl.toArray());
       const q = now.rotation as unknown as number[];
       const turned = thing.turn.toArray();
       if (!thing.ball && turned.some((n, i) => n !== q[i])) this.world.setRotation(id, turned);
@@ -513,11 +524,4 @@ function foremost({ body: { mesh }, ball }: Thing, way: Vector3): { at: Vector3;
   const most = Math.max(...all.map((one) => one.dot(way)));
   const box = new Box3().setFromPoints(all.filter((one) => most - one.dot(way) < 0.001));
   return { at: box.getCenter(new Vector3()), wide: Math.hypot(box.max.x - box.min.x, box.max.z - box.min.z) };
-}
-
-/** A ball going x, z for one step turns by as much as the ground it covers. */
-function roll(thing: Thing, x: number, z: number): void {
-  const speed = Math.hypot(x, z);
-  const turn = new Quaternion().setFromAxisAngle(new Vector3(z / speed, 0, -x / speed), (speed * STEP) / thing.ball);
-  thing.turn.premultiply(turn).normalize();
 }

@@ -1,0 +1,20 @@
+// Five things on slopes, to check by sums you can do on paper. The sums are in the note beside this file.
+// Each stands 1 mm or less above its slope when the scene opens, so all of them start together.
+composition "What holds, slides, rolls and slips" {
+  environment { skybox: "studio" }
+  camera "perspective" { position: [0, 1.5, 4] look_at: [0, 0.3, 0] }
+
+  object "Gentle slope" { geometry: "cube" scale: [2, 0.1, 0.3] position: [0, 0.5, -1] rotation: [0, 0, 20] material: "wood" @collidable }
+  object "Block that holds" { geometry: "cube" scale: [0.1, 0.1, 0.1] position: [-0.034202, 0.593969, -1] rotation: [0, 0, 20] material: "wood" @physics }
+
+  object "Steep slope" { geometry: "cube" scale: [2, 0.1, 0.3] position: [0, 0.7, 0] rotation: [0, 0, 35] material: "wood" @collidable }
+  object "Block that slides" { geometry: "cube" scale: [0.1, 0.1, 0.1] position: [-0.057358, 0.781915, 0] rotation: [0, 0, 35] material: "wood" @physics }
+
+  object "Apple slope" { geometry: "cube" scale: [2, 0.1, 0.3] position: [0, 0.5, 1] rotation: [0, 0, 20] material: "wood" @collidable }
+  object "Apple that rolls" { geometry: "sphere" radius: 0.04 position: [-0.030782, 0.584572, 1] material: "apple" @physics }
+
+  object "Ice slope" { geometry: "cube" scale: [2, 0.1, 0.3] position: [0, 0.7, 2] rotation: [0, 0, 30] material: "ice" @collidable }
+  object "Apple that slips" { geometry: "sphere" radius: 0.04 position: [-0.045, 0.777942, 2] material: "apple" @physics }
+
+  object "Apple that falls" { geometry: "sphere" radius: 0.04 position: [0, 2, 3] material: "apple" @physics }
+}
