@@ -6,6 +6,9 @@
  * downloaded, and nothing leaves the machine. Words choose a short list of places and
  * the model only orders those, so absorbing a project costs nothing extra. Lines that
  * give a setting its value or raise an error are compared one by one: in a block they drown.
+ *
+ * In a folder of documents the house search stays in charge: it cuts the sections, says whether
+ * the answer is here at all, and asks this model only how close its best sections are.
  */
 import * as fs from 'fs';
 import * as path from 'path';
@@ -39,12 +42,7 @@ export async function placesByMeaning(
   query: string,
   max: number
 ): Promise<Place[]> {
-  if (loaded?.folder !== folder) loaded = { folder, embed: loadModel(folder) };
-  const embed = await loaded.embed.catch((err: unknown) => {
-    // Try again next time: the person may have put the model right.
-    loaded = undefined;
-    throw err;
-  });
+  const embed = await modelIn(folder);
   const read = await Promise.all(files.map((file) => readProjectLines(rootDir, file)));
   const blocks = files.flatMap((file, i) => cutBlocks(file, read[i]));
   const words = scoreBlocks(
@@ -87,6 +85,32 @@ export async function placesByMeaning(
     .filter((one) => !places.some((place) => holds(place, one)))
     .slice(0, TELLING_SHOWN);
   return [...places, ...chosen].sort((x, y) => y.value - x.value);
+}
+
+function modelIn(folder: string): Promise<Embed> {
+  if (loaded?.folder !== folder) loaded = { folder, embed: loadModel(folder) };
+  return loaded.embed.catch((err: unknown) => {
+    // Try again next time: the person may have put the model right.
+    loaded = undefined;
+    throw err;
+  });
+}
+
+/** How close each section is in meaning to the question. Throws when the model cannot be used. */
+export async function closeness(
+  folder: string,
+  query: string,
+  sections: { file: string; text: string }[]
+): Promise<number[]> {
+  const embed = await modelIn(folder);
+  // These models were taught with a word in front that tells a question from a text.
+  const isE5 = /(?:^|[-_/\\])e5(?:$|[-_/\\])/i.test(path.resolve(folder));
+  const texts = sections.map(({ file, text }) => {
+    const name = file.replace(/\.\w+$/, '').replace(/[\\/]/g, ' ');
+    return `${isE5 ? 'passage: ' : ''}${name}\n${text}`;
+  });
+  const [asked] = await embed([`${isE5 ? 'query: ' : ''}${query}`]);
+  return (await remembered(folder, embed, texts)).map((one) => dot(asked, one));
 }
 
 /** Whether a place already shows this line. */

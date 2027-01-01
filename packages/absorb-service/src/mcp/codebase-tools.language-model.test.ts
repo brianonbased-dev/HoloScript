@@ -232,3 +232,44 @@ it('leaves it to the house whether a project with plenty of text speaks of this 
   expect((await ask(other, { includeWeak: true })).results[0].file).toBe('cookies.ts');
   expect(model.read).toContain(other);
 });
+
+it('orders the sections of documents by meaning, and never overrules that it is not here', async () => {
+  const repo = tmp('holoabsorb-model-texts-');
+  const walks = Array.from(
+    { length: 12 },
+    (_, i) =>
+      `## Walk ${i}\n\nPeople stay on walk ${i} as long as they like. ${'Bring water. '.repeat(40)}`
+  );
+  fs.writeFileSync(path.join(repo, 'walks.md'), walks.join('\n\n'));
+  const answer = 'Every visit has a lifetime of 31 days, then people begin again.';
+  fs.writeFileSync(path.join(repo, 'door.md'), `# The door\n\n${answer}\n`);
+  execFileSync('git', ['init', '-q'], { cwd: repo });
+  process.env.HOLOSCRIPT_WORKSPACE_ROOT = repo;
+  resetCodebaseToolStateForTests();
+  await handleCodebaseTool('holo_absorb_repo', {
+    rootDir: repo,
+    force: true,
+    outputFormat: 'graph',
+  });
+  expect((await ask(question)).results[0].file).toBe('walks.md');
+
+  // Kept apart by name: this kind was taught with a word in front of each text.
+  const folder = path.join(tmp('holoabsorb-model-kind-'), 'small-e5');
+  fs.cpSync(modelFolder(), folder, { recursive: true });
+  process.env.ABSORB_LANGUAGE_MODEL = folder;
+  const { results, languageModel } = await ask(question);
+  expect(languageModel).toBeUndefined();
+  expect(results[0]).toMatchObject({ file: 'door.md', text: expect.stringContaining(answer) });
+  expect(model.read).toContain(`query: ${question}`);
+  expect(model.read).toContain(`passage: door\n# The door\n\n${answer}`);
+  expect(JSON.stringify(results).length).toBeLessThan(5000);
+
+  const held = await ask('signed in to a violin orchestra');
+  expect(held.results).toEqual([]);
+
+  // No model there: the same answer as without one, and the reply says so.
+  process.env.ABSORB_LANGUAGE_MODEL = tmp('holoabsorb-model-none-');
+  const without = await ask(question);
+  expect(without.results[0].file).toBe('walks.md');
+  expect(without.languageModel).toContain('no onnx/model.onnx');
+});

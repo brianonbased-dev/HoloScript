@@ -21,7 +21,7 @@ import {
 } from '../engine/house-search';
 import type { ProjectWords } from '../engine/is-it-here';
 import { areTexts, type Place } from '../engine/telling-lines';
-import { languageModelFolder, placesByMeaning } from '../engine/meaning';
+import { closeness, languageModelFolder, placesByMeaning } from '../engine/meaning';
 import type { TextChunk } from '../engine/types';
 import type { HybridSearchOptions, SymbolSearchIndex } from '../engine/SearchIndex';
 import type { GraphRAGEngine } from '../engine/GraphRAGEngine';
@@ -503,17 +503,31 @@ async function searchByPlaces(
     onFound: (found: FittingFunction[]) => void (functions = found),
   };
   let doubtful = areTexts(files) ? false : undefined;
-  const more = [includeWeak, project, count, whole, fitting, () => (doubtful = true)] as const;
+  const isText = doubtful === false;
+  const unused = (err: unknown): string => {
+    const why = err instanceof Error ? err.message : String(err);
+    return `Not used, so results come from the search without a model: ${why}`;
+  };
+  const close = folder
+    ? (asked: string, sections: { file: string; lines: string[] }[]) =>
+        closeness(
+          folder,
+          asked,
+          sections.map(({ file, lines }) => ({ file, text: lines.join('\n') }))
+        ).catch((err: unknown) => void (problem = unused(err)))
+    : undefined;
+  const onDoubt = (): void => void (doubtful = true);
+  const more = [includeWeak, project, count, whole, fitting, onDoubt, close] as const;
   let places = await placesByHouse(rootDir, files, query, topK, ...more);
   // A model finds something close to every question, so whether it is here at all stays with
   // the house, unless there is too little text to tell "not here" from "in other words".
   const here = places.length > 0 || includeWeak;
-  if (folder && (here || (await tooLittleToJudge(rootDir, files)))) {
+  // In a text the model has had its say already.
+  if (folder && !isText && (here || (await tooLittleToJudge(rootDir, files)))) {
     try {
       places = await placesByMeaning(folder, rootDir, files, query, topK);
     } catch (err: unknown) {
-      const why = err instanceof Error ? err.message : String(err);
-      problem = `Not used, so results come from the search without a model: ${why}`;
+      problem = unused(err);
     }
   }
   if (places.length === 0) return includeWeak ? { problem } : { results: [], problem, held };

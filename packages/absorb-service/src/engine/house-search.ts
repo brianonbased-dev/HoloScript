@@ -69,6 +69,10 @@ const PROSE_CHARS = 2500;
 /** And this much more when it asks for two things, which often stand in two places. */
 const SECOND_QUESTION_CHARS = 1000;
 const LEAST_CHARS = 150;
+/** How many sections a language model looks at, and what it adds for one that is closer than usual. */
+const MEANING_SECTIONS = 30;
+const MEANING_SHARE = 0.3;
+const LEAST_VALUE = 0.001;
 /** Every one of the best files is named with at least this much of a line, before one shows it all. */
 const NAMED_FILES = 4;
 const NAMED_CHARS = 40;
@@ -136,7 +140,9 @@ export async function placesByHouse(
     onFound(found: FittingFunction[]): void;
   },
   /** Told when a text is shown that holds little of the question. */
-  onDoubt?: () => void
+  onDoubt?: () => void,
+  /** How close each section of a text is in meaning, when a language model is set up. */
+  closeness?: (query: string, sections: Unit[]) => Promise<number[] | undefined>
 ): Promise<Place[]> {
   const texts = areTexts(files);
   const language = texts ? languageOf(query) : undefined;
@@ -176,7 +182,7 @@ export async function placesByHouse(
     return top;
   };
   const fitBlock = fitter(wanted, inBlocks, blocks.length, usual);
-  const passages = read
+  const byWords = read
     .flatMap((file) => {
       const fit = fitBlock(file.inBlocks);
       const defines =
@@ -197,6 +203,7 @@ export async function placesByHouse(
       });
     })
     .filter(({ value }) => value > 0);
+  const passages = texts && closeness ? await byMeaning(query, byWords, closeness) : byWords;
   const bestInFile = new Map<string, Ranked>();
   for (const ranked of passages)
     if (ranked.value > (bestInFile.get(ranked.one.file)?.value ?? 0))
@@ -254,7 +261,8 @@ export async function placesByHouse(
   if (includeWeak) return show();
   // The project's own count knows only English endings.
   const all = language || !project ? wordsOf(files, blocks) : project;
-  const [top] = best(passages, 1);
+  // Whether it is here stays with the words: a model finds something close to every question.
+  const [top] = best(byWords, 1);
   const inTop = top ? weigh(known.filter((word) => top.one.words.has(word))) : 0;
   const isSure = !texts || (inTop - (total - weigh(known))) / total >= SURE_TEXT;
   if (texts && isSure) return show();
@@ -748,6 +756,26 @@ function counter(files: Map<string, number>[]): (word: string) => number {
     }
     return count;
   };
+}
+
+/** The sections that fit best by words, in the order that words and meaning give together. */
+async function byMeaning(
+  query: string,
+  byWords: Ranked[],
+  closeness: (query: string, sections: Unit[]) => Promise<number[] | undefined>
+): Promise<Ranked[]> {
+  const short = best(byWords, MEANING_SECTIONS);
+  const close = await closeness(
+    query,
+    short.map(({ one }) => one)
+  );
+  if (!close) return byWords;
+  const mean = close.reduce((sum, value) => sum + value, 0) / close.length;
+  const spread = Math.sqrt(close.reduce((sum, v) => sum + (v - mean) ** 2, 0) / close.length);
+  return short.map(({ one, value }, i) => ({
+    one,
+    value: Math.max(LEAST_VALUE, value + (MEANING_SHARE * (close[i] - mean)) / (spread || 1)),
+  }));
 }
 
 /** Stands in for the whole project when only these files are known. */
