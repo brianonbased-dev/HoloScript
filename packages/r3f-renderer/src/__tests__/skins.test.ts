@@ -28,6 +28,12 @@ describe('a skin', () => {
     expect(ball('material: "steel"').key).toBeUndefined();
     expect(ball('color: "#a81c1c"').key).toBeUndefined();
   });
+  it('a picture that the scene gives goes first, and one for its bumps does not', () => {
+    const key = (materialProps: Record<string, unknown>) =>
+      getMaterialProps({ type: 'mesh', id: 'It', props: { hsType: 'box', madeOf: { name: 'wood' }, materialProps }, children: [] } as never).customProgramCacheKey?.();
+    for (const colour of [{ map: 'a.png' }, { albedo_map: 'a.png' }, { textureMaps: { albedo_map: 'a.png' } }, { textures: [{ type: 'baseColor', path: 'a.png' }] }]) expect(key(colour), JSON.stringify(colour)).toBeUndefined();
+    for (const other of [{}, { textureMaps: { normal_map: 'a.png' } }, { textures: [{ type: 'normal_map', path: 'a.png' }] }]) expect(key(other), JSON.stringify(other)).toBe('board');
+  });
   it('the colour stays what the scene says, and the skin goes on before rot does', () => {
     const { props, shader } = ball('material: "apple" color: "#8fae3a"');
     expect(props.color).toBe('#8fae3a');
