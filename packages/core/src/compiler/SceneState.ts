@@ -19,6 +19,15 @@ export interface SceneBehavior {
   /** The `.hs` files as steps for the UAAL machine, and where in them each rule begins. */
   steps: { opCode: number; operands?: unknown[] }[][];
   rules: Record<string, { file: number; at: number; takes: number }>;
+  /** What must stay so, and the action done when one of these stops being so. */
+  watch?: SceneWatch;
+}
+export interface SceneWatch {
+  /** Each `invariant`, by its name. Its action puts yes or no in the word `holds` of the state it is given. */
+  must: { name: string; ask: HoloAction }[];
+  /** The action `on_wrong` does, and what it calls the name it is told, when it is told one. */
+  does: string;
+  told?: string;
 }
 /** The state now, by the place in the tree of the thing that keeps it ('' is the scene). */
 export type SceneStates = Readonly<Record<string, SceneStateValues>>;

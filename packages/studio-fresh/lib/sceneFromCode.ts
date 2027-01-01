@@ -349,7 +349,7 @@ function readWorlds(code: string, behavior?: SceneBehavior): { scene: unknown; m
   if ('line' in read) return read;
   const { scene } = read;
   // What follows the state is shown, whatever it is just now.
-  const missing = notShown(behavior ? first.text.replace(/\bbind\([\w.]+\)/g, '[0, 0, 0]').replace(/\bstate\s*\{[^{}]*\}/g, '') : first.text, partsGo(scene));
+  const missing = notShown(behavior ? first.text.replace(/\bbind\([\w.]+\)/g, '[0, 0, 0]').replace(/\bstate\s*\{[^{}]*\}/g, '') : first.text, partsGo(scene), Boolean(behavior?.watch));
   const worlds: SceneNode[] = [];
   const reached = new Set([first]);
   const doors = doorsIn(scene);
