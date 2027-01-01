@@ -721,10 +721,14 @@ export function partsOf(
 
 const AND = /\s*[,;]?\s+(?:and|versus|or|und|oder|en|of|et|ou|y|o|e)\s+/giu;
 const ASKS =
-  /^(?:(?:for|at|in|on|by|from|to|with|until|bis|ab|seit|innerhalb|unter|über|für|um|mit|om|tot|à|de|en|a|por|per|da)\s+)?(?:what|when|who|which|how|where|why|will|do|does|did|is|are|can|may|must|should|was|wer|wie|wo|wann|warum|welche[rsnm]?|muss|darf|kann|ist|gilt|hoe|wat|wanneer|welke?|waar|mag|moet|comment|quand|combien|où|quel(?:le)?s?|cómo|cuándo|cuánto|dónde|qué|quién|come|quando|quanto|dove|como|onde|qual)(?![\p{L}])/iu;
+  /^(?:(?:con|for|at|in|on|by|from|to|with|until|bis|ab|seit|innerhalb|unter|über|für|um|mit|om|tot|à|de|en|a|por|per|da)\s+)?(?:what|when|who|which|how|where|why|will|do|does|did|is|are|am|have|has|can|may|must|should|was|wer|wie|wo|wann|warum|welche[rsnm]?|muss|darf|dürfen|kann|können|hat(?= (?:ich|man|ein|der|die|das|mein))|habe|haben|ist|gilt|hoe|wat|wanneer|welke?|waar|mag|moet|comment|quand|combien|où|quel(?:le)?s?|cómo|cuándo|cuánt[oa]s?|dónde|qué|quién|puede|puedo|debe|debo|come|quando|quanto|dove|como|onde|qual)(?![\p{L}])/iu;
+/** "the difference between A and B", "A compared with B": two things, in one question. */
+const COMPARES =
+  /(?<![\p{L}])(?:difference|unterschied|différence|differenz[ae]|diferencia|diferença|verschil|versus|vs\.?(?=\s)|compared (?:to|with)|have in common|unterscheiden sich|im vergleich zu|verglichen mit|comparad[oa] con|frente a|par rapport à|rispetto a|comparad[oa] com|vergeleken met)/iu;
 /** Whether a question asks for two things: "how long is it, and who decides?" */
 export function asksTwo(query: string): boolean {
-  return [...query.matchAll(AND)].some(({ 0: and, index }) =>
-    ASKS.test(query.slice(index + and.length))
+  return (
+    COMPARES.test(query) ||
+    [...query.matchAll(AND)].some(({ 0: and, index }) => ASKS.test(query.slice(index + and.length)))
   );
 }

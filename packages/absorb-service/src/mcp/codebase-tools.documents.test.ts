@@ -83,6 +83,15 @@ it('answers from a PDF, masks keys in it, and names the documents it could not r
   )) as { hint?: string };
   expect(unsure.hint).toMatch(/okay or fortnight.*may not answer/);
 
+  // Two things in one question: the asker is told to ask again, and only then.
+  const advice = /asks for two things: if one is not answered here/;
+  const twice = 'how much is the late fee for rent, and when are tomatoes planted';
+  expect(await ask(twice)).toMatchObject({ hint: expect.stringMatching(advice) });
+  expect(plain.hint).not.toMatch(advice);
+  expect(await ask('okay how much is the late fee for rent, and who pays')).toMatchObject({
+    hint: expect.stringMatching(/holds the word okay.*asks for two things/),
+  });
+
   const name = 'where is getZebraMarmalade defined';
   expect(await ask(name)).toMatchObject({
     verdict: 'not found',

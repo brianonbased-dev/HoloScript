@@ -37,11 +37,21 @@ it('sees when a question asks for two things', () => {
     'Wie lange dauert die Probezeit, und mit welcher Frist kann ich kündigen?',
     'Combien ça coûte et quand faut-il payer ?',
     '¿Cuánto cuesta y cuándo se paga?',
+    'Who do I tell, and am I allowed to bring a guest?',
+    'Wer trägt die Kosten, und hat ein Mieter das Recht zu kündigen?',
+    '¿Qué plazo hay, y con cuántos días de antelación avisan?',
+    'what is the difference between a pass and a ticket',
+    'what are the differences between a pass and a ticket',
+    'is the day rate lower compared to the weekly one',
+    'Welcher Unterschied besteht zwischen Urlaub und Ruhetag?',
+    '¿Qué pasa con la fianza frente a la señal?',
   ])
     expect(asksTwo(two), two).toBe(true);
   for (const one of [
     'how much are bread and butter',
     'who pays for travel and meals',
+    'where do I leave my coat and hat at work',
+    'are there different versions of the form',
     'is it open and warm',
     'where are the handbook and wholesale prices',
     'Wie teuer sind Brot und Butter?',

@@ -12,6 +12,7 @@
 import { Tool } from '@modelcontextprotocol/sdk/types.js';
 import type { SearchResult } from '../engine/EmbeddingIndex';
 import { matchingLines } from '../engine/code-lines';
+import { asksTwo } from '../engine/HybridRetrieval';
 import {
   type FittingFunction,
   missingWords,
@@ -393,17 +394,20 @@ async function handleSemanticSearch(args: Record<string, unknown>): Promise<unkn
       ...(byPlaces.functions?.length && { functions: functionList(byPlaces.functions) }),
       count: results.length,
       ...(weak > 0 && { weakResultsHeldBack: weak }),
-      ...(await sayWhatIsMissing(
-        own.rootDir,
-        query,
-        results.length,
-        weak,
-        byPlaces.unknown,
-        byPlaces.doubtful,
-        byPlaces.certain,
-        index === own.index ? project : undefined,
-        index === own.index ? (own.engine?.graph?.unreadDocuments?.() ?? []) : []
-      )),
+      ...withSecondQuestion(
+        byPlaces.asksTwo,
+        await sayWhatIsMissing(
+          own.rootDir,
+          query,
+          results.length,
+          weak,
+          byPlaces.unknown,
+          byPlaces.doubtful,
+          byPlaces.certain,
+          index === own.index ? project : undefined,
+          index === own.index ? (own.engine?.graph?.unreadDocuments?.() ?? []) : []
+        )
+      ),
       filters: hasFilters ? filters : undefined,
     };
   } catch (err: unknown) {
@@ -412,6 +416,14 @@ async function handleSemanticSearch(args: Record<string, unknown>): Promise<unkn
       hint: 'Embedding search failed. Shared GraphRAG uses HoloEmbed (structural is a legacy alias) with no API key. For exact structural code intelligence prefer HoloGraph (holo_query_codebase). OpenAI/Ollama/Xenova providers are low-level experiments only and are not valid shared GraphRAG embedding providers.',
     };
   }
+}
+
+/** One reply has room for about three sections, so each of two things is found best on its own. */
+function withSecondQuestion<T extends { hint?: string }>(asksTwo: boolean | undefined, said: T): T {
+  if (!asksTwo) return said;
+  const advice =
+    'This asks for two things: if one is not answered here, ask for it in a full question of its own.';
+  return { ...said, hint: said.hint ? `${said.hint} ${advice}` : advice };
 }
 
 /** Enough names to go and look, without filling a short reply. */
@@ -486,6 +498,8 @@ async function searchByPlaces(
   doubtful?: boolean;
   /** Whether a language model finds it so close that missing words do not matter. */
   certain?: boolean;
+  /** A question to a text that asks for two things. */
+  asksTwo?: boolean;
 }> {
   const folder = languageModelFolder();
   // One or two words are a name to look up, not a question.
@@ -539,7 +553,9 @@ async function searchByPlaces(
       problem = unused(err);
     }
   }
-  if (places.length === 0) return includeWeak ? { problem } : { results: [], problem, held };
+  const two = { asksTwo: isText && asksTwo(query) };
+  if (places.length === 0)
+    return includeWeak ? { problem, ...two } : { results: [], problem, held, ...two };
   const shown = new Map<string, SearchResult>();
   for (const { file, line, text, value } of places) {
     const hit = shown.get(file);
@@ -553,7 +569,7 @@ async function searchByPlaces(
       score: Math.round(value * 10_000) / 10_000,
     });
   }
-  return { results: [...shown.values()], problem, functions, doubtful, certain };
+  return { results: [...shown.values()], problem, functions, doubtful, certain, ...two };
 }
 
 /** How many files, found by words, are read for places. */
