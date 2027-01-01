@@ -1340,6 +1340,14 @@ export class HoloCompositionParser {
         this.skipNewlines();
       } catch (err) {
         if (!this.options.tolerant) throw err;
+        // A sub-parser threw instead of reporting. Keep its message, as the root-less path
+        // does: recovering without it dropped that member and everything after it while the
+        // parse still reported success with no errors.
+        this.errors.push({
+          message: err instanceof Error ? err.message : String(err),
+          loc: this.currentLocation(),
+          severity: 'error',
+        });
         this.recoverToNextStatement();
       }
     }
@@ -6808,8 +6816,12 @@ export class HoloCompositionParser {
         this.expect('COLON');
 
         if (key === 'from') {
-          const from = this.parseValue() as string;
-          transition.from = from.toLowerCase() === 'any' ? 'any' : from;
+          const from = this.parseValue();
+          if (typeof from === 'string') {
+            transition.from = from.toLowerCase() === 'any' ? 'any' : from;
+          } else {
+            this.error('A transition says which state it comes from by name, like from: "closed"');
+          }
         } else if (key === 'target' || key === 'to') {
           transition.target = this.parseValue() as string;
         } else if (key === 'condition' || key === 'when') {
