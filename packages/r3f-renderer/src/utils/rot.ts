@@ -328,21 +328,33 @@ const SAGS = /* glsl */ `
 const HEAD = /* glsl */ `
 ${NUMBERS}
 float rotDice(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+// The eight corners round it by rotDice, worked out four at a time.
 float rotNoise(vec3 p) {
   p += rotPattern * vec3(1.0, 1.37, 0.73);
   vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(mix(rotDice(i), rotDice(i + vec3(1, 0, 0)), f.x), mix(rotDice(i + vec3(0, 1, 0)), rotDice(i + vec3(1, 1, 0)), f.x), f.y),
-    mix(mix(rotDice(i + vec3(0, 0, 1)), rotDice(i + vec3(1, 0, 1)), f.x), mix(rotDice(i + vec3(0, 1, 1)), rotDice(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+  vec3 a = fract(i * 0.3183099 + 0.1) * 17.0, b = fract((i + 1.0) * 0.3183099 + 0.1) * 17.0;
+  vec4 x = vec4(a.x, b.x, a.x, b.x), y = vec4(a.y, a.y, b.y, b.y), xy = x * y, sum = x + y;
+  vec4 four = mix(fract(xy * a.z * (sum + a.z)), fract(xy * b.z * (sum + b.z)), f.z);
+  vec2 two = mix(four.xz, four.yw, f.x);
+  return mix(two.x, two.y, f.y);
 }
 // Rounded folds with narrow creases between them, from the top down, as skin goes when it is slack.
 float rotPuff(float n) { n = min(1.0, abs(2.0 * n - 1.0) * 1.5); return 1.0 - n * n; }
-float rotFold(vec3 p) {
-  vec3 q = p / max(rotAcross, 1e-6);
+// A dot asks for these more than once, and each is worked out one time.
+float rotFoldIs = -1.0, rotGoneIs = -1.0, rotFurIs = -1.0, rotSpeckIs = -1.0;
+float rotFold() {
+  if (rotFolds <= 0.0 || rotFoldIs >= 0.0) return abs(rotFoldIs);
+  vec3 q = vRotAt / max(rotAcross, 1e-6);
   q.xz += 0.12 * rotNoise(q * 4.0 + 9.0);
-  return 0.62 * rotPuff(rotNoise(q * vec3(9.0, 1.8, 9.0) + 20.0)) + 0.38 * rotPuff(rotNoise(q * vec3(18.0, 3.4, 18.0) + 24.0));
+  return rotFoldIs = 0.62 * rotPuff(rotNoise(q * vec3(9.0, 1.8, 9.0) + 20.0)) + 0.38 * rotPuff(rotNoise(q * vec3(18.0, 3.4, 18.0) + 24.0));
 }
 /** How far it is eaten there, in patches. It is seen when a tenth of its weight is gone, and all of it is brown at a half. */
-float rotGone() { return clamp(2.2 * rotEaten - 0.45 * rotNoise(vRotAt * 14.0), 0.0, 1.0) * smoothstep(0.0, 0.05, rotReach.w - distance(vRotAt, rotReach.xyz)); }
+float rotGone() {
+  if (rotEaten <= 0.0) return 0.0;
+  if (rotGoneIs < 0.0) rotGoneIs = clamp(2.2 * rotEaten - 0.45 * rotNoise(vRotAt * 14.0), 0.0, 1.0) * smoothstep(0.0, 0.05, rotReach.w - distance(vRotAt, rotReach.xyz));
+  return rotGoneIs;
+}
+float rotSpeck() { return rotSpeckIs < 0.0 ? rotSpeckIs = rotNoise(vRotAt / rotAcross * 90.0) : rotSpeckIs; }
 float rotNear = -1.0;
 float rotOff() {
   if (rotNear >= 0.0) return rotNear;
@@ -358,23 +370,26 @@ float rotOff() {
 // Eaten wood shrinks, and cracks along and across into blocks. 1 in the middle of a crack.
 float rotCrack = -1.0;
 float rotCracks() {
-  if (rotCrack >= 0.0 || rotEaten <= 0.0) return max(rotCrack, 0.0);
+  if (rotCrack >= 0.0) return rotCrack;
+  float here = rotGone();
+  if (here <= 0.12) return rotCrack = 0.0;
   vec3 p = vRotAt / clamp(0.16 * rotAcross, 0.006, 0.03) + rotPattern, cell = floor(p);
   float one = 9.0, two = 9.0;
   for (int i = 0; i < 27; i++) {
-    vec3 at = cell + vec3(float(i % 3), float((i / 3) % 3), float(i / 9)) - 1.0;
+    // Its own block first. One whose middle cannot be near enough is passed over.
+    vec3 at = cell + vec3(float((i + 1) % 3), float((i / 3 + 1) % 3), float((i / 9 + 1) % 3)) - 1.0, least = abs(p - at - 0.5) - 0.25;
+    if (max(least.x, max(least.y, least.z)) >= two) continue;
     vec3 off = abs(p - at - 0.5 - 0.5 * (vec3(rotDice(at), rotDice(at + 31.0), rotDice(at + 57.0)) - 0.5));
     float far = pow(dot(off * off, off * off), 0.25); // as the corners of a block go, more than of a ball
     if (far < one) { two = one; one = far; } else two = min(two, far);
   }
-  float here = rotGone();
   return rotCrack = smoothstep(0.12, 0.45, here) * (1.0 - smoothstep(0.02, 0.05 + 0.13 * here, two - one));
 }
 float rotOpen() { return rotBrown < 0.0 ? 0.0 : step(0.5, vFlesh); }
 float rotBad() { return rotSpot > 0.0 ? smoothstep(-0.01 * rotAcross, 0.012 * rotAcross, rotSpot - rotOff()) : 0.0; }
 /** How far behind the edge of the rot, as a share of how wide the fruit is. */
 float rotBehind() { return (rotSpot - rotOff()) / rotAcross; }
-float rotFur() {
+float rotFurOf() {
   if (rotMould < 0.5) return 0.0;
   // On wood and paper small specks all over it, in patches, and more of them the longer it has been there.
   if (rotMould > 5.5) return 0.85 * (1.0 - 0.75 * smoothstep(0.1, 0.6, rotGone())) * smoothstep(0.0, 0.14, 0.45 * rotNoise(vRotAt * 190.0) + 0.3 * rotNoise(vRotAt * 75.0) + 0.25 * rotNoise(vRotAt * 480.0)
@@ -385,19 +400,22 @@ float rotFur() {
   float old = smoothstep(0.1, 0.45, (rotSpot - rotOff()) / rotAcross);
   return old * smoothstep(0.5, 0.62, rotNoise(vRotAt / rotAcross * 7.0 + 54.0) + 0.12 * rotNoise(vRotAt / rotAcross * 60.0) + 0.1 * old);
 }
+float rotFur() { return rotFurIs < 0.0 ? rotFurIs = rotFurOf() : rotFurIs; }
 `;
 const COLOUR = /* glsl */ `
 #include <color_fragment>
 {
-  float bad = rotBad(), old = clamp((rotSpot - rotOff()) / (0.5 * rotAcross), 0.0, 1.0), fold = rotFold(vRotAt);
+  float bad = rotBad(), old = clamp((rotSpot - rotOff()) / (0.5 * rotAcross), 0.0, 1.0), fold = rotFold();
   // Under the skin a bruise is a soft-edged shadow. An open side is pale, and goes brown.
   float open = rotOpen();
-  for (int i = 0; i < 4; i++) {
+  for (int i = 0; i < 4; i++) if (rotHurts[i] > 0.0) {
     float far = distance(vRotAt, rotHurt[i].xyz) + (rotNoise(vRotAt / rotAcross * 9.0) - 0.5) * 0.4 * rotHurt[i].w;
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.15, 0.055, 0.016), 0.8 * rotHurts[i] * (1.0 - smoothstep(0.6, 1.05, far / max(rotHurt[i].w, 1e-6))));
   }
-  float patchy = 1.0 - pow(clamp(1.0 - rotBrown, 0.0, 1.0), 0.7 + 0.45 * rotNoise(vRotAt / rotAcross * 5.0) + 0.2 * rotNoise(vRotAt / rotAcross * 40.0));
-  diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.85, 0.76, 0.49), vec3(0.33, 0.16, 0.05), patchy), open);
+  if (rotBrown >= 0.0) {
+    float patchy = 1.0 - pow(clamp(1.0 - rotBrown, 0.0, 1.0), 0.7 + 0.45 * rotNoise(vRotAt / rotAcross * 5.0) + 0.2 * rotNoise(vRotAt / rotAcross * 40.0));
+    diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.85, 0.76, 0.49), vec3(0.33, 0.16, 0.05), patchy), open);
+  }
   // Old skin goes dull, and darker down in the folds.
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.036, 0.01), 0.35 * rotFolds);
   // Lighter where it is new, darker where it is old. A firm rot has rings.
@@ -412,10 +430,10 @@ const COLOUR = /* glsl */ `
   diffuseColor.rgb = mix(diffuseColor.rgb, brown, bad * 0.96);
   // Rot that goes through wood takes what is pale, and leaves what is brown.
   float eaten = rotGone();
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.115, 0.045, 0.016) * (0.7 + 0.6 * rotNoise(vRotAt * vec3(60.0, 160.0, 160.0))), 0.9 * smoothstep(0.0, 0.7, eaten));
+  if (eaten > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.115, 0.045, 0.016) * (0.7 + 0.6 * rotNoise(vRotAt * vec3(60.0, 160.0, 160.0))), 0.9 * smoothstep(0.0, 0.7, eaten));
   diffuseColor.rgb *= 1.0 - 0.85 * rotCracks();
   // Mould comes white, and turns blue-green or grey.
-  float speck = 0.75 + 0.5 * rotNoise(vRotAt / rotAcross * 90.0);
+  float speck = 0.75 + 0.5 * rotSpeck();
   vec3 fur = mix(vec3(0.72, 0.72, 0.64), rotMould < 1.5 ? vec3(0.17, 0.28, 0.23) : vec3(0.27, 0.24, 0.19), smoothstep(0.35, 0.8, old));
   // On an orange a wide white band and then green dust, or a narrow one and then blue.
   if (rotMould > 2.5) fur = rotMould < 3.5
@@ -434,7 +452,7 @@ roughnessFactor = mix(roughnessFactor, 0.85, max(max(rotOpen(), min(1.0, 3.0 * r
 const BUMPS = /* glsl */ `
 #include <normal_fragment_maps>
 {
-  float high = rotMould > 5.5 ? 0.0002 * rotFur() - 0.0015 * rotCracks() : rotAcross * (0.055 * rotFolds * rotFold(vRotAt) + 0.02 * rotFur() * (0.6 + 0.4 * rotNoise(vRotAt / rotAcross * 90.0)) - 0.012 * rotBad());
+  float high = rotMould > 5.5 ? 0.0002 * rotFur() - 0.0015 * rotCracks() : rotAcross * (0.055 * rotFolds * rotFold() + 0.02 * rotFur() * (0.6 + 0.4 * rotSpeck()) - 0.012 * rotBad());
   vec3 dx = dFdx(vViewPosition), dy = dFdy(vViewPosition), r1 = cross(dy, normal), r2 = cross(normal, dx);
   float det = dot(dx, r1);
   normal = normalize(abs(det) * normal + sign(det) * (dFdx(high) * r1 + dFdy(high) * r2));

@@ -44,17 +44,23 @@ const isDamp = ({ water, damp, drinks }: Ground, humidity: number) => water * (d
 const PLACE = /* glsl */ `varying vec3 vThread; uniform vec3 threadWide;`;
 const PATTERN = /* glsl */ `
 varying vec3 vThread; uniform vec3 threadFrom; uniform float threadFar; uniform float threadOwn;
-float threadDice(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+// The eight corners round it of its cell, worked out four at a time.
 float threadNoise(vec3 p) {
-  p += threadOwn; vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(mix(threadDice(i), threadDice(i + vec3(1, 0, 0)), f.x), mix(threadDice(i + vec3(0, 1, 0)), threadDice(i + vec3(1, 1, 0)), f.x), f.y),
-    mix(mix(threadDice(i + vec3(0, 0, 1)), threadDice(i + vec3(1, 0, 1)), f.x), mix(threadDice(i + vec3(0, 1, 1)), threadDice(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+  p += threadOwn;
+  vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  vec3 a = fract(i * 0.3183099 + 0.1) * 17.0, b = fract((i + 1.0) * 0.3183099 + 0.1) * 17.0;
+  vec4 x = vec4(a.x, b.x, a.x, b.x), y = vec4(a.y, a.y, b.y, b.y), xy = x * y, sum = x + y;
+  vec4 four = mix(fract(xy * a.z * (sum + a.z)), fract(xy * b.z * (sum + b.z)), f.z);
+  vec2 two = mix(four.xz, four.yw, f.x);
+  return mix(two.x, two.y, f.y);
 }
 // Lines away from where they began, in the plane of this side. Twice as many each time it is twice as far, so that they
 // fork and lie as close, and they bend as they go. Thin is half of how wide one is, in metres.
-float threadLine(vec3 off, float close, float thin) {
-  off += 0.02 * (vec3(threadNoise(vThread * 26.0), threadNoise(vThread * 26.0 + 7.0), threadNoise(vThread * 26.0 + 15.0)) - 0.5)
+vec3 threadBend() {
+  return 0.02 * (vec3(threadNoise(vThread * 26.0), threadNoise(vThread * 26.0 + 7.0), threadNoise(vThread * 26.0 + 15.0)) - 0.5)
     + 0.003 * (vec3(threadNoise(vThread * 130.0), threadNoise(vThread * 130.0 + 7.0), threadNoise(vThread * 130.0 + 15.0)) - 0.5);
+}
+float threadLine(vec3 off, float close, float thin) {
   float far = length(off), at = log2(max(far, 0.002) / close), ring = exp2(floor(at));
   vec3 way = off / max(far, 1e-5);
   float here = mix(threadNoise(way * ring * 1.3 + 3.0), threadNoise(way * ring * 2.6 + 3.0), smoothstep(0.2, 0.8, fract(at))) - 0.5;
@@ -71,6 +77,8 @@ const COLOUR = /* glsl */ `
   off -= side * dot(off, side);
   // The edge goes on in fans, and no fan is further than they are. Few centimetres deep, or bits of it would lie apart.
   float in_ = threadFar - min(0.3 * threadFar, 0.035) * (1.0 - smoothstep(0.25, 0.75, 0.7 * threadNoise(vThread * 22.0) + 0.3 * threadNoise(vThread * 90.0))) - far;
+  if (in_ <= 0.0) discard;
+  off += threadBend();
   float wool = smoothstep(0.3, 0.8, 0.5 * threadNoise(vThread * 300.0) + 0.3 * threadNoise(vThread * 110.0) + 0.2 * threadNoise(vThread * 30.0));
   float young = 1.0 - smoothstep(0.0, 0.045, in_);
   float hair = max(0.75 * threadLine(off, 0.004, 0.0006), 0.55 * threadLine(off + 0.01, 0.002, 0.0004));
@@ -80,6 +88,18 @@ const COLOUR = /* glsl */ `
   diffuseColor.rgb *= 1.0 - 0.25 * smoothstep(0.05, 0.3, in_); // old ones go grey
 }
 `;
+
+/** How they are drawn, by the numbers in `told`. */
+export function threadLook(told: Record<string, IUniform>): MeshStandardMaterial {
+  const look = new MeshStandardMaterial({ color: '#efece2', roughness: 0.95, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  look.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, told);
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${PLACE}`).replace('#include <begin_vertex>', '#include <begin_vertex>\nvThread = position * threadWide;');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${PATTERN}`).replace('#include <color_fragment>', COLOUR);
+  };
+  look.customProgramCacheKey = () => 'threads';
+  return look;
+}
 
 export class Threads {
   private on = new Map<Mesh, Reach & { drawn?: Mesh<Mesh['geometry'], MeshStandardMaterial>; told: Record<string, IUniform> }>();
@@ -127,14 +147,7 @@ export class Threads {
   private draw(mesh: Mesh, reach: Reach & { drawn?: Mesh; told: Record<string, IUniform> }, group: Group): void {
     const { told } = reach;
     if (!reach.drawn) {
-      const look = new MeshStandardMaterial({ color: '#efece2', roughness: 0.95, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-      look.onBeforeCompile = (shader) => {
-        Object.assign(shader.uniforms, told);
-        shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${PLACE}`).replace('#include <begin_vertex>', '#include <begin_vertex>\nvThread = position * threadWide;');
-        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${PATTERN}`).replace('#include <color_fragment>', COLOUR);
-      };
-      look.customProgramCacheKey = () => 'threads';
-      reach.drawn = Object.assign(new Mesh(mesh.geometry, look), { raycast: () => undefined, matrixAutoUpdate: false });
+      reach.drawn = Object.assign(new Mesh(mesh.geometry, threadLook(told)), { raycast: () => undefined, matrixAutoUpdate: false });
       group.add(reach.drawn);
     }
     reach.drawn.geometry = mesh.geometry;

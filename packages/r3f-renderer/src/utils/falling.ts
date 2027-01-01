@@ -42,6 +42,10 @@ const ROLLING = 0.35;
 const WET = 0.02;
 /** The wind is this much faster than the corners of what it turns can get. */
 const TIPS = 3;
+/** What goes no further than this, in metres, for so many seconds lies still. Round things in a bowl would tremble for ever, and turn
+ * against each other on the spot. */
+const TREMBLES = 0.002;
+const RESTS = 0.5;
 /** How often it is looked at what the wind reaches, in seconds. */
 const LOOKS = 0.05;
 
@@ -76,6 +80,8 @@ interface Thing {
   /** Half its width and height, to be pushed by. */
   half: Three;
   gone: boolean;
+  /** Where it was when they last began to lie still. */
+  stood?: Vector3;
   /** The box it fitted in where the scene put it. */
   box: Box3;
 }
@@ -166,6 +172,8 @@ export class Falling {
   private spare = 0;
   private count = 0;
   private looked = Infinity;
+  /** For how long all of it has lain still, in seconds. */
+  private still = 0;
 
   /** The things that fall, as last seen. */
   get falling(): Thing[] {
@@ -179,8 +187,19 @@ export class Falling {
     if (!falling.length) return false;
     this.spare += Math.min(seconds, LONGEST);
     if ((this.looked += seconds) >= LOOKS) this.feelWind(root, falling);
+    if (falling.some(({ gusts, spin }) => gusts.length || spin)) this.still = 0;
+    if (this.still >= RESTS) return (this.spare = 0) > 0;
     let steps = 0;
     for (; this.spare >= STEP; this.spare -= STEP, steps++) this.step(falling);
+    this.still += steps * STEP;
+    for (const thing of falling) {
+      const body = this.world.getBody(thing.ids[0]);
+      if (!body) continue;
+      const at = new Vector3(...(body.position as unknown as Three));
+      if (thing.stood && thing.stood.distanceTo(at) < TREMBLES) continue;
+      thing.stood = at;
+      this.still = 0;
+    }
     return steps > 0 && falling.map((thing) => this.show(thing)).some(Boolean);
   }
 
@@ -226,6 +245,7 @@ export class Falling {
       const sent = speed * 1.3 * Math.min(1, 70 / (thing.body.mass * 2));
       const now = linearVelocity as unknown as Three;
       const already = now[0] * ax + now[2] * az;
+      this.still = 0;
       if (sent > already)
         this.world.setLinearVelocity(thing.ids[0], [now[0] + ax * (sent - already), now[1], now[2] + az * (sent - already)]);
       back[0] -= ax * into;
@@ -297,6 +317,7 @@ export class Falling {
       same = false;
     }
     if (!changed) return;
+    this.still = 0;
     // A floor of something answers before a plain ground that is level with it, however late it was made.
     const says = [...this.things.values()].filter(({ body, holder }) => !holder && body.bounce !== null);
     this.world.askFirst(new Set(says.flatMap(({ ids }) => ids)));

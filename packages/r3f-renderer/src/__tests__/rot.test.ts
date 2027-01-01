@@ -311,7 +311,7 @@ describe('how it looks', () => {
     other.scale.setScalar(1);
     run(new Scene().add(other), 60);
     expect(shader(other).uniforms.rotAcross.value).toBeCloseTo(0.08, 3);
-    expect(fragmentShader).toContain('rotFold(vRotAt)');
+    expect(fragmentShader).toContain('rotFold()');
     const left = heat.left(one)!;
     expect(left).toBeLessThan(0.95);
     expect((one.scale.x / 0.08) ** 3 / left).toBeCloseTo(1, 1);
