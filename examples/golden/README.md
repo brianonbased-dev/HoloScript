@@ -77,7 +77,7 @@ Each beam has a wait of its own: two in three are within 1.5 times of the middle
 | | two in three are within | 1.5 times | 1.56 times | 15% |
 | G2 | 30 °C | 0.5 times as long | 0.505 | 2% |
 | G3 | 85% | 4.116 times as long | 4.113 | 2% |
-| G4 | 75%, or frost | never | never | |
+| G4 | 75%, or frost | never | not in 1000 days | |
 
 99 draws are off by 5% in two of three tries, and by 10% in one of twenty. That is why G1 may be off by more.
 

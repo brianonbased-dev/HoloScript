@@ -145,7 +145,7 @@ describe('golden: what is wet dries', () => {
 describe('golden: mould on a dry beam', () => {
   const comes = (...words: [string, string][]) => {
     const { root, heat, when } = open(but('golden/mould.holo', ...words));
-    return when(DAY / 4, 400 * DAY, () => heat.sound(root.children[0].children[0])! < 1) / DAY;
+    return when(DAY / 4, 1000 * DAY, () => heat.sound(root.children[0].children[0])! < 1) / DAY;
   };
   const first = comes();
   it('G1 half of 99 beams have it in 27 days, and two in three within 1.5 times of that', () => {
