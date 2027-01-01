@@ -19,7 +19,14 @@ import {
   pathEnd,
 } from './is-it-here';
 import type { CodeFunction } from './functions';
-import { cutBlocks, definedName, isTest, tellingLines, type Place } from './telling-lines';
+import {
+  cutBlocks,
+  definedName,
+  areTexts,
+  isTest,
+  tellingLines,
+  type Place,
+} from './telling-lines';
 
 /** A function that fits the question, whether or not a line of it is shown. */
 export type FittingFunction = CodeFunction & { file: string };
@@ -48,6 +55,9 @@ const SHORT_CHARS = 850;
 const PLACE_CHARS = 8;
 const FILE_CHARS = 30;
 const LONGEST_LINE = 200;
+/** The same for a text, and the least that is worth adding to it. */
+const PROSE_CHARS = 1500;
+const LEAST_CHARS = 150;
 /** Every one of the best files is named with at least this much of a line, before one shows it all. */
 const NAMED_FILES = 4;
 const NAMED_CHARS = 40;
@@ -88,6 +98,8 @@ const ASKS_WHERE = new RegExp(
 /** Usual size of a telling line, in words. */
 const TELLING_WORDS = 14;
 const FILE_SHARE = 0.3;
+/** What the rest of a document counts for each of its sections. */
+const DOCUMENT_SHARE = 0.5;
 
 export async function placesByHouse(
   rootDir: string,
@@ -108,7 +120,8 @@ export async function placesByHouse(
 ): Promise<Place[]> {
   const asked = subjectWords(query);
   if (asked.length === 0) return [];
-  const read = await Promise.all(files.map(async (file) => cutFile(rootDir, file)));
+  const texts = areTexts(files);
+  const read = await Promise.all(files.map(async (file) => cutFile(rootDir, file, texts)));
   const blocks = read.flatMap((file) => file.blocks);
   const inBlocks = counter(read.map((file) => file.inBlocks));
   const rarity = (word: string): number => Math.log(1 + blocks.length / (1 + inBlocks(word)));
@@ -142,10 +155,14 @@ export async function placesByHouse(
       const defines =
         [...names].some((name) => file.defines.has(name)) ||
         asked.filter((word) => file.definesOf.has(word)).length > 1;
-      return file.blocks.map((one) => ({
-        one,
-        value: fit(one) / total + (defines ? definition(one) : 0),
-      }));
+      // A question often names the document and asks for something deep inside it.
+      const ofFile = texts
+        ? (DOCUMENT_SHARE * weigh(asked.filter((word) => file.inBlocks.has(word)))) / total
+        : 0;
+      return file.blocks.map((one) => {
+        const own = fit(one) / total;
+        return { one, value: own > 0 ? own + ofFile + (defines ? definition(one) : 0) : 0 };
+      });
     })
     .filter(({ value }) => value > 0);
   const bestInFile = new Map<string, Ranked>();
@@ -185,8 +202,9 @@ export async function placesByHouse(
   const show = (): Place[] => {
     if (functions && ASKS_WHERE.test(query))
       functions.onFound(fittingFunctions(read, functions.of, wanted, worth, total, bestInFile));
-    return whole
-      ? shorten(places)
+    if (whole) return shorten(places);
+    return texts
+      ? sections(best(passages, PICK_PASSAGES), named, max, lineValue)
       : bestLines(
           [...new Set([...best(passages, PICK_PASSAGES), ...named])],
           best(lines, PICK_TELLING),
@@ -201,6 +219,55 @@ export async function placesByHouse(
   if (isKnown && isItHere(query, blocks, files, places[0]?.file, all)) return show();
   onHeld?.(show());
   return [];
+}
+
+/**
+ * In a text an answer is a paragraph, not a line: the sections that fit best are shown whole,
+ * and the other files that fit are named with a part of their best line.
+ */
+function sections(
+  passages: Ranked[],
+  named: Ranked[],
+  max: number,
+  lineValue: (text: string) => number
+): Place[] {
+  const places: Place[] = [];
+  let room = PROSE_CHARS;
+  for (const { one, value } of passages) {
+    if (value < passages[0].value * WORTH_SHOWING || room < LEAST_CHARS) break;
+    const shown = fillRoom(one, value, room, lineValue);
+    if (new Set([...places, shown].map(({ file }) => file)).size > max) continue;
+    room -= shown.text.length;
+    places.push(shown);
+  }
+  const shown = new Set(places.map(({ file }) => file));
+  for (const { one, value } of named)
+    if (!shown.has(one.file) && shown.size < max) {
+      const values = one.lines.map(lineValue);
+      const at = values.indexOf(Math.max(...values));
+      const text = fitting(one.lines[at].trim(), lineValue, NAMED_CHARS * 2);
+      places.push({ file: one.file, line: one.line + at, text, value });
+      shown.add(one.file);
+    }
+  return places;
+}
+
+/** The section, or the run of its lines that fits best when there is no room for all of it. */
+function fillRoom(
+  one: Unit,
+  value: number,
+  room: number,
+  lineValue: (text: string) => number
+): Place {
+  const values = one.lines.map(lineValue);
+  let [from, to] = [0, one.lines.length];
+  const size = (): number => one.lines.slice(from, to).join('\n').length;
+  while (to - from > 1 && size() > room) {
+    if (values[from] < values[to - 1]) from++;
+    else to--;
+  }
+  const text = one.lines.slice(from, to).join('\n');
+  return { file: one.file, line: one.line + from, text: fitting(text, lineValue, room), value };
 }
 
 /** What each function holds itself, without the functions inside it. */
@@ -510,12 +577,14 @@ export async function missingWords(
 
 /** Whether these files hold too little text for missing words to mean anything. */
 export async function tooLittleToJudge(rootDir: string, files: string[]): Promise<boolean> {
-  const read = await Promise.all(files.map(async (file) => cutFile(rootDir, file)));
+  const texts = areTexts(files);
+  const read = await Promise.all(files.map(async (file) => cutFile(rootDir, file, texts)));
   return read.flatMap(({ blocks }) => blocks).length < ENOUGH_PASSAGES;
 }
 
 interface CutFile {
   file: string;
+  asText: boolean;
   blocks: Unit[];
   telling: Unit[];
   /** In how many of them each word stands. */
@@ -530,18 +599,20 @@ interface CutFile {
 /** Cutting files into words is most of the work of a question, and the same for every question. */
 const cut = new WeakMap<readonly string[], CutFile>();
 
-async function cutFile(rootDir: string, file: string): Promise<CutFile> {
+async function cutFile(rootDir: string, file: string, asText: boolean): Promise<CutFile> {
   const lines = await readProjectLines(rootDir, file);
   const before = cut.get(lines);
-  if (before?.file === file) return before;
-  const blocks = cutBlocks(file, lines).map(({ line, text }) => unit(file, line, text, ''));
+  if (before?.file === file && before.asText === asText) return before;
+  const blocks = cutBlocks(file, lines, asText).map(({ line, text, under = '' }) =>
+    unit(file, line, text, under)
+  );
   const telling = tellingLines(file, lines).map(({ line, text, says }) =>
     unit(file, line, text, says)
   );
   const inBlocks = countUnits(blocks);
   const defines = blocks.flatMap((one) => one.defines);
   const made = {
-    ...{ file, blocks, telling, inBlocks, inTelling: countUnits(telling) },
+    ...{ file, asText, blocks, telling, inBlocks, inTelling: countUnits(telling) },
     lines,
     defines: new Set(defines.map(({ name }) => name)),
     definesOf: new Set(defines.flatMap(({ roots }) => roots)),

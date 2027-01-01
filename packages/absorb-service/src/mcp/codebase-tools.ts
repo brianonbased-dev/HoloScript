@@ -2641,8 +2641,9 @@ interface GraphRootAuthorityPin {
  * 5: code files carry their distinct words, so search finds them by what is inside.
  * 6: Amazon secret keys, and any name ending in "secret", are masked too.
  * 7: Word and PDF files carry their text (engine/documents.ts).
+ * 8: their headings are marked, so a section knows its title.
  */
-export const GRAPH_EXTRACTOR_VERSION = 7;
+export const GRAPH_EXTRACTOR_VERSION = 8;
 
 /** The last cache refused for an older extractor, so status can say why it found none. */
 let lastOutdatedGraphCache: { cacheFile: string; found: number; required: number } | null = null;

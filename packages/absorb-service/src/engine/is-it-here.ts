@@ -46,15 +46,15 @@ export function exactNames(query: string): string[] {
 
 /** The words of a question that carry it, as written; a capital inside the sentence makes a name. */
 export function askedWords(query: string): Array<{ word: string; root: string; isName: boolean }> {
-  return [...query.matchAll(/(?<![\p{L}\d_./-])[a-z][a-z\d]{2,}(?![\p{L}\d_-]|[./]\w)/giu)].flatMap(
-    ({ 0: word, index }) => {
-      const [root, ...others] = subjectWords(word);
-      if (!root || others.length > 0) return [];
-      const isFirst = /(?:^|[.?!:]\s)\W*$/.test(query.slice(0, index));
-      const isName = (/^[A-Z][a-z]/.test(word) && !isFirst) || /^[A-Z][A-Z\d]+$/.test(word);
-      return [{ word, root, isName: isName && !EVERYDAY.test(word) }];
-    }
-  );
+  return [
+    ...query.matchAll(/(?<![\p{L}\d_./-])\p{L}[\p{L}\p{M}\d]{2,}(?![\p{L}\d_-]|[./]\w)/gu),
+  ].flatMap(({ 0: word, index }) => {
+    const [root, ...others] = subjectWords(word);
+    if (!root || others.length > 0) return [];
+    const isFirst = /(?:^|[.?!:]\s)\W*$/.test(query.slice(0, index));
+    const isName = (/^\p{Lu}\p{Ll}/u.test(word) && !isFirst) || /^\p{Lu}[\p{Lu}\d]+$/u.test(word);
+    return [{ word, root, isName: isName && !EVERYDAY.test(word) }];
+  });
 }
 
 /**
@@ -63,7 +63,7 @@ export function askedWords(query: string): Array<{ word: string; root: string; i
  */
 export function nameFinder(name: string): (text: string) => boolean {
   const parts = splitCase(name)
-    .split(/[^a-z\d]+/)
+    .split(/[^\p{L}\p{M}\p{N}]+/u)
     .filter(Boolean);
   const written = new RegExp(parts.join('[^a-z\\d]{0,3}'), 'i');
   return (text) => written.test(text);
@@ -176,7 +176,7 @@ function signs(
 
 function neighbours(query: string): [string, string][] {
   const words = query
-    .split(/[^\w'-]+/)
+    .split(/[^\p{L}\p{M}\p{N}_'-]+/u)
     .filter(Boolean)
     .map(subjectWords);
   return words

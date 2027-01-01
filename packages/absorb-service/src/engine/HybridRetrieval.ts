@@ -455,21 +455,54 @@ export function fuseHybridScore(
   return roundScore(clamp(fused, -1, 1));
 }
 
+/** Letters that do not come apart into a plain one and its accent. */
+const PLAIN: Record<string, string> = {
+  ...{ ł: 'l', Ł: 'L', ø: 'o', Ø: 'O', đ: 'd', Đ: 'D', ı: 'i' },
+  ...{ ß: 'ss', æ: 'ae', Æ: 'AE', œ: 'oe', Œ: 'OE' },
+};
+/** Written without spaces between words, so every two signs next to each other count as one. */
+const UNSPACED =
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}ー]+/gu;
+
+/** Accents left out, as many people type: `soufflé` and `souffle` are one word. */
+function withoutAccents(value: string): string {
+  // Plain English needs none of this, and it is most of what is read.
+  if (!/[^\x00-\x7f]/.test(value)) return value;
+  return value
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[łŁøØđĐıßæÆœŒ]/g, (one) => PLAIN[one])
+    .normalize('NFC');
+}
+
+const inPairs = (run: string): string => {
+  const signs = [...run];
+  return ` ${
+    signs.length < 3
+      ? run
+      : signs
+          .slice(1)
+          .map((sign, i) => signs[i] + sign)
+          .join(' ')
+  } `;
+};
+
 /** `readHTMLFile` as `read html file`. */
 export function splitCase(value: string): string {
-  return value
+  return withoutAccents(value)
     .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
     .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
     .toLowerCase();
 }
 
 function tokenize(value: string, removeStopWords = false): string[] {
-  const normalized = splitCase(value.normalize('NFKD'))
-    .replace(/[^a-z0-9]+/g, ' ')
+  const normalized = splitCase(value)
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ')
+    .replace(UNSPACED, inPairs)
     .trim();
   if (!normalized) return [];
 
-  const tokens = normalized.split(/\s+/).filter((token) => token.length > 1);
+  const tokens = normalized.split(/\s+/).filter((token) => token.length > 1 || token > '\u2e80');
   return removeStopWords ? tokens.filter((token) => !QUERY_STOP_WORDS.has(token)) : tokens;
 }
 

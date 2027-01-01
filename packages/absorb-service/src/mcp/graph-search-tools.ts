@@ -434,6 +434,8 @@ async function sayWhatIsMissing(
   if (found > 0) {
     if (names.length > 0)
       return { hint: `${nowhere('uses the name', names)} Check that these are about it.` };
+    if (words.length > 0)
+      return { hint: `${nowhere('holds the word', words)} What is shown may not answer that.` };
     const rest = "Try the project's own words, or pass includeWeak: true to see the rest.";
     return weak > 0 ? { hint: rest } : {};
   }

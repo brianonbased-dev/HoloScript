@@ -17,22 +17,30 @@ const read = (name: string, bytes: Buffer | string): Promise<string> => {
   return readText(path.join(dir, name));
 };
 
-/** One packed part is enough: the reader finds parts by the list at the end. */
-function zipOf(name: string, text: string): Buffer {
-  const packed = zlib.deflateRawSync(text);
-  const head = Buffer.alloc(30);
-  head.writeUInt32LE(0x04034b50, 0);
-  head.writeUInt16LE(name.length, 26);
-  const entry = Buffer.alloc(46);
-  entry.writeUInt32LE(0x02014b50, 0);
-  entry.writeUInt16LE(8, 10);
-  entry.writeUInt32LE(packed.length, 20);
-  entry.writeUInt16LE(name.length, 28);
+/** The reader finds parts by the list at the end. */
+function zipOf(parts: Record<string, string>): Buffer {
+  const [files, list]: [Buffer[], Buffer[]] = [[], []];
+  let at = 0;
+  for (const [name, text] of Object.entries(parts)) {
+    const packed = zlib.deflateRawSync(text);
+    const head = Buffer.alloc(30);
+    head.writeUInt32LE(0x04034b50, 0);
+    head.writeUInt16LE(name.length, 26);
+    const entry = Buffer.alloc(46);
+    entry.writeUInt32LE(0x02014b50, 0);
+    entry.writeUInt16LE(8, 10);
+    entry.writeUInt32LE(packed.length, 20);
+    entry.writeUInt16LE(name.length, 28);
+    entry.writeUInt32LE(at, 42);
+    files.push(head, Buffer.from(name), packed);
+    list.push(entry, Buffer.from(name));
+    at += 30 + name.length + packed.length;
+  }
   const end = Buffer.alloc(22);
   end.writeUInt32LE(0x06054b50, 0);
-  end.writeUInt16LE(1, 10);
-  end.writeUInt32LE(30 + name.length + packed.length, 16);
-  return Buffer.concat([head, Buffer.from(name), packed, entry, Buffer.from(name), end]);
+  end.writeUInt16LE(list.length / 2, 10);
+  end.writeUInt32LE(at, 16);
+  return Buffer.concat([...files, ...list, end]);
 }
 
 const packed = (id: number, text: string, more = ''): Buffer => {
@@ -62,7 +70,7 @@ it('reads a Word file by paragraph, and a table by row', async () => {
     p('Rent &amp; pets') +
     '<w:p><w:r><w:t>A late </w:t></w:r><w:r><w:t>fee &#8212; 45</w:t></w:r></w:p>' +
     `<w:tbl><w:tr>${cell('Water')}${cell('Landlord', 'pays')}</w:tr><w:tr>${cell('Heat')}${cell('Tenant')}</w:tr></w:tbl>`;
-  expect(await read('a.docx', zipOf('word/document.xml', `<w:body>${body}</w:body>`))).toBe(
+  expect(await read('a.docx', zipOf({ 'word/document.xml': `<w:body>${body}</w:body>` }))).toBe(
     'Rent & pets\nA late fee — 45\nWater | Landlord pays\nHeat | Tenant'
   );
 });
@@ -108,7 +116,7 @@ it('gives no text, and no error, for a scan, a locked file, a broken one or anot
   expect(await read('locked.pdf', locked)).toBe('');
   expect(await read('broken.docx', 'PK\x05\x06')).toBe('');
   expect(await read('empty.pdf', '')).toBe('');
-  expect(await read('sheet.xlsx', zipOf('xl/a.xml', 'x'.repeat(99)))).toBe('');
+  expect(await read('sheet.xlsx', zipOf({ 'xl/a.xml': 'x'.repeat(99) }))).toBe('');
   expect(await read('plain.txt', 'as it is')).toBe('as it is');
 });
 
@@ -121,7 +129,30 @@ it('gives documents more room than text files, and does not unfold a trap', asyn
   expect(
     await read(
       'trap.docx',
-      zipOf('word/document.xml', `<w:p><w:t>Bait</w:t></w:p>${' '.repeat(65 * mb)}`)
+      zipOf({ 'word/document.xml': `<w:p><w:t>Bait</w:t></w:p>${' '.repeat(65 * mb)}` })
     )
   ).toBe('');
+});
+
+it('marks headings in Word, whatever the language of their style, and in a PDF by their size', async () => {
+  const p = (text: string, style = '') =>
+    `<w:p>${style && `<w:pPr><w:pStyle w:val="${style}"/></w:pPr>`}<w:r><w:t>${text}</w:t></w:r></w:p>`;
+  const word = zipOf({
+    'word/document.xml': p('Lease', 'Title') + p('Haustiere', 'berschrift2') + p('Cats', 'Normal'),
+    'word/styles.xml':
+      '<w:style w:type="paragraph" w:styleId="berschrift2"><w:pPr><w:outlineLvl w:val="1"/></w:pPr></w:style>' +
+      '<w:style w:type="paragraph" w:styleId="Normal"><w:name w:val="Normal"/></w:style>',
+  });
+  expect(await read('h.docx', word)).toBe('# Lease\n## Haustiere\nCats');
+
+  const line = (size: number, y: number, text: string) =>
+    `BT /F1 ${size} Tf 1 0 0 1 72 ${y} Tm (${text}) Tj ET `;
+  const drawing =
+    line(20, 700, 'Lease') +
+    line(14, 660, 'Pets') +
+    line(10, 640, 'Cats are fine.') +
+    line(10, 620, 'Dogs need a yes first.');
+  expect(await read('h.pdf', pdf(drawing))).toBe(
+    '# Lease\n## Pets\nCats are fine.\nDogs need a yes first.'
+  );
 });

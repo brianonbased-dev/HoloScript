@@ -75,17 +75,39 @@ function plain(xml: string): string {
   );
 }
 
+/** Headings are marked as in markdown, so a section can be told from the next. */
+const heading = (level: number): string => `${'#'.repeat(Math.min(level, 6))} `;
+
+const HEADING_ID = /^Heading([1-6])$/;
+
+/** Which styles are headings, and how deep: their ids differ by language, their level does not. */
+function headingStyles(zip: Buffer): Map<string, number> {
+  const levels = new Map([['Title', 1]]);
+  for (const [, id, style] of zipPart(zip, 'word/styles.xml').matchAll(
+    /<w:style\s[^>]*w:styleId="([^"]+)"[^>]*>([\s\S]*?)<\/w:style>/g
+  )) {
+    const level = /<w:outlineLvl w:val="([0-5])"/.exec(style)?.[1];
+    if (level) levels.set(id, Number(level) + 1);
+  }
+  return levels;
+}
+
 /** One line per paragraph, and one per table row, so a price stays beside what it is for. */
 function wordText(zip: Buffer): string {
+  const styles = headingStyles(zip);
   const parts = ['document', 'footnotes', 'endnotes'].map((one) => zipPart(zip, `word/${one}.xml`));
   return parts
     .map((xml) => {
       let text = '';
       let cells = 0;
-      const tag = /<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>|<(\/?)w:(p|tc|tr|tab|br|cr)(?:\s[^>]*)?>/g;
-      for (const [, words, closes, name] of xml.matchAll(tag)) {
+      const tag =
+        /<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>|<(\/?)w:(p|tc|tr|tab|br|cr)(?:\s[^>]*)?>|<w:pStyle w:val="([^"]+)"/g;
+      for (const [, words, closes, name, style] of xml.matchAll(tag)) {
         if (words !== undefined) text += plain(words);
-        else if (name === 'tc') {
+        else if (style !== undefined) {
+          const level = cells > 0 ? undefined : (styles.get(style) ?? HEADING_ID.exec(style)?.[1]);
+          if (level) text += heading(Number(level));
+        } else if (name === 'tc') {
           cells += closes ? -1 : 1;
           if (closes) text = `${text.trimEnd()} | `;
         } else if (name === 'tr') text = closes ? `${text.replace(/[\s|]+$/, '')}\n` : text;
@@ -466,7 +488,8 @@ function drawnText(
     const letters = font(bytes);
     if (!letters) return;
     // Raised and lowered letters stay on their line.
-    if (Math.abs(y - seen) > 0.5 * Math.abs(size * scale)) text = `${text.trimEnd()}\n`;
+    if (!(Math.abs(y - seen) <= 0.5 * Math.abs(size * scale)))
+      text = `${text.trimEnd()}\n${SIZE}${Math.abs(size * scale).toFixed(1)}${SIZE}`;
     else if (moved && !/\s$/.test(text) && !/^\s/.test(letters)) text += ' ';
     [seen, moved] = [y, false];
     text += letters;
@@ -546,6 +569,31 @@ function drawnText(
   return text;
 }
 
+/** Stands around the size of a line's first letter until the headings are known. */
+const SIZE = '\x01';
+const SIZED = new RegExp(`^${SIZE}([\\d.]+)${SIZE}\\s*(.*)$`);
+/** Letters this much larger than most, in a line this short, make a heading. */
+const LARGER = 1.12;
+const HEADING_CHARS = 120;
+
+function markHeadings(text: string): string {
+  const lines = text.split('\n').map((line) => SIZED.exec(line) ?? ['', '', line]);
+  const letters = new Map<number, number>();
+  for (const [, size, words] of lines)
+    if (size) letters.set(Number(size), (letters.get(Number(size)) ?? 0) + words.length);
+  const [usual = 0] = [...letters].sort((a, b) => b[1] - a[1])[0] ?? [];
+  const isHeading = (size: string, words: string): boolean =>
+    Number(size) > usual * LARGER && words.length < HEADING_CHARS && /\p{L}/u.test(words);
+  const sizes = [
+    ...new Set(lines.filter(([, size, words]) => isHeading(size, words)).map(([, size]) => size)),
+  ].sort((a, b) => Number(b) - Number(a));
+  return lines
+    .map(([, size, words]) =>
+      isHeading(size, words) ? heading(sizes.indexOf(size) + 1) + words : words
+    )
+    .join('\n');
+}
+
 /** Each page's lines, a blank line between pages. */
 function pdfText(bytes: Buffer): string {
   const pdf = new Pdf(bytes);
@@ -558,8 +606,9 @@ function pdfText(bytes: Buffer): string {
     const drawing = code.some(Boolean) ? code.join('\n') : pdf.stream(page.get('Contents'));
     const drawn = drawnText(pdf, drawing, pdf.dict(page.get('Resources')), fonts);
     const lines = drawn.split('\n').map((line) => line.replace(/[^\S\n]+/g, ' ').trim());
-    text += `${lines.filter(Boolean).join('\n')}\n\n`;
+    const filled = lines.filter((line) => line && SIZED.exec(line)?.[2] !== '');
+    text += `${filled.join('\n')}\n\n`;
     if (text.length > MAX_TEXT_CHARS) break;
   }
-  return text.trim();
+  return markHeadings(text.trim());
 }

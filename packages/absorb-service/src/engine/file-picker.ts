@@ -134,7 +134,7 @@ export class FilePicker {
       [...new Set([...wordRoots(word), ...wordRoots(distinctWords(word))])].flatMap((root) =>
         [...this.holders].flatMap(([known, files]) => (known.includes(root) ? files : []))
       );
-    const words = splitCase(name).split(/[^a-z\d]+/);
+    const words = splitCase(name).split(/[^\p{L}\p{M}\p{N}]+/u);
     // Numbers, single letters and very long words are not kept, so they rule no file out.
     const [first, ...others] = words.filter(distinctWords).map((word) => new Set(at(word)));
     const inAll = [...(first ?? this.files.keys())].filter((file) =>

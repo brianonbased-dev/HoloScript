@@ -67,6 +67,12 @@ it('answers from a PDF, masks keys in it, and names the documents it could not r
   expect(found).toContain('45 dollars');
   expect(JSON.stringify(await ask('what is the door key'))).not.toContain(secret);
 
+  // Something close is shown, and the reply says which word of the question is nowhere.
+  expect(await ask('when are tomatoes and aubergines planted')).toMatchObject({
+    results: [{ file: 'notes.md' }],
+    hint: expect.stringMatching(/No indexed file holds the word aubergines.*may not answer/),
+  });
+
   const name = 'where is getZebraMarmalade defined';
   expect(await ask(name)).toMatchObject({
     verdict: 'not found',
