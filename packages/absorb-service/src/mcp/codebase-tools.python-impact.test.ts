@@ -18,6 +18,21 @@ const DEEP = {
   later: ['    if n:', '        def inner():', '            deep()', '        return inner'],
 };
 const FILES: Record<string, string> = {
+  'src/shop/table.py':
+    'def part(n):\n    return 2\n\n@overload\ndef half(n: int): ...\n\n@overload\ndef half(n: str): ...\n\ndef half(n):\n    return n / part(n)\n\nWAYS = {"half": half}\n',
+  'src/shop/uses.py': [
+    'from .table import WAYS as ALL',
+    'from .kin import One',
+    '',
+    'class Desk:',
+    '    def __init__(self):',
+    '        self.ways = ALL.copy()',
+    '',
+    'def made():',
+    '    return One.go(None)',
+  ].join('\n'),
+  'tests/test_t_desk.py': 'from shop.uses import Desk\n\ndef test_it():\n    Desk()\n',
+  'tests/test_t_made.py': 'from shop.uses import made\n\ndef test_it():\n    made()\n',
   'src/shop/kin.py': [
     'class Kin:',
     '    def go(self):',
@@ -202,6 +217,13 @@ it('says when it means several, shows no more than asked, and never calls silenc
   expect((await ask('nowhere')).hint).toContain('defines nothing by that name');
 });
 
+it('counts a table for what it holds, and a class for the method it names', async () => {
+  for (const name of ['half', 'part'])
+    expect(tests(await ask(name)), name).toEqual(['test_t_desk.py']);
+  expect(tests(await ask('go', { symbolOwner: 'One' }))).toContain('test_t_made.py');
+  expect(tests(await ask('go', { symbolOwner: 'Two' }))).not.toContain('test_t_made.py');
+});
+
 it('names first the tests that surely run it, and leaves no other out', async () => {
   const { affectedFiles, runFirst } = await ask('deep');
   const named = (one: string): string => `tests/test_d_${one}.py`;
@@ -209,8 +231,10 @@ it('names first the tests that surely run it, and leaves no other out', async ()
   expect(runFirst?.slice(0, 2)).toEqual(['direct', 'after'].map(named));
   expect(runFirst?.slice(2).sort()).toEqual(['elif', 'else', 'except', 'if'].map(named));
   const go = await ask('go', { symbolOwner: 'One' });
-  expect(tests(go).sort()).toEqual(['test_k_any.py', 'test_k_known.py', 'test_k_parent.py']);
-  expect(go.runFirst).toEqual(['tests/test_k_known.py']);
+  expect(tests(go).sort()).toEqual([
+    ...['test_k_any.py', 'test_k_known.py', 'test_k_parent.py', 'test_t_made.py'],
+  ]);
+  expect(go.runFirst?.sort()).toEqual(['tests/test_k_known.py', 'tests/test_t_made.py']);
   // One test: nothing to put first.
   expect((await ask('lookup')).runFirst).toBeUndefined();
 });

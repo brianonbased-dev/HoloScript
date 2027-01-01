@@ -344,9 +344,13 @@ export class PythonUses extends Uses<PythonPart> {
         const meaning = owner ? defines.get(owner) : undefined;
         const of = meaning && 'type' in meaning ? meaning.type : undefined;
         const part = this.addPart({ file, name, kind: 'function', lines: [], line, of });
-        of?.methods.set(name, part);
+        // Written more than once (for its types, or in `if` and `else`), a name may mean each.
+        const other = owner ? of?.methods.get(name) : defines.get(name);
+        const first = typeof other === 'object' && 'part' in other ? other.part : other;
+        if (typeof first === 'number') this.use(part, first);
+        else if (owner) of?.methods.set(name, part);
+        else if (first === undefined) defines.set(name, { part });
         if (owner) list(this.methods, name).push(part);
-        else if (!defines.has(name)) defines.set(name, { part });
         for (let at = line; at <= end; at++) inFunction[at] = part;
       }
     }
@@ -552,6 +556,15 @@ export class PythonUses extends Uses<PythonPart> {
         continue;
       }
 
+      // `TABLE.copy()` uses the table, and with it all it holds.
+      const held =
+        holder && !inside && !own.has(holder) && /^[A-Za-z_]/.test(holder)
+          ? this.meaning(file, holder)
+          : undefined;
+      if (held && 'part' in held) {
+        const users = kind === 'function' ? [i] : [i, here.loading];
+        for (const user of users) this.use(held.part, user, runsHere);
+      }
       const methods = this.methods.get(name);
       if (!methods) continue;
       const among = (family: Set<PythonClass>): number[] =>
@@ -569,7 +582,8 @@ export class PythonUses extends Uses<PythonPart> {
       }
       let type: PythonClass | undefined;
       if (holder && !inside) {
-        type = holder === 'self' || holder === 'cls' ? of : types.get(holder);
+        const named = held && 'type' in held ? held.type : undefined;
+        type = holder === 'self' || holder === 'cls' ? of : (types.get(holder) ?? named);
       } else if (holder && of && /\bself\.$/.test(code.slice(Math.max(0, m.index - 6), m.index))) {
         for (const one of this.ancestors(of)) type ??= attributes.get(one)?.get(holder);
       }
