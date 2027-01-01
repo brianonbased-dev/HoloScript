@@ -42,10 +42,14 @@ function readPart(
     const [range, step, ...more] = piece.split('/');
     const every = step === undefined ? 1 : /^\d{1,2}$/.test(step) ? Number(step) : 0;
     if (more.length || every < 1) return wrong;
-    const ends = range === '*' ? [least, most] : range.split('-').map(number);
+    // 7 is Sunday for the second time, so a star ends at 6.
+    const ends =
+      range === '*' ? [least, names === WEEKDAYS ? 6 : most] : range.split('-').map(number);
     if (step !== undefined && ends.length === 1) ends.push(most);
     const [from, to = from] = ends;
     if (ends.length > 2 || !(from >= least && to <= most && from <= to)) return wrong;
+    if (step !== undefined && from + every > to)
+      return `"${piece}" takes steps of ${every}, and from ${from} to ${to} there is no second one, so it would only mean the ${what} ${from}`;
     for (let i = from; i <= to; i += every) found.add(i);
   }
   return [...found].sort((a, b) => a - b);
@@ -147,7 +151,19 @@ function* dueTimes(times, from, to) {
   }
 }
 
-function pipelineTimer({ name, schedule, times, file, run, now = Date.now }) {
+// The start of the computer and of the process with this number, for the number alone may belong to
+// another program later. Only Linux tells it.
+function processMark(pid) {
+  try {
+    const stat = timerFiles.readFileSync('/proc/' + pid + '/stat', 'utf8');
+    const boot = timerFiles.readFileSync('/proc/sys/kernel/random/boot_id', 'utf8').trim();
+    return boot + ' ' + stat.slice(stat.lastIndexOf(')') + 2).split(' ')[19];
+  } catch {
+    return undefined;
+  }
+}
+
+function pipelineTimer({ name, schedule, times, file, run, now = Date.now, markOf = processMark }) {
   const MINUTE = 60000;
   // A run that starts later than this is a missed one. It is reported, and not made up for.
   const LATE = 5 * MINUTE;
@@ -197,17 +213,32 @@ function pipelineTimer({ name, schedule, times, file, run, now = Date.now }) {
       throw new Error('it is not a record of this timer');
     return found;
   };
-  /** Whether the timer that wrote the record still runs: it touches the file at least twice a minute. */
-  const alive = (found) => {
+  /**
+   * Whether the timer that wrote the record still runs, or nothing if that is not known yet: then
+   * look again, and give what was seen before. A timer that runs touches the file every ten seconds.
+   */
+  const alive = (found, before) => {
     if (!found.pid || found.pid === process.pid) return false;
-    if (Math.abs(now() - timerFiles.statSync(file).mtimeMs) > 3 * MINUTE) return false;
+    const touched = timerFiles.statSync(file).mtimeMs;
+    if (Math.abs(now() - touched) > 3 * MINUTE) return false;
     try {
       process.kill(found.pid, 0);
-      return true;
     } catch (error) {
-      return error.code === 'EPERM';
+      if (error.code !== 'EPERM') return false;
     }
+    const mark = markOf(found.pid);
+    if (mark && found.mark) return mark === found.mark;
+    return before?.pid === found.pid && before.touched !== touched ? true : undefined;
   };
+  const lookAgain = (found, look) => {
+    const before = { pid: found.pid, touched: timerFiles.statSync(file).mtimeMs };
+    return new Promise((resolve) => setTimeout(resolve, 1000)).then(() => look(before));
+  };
+  // A clock that went back may have been right before. Once it is past a time it showed then, what
+  // was counted then holds again.
+  const passed = (found, at) =>
+    at - found.seen > 2 * MINUTE ? (found.behind ?? []).filter((was) => at >= was.seen - 2 * MINUTE) : [];
+  const countsFrom = (found, at) => Math.max(found.handled, ...passed(found, at).map((was) => was.handled));
 
   const begin = (due) => {
     const started = now();
@@ -240,11 +271,19 @@ function pipelineTimer({ name, schedule, times, file, run, now = Date.now }) {
     const at = now();
     if (at < record.seen - 2 * MINUTE) {
       const was = record.seen;
+      record.behind = [...record.behind, { handled: record.handled, seen: was }].slice(-20);
       record.handled = Math.min(record.handled, at);
       record.seen = at;
       alert('clock', 'the clock went back from ' + clock(was) + ' to ' + clock(at) + ', so a run may come twice');
+    } else {
+      const was = record.seen;
+      const again = passed(record, at).length > 0;
+      record.handled = countsFrom(record, at);
+      record.behind = record.behind.filter((was) => at < was.seen - 2 * MINUTE);
+      record.seen = at;
+      if (again)
+        alert('clock', 'the clock went forward from ' + clock(was) + ' to ' + clock(at) + ', so runs are counted from ' + clock(record.handled) + ' again');
     }
-    record.seen = at;
     const due = [...dueTimes(times, record.handled, at)];
     if (due.length) {
       const last = due[due.length - 1];
@@ -267,7 +306,7 @@ function pipelineTimer({ name, schedule, times, file, run, now = Date.now }) {
     return running;
   };
 
-  const start = () => {
+  const start = (before) => {
     let found;
     let broken;
     try {
@@ -276,7 +315,12 @@ function pipelineTimer({ name, schedule, times, file, run, now = Date.now }) {
       broken = error;
       timerFiles.renameSync(file, file + '.broken');
     }
-    if (found && alive(found))
+    const runs = found && alive(found, before);
+    if (found && runs === undefined) {
+      if (!before) console.log('[timer] ' + name + ': process ' + found.pid + ' has the number of the last timer. Waiting up to three minutes to see whether it is that timer');
+      return lookAgain(found, start);
+    }
+    if (runs)
       throw new Error('The timer of ' + name + ' already runs, as process ' + found.pid + '. A second one would run everything twice.');
     const same = found && found.schedule === schedule && found.zone === zone;
     record = {
@@ -284,8 +328,10 @@ function pipelineTimer({ name, schedule, times, file, run, now = Date.now }) {
       schedule,
       zone,
       pid: process.pid,
+      mark: markOf(process.pid),
       handled: same ? found.handled : now(),
       seen: same ? found.seen : now(),
+      behind: same ? (found.behind ?? []) : [],
       running: null,
       lastGood: found?.lastGood ?? null,
       problem: found?.problem ?? null,
@@ -300,13 +346,13 @@ function pipelineTimer({ name, schedule, times, file, run, now = Date.now }) {
     if (found?.running) alert('cut-off', 'the run of ' + clock(found.running.due) + ' was cut off before it finished');
     const loop = () => {
       tick();
-      setTimeout(loop, Math.min(30000, MINUTE - (now() % MINUTE) + 5));
+      setTimeout(loop, Math.min(10000, MINUTE - (now() % MINUTE) + 5));
     };
     loop();
   };
 
   /** What is wrong, seen from outside. Nothing if all is well. */
-  const check = () => {
+  const check = (before) => {
     let found;
     try {
       found = read();
@@ -314,13 +360,14 @@ function pipelineTimer({ name, schedule, times, file, run, now = Date.now }) {
       return ['the record in ' + file + ' could not be read: ' + error.message];
     }
     if (!found) return ['the timer was never started: there is no record in ' + file];
+    const runs = alive(found, before);
+    if (runs === undefined) return lookAgain(found, check);
     const wrong = [];
     if (found.schedule !== schedule || found.zone !== zone)
       wrong.push('the timer was started with "' + found.schedule + '" in ' + found.zone + ', and not with "' + schedule + '" in ' + zone);
-    const runs = alive(found);
     if (!runs) wrong.push('the timer is not running');
     if (!runs && found.running) wrong.push('the run of ' + clock(found.running.due) + ' was cut off before it finished');
-    const due = [...dueTimes(times, found.handled, now() - LATE)];
+    const due = [...dueTimes(times, countsFrom(found, now()), now() - LATE)];
     if (due.length) wrong.push(tell(due));
     if (found.problem) wrong.push(found.problem.message);
     return wrong;
@@ -335,14 +382,14 @@ function pipelineTimer({ name, schedule, times, file, run, now = Date.now }) {
           throw new Error('"' + args[i] + '" is not known. Use --once, --check or --state FILE, or nothing to start the timer.');
       }
       if (args.includes('--check')) {
-        const wrong = check();
+        const wrong = await check();
         for (const one of wrong) console.error('[timer] ALERT check: ' + name + ': ' + one);
         if (wrong.length) process.exitCode = 1;
         else console.log('[timer] ' + name + ': all runs happened, next ' + clock(next(now())));
       } else if (args.includes('--once')) await run();
       else {
         ready();
-        start();
+        await start();
       }
     } catch (error) {
       console.error(error);

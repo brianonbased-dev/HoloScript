@@ -59,7 +59,8 @@ pipeline "InventorySync" {
 3:00, `"*/5 * * * *"` every five minutes, `"0 9 * * mon-fri"` weekdays at 9:00. It goes by the clock and time
 zone of the computer that runs it. If both a day and a weekday are given, either one is enough. Without a
 `schedule`, or with `"manual"`, the pipeline runs once when it is started. A schedule that cannot be read, or
-a day that never comes, is an error when the file is checked or compiled.
+a day that never comes, is an error when the file is checked or compiled. So is a step that is never taken,
+such as `*/90` minutes, which would only mean every hour.
 
 `holoscript compile job.hs --target node -o job.mjs` makes a program that stays on and keeps the time:
 
@@ -71,8 +72,12 @@ a day that never comes, is an error when the file is checked or compiled.
 | `--state FILE`         | Keeps the record in this file, and not in `job.mjs.timer.json`.     |
 
 The timer writes an `ALERT` line to its error output and to its record when a run was missed, failed or was
-cut off, when the run before was still going, and when the clock went back. A run that would start more than
+cut off, when the run before was still going, and when the clock went back or came right again. A run that would start more than
 five minutes late counts as missed. It is reported and not made up for. The next good run clears the problem.
+
+One timer runs at a time. After a crash the number of its process may belong to another program. Linux shows
+that at once. On other systems a new timer then waits up to three minutes before it starts, and `--check` takes
+up to ten seconds while the timer runs.
 
 A timer that is off cannot report itself. Let another program on the same computer run `--check`. An alert is
 not sent anywhere by itself.

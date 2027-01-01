@@ -33,9 +33,9 @@ const pipeline = (schedule: string, path = 'in.json') => `pipeline "Job" {
 }`;
 
 interface Timer {
-  start(): void;
+  start(): Promise<void> | undefined;
   tick(): Promise<void> | undefined;
-  check(): string[];
+  check(): string[] | Promise<string[]>;
 }
 const { dueTimes, pipelineTimer } = new Function(
   'timerFiles',
@@ -71,6 +71,7 @@ describe('what a schedule may say', () => {
     ['0 0 * * 7', { weekdays: [0], eitherDay: false }],
     ['0 0 * * 5-7', { weekdays: [0, 5, 6] }],
     ['10/25 0 * * *', { minutes: [10, 35] }],
+    ['*/59 0 * * 5/2', { minutes: [0, 59], weekdays: [0, 5] }],
     ['0 0 29 2 *', { dates: [29], months: [2] }],
   ])('reads %s', (text, times) => {
     expect(readSchedule(text)).toMatchObject({ times });
@@ -83,6 +84,11 @@ describe('what a schedule may say', () => {
     '0 0 * 13 *',
     '0 0 * * 8',
     '*/0 * * * *',
+    '*/90 * * * *',
+    '0 */36 * * *',
+    '0 */24 * * *',
+    '0 0 * * */7',
+    '50/15 * * * *',
     '5-1 * * * *',
     '1-2-3 * * * *',
     '*/5/2 * * * *',
@@ -108,6 +114,12 @@ describe('what a schedule may say', () => {
     expect(checkPipeline(source)).toContainEqual(
       expect.objectContaining({ severity: 'error', line: 2 })
     );
+  });
+
+  it('says what a step that is too large would have meant', () => {
+    expect(readSchedule('0 */36 * * *')).toMatchObject({
+      error: expect.stringContaining('it would only mean the hour 0'),
+    });
   });
 
   it('refuses a schedule that is no text, where it was passed over', () => {
@@ -170,6 +182,8 @@ describe('the timer', () => {
   let clock: number;
   let runs: number;
   let work: () => unknown;
+  /** What this computer tells of a process besides its number. */
+  let marks: Record<number, string>;
   const file = () => join(dir, 'job.timer.json');
   const record = () => JSON.parse(readFileSync(file(), 'utf8'));
   const timer = (schedule = '0 3 * * *') =>
@@ -179,6 +193,7 @@ describe('the timer', () => {
       times: timesOf(schedule),
       file: file(),
       now: () => clock,
+      markOf: (pid: number) => marks[pid],
       run: () => {
         runs++;
         return work();
@@ -190,7 +205,13 @@ describe('the timer', () => {
     clock = at('2027-01-01T02:59:30');
     runs = 0;
     work = () => {};
+    marks = { [process.pid]: 'this', [process.ppid]: 'other' };
   });
+  /** The record as the timer in another process would have left it. */
+  const writtenBy = (mark?: string) => {
+    writeFileSync(file(), JSON.stringify({ ...record(), pid: process.ppid, mark }));
+    timerFiles.utimesSync(file(), clock / 1000, clock / 1000);
+  };
 
   it('runs at its time, once, and not at the start', async () => {
     const job = timer();
@@ -290,7 +311,7 @@ describe('the timer', () => {
     void job.tick();
     await Promise.resolve();
     clock += MINUTE;
-    expect(timer().check().join()).toContain('was cut off');
+    expect((timer().check() as string[]).join()).toContain('was cut off');
     timer().start();
     expect(alerts().join()).toContain('the run of 2027-01-01 03:00 was cut off');
     expect(runs).toBe(1);
@@ -313,7 +334,7 @@ describe('the timer', () => {
     for (const broken of ['{ "handled": 12', '{}', 'null']) {
       writeFileSync(file(), broken);
       said = [];
-      expect(timer().check().join()).toContain('could not be read');
+      expect((timer().check() as string[]).join()).toContain('could not be read');
       timer().start();
       expect(alerts().join()).toContain('the record could not be read');
       expect(readFileSync(`${file()}.broken`, 'utf8')).toBe(broken);
@@ -340,12 +361,95 @@ describe('the timer', () => {
 
   it('does not start beside one that runs', () => {
     timer().start();
-    writeFileSync(file(), JSON.stringify({ ...record(), pid: process.ppid }));
-    timerFiles.utimesSync(file(), clock / 1000, clock / 1000);
+    writtenBy('other');
     expect(() => timer().start()).toThrow('already runs');
-    // After a restart of the computer the number may belong to another program.
     clock += 10 * MINUTE;
     expect(() => timer().start()).not.toThrow();
+  });
+
+  it('starts at once if the number of the last timer belongs to another program now', () => {
+    timer().start();
+    writtenBy('before the restart');
+    expect(timer().check()).toEqual(['the timer is not running']);
+    timer().start();
+    expect(record().pid).toBe(process.pid);
+    expect(record().mark).toBe('this');
+  });
+
+  describe('where a process has nothing but its number', () => {
+    beforeEach(() => {
+      timer().start();
+      vi.clearAllTimers();
+      marks = {};
+      writtenBy();
+    });
+    const seconds = async (count: number, touch: boolean) => {
+      for (let i = 1; i <= count; i++) {
+        clock += 1000;
+        if (touch && i % 10 === 0) timerFiles.utimesSync(file(), clock / 1000, clock / 1000);
+        await vi.advanceTimersByTimeAsync(1000);
+      }
+    };
+
+    it('waits, and starts if the record is not touched', async () => {
+      const started = timer().start();
+      const checked = timer().check();
+      await seconds(170, false);
+      expect(record().pid).toBe(process.ppid);
+      await seconds(12, false);
+      await started;
+      expect(record().pid).toBe(process.pid);
+      expect(await checked).toEqual(['the timer is not running']);
+    });
+    it('does not start if it is', async () => {
+      const started = expect(timer().start()).rejects.toThrow('already runs');
+      const checked = timer().check();
+      await seconds(12, true);
+      await started;
+      expect(await checked).toEqual([]);
+      expect(record().pid).toBe(process.ppid);
+    });
+  });
+
+  it('does not take runs for missed that happened before the clock went back', async () => {
+    const job = timer();
+    job.start();
+    for (const day of ['01', '02', '03']) {
+      clock = at(`2027-01-${day}T03:00`);
+      await job.tick();
+    }
+    expect(alerts()).toEqual([]);
+    clock = at('2026-12-04T12:00');
+    await job.tick();
+    // A restart while the clock is wrong does not lose it, and neither does a second time back.
+    timer().start();
+    clock = at('2026-12-01T12:00');
+    const again = timer();
+    again.start();
+    said = [];
+    clock = at('2027-01-03T12:00');
+    writtenBy('other');
+    expect(timer().check()).toEqual([expect.stringContaining('the clock went back')]);
+    await again.tick();
+    expect(alerts()).toEqual([expect.stringContaining('the clock went forward')]);
+    expect(record().behind).toEqual([]);
+    clock = at('2027-01-05T12:00');
+    await again.tick();
+    expect(alerts().join()).toContain(
+      '2 runs did not happen, from 2027-01-04 03:00 to 2027-01-05 03:00'
+    );
+  });
+
+  it('still tells of missed runs if it was the later time that was wrong', async () => {
+    const job = timer();
+    clock = at('2027-06-01T12:00');
+    job.start();
+    clock = at('2027-01-01T12:00');
+    await job.tick();
+    said = [];
+    clock = at('2027-01-03T12:00');
+    await job.tick();
+    expect(alerts().join()).toContain('2 runs did not happen');
   });
 
   it('counts from now if the schedule is changed', () => {
@@ -356,24 +460,25 @@ describe('the timer', () => {
   });
 
   describe('looked at from outside', () => {
-    const running = () => {
-      writeFileSync(file(), JSON.stringify({ ...record(), pid: process.ppid }));
-      timerFiles.utimesSync(file(), clock / 1000, clock / 1000);
-    };
+    const running = () => writtenBy('other');
     it('is well while it runs', () => {
       timer().start();
       running();
       expect(timer().check()).toEqual([]);
     });
     it('is not if it was never started, is off, has missed a run, or has another schedule', () => {
-      expect(timer().check().join()).toContain('never started');
+      expect((timer().check() as string[]).join()).toContain('never started');
       timer().start();
       running();
-      expect(timer('0 4 * * *').check().join()).toContain('was started with "0 3 * * *"');
+      expect((timer('0 4 * * *').check() as string[]).join()).toContain(
+        'was started with "0 3 * * *"'
+      );
       clock += 4 * MINUTE;
       expect(timer().check()).toEqual(['the timer is not running']);
       clock = at('2027-01-01T03:06');
-      expect(timer().check().join()).toContain('the run of 2027-01-01 03:00 did not happen');
+      expect((timer().check() as string[]).join()).toContain(
+        'the run of 2027-01-01 03:00 did not happen'
+      );
     });
     it('is not after a run that failed', async () => {
       work = () => Promise.reject(new Error('no'));
@@ -399,7 +504,7 @@ describe('a made module', () => {
     const { status, stdout, stderr } = spawnSync(process.execPath, args, {
       cwd: dir,
       encoding: 'utf8',
-      timeout: 20_000,
+      timeout: 40_000,
     });
     return { status, stdout, stderr };
   };
@@ -450,8 +555,29 @@ describe('a made module', () => {
         status: 1,
         stderr: expect.stringContaining('the timer is not running'),
       });
-    }
+    },
+    180_000
   );
+
+  it('starts after a restart though another program has the number it had', async () => {
+    const file = make(pipeline('schedule: "0 3 * * *"'));
+    const first = spawn(process.execPath, [file], { cwd: dir });
+    await new Promise<void>((resolve) =>
+      first.stdout.on('data', (data) => String(data).includes('first start') && resolve())
+    );
+    await new Promise((resolve) => first.on('exit', resolve) && first.kill());
+    // This test itself is a live process, and no timer.
+    const record = JSON.parse(readFileSync(`${file}.timer.json`, 'utf8'));
+    writeFileSync(`${file}.timer.json`, JSON.stringify({ ...record, pid: process.pid }));
+    const second = spawn(process.execPath, [file], { cwd: dir });
+    let out = '';
+    await new Promise<void>((resolve, reject) => {
+      second.stdout.on('data', (data) => (out += data).includes(', next ') && resolve());
+      second.on('exit', () => reject(new Error(`it stopped: ${out}`)));
+    });
+    second.removeAllListeners('exit');
+    await new Promise((resolve) => second.on('exit', resolve) && second.kill());
+  }, 240_000);
 
   it('fails with --once if the run fails', () => {
     const file = make(pipeline('schedule: "0 3 * * *"', 'not-there.json'));
