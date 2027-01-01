@@ -33,7 +33,7 @@ const DESK = `composition "Desk" {
   object "btc_tape" {
     @house_tape { asset: "BTC" reader_url: { ref: "user.harbor_reader" } pool: "${POOL}" }
   }
-  object "price" { @tape_price { tape: "btc_tape" field: "pool_median" } }
+  object "price" { @tape_price { tape: "btc_tape" field: "reader_value" } }
   object "sim" { @tape_performance { tape: "btc_tape" } }
   object "l" { @link { href: "/about" content: "about" } }
 }`;
