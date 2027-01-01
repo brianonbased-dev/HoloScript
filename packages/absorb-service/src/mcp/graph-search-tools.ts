@@ -400,6 +400,7 @@ async function handleSemanticSearch(args: Record<string, unknown>): Promise<unkn
         weak,
         byPlaces.unknown,
         byPlaces.doubtful,
+        byPlaces.certain,
         index === own.index ? project : undefined,
         index === own.index ? (own.engine?.graph?.unreadDocuments?.() ?? []) : []
       )),
@@ -425,6 +426,8 @@ async function sayWhatIsMissing(
   unknown: string | undefined,
   /** Whether what is shown may be about something else; unknown for code. */
   doubtful: boolean | undefined,
+  /** What a language model says of it, when one is set up. */
+  certain: boolean | undefined,
   project: ProjectWords | undefined,
   unread: string[]
 ): Promise<{ verdict?: 'not here' | 'not found'; hint?: string }> {
@@ -439,7 +442,7 @@ async function sayWhatIsMissing(
       return { hint: `${nowhere('uses the name', names)} Check that these are about it.` };
     if (words.length > 0) {
       // One everyday word may well be missing; two say that it is about something else.
-      const isLikelyIt = doubtful === false && words.length === 1;
+      const isLikelyIt = certain ?? (doubtful === false && words.length === 1);
       const doubt = isLikelyIt ? '' : ' What is shown may not answer that.';
       return { hint: `${nowhere('holds the word', words)}${doubt}` };
     }
@@ -481,6 +484,8 @@ async function searchByPlaces(
   functions?: FittingFunction[];
   /** Shown, but it holds little of the question. */
   doubtful?: boolean;
+  /** Whether a language model finds it so close that missing words do not matter. */
+  certain?: boolean;
 }> {
   const folder = languageModelFolder();
   // One or two words are a name to look up, not a question.
@@ -516,11 +521,15 @@ async function searchByPlaces(
           sections.map(({ file, lines }) => ({ file, text: lines.join('\n') }))
         ).catch((err: unknown) => void (problem = unused(err)))
     : undefined;
-  const onDoubt = (): void => void (doubtful = true);
+  let certain: boolean | undefined;
+  const onDoubt = (isDoubtful: boolean, isCertain?: boolean): void => {
+    doubtful = isDoubtful;
+    certain = isCertain;
+  };
   const more = [includeWeak, project, count, whole, fitting, onDoubt, close] as const;
   let places = await placesByHouse(rootDir, files, query, topK, ...more);
-  // A model finds something close to every question, so whether it is here at all stays with
-  // the house, unless there is too little text to tell "not here" from "in other words".
+  // In code a model finds something close to every question, so whether it is here at all stays
+  // with the house, unless there is too little text to tell "not here" from "in other words".
   const here = places.length > 0 || includeWeak;
   // In a text the model has had its say already.
   if (folder && !isText && (here || (await tooLittleToJudge(rootDir, files)))) {
@@ -544,7 +553,7 @@ async function searchByPlaces(
       score: Math.round(value * 10_000) / 10_000,
     });
   }
-  return { results: [...shown.values()], problem, functions, doubtful };
+  return { results: [...shown.values()], problem, functions, doubtful, certain };
 }
 
 /** How many files, found by words, are read for places. */

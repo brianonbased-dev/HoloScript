@@ -28,6 +28,7 @@ import {
   pathEnd,
 } from './is-it-here';
 import type { CodeFunction } from './functions';
+import type { Closeness } from './meaning';
 import {
   cutBlocks,
   definedName,
@@ -73,6 +74,8 @@ const LEAST_CHARS = 150;
 const MEANING_SECTIONS = 30;
 const MEANING_SHARE = 0.3;
 const LEAST_VALUE = 0.001;
+/** What the shared words count beside the closeness of the best section, to say whether it is here. */
+const WORDS_BESIDE_MEANING = 0.1;
 /** Every one of the best files is named with at least this much of a line, before one shows it all. */
 const NAMED_FILES = 4;
 const NAMED_CHARS = 40;
@@ -139,10 +142,10 @@ export async function placesByHouse(
     of(file: string, lines: readonly string[]): CodeFunction[];
     onFound(found: FittingFunction[]): void;
   },
-  /** Told when a text is shown that holds little of the question. */
-  onDoubt?: () => void,
+  /** Told when a text is shown that holds little of the question, or what a model thinks of it. */
+  onDoubt?: (isDoubtful: boolean, isCertain?: boolean) => void,
   /** How close each section of a text is in meaning, when a language model is set up. */
-  closeness?: (query: string, sections: Unit[]) => Promise<number[] | undefined>
+  closeness?: (query: string, sections: Unit[]) => Promise<Closeness | undefined>
 ): Promise<Place[]> {
   const texts = areTexts(files);
   const language = texts ? languageOf(query) : undefined;
@@ -203,7 +206,15 @@ export async function placesByHouse(
       });
     })
     .filter(({ value }) => value > 0);
-  const passages = texts && closeness ? await byMeaning(query, byWords, closeness) : byWords;
+  const short = best(byWords, MEANING_SECTIONS);
+  const close =
+    texts && closeness && short.length > 0
+      ? await closeness(
+          query,
+          short.map(({ one }) => one)
+        )
+      : undefined;
+  const passages = close ? byMeaning(short, close.values) : byWords;
   const bestInFile = new Map<string, Ranked>();
   for (const ranked of passages)
     if (ranked.value > (bestInFile.get(ranked.one.file)?.value ?? 0))
@@ -261,14 +272,24 @@ export async function placesByHouse(
   if (includeWeak) return show();
   // The project's own count knows only English endings.
   const all = language || !project ? wordsOf(files, blocks) : project;
-  // Whether it is here stays with the words: a model finds something close to every question.
-  const [top] = best(byWords, 1);
+  const [top] = short;
   const inTop = top ? weigh(known.filter((word) => top.one.words.has(word))) : 0;
-  const isSure = !texts || (inTop - (total - weigh(known))) / total >= SURE_TEXT;
+  const shared = (inTop - (total - weigh(known))) / total;
+  if (close?.bars) {
+    // The words alone take "in other words" for "not here".
+    const here = Math.max(...close.values) + WORDS_BESIDE_MEANING * shared;
+    if (here >= close.bars.here) {
+      onDoubt?.(here < close.bars.sure, here >= close.bars.certain);
+      return show();
+    }
+    onHeld?.(show());
+    return [];
+  }
+  const isSure = !texts || shared >= SURE_TEXT;
   if (texts && isSure) return show();
   if (definesAsked(names, asked, blocks, inBlocks)) return show();
   if (isKnown && isItHere(query, blocks, files, places[0]?.file, all, subject)) {
-    if (!isSure) onDoubt?.();
+    if (!isSure) onDoubt?.(true);
     return show();
   }
   onHeld?.(show());
@@ -759,17 +780,7 @@ function counter(files: Map<string, number>[]): (word: string) => number {
 }
 
 /** The sections that fit best by words, in the order that words and meaning give together. */
-async function byMeaning(
-  query: string,
-  byWords: Ranked[],
-  closeness: (query: string, sections: Unit[]) => Promise<number[] | undefined>
-): Promise<Ranked[]> {
-  const short = best(byWords, MEANING_SECTIONS);
-  const close = await closeness(
-    query,
-    short.map(({ one }) => one)
-  );
-  if (!close) return byWords;
+function byMeaning(short: Ranked[], close: number[]): Ranked[] {
   const mean = close.reduce((sum, value) => sum + value, 0) / close.length;
   const spread = Math.sqrt(close.reduce((sum, v) => sum + (v - mean) ** 2, 0) / close.length);
   return short.map(({ one, value }, i) => ({

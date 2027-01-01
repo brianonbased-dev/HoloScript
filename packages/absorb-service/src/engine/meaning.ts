@@ -7,8 +7,8 @@
  * the model only orders those, so absorbing a project costs nothing extra. Lines that
  * give a setting its value or raise an error are compared one by one: in a block they drown.
  *
- * In a folder of documents the house search stays in charge: it cuts the sections, says whether
- * the answer is here at all, and asks this model only how close its best sections are.
+ * In a folder of documents the house search stays in charge: it cuts the sections and asks this
+ * model how close its best ones are, to order them and to tell "not here" from "in other words".
  */
 import * as fs from 'fs';
 import * as path from 'path';
@@ -96,12 +96,28 @@ function modelIn(folder: string): Promise<Embed> {
   });
 }
 
+/** What a model says about sections: how close each one is, and how close is close. */
+export interface Closeness {
+  values: number[];
+  /**
+   * Below `here` the question is not answered, from `sure` on it is, and from `certain` on even
+   * when the folder lacks words of it. Each model has its own scale.
+   */
+  bars?: { here: number; sure: number; certain: number };
+}
+
+/**
+ * Measured with multilingual-e5-small on 225 questions about nine folders of documents, with a
+ * tenth of the word signs added (see house-search). Other models only help to order sections.
+ */
+const E5_BARS = { here: 0.82, sure: 0.88, certain: 0.9 };
+
 /** How close each section is in meaning to the question. Throws when the model cannot be used. */
 export async function closeness(
   folder: string,
   query: string,
   sections: { file: string; text: string }[]
-): Promise<number[]> {
+): Promise<Closeness> {
   const embed = await modelIn(folder);
   // These models were taught with a word in front that tells a question from a text.
   const isE5 = /(?:^|[-_/\\])e5(?:$|[-_/\\])/i.test(path.resolve(folder));
@@ -110,7 +126,8 @@ export async function closeness(
     return `${isE5 ? 'passage: ' : ''}${name}\n${text}`;
   });
   const [asked] = await embed([`${isE5 ? 'query: ' : ''}${query}`]);
-  return (await remembered(folder, embed, texts)).map((one) => dot(asked, one));
+  const values = (await remembered(folder, embed, texts)).map((one) => dot(asked, one));
+  return { values, ...(isE5 && { bars: E5_BARS }) };
 }
 
 /** Whether a place already shows this line. */
