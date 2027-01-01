@@ -122,7 +122,7 @@ Joseph, 2026-12-31: "this same degradation work should be universally to all liv
 | **Rots and dries out** | fruit, vegetables, bread, cheese, meat | Built. The rules name no fruit. Four have numbers: apple, strawberry, orange and [bread](#bread) |
 | **Goes on by touch** | all that the same mould can live on | Built, for the moulds of those four |
 | **Moulds on its side in damp air** | wood, paper, cloth, leather, leaves | Built for wood and paper: dark specks, and it stays as strong |
-| **Rots through when it is wet** | wood, leaves | Waits for a way to say that a thing is wet |
+| **Rots through when it is wet** | wood | Built for wood: see [wet](./wet.md), step 2. Leaves are not |
 | **Rusts or tarnishes** | steel, copper; gold does not | Waits for a number. Chrome has to part from steel |
 | **Fades, cracks, wears** | plastic, rubber, paint, stone, clay, glass | Nothing found yet. Slow: years to thousands of them |
 
@@ -188,7 +188,7 @@ Two things happen to damp wood, and they are not the same. **Mould** is on its s
 2. **It spreads by touch.** An apple that lies against a rotten one starts there. What touches what is already known, from heat. Built on 2026-12-31, for all fruit: see [fruit beside fruit](./fruit.md#fruit-beside-fruit).
 3. **Browning** of a cut face, in hours. No measured speed was found yet.
 4. **Rust**, when it has its number.
-5. **Wood and leaves that rot through**, when a scene can say that something is wet.
+5. **Wood that rots through**: built, in [wet](./wet.md). Leaves are not.
 
 Only the first is built, in a file of its own (`rot.ts` of r3f-renderer).
 
