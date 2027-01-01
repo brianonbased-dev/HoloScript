@@ -1005,6 +1005,39 @@ fn uncertain_aggregate_honesty_gate_preserves_carrier_and_abstains_before_effect
 }
 
 #[test]
+fn unknown_float_fields_compile_and_take_the_fallback_branch() {
+    for (float, carrier_size) in [("f64", 16), ("f32", 12)] {
+        let source = format!(
+            r#"struct A {{ x: {float}, @unknown news: {float} }}
+function main(): i32 {{
+  slot a: A = A(1.0, unknown("missing_precondition"))
+  let missing: {float} = load(a.news) ?? 2.5
+  if (isKnown(a.news)) {{ return 1 }}
+  if (unknownReason(a.news) != 4) {{ return 2 }}
+  if (missing != 2.5) {{ return 3 }}
+  if (load(a.x) != 1.0) {{ return 4 }}
+  slot b: A = A(1.0, known(7.5))
+  let present: {float} = load(b.news) ?? 2.5
+  if (!isKnown(b.news)) {{ return 6 }}
+  if (present != 7.5) {{ return 7 }}
+  return 5
+}}"#
+        );
+        let layouts = inspect_native_layouts(&source).expect("float carrier layout");
+        assert_eq!(layouts[0].fields[1].size, carrier_size, "{float}");
+
+        let executable = scratch_executable(&format!("native-unknown-{float}-field"));
+        let artifact = compile_executable(&source, &executable, &NativeCompileOptions::host())
+            .unwrap_or_else(|error| panic!("{float}: {error}"));
+        let status = Command::new(&artifact.executable)
+            .status()
+            .expect("unknown float field executable should run");
+        assert_eq!(status.code(), Some(5), "{float}");
+        fs::remove_file(&artifact.executable).expect("remove unknown float field executable");
+    }
+}
+
+#[test]
 fn uncertain_aggregate_operations_fail_closed_without_explicit_honesty_handling() {
     let options = NativeCompileOptions::host();
     for (label, source, expected) in [

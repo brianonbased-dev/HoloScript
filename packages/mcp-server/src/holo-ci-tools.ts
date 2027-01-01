@@ -240,12 +240,12 @@ const HOLOSCRIPT_GATES: Record<string, GateSpec> = {
   },
   // The published native .hs programs are a conformance claim. validate_detailed
   // (Rust checker) must accept every file under examples/native and
-  // distributions/systems/conformance. One @unknown file stays allow-listed
-  // until the fallback form is decided. Full profile: the step builds the
-  // checker from source, so a stale pkg-node artifact cannot hide a rejection.
+  // distributions/systems/conformance, with no exceptions. Full profile: the
+  // step builds the checker from source, so a stale pkg-node artifact cannot
+  // hide a rejection.
   'hs-conformance': {
     description:
-      'Native .hs conformance: validate_detailed accepts every .hs file in examples/native and distributions/systems/conformance, except the allow-listed @unknown honesty-gate file',
+      'Native .hs conformance: validate_detailed accepts every .hs file in examples/native and distributions/systems/conformance',
     step: [
       'if ! command -v cargo >/dev/null 2>&1; then curl --proto \'=https\' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable --profile minimal; . "$HOME/.cargo/env"; fi',
       'pnpm check:hs-conformance',
