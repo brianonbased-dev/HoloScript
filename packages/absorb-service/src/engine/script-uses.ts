@@ -453,9 +453,14 @@ async function readAll(
   return text;
 }
 
+interface Package {
+  folder: string;
+  json: Record<string, unknown>;
+}
+
 interface Settings {
-  /** Packages of the project itself, by name. */
-  packages: Map<string, { folder: string; json: Record<string, unknown> }>;
+  /** Packages of the project itself. */
+  packages: Package[];
   /** Short names for folders (`@/*`), by the folder they hold in. */
   aliases: Map<string, [pattern: string, targets: string[]][]>;
 }
@@ -476,17 +481,17 @@ async function readSettings(
     }
   const wanted = [...folders].flatMap(([at, real]) =>
     ['package.json', 'tsconfig.json', 'jsconfig.json'].map((name): [string, string] => [
-      `${at}/${name}`,
+      path.posix.join(at, name),
       path.posix.join(real, name),
     ])
   );
-  const settings: Settings = { packages: new Map(), aliases: new Map() };
+  const settings: Settings = { packages: [], aliases: new Map() };
   for (const [name, text] of await readAll(wanted, readLines)) {
     if (!text) continue;
     const json = ts.parseConfigFileTextToJson(name, text).config as Record<string, unknown>;
     const folder = path.posix.dirname(name);
     if (name.endsWith('/package.json')) {
-      if (typeof json?.name === 'string') settings.packages.set(json.name, { folder, json });
+      if (json) settings.packages.push({ folder, json });
       continue;
     }
     const { paths, baseUrl = '.' } = (json?.compilerOptions ?? {}) as {
@@ -503,6 +508,8 @@ async function readSettings(
   }
   return settings;
 }
+
+const BUILT = /^(?:\.\/)?(?:dist|build|lib|out)\//;
 
 function moduleFinder(
   files: ReadonlySet<string>,
@@ -531,11 +538,20 @@ function moduleFinder(
       : entry && typeof entry === 'object'
         ? Object.values(entry).flatMap(leaves)
         : [];
+  const byFolder = new Map(packages.map((one) => [one.folder, one]));
+  // An example may carry the name of the package itself: the one nearest to the top counts.
+  const byName = new Map(
+    [...packages]
+      .sort((a, b) => b.folder.length - a.folder.length)
+      .map((one) => [one.json.name, one])
+  );
   const inPackage = (module: string): string | undefined => {
     const [, name = '', rest = ''] = /^(@[^/]+\/[^/]+|[^/]+)(?:\/(.+))?$/.exec(module) ?? [];
-    const found = packages.get(name);
-    if (!found) return undefined;
-    const { folder, json } = found;
+    const found = byName.get(name);
+    return found && inFolder(found, rest);
+  };
+  /** What a package gives under a name, or as a whole. */
+  const inFolder = ({ folder, json }: Package, rest: string): string | undefined => {
     const { exports } = json as { exports?: unknown };
     const wanted = rest ? `./${rest}` : '.';
     const listed: string[] = [];
@@ -546,18 +562,29 @@ function moduleFinder(
       }
     } else if (!rest) listed.push(...leaves(exports));
     if (!rest) listed.push(...leaves([json.source, json.module, json.main, json.types]));
-    // What is built is not in the project; what it is built from is.
-    const sources = listed.flatMap((one) => [
-      one,
-      one.replace(/^(?:\.\/)?(?:dist|build|lib|out)\//, 'src/'),
-    ]);
+    const sources = listed.flatMap((one) => [one, one.replace(BUILT, 'src/')]);
     const usual = ['src/', '', 'lib/'].map((start) => start + (rest || 'index'));
     const all = [...sources, ...usual].map((one) => fileAt(path.posix.join(folder, one)));
     return all.find((one) => one && !TYPES_ONLY.test(one)) ?? all.find(Boolean);
   };
+  /** What is built is not in the project; what it is built from is. */
+  const builtFrom = (place: string): string | undefined => {
+    for (let at = path.posix.dirname(place); ; at = path.posix.dirname(at)) {
+      if (byFolder.has(at)) {
+        const inside = path.posix.relative(at, place);
+        return BUILT.test(inside)
+          ? fileAt(path.posix.join(at, inside.replace(BUILT, 'src/')))
+          : undefined;
+      }
+      if (at === path.posix.dirname(at)) return undefined;
+    }
+  };
   return (from, module) => {
-    if (/^\.{0,2}\/|^\.\.?$/.test(module))
-      return fileAt(path.posix.join(path.posix.dirname(from), module));
+    if (/^\.{0,2}\/|^\.\.?$/.test(module)) {
+      const place = path.posix.join(path.posix.dirname(from), module);
+      const whole = byFolder.get(place.replace(/(?<=.)\/$/, ''));
+      return fileAt(place) ?? (whole ? inFolder(whole, '') : builtFrom(place));
+    }
     for (let at = path.posix.dirname(from); ; at = path.posix.dirname(at)) {
       for (const [pattern, targets] of aliases.get(at) ?? []) {
         const star = fits(pattern, module);

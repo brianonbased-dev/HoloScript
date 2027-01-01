@@ -160,6 +160,27 @@ it('finds files by package name, by built path and by short folder name', async 
   expect(await usersOf(files, 'one')).toEqual(['packages/app/src/c.ts']);
 });
 
+it('opens a folder where its package.json says and what is built from its source, also when two packages have one name', async () => {
+  const files = {
+    'package.json': '{ "name": "web", "main": "lib/application.js" }',
+    'examples/package.json': '{ "name": "web" }',
+    'examples/index.js': "import { start } from '../src/application'",
+    'src/application.ts': 'export function start() {}',
+    'tests/unit/app/start.test.js':
+      "const { start } = require('../../..')\nit('', () => { start() })",
+  };
+  Object.assign(files, {
+    'tests/named.test.js': "import { start } from 'web'\nit('', () => { start() })",
+    'tests/built.test.js':
+      "const { start } = require('../lib/application')\nit('', () => { start() })",
+  });
+  expect(await usersOf(files, 'start')).toEqual([
+    'tests/built.test.js',
+    'tests/named.test.js',
+    'tests/unit/app/start.test.js',
+  ]);
+});
+
 it('does not read a project that is too large, and gives the count', async () => {
   const names = Array.from({ length: 2_001 }, (_, i) => `src/${i}.ts`);
   const read = async (): Promise<string[]> => {
