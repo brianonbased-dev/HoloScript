@@ -40,6 +40,7 @@ import { DEW, lidOver, type Lid } from './lid';
 import { gasNear, passRot, type Fruit } from './neighbours';
 import { beginsAt, bruise, foldedAt, MOST_EATEN, nameOf, ownOf, rotOn, showsRot, soundOf, waitsCut, type Rots, type Rotting } from './rot';
 import { FLAME, highOf, Puffs, STEAM } from './steam';
+import { Beetles } from './beetles';
 import { Threads } from './threads';
 import { airAt, blownOn, windsIn, type Wind } from './wind';
 import { OBB } from 'three/examples/jsm/math/OBB.js';
@@ -150,7 +151,7 @@ const between = (value: unknown, least: number, most: number, otherwise: number)
   typeof value === 'number' && Number.isFinite(value) ? Math.min(Math.max(value, least), most) : otherwise;
 
 export function airOf(props: Record<string, unknown> = {}): Air {
-  return { temperature: between(props.temperature, COLDEST, 5000, ROOM), clock: between(props.clock, 0, 100_000, 1), humidity: between(props.humidity, 0, 100, ORDINARY), ...(Number.isFinite(props.humidity) && { asked: true }) };
+  return { temperature: between(props.temperature, COLDEST, 5000, ROOM), clock: between(props.clock, 0, 1_000_000, 1), humidity: between(props.humidity, 0, 100, ORDINARY), ...(Number.isFinite(props.humidity) && { asked: true }) };
 }
 
 /** How far the skin of a ball that big is from its middle. */
@@ -374,6 +375,7 @@ export class Heat {
   /** What has melted. Goes beside the scene, which is never added to. */
   readonly group = new Group();
   private threads = new Threads();
+  private beetles = new Beetles();
   private things = new Map<Mesh, Warm>();
   private spare = 0;
   private winds: Wind[] = [];
@@ -388,6 +390,7 @@ export class Heat {
     for (const mesh of this.things.keys()) this.goAlong(mesh);
     this.steam.rise(seconds);
     this.flames.rise(seconds);
+    this.beetles.walk(seconds);
     this.spare += seconds;
     if (this.spare < EVERY && this.things.size) return;
     const time = this.spare * air.clock;
@@ -432,6 +435,7 @@ export class Heat {
       lidded.forEach((one, k) => this.dew(one, (before[k] - one.water.left) * one.water.melting - one.water.dried, time / steps));
     }
     this.threads.grow(all, touch, time, (air.humidity ?? 0) / 100, this.group);
+    this.beetles.grow(all, time, air.humidity ?? 0, this.group);
     for (const one of all) {
       this.melt(one, root, all);
       this.dryUp(one);
@@ -562,6 +566,11 @@ export class Heat {
     return this.things.get(mesh as Mesh)?.rot?.eaten;
   }
 
+  /** How many beetles have come out of it. */
+  cameOut(mesh: Object3D): number | undefined {
+    return this.beetles.cameOut(mesh as Mesh);
+  }
+
   /** How far the threads of a fungus have got on it, in metres. */
   threadsOn(mesh: Object3D): number | undefined {
     return this.threads.far(mesh as Mesh);
@@ -596,6 +605,7 @@ export class Heat {
     this.steam.over([], this.group);
     this.flames.over([], this.group);
     this.threads.stop();
+    this.beetles.stop();
   }
 
   /** What leaves one comes to the other, however long the step is, and they never pass each other. */
