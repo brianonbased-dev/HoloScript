@@ -90,7 +90,8 @@ it('the dust lies on the floor or on top, and under nothing in the air', () => {
   const count = on(4000)!;
   const dust = drawn()[1];
   const highs = Array.from({ length: count }, (_, i) => place(dust, i).y);
-  for (const high of highs) expect(Math.min(Math.abs(high), Math.abs(high - 0.1))).toBeLessThan(1e-3);
+  // Near a corner the top has crumbled, by less than a centimetre, and it lies as low.
+  for (const high of highs) expect(Math.abs(high) < 1e-3 || (high > 0.09 && high < 0.101)).toBe(true);
   expect(highs.some((high) => high < 0.01) && highs.some((high) => high > 0.09)).toBe(true);
   expect(big(dust, 0)).toBeGreaterThan(0.5);
   // Without a floor it is gone from sight.
@@ -99,7 +100,7 @@ it('the dust lies on the floor or on top, and under nothing in the air', () => {
   const many = loose.on(4000)!;
   // Nor does any come out from below, where it would fall.
   for (let i = 0; i < many; i++) expect(loose.place(loose.drawn()[0], i).y).toBeGreaterThan(0);
-  const sides = Array.from({ length: many }, (_, i) => i).filter((i) => loose.place(loose.drawn()[0], i).y < 0.099);
+  const sides = Array.from({ length: many }, (_, i) => i).filter((i) => loose.place(loose.drawn()[0], i).y < 0.089);
   expect(sides.length).toBeGreaterThan(0);
   for (const i of sides) expect(loose.big(loose.drawn()[1], i)).toBe(0);
 });

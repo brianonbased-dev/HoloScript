@@ -11,9 +11,11 @@
  * No two are alike. What each has of its own is drawn from its name and never from chance, so a bowl is the
  * same whenever it is opened, and one more apple changes no other.
  */
-import { Vector3, Vector4, type IUniform, type Mesh, type MeshPhysicalMaterial, type Object3D } from 'three';
+import { BufferGeometry, Vector3, Vector4, type IUniform, type Mesh, type MeshPhysicalMaterial, type Object3D } from 'three';
 import { fullAt, heldAt, WALLS } from './damp';
 import { FLESH } from './seeds';
+import { heartOf } from './skins';
+import { WORN, wornOf } from './worn';
 
 /**
  * As the compiler sends it, from its table of materials (core's material-registry.ts). A pair is a middle one,
@@ -296,6 +298,9 @@ interface Told {
   rotEaten: IUniform<number>;
   /** From where, and how far round that. */
   rotReach: IUniform<Vector4>;
+  /** The middle of the tree it was sawn from, how far that is, and which way it is long. */
+  rotHeart: IUniform<Vector4>;
+  wornBy: IUniform<number>;
   /** How brown its open side is, less than 0 when none shows. Then each bruise: where, how wide, and how brown. */
   rotBrown: IUniform<number>;
   rotHurt: IUniform<Vector4[]>;
@@ -308,21 +313,24 @@ interface Look {
 
 const NUMBERS = /* glsl */ `
 uniform vec3 rotFrom; uniform vec3 rotWide; uniform vec3 rotDown; uniform vec3 rotAbout;
-uniform float rotAcross; uniform float rotSpot; uniform float rotSoft; uniform float rotDry; uniform float rotFolds; uniform float rotMould; uniform float rotPattern; uniform float rotEaten; uniform vec4 rotReach;
+uniform float rotAcross; uniform float rotSpot; uniform float rotSoft; uniform float rotDry; uniform float rotFolds; uniform float rotMould; uniform float rotPattern; uniform float rotEaten; uniform vec4 rotReach; uniform vec4 rotHeart;
 uniform float rotBrown; uniform vec4 rotHurt[4]; uniform vec4 rotHurts;
-varying vec3 vRotAt; varying float vFlesh;
+varying vec3 vRotAt; varying float vFlesh; varying float vRotWorn;
 `;
 /** Soft, it sags onto what it stands on and gets wider there. Over the oldest of the rot it sinks in. */
 const SAGS = /* glsl */ `
 #include <begin_vertex>
 {
-  vRotAt = position * rotWide;
+  vRotAt = (position + broke) * rotWide;
   vFlesh = flesh;
   float high = 0.5 * rotAcross - dot(vRotAt, rotDown);
   vec3 to = vRotAt + rotDown * high * 0.22 * rotSoft;
   to += (vRotAt - rotDown * dot(vRotAt, rotDown)) * 0.1 * rotSoft * (1.0 - min(1.0, high / rotAcross));
   to *= 1.0 - 0.07 * rotSoft * smoothstep(0.0, 0.5 * rotAcross, rotSpot - distance(vRotAt, rotFrom)) * (1.0 - smoothstep(0.0, 0.35 * rotAcross, distance(vRotAt, rotFrom)));
-  transformed = to / rotWide;
+  // Where the fungus has not come nothing has crumbled.
+  vRotWorn = wornBy * smoothstep(0.0, 0.05, rotReach.w - distance(vRotAt, rotReach.xyz));
+  transformed = to / rotWide - broke + worn * vRotWorn;
+  vRotWorn *= length(worn * rotWide);
 }
 `;
 const HEAD = /* glsl */ `
@@ -367,23 +375,38 @@ float rotOff() {
   }
   return rotNear += (rotNoise(vRotAt / rotAcross * 6.0) - 0.5) * 0.14 * rotAcross * min(1.0, rotSpot / (0.1 * rotAcross));
 }
-// Eaten wood shrinks, and cracks along and across into blocks. 1 in the middle of a crack.
+// Eaten wood shrinks, and cracks: along the rings of its tree, across them, and across the grain. No two pieces are as big,
+// and no crack is straight. 1 in the middle of one.
 float rotCrack = -1.0;
 float rotCracks() {
   if (rotCrack >= 0.0) return rotCrack;
+  vec3 face = normalize(cross(dFdx(vRotAt), dFdy(vRotAt)));
   float here = rotGone();
   if (here <= 0.12) return rotCrack = 0.0;
-  vec3 p = vRotAt / clamp(0.16 * rotAcross, 0.006, 0.03) + rotPattern, cell = floor(p);
-  float one = 9.0, two = 9.0;
-  for (int i = 0; i < 27; i++) {
-    // Its own block first. One whose middle cannot be near enough is passed over.
-    vec3 at = cell + vec3(float((i + 1) % 3), float((i / 3 + 1) % 3), float((i / 9 + 1) % 3)) - 1.0, least = abs(p - at - 0.5) - 0.25;
-    if (max(least.x, max(least.y, least.z)) >= two) continue;
-    vec3 off = abs(p - at - 0.5 - 0.5 * (vec3(rotDice(at), rotDice(at + 31.0), rotDice(at + 57.0)) - 0.5));
-    float far = pow(dot(off * off, off * off), 0.25); // as the corners of a block go, more than of a ball
-    if (far < one) { two = one; one = far; } else two = min(two, far);
-  }
-  return rotCrack = smoothstep(0.12, 0.45, here) * (1.0 - smoothstep(0.02, 0.05 + 0.13 * here, two - one));
+  // How far out in the tree, how far round it, and how far along.
+  vec3 p = rotHeart.w < 0.5 ? vRotAt.yzx : rotHeart.w < 1.5 ? vRotAt.xzy : vRotAt;
+  face = rotHeart.w < 0.5 ? face.yzx : rotHeart.w < 1.5 ? face.xzy : face;
+  vec2 to = p.xy - rotHeart.xy;
+  float size = clamp(0.16 * rotAcross, 0.006, 0.03);
+  vec2 away = to / max(length(to), 1e-4);
+  p = vec3(length(to), atan(to.y, to.x) * rotHeart.z, p.z) / size;
+  p += 1.1 * (vec3(rotNoise(p * 0.8), rotNoise(p * 0.8 + 17.0), rotNoise(p * 0.8 + 31.0)) - 0.5);
+  float rough = rotNoise(p * 4.5) - 0.5, fine = rotNoise(p * 15.0) - 0.5;
+  p += 0.22 * vec3(rough, -rough, rough) + 0.07 * vec3(fine, fine, -fine);
+  // As bricks lie, each row beside the last begins elsewhere.
+  float row = floor(p.y);
+  p.x = p.x * 0.8 + 3.0 * rotDice(vec3(row, 3.0, 1.0));
+  float ring = floor(p.x);
+  p.z = p.z / (0.8 + 0.9 * rotDice(vec3(row, ring, 5.0))) + 7.0 * rotDice(vec3(row, ring, 9.0));
+  vec3 off = abs(fract(p + 0.5) - 0.5), edge = floor(p + 0.5);
+  // Some open early and wide, others late or hardly.
+  vec3 late = vec3(rotDice(vec3(edge.x, row, 21.0)), 0.7 * rotDice(vec3(edge.y, 4.0, 33.0)), 0.6 * rotDice(vec3(edge.z, ring, row + 47.0)));
+  vec3 wide = (0.03 + 0.13 * here) * (1.25 - late) * (1.0 + 1.2 * rough);
+  // One that lies nearly along this side would be a wide black patch on it.
+  vec3 steep = vec3(dot(face.xy, away), dot(face.xy, vec2(-away.y, away.x)), face.z);
+  wide *= sqrt(max(1.0 - steep * steep, 0.0)) + 0.02;
+  vec3 open = smoothstep(0.12 + 0.4 * late, 0.4 + 0.6 * late, vec3(here)) * (1.0 - smoothstep(0.25 * wide, wide, off));
+  return rotCrack = max(open.x, max(open.y, open.z));
 }
 float rotOpen() { return rotBrown < 0.0 ? 0.0 : step(0.5, vFlesh); }
 float rotBad() { return rotSpot > 0.0 ? smoothstep(-0.01 * rotAcross, 0.012 * rotAcross, rotSpot - rotOff()) : 0.0; }
@@ -454,7 +477,10 @@ const BUMPS = /* glsl */ `
 #include <normal_fragment_maps>
 {
   float high = rotMould > 5.5 ? 0.0002 * rotFur() - 0.0015 * rotCracks() : rotAcross * (0.055 * rotFolds * rotFold() + 0.02 * rotFur() * (0.6 + 0.4 * rotSpeck()) - 0.012 * rotBad());
-  vec3 dx = dFdx(vViewPosition), dy = dFdy(vViewPosition), r1 = cross(dy, normal), r2 = cross(normal, dx);
+  vec3 dx = dFdx(vViewPosition), dy = dFdy(vViewPosition);
+  // What has crumbled is as it lies now.
+  if (vRotWorn > 0.0) normal = normalize(mix(normal, normalize(cross(dx, dy)), smoothstep(0.0, 0.0006, vRotWorn)));
+  vec3 r1 = cross(dy, normal), r2 = cross(normal, dx);
   float det = dot(dx, r1);
   normal = normalize(abs(det) * normal + sign(det) * (dFdx(high) * r1 + dFdy(high) * r2));
 }
@@ -468,19 +494,19 @@ const SHINE = /* glsl */ `
 `;
 
 /** Its surface shows how it goes, from now on by the numbers that come back. All with the same skin are drawn by the same program. */
-export function showsRot(surface: MeshPhysicalMaterial, { from, wide, mould, pattern }: Pick<Own, 'mould' | 'pattern'> & { from: Vector3; wide: Vector3 }, across: number, about = new Vector3().setScalar(across / 2)): Look {
+export function showsRot(surface: MeshPhysicalMaterial, { from, wide, mould, pattern }: Pick<Own, 'mould' | 'pattern'> & { from: Vector3; wide: Vector3 }, across: number, about = new Vector3().setScalar(across / 2), { geometry, userData }: Pick<Mesh, 'geometry' | 'userData'> = { geometry: new BufferGeometry(), userData: {} }): Look {
   const { onBeforeCompile, customProgramCacheKey } = surface;
   const none = () => ({ value: 0 });
   const told: Told = {
     rotFrom: { value: from.clone().multiply(wide) }, rotWide: { value: wide.clone() }, rotDown: { value: new Vector3(0, -1, 0) }, rotAbout: { value: about },
-    rotAcross: { value: across }, rotSpot: none(), rotSoft: none(), rotDry: none(), rotFolds: none(), rotMould: { value: mould }, rotPattern: { value: pattern }, rotEaten: none(), rotReach: { value: new Vector4(0, 0, 0, 1e6) },
+    rotAcross: { value: across }, rotSpot: none(), rotSoft: none(), rotDry: none(), rotFolds: none(), rotMould: { value: mould }, rotPattern: { value: pattern }, rotEaten: none(), rotReach: { value: new Vector4(0, 0, 0, 1e6) }, rotHeart: { value: heartOf(String(userData.nodeId ?? ''), wide, surface.customProgramCacheKey().startsWith('log'), across) }, wornBy: wornOf(geometry).wornBy,
     rotBrown: { value: -1 }, rotHurt: { value: Array.from({ length: MOST_BRUISES }, () => new Vector4(0, 0, 0, 0)) }, rotHurts: { value: new Vector4(0, 0, 0, 0) },
   };
   const key = `rot ${surface.customProgramCacheKey()}`;
   surface.onBeforeCompile = (shader, renderer) => {
     onBeforeCompile.call(surface, shader, renderer);
     Object.assign(shader.uniforms, told);
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${FLESH}\n${NUMBERS}`).replace('#include <begin_vertex>', SAGS);
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${FLESH}\n${WORN}\n${NUMBERS}`).replace('#include <begin_vertex>', SAGS);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${HEAD}`)
       .replace('#include <color_fragment>', COLOUR)

@@ -111,7 +111,7 @@ it('it is drawn over each thing, where that is, and is gone when all rests', () 
   const skin = drawn().find(({ matrix }) => matrix.elements[13] === floor.position.y)!;
   skin.material.onBeforeCompile(shader, undefined as never);
   expect(shader.uniforms.threadFar.value).toBe(heat.threadsOn(floor));
-  for (const part of ['vThread = position * threadWide', 'float threadLine']) expect(shader.vertexShader + shader.fragmentShader).toContain(part);
+  for (const part of ['vThread = (position + broke) * threadWide', 'float threadLine']) expect(shader.vertexShader + shader.fragmentShader).toContain(part);
   // The log it came into is brown only as far as it has got.
   const own = { uniforms: {}, vertexShader: ShaderLib.physical.vertexShader, fragmentShader: ShaderLib.physical.fragmentShader } as unknown as WebGLProgramParametersWithUniforms;
   (near.material as MeshPhysicalMaterial).onBeforeCompile(own, undefined as never);

@@ -7,6 +7,7 @@ import { Mesh, MeshStandardMaterial, Vector3, type Group, type IUniform } from '
 import type { OBB } from 'three/examples/jsm/math/OBB.js';
 import { WALLS } from './damp';
 import { FLESH } from './seeds';
+import { WORN, wornOf } from './worn';
 import { drawnFrom, nameOf, spreadAt, type Rots, type Rotting } from './rot';
 
 /** What they can be on. */
@@ -43,6 +44,7 @@ const carries = ({ boils, melts, rots, now }: Ground) => !boils && !melts?.boils
 const isDamp = ({ water, damp, drinks }: Ground, humidity: number) => water * (drinks?.most ?? 0) > WALLS || humidity + (1 - humidity) * (water && damp) >= DAMP;
 
 const PLACE = /* glsl */ `${FLESH}
+${WORN}
 varying float vThreadCut; varying vec3 vThread; uniform vec3 threadWide;`;
 const PATTERN = /* glsl */ `
 varying vec3 vThread; varying float vThreadCut; uniform vec3 threadFrom; uniform float threadFar; uniform float threadOwn;
@@ -96,7 +98,7 @@ export function threadLook(told: Record<string, IUniform>): MeshStandardMaterial
   const look = new MeshStandardMaterial({ color: '#efece2', roughness: 0.95, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   look.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, told);
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${PLACE}`).replace('#include <begin_vertex>', '#include <begin_vertex>\nvThread = position * threadWide; vThreadCut = flesh;');
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${PLACE}`).replace('#include <begin_vertex>', '#include <begin_vertex>\nvThread = (position + broke) * threadWide; vThreadCut = flesh; transformed += worn * wornBy;');
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${PATTERN}`).replace('#include <color_fragment>', COLOUR);
   };
   look.customProgramCacheKey = () => 'threads';
@@ -149,7 +151,7 @@ export class Threads {
   private draw(mesh: Mesh, reach: Reach & { drawn?: Mesh; told: Record<string, IUniform> }, group: Group): void {
     const { told } = reach;
     if (!reach.drawn) {
-      reach.drawn = Object.assign(new Mesh(mesh.geometry, threadLook(told)), { raycast: () => undefined, matrixAutoUpdate: false });
+      reach.drawn = Object.assign(new Mesh(mesh.geometry, threadLook({ ...told, wornBy: wornOf(mesh.geometry).wornBy })), { raycast: () => undefined, matrixAutoUpdate: false });
       group.add(reach.drawn);
     }
     reach.drawn.geometry = mesh.geometry;

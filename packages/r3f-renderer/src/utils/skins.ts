@@ -9,8 +9,9 @@
  * summer. They stand round the middle of the tree, which is the middle of a log. Anything else is sawn from beside it,
  * along its longest side. So the end of a board shows arcs, and its sides show lines. How dark they are is a guess.
  */
-import type { MeshPhysicalMaterial, WebGLProgramParametersWithUniforms } from 'three';
+import { Vector4, type MeshPhysicalMaterial, type Vector3, type WebGLProgramParametersWithUniforms } from 'three';
 import { FLESH } from './seeds';
+import { WORN } from './worn';
 
 const NOISE = /* glsl */ `
 float skinNoise(vec3 p) {
@@ -69,6 +70,17 @@ vec3 skinColour(vec3 colour) {
   return colour * (1.0 - 0.42 * (late - 0.35) + 0.16 * tone + 0.14 * seen * (fine - 0.5)) * mix(vec3(1.0), vec3(1.0, 0.95, 0.86), late - 0.35);
 }`;
 
+/** What each has of its own. */
+const ownOf = (id: string) => [...id].reduce((sum, one) => (sum * 31 + one.charCodeAt(0)) % 64, 7);
+/** The middle of the tree for cracks, as WOOD has it, how far that is, and which way the grain goes: 0 x, 1 y, 2 z. */
+export function heartOf(id: string, { x, y, z }: Vector3, log: boolean, across: number): Vector4 {
+  if (log) return new Vector4(0, 0, across / 4, 1);
+  const own = ownOf(id);
+  const long = x >= y && x >= z ? 0 : y >= z ? 1 : 2;
+  const middle = [0.03 * Math.sin(own), -0.5 * (long === 2 ? y : z) - 0.02 - 0.04 * ((own * 0.37) % 1)];
+  return new Vector4(...middle, Math.hypot(...middle) + 0.25 * across, long);
+}
+
 type Look = Pick<MeshPhysicalMaterial, 'onBeforeCompile' | 'customProgramCacheKey'>;
 function look(key: string, pattern: string, own: number, flesh: string): Look {
   return {
@@ -76,11 +88,11 @@ function look(key: string, pattern: string, own: number, flesh: string): Look {
     onBeforeCompile(shader: WebGLProgramParametersWithUniforms) {
       shader.uniforms.skinOwn = { value: own };
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', `#include <common>\n${FLESH}\nvarying vec3 vSkinAt; varying vec4 vSkinLong; varying float vSkinFlesh;`)
+        .replace('#include <common>', `#include <common>\n${FLESH}\n${WORN}\nvarying vec3 vSkinAt; varying vec4 vSkinLong; varying float vSkinFlesh;`)
         .replace('#include <begin_vertex>', `#include <begin_vertex>
 {
   vec3 wide = vec3(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz), length(modelMatrix[2].xyz));
-  vSkinAt = position * wide; vSkinFlesh = flesh;
+  vSkinAt = (position + broke) * wide; vSkinFlesh = flesh;
   // Which way is longest, and half of how wide it is across that.
   vSkinLong = wide.x >= wide.y && wide.x >= wide.z ? vec4(1, 0, 0, 0.5 * wide.z) : wide.y >= wide.z ? vec4(0, 1, 0, 0.5 * wide.z) : vec4(0, 0, 1, 0.5 * wide.y);
 }`);
@@ -97,7 +109,7 @@ const kept = new Map<string, Look>();
 /** The skin of what is made of that and has that name, if it has one. */
 export function skinOf(made: unknown, type: string, id: string): Look | undefined {
   if (made !== 'apple' && made !== 'wood') return undefined;
-  const own = [...id].reduce((sum, one) => (sum * 31 + one.charCodeAt(0)) % 64, 7);
+  const own = ownOf(id);
   const key = made === 'apple' ? 'apple skin' : type === 'cylinder' ? 'log' : 'board';
   const skin = kept.get(key + own) ?? look(key, made === 'apple' ? APPLE : `${key === 'log' ? '#define SKIN_LOG\n' : ''}${WOOD}`, own, made === 'apple' ? 'if (vSkinFlesh < 0.5) ' : '');
   kept.set(key + own, skin);

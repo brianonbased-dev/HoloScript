@@ -1,5 +1,5 @@
 // Left wet and forgotten in a cellar where nothing dries, to take and change. The papers mould within days,
-// then the beams too, and in months rot eats the wet beam through: it goes brown and cracks into blocks.
+// then the beams too, and in months rot eats the wet beam through: it goes brown, cracks and crumbles at its corners.
 // The dry beam gets mould on its side and stays sound. Twelve days go by in ten seconds.
 composition "Forgotten" {
   environment { skybox: "studio" temperature: 22 humidity: 97 clock: 100000 }

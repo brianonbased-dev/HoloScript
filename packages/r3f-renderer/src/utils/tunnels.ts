@@ -4,6 +4,8 @@
  * packed with its pellets. A cut side is drawn with whatever goes through it there, and with a grub if one is just there.
  */
 import { BufferGeometry, DataTexture, Float32BufferAttribute, FloatType, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Quaternion, RGBAFormat, SphereGeometry, Triangle, Vector3, Vector4, type Group } from 'three';
+import { FLESH } from './seeds';
+import { WORN, nowAt, plainOf, wornOf } from './worn';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 /** How long a whole tunnel is, and each straight piece of it. Both are guesses: no figure was found. */
@@ -39,7 +41,8 @@ export interface Eaten {
 }
 
 /** All its triangles, `cut` or not, in metres along its own sides. */
-export function sidesOf({ geometry }: Mesh, wide: Vector3, cut: boolean): Triangle[] {
+export function sidesOf(mesh: Mesh, wide: Vector3, cut: boolean): Triangle[] {
+  const geometry = plainOf(mesh.geometry);
   const [at, flesh, index] = [geometry.getAttribute('position'), geometry.getAttribute('flesh'), geometry.index];
   const all: Triangle[] = [];
   for (let i = 0; i < (index ?? at).count; i += 3) {
@@ -124,9 +127,11 @@ export function piecesOf(all: readonly Eaten[], seen: (place: Vector3) => boolea
   return found.sort(([, a], [, b]) => Math.abs(b.w) - Math.abs(a.w)).slice(0, MOST);
 }
 
-const PLACE = /* glsl */ `varying vec3 vTunnel; uniform vec3 tunnelWide;`;
+const PLACE = /* glsl */ `${FLESH}
+${WORN}
+varying vec3 vTunnel; varying float vTunnelCut; uniform vec3 tunnelWide;`;
 const HEAD = /* glsl */ `
-varying vec3 vTunnel; uniform highp sampler2D tunnelAll; uniform int tunnelMany;
+varying vec3 vTunnel; varying float vTunnelCut; uniform highp sampler2D tunnelAll; uniform int tunnelMany;
 float tunnelDeep = 0.0;
 float tunnelDice(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 /** How dark between its pellets, 0 to 1, and which pellet that is. They are half a millimetre wide. */
@@ -142,6 +147,7 @@ vec2 tunnelPellet(vec3 p) {
 const COLOUR = /* glsl */ `
 #include <color_fragment>
 {
+  if (vTunnelCut < 0.5) discard;
   float best = 1.0, wide = 1.0; bool packed = false;
   for (int i = 0; i < ${MOST}; i++) {
     if (i >= tunnelMany) break;
@@ -171,7 +177,7 @@ function look(told: Record<string, { value: unknown }>): MeshStandardMaterial {
   const made = new MeshStandardMaterial({ roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
   made.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, told);
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${PLACE}`).replace('#include <begin_vertex>', '#include <begin_vertex>\nvTunnel = position * tunnelWide;');
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${PLACE}`).replace('#include <begin_vertex>', '#include <begin_vertex>\nvTunnel = (position + broke) * tunnelWide; vTunnelCut = flesh; transformed += worn * wornBy;');
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${HEAD}`).replace('#include <color_fragment>', COLOUR).replace('#include <normal_fragment_maps>', BUMPS);
   };
   made.customProgramCacheKey = () => 'tunnels';
@@ -215,13 +221,9 @@ export class Tunnels {
   private face: Mesh<BufferGeometry, MeshStandardMaterial>;
   private grubs: InstancedMesh<BufferGeometry, MeshStandardMaterial>;
 
-  constructor(private cuts: readonly Triangle[], wide: Vector3, many: number, group: Group) {
-    const corners = cuts.flatMap(({ a, b, c }) => [a, b, c].map((one) => one.clone().divide(wide)));
-    const face = new BufferGeometry().setFromPoints(corners);
-    const outs = cuts.flatMap((cut) => Array(3).fill(cut.getNormal(new Vector3()).multiply(wide).normalize().toArray()).flat()); // the matrix divides by it twice
-    face.setAttribute('normal', new Float32BufferAttribute(outs, 3));
+  constructor({ geometry }: Mesh, private cuts: readonly Triangle[], wide: Vector3, many: number, group: Group) {
     this.told.tunnelWide.value.copy(wide);
-    this.face = Object.assign(new Mesh(face, look(this.told)), { raycast: () => undefined, matrixAutoUpdate: false });
+    this.face = Object.assign(new Mesh(geometry, look({ ...this.told, wornBy: wornOf(geometry).wornBy })), { raycast: () => undefined, matrixAutoUpdate: false });
     this.grubs = Object.assign(new InstancedMesh(grub(), new MeshStandardMaterial({ vertexColors: true, roughness: 0.45 }), many), { raycast: () => undefined, frustumCulled: false, count: 0, matrixAutoUpdate: false });
     group.add(this.face, this.grubs);
   }
@@ -236,7 +238,7 @@ export class Tunnels {
     const there = all.map((one) => grubAt(one, this.cuts)).filter((one) => one && (!seen || seen(one.at)));
     const turned = mesh.getWorldQuaternion(new Quaternion());
     there.forEach((one, i) => {
-      const place = mesh.localToWorld(one!.at.divide(this.told.tunnelWide.value));
+      const place = mesh.localToWorld(nowAt(mesh.geometry, one!.at.divide(this.told.tunnelWide.value)));
       this.grubs.setMatrixAt(i, new Matrix4().compose(place, turned.clone().multiply(new Quaternion().setFromUnitVectors(AHEAD, one!.way)), new Vector3().setScalar(one!.big)));
     });
     this.grubs.count = there.length;
@@ -245,7 +247,8 @@ export class Tunnels {
   }
 
   off(): void {
-    for (const one of [this.face, this.grubs]) (one.removeFromParent(), one.geometry.dispose(), one.material.dispose());
+    for (const one of [this.face, this.grubs]) (one.removeFromParent(), one.material.dispose());
+    this.grubs.geometry.dispose();
     this.grubs.dispose();
     this.told.tunnelAll.value.dispose();
   }
