@@ -456,6 +456,7 @@ describe('N-r4-1: detection is uncapped and skips binary data; only the validati
     const comp = plainWith([...filler(250_000), tapeObject()]);
     const detected = withWalkStats([comp], (w) => HT.compositionHasHouseTape(w));
     expect(detected.result).toBe(true);
+    expect(detected.stats.visits).toBeGreaterThanOrEqual(detected.nodes);
     expect(detected.stats.visits).toBeLessThanOrEqual(detected.nodes + WALK_VISIT_SLACK);
     const walked = withWalkStats([comp], (w) => HT.houseTapeWalk(w));
     expect(walked.result.truncated).toBe(true);
@@ -470,11 +471,17 @@ describe('N-r4-1: detection is uncapped and skips binary data; only the validati
       HT.assertHouseTapeComposition(plainWith([...filler(250_000), tapeObject()]))
     ).toThrow(/\[HT_LIMIT\].*too large/);
   }, 60_000);
-  it('detection finds a tape nested 300k nodes deep inside a wide sibling list (no hiding behind children either)', () => {
+  // 300k-wide, not 300k-deep: the tape sits in wrap.children next to 300k siblings
+  // (composition → wrap → children, about 2 deep). This does not exercise N-r5-1
+  // (ancestor-loop cost / RangeError on deep nesting).
+  it('detection finds a tape in a 300k-wide sibling list (about 2 deep; does not exercise N-r5-1)', () => {
     const comp = plainWith([
       { type: 'Object', name: 'wrap', traits: [], children: [...filler(300_000), tapeObject()] },
     ]);
-    expect(HT.compositionHasHouseTape(comp)).toBe(true);
+    const detected = withWalkStats([comp], (w) => HT.compositionHasHouseTape(w));
+    expect(detected.result).toBe(true);
+    expect(detected.stats.visits).toBeGreaterThanOrEqual(detected.nodes);
+    expect(detected.stats.visits).toBeLessThanOrEqual(detected.nodes + WALK_VISIT_SLACK);
   }, 60_000);
   it('non-tape: 250k objects behave as before (no tape, no HT_LIMIT, gated compile ok)', async () => {
     const comp = plainWith(filler(250_000));
@@ -486,6 +493,7 @@ describe('N-r4-1: detection is uncapped and skips binary data; only the validati
     const c = await echo();
     const { result: out, stats, nodes } = withWalkStats([comp], (w) => c.compile(w, ''));
     expect(out).toBe('ok');
+    expect(stats.visits).toBeGreaterThanOrEqual(nodes);
     expect(stats.visits).toBeLessThanOrEqual(nodes + WALK_VISIT_SLACK);
   }, 60_000);
   it('Map-valued traits: detection finds the tape, visits stay linear, and nested values are walked', () => {
