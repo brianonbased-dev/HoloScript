@@ -175,7 +175,8 @@ export class Falling {
     this.spare += Math.min(seconds, LONGEST);
     if ((this.looked += seconds) >= LOOKS) this.feelWind(root, falling);
     let steps = 0;
-    for (; this.spare >= STEP; this.spare -= STEP, steps++) this.step(falling);
+    // Sixty 60ths of a second add up to a hair under a second, and would lose a step.
+    for (; this.spare > STEP - 1e-9; this.spare -= STEP, steps++) this.step(falling);
     return steps > 0 && falling.map((thing) => this.show(thing)).some(Boolean);
   }
 
@@ -278,6 +279,9 @@ export class Falling {
       if (!melted && (!had || !movesItself(mesh))) same = false;
       const now = { ...this.make(one, holder, key, where), left, wet: !!mesh.userData.warmth?.melts && mesh.userData.left < 1 };
       this.things.set(mesh, now);
+      // The physics adds a step of speed and then goes that far, which is half a step too much each time.
+      // Starting this much slower makes a fall exact, whatever the step.
+      if (!speed && holder) this.world.setLinearVelocity(now.ids[0], [0, (GRAVITY * STEP) / 2, 0]);
       if (speed && holder) {
         this.world.setLinearVelocity(now.ids[0], speed as IVector3);
         Object.assign(now, { spin: had.spin, gusts: had.gusts, round: had.round });
