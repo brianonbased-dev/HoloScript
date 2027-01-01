@@ -20,7 +20,7 @@ import {
   unknownName,
 } from '../engine/house-search';
 import type { ProjectWords } from '../engine/is-it-here';
-import type { Place } from '../engine/telling-lines';
+import { areTexts, type Place } from '../engine/telling-lines';
 import { languageModelFolder, placesByMeaning } from '../engine/meaning';
 import type { TextChunk } from '../engine/types';
 import type { HybridSearchOptions, SymbolSearchIndex } from '../engine/SearchIndex';
@@ -399,6 +399,7 @@ async function handleSemanticSearch(args: Record<string, unknown>): Promise<unkn
         results.length,
         weak,
         byPlaces.unknown,
+        byPlaces.doubtful,
         index === own.index ? project : undefined,
         index === own.index ? (own.engine?.graph?.unreadDocuments?.() ?? []) : []
       )),
@@ -422,6 +423,8 @@ async function sayWhatIsMissing(
   found: number,
   weak: number,
   unknown: string | undefined,
+  /** Whether what is shown may be about something else; unknown for code. */
+  doubtful: boolean | undefined,
   project: ProjectWords | undefined,
   unread: string[]
 ): Promise<{ verdict?: 'not here' | 'not found'; hint?: string }> {
@@ -435,7 +438,11 @@ async function sayWhatIsMissing(
     if (names.length > 0)
       return { hint: `${nowhere('uses the name', names)} Check that these are about it.` };
     if (words.length > 0)
-      return { hint: `${nowhere('holds the word', words)} What is shown may not answer that.` };
+      return {
+        hint: `${nowhere('holds the word', words)}${doubtful === false ? '' : ' What is shown may not answer that.'}`,
+      };
+    if (doubtful)
+      return { hint: 'What is shown holds little of the question, and may not answer it.' };
     const rest = "Try the project's own words, or pass includeWeak: true to see the rest.";
     return weak > 0 ? { hint: rest } : {};
   }
@@ -470,6 +477,8 @@ async function searchByPlaces(
   held?: number;
   unknown?: string;
   functions?: FittingFunction[];
+  /** Shown, but it holds little of the question. */
+  doubtful?: boolean;
 }> {
   const folder = languageModelFolder();
   // One or two words are a name to look up, not a question.
@@ -491,7 +500,8 @@ async function searchByPlaces(
     of: (file: string, lines: readonly string[]) => functionsIn(graph, file, lines),
     onFound: (found: FittingFunction[]) => void (functions = found),
   };
-  const more = [includeWeak, project, count, whole, fitting] as const;
+  let doubtful = areTexts(files) ? false : undefined;
+  const more = [includeWeak, project, count, whole, fitting, () => (doubtful = true)] as const;
   let places = await placesByHouse(rootDir, files, query, topK, ...more);
   // A model finds something close to every question, so whether it is here at all stays with
   // the house, unless there is too little text to tell "not here" from "in other words".
@@ -518,7 +528,7 @@ async function searchByPlaces(
       score: Math.round(value * 10_000) / 10_000,
     });
   }
-  return { results: [...shown.values()], problem, functions };
+  return { results: [...shown.values()], problem, functions, doubtful };
 }
 
 /** How many files, found by words, are read for places. */

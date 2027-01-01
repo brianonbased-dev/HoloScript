@@ -7,7 +7,7 @@
  * hold them, not by the few files read for this question.
  */
 import { isCodeName, subjectWords } from './file-picker';
-import { splitCase } from './HybridRetrieval';
+import { capitalMeansName, carrying, languageOf, splitCase } from './HybridRetrieval';
 
 /** In how many files of the whole project a word stands. */
 export interface ProjectWords {
@@ -46,13 +46,18 @@ export function exactNames(query: string): string[] {
 
 /** The words of a question that carry it, as written; a capital inside the sentence makes a name. */
 export function askedWords(query: string): Array<{ word: string; root: string; isName: boolean }> {
+  const language = languageOf(query);
+  const subject = (word: string): string[] =>
+    language ? carrying(language, word) : subjectWords(word);
   return [
     ...query.matchAll(/(?<![\p{L}\d_./-])\p{L}[\p{L}\p{M}\d]{2,}(?![\p{L}\d_-]|[./]\w)/gu),
   ].flatMap(({ 0: word, index }) => {
-    const [root, ...others] = subjectWords(word);
+    const [root, ...others] = subject(word);
     if (!root || others.length > 0) return [];
     const isFirst = /(?:^|[.?!:]\s)\W*$/.test(query.slice(0, index));
-    const isName = (/^\p{Lu}\p{Ll}/u.test(word) && !isFirst) || /^\p{Lu}[\p{Lu}\d]+$/u.test(word);
+    const isName =
+      (capitalMeansName(language) && /^\p{Lu}\p{Ll}/u.test(word) && !isFirst) ||
+      /^\p{Lu}[\p{Lu}\d]+$/u.test(word);
     return [{ word, root, isName: isName && !EVERYDAY.test(word) }];
   });
 }
@@ -89,13 +94,14 @@ export function isItHere(
   passages: Passage[],
   files: string[],
   bestFile: string | undefined,
-  project: ProjectWords
+  project: ProjectWords,
+  subject = subjectWords
 ): boolean {
   const size = Math.max(1, project.files);
   const bar =
     Math.min(BAR_MAX, BAR + BAR_PER_TENFOLD_FILES * Math.log10(size)) *
     Math.min(1, passages.length / ENOUGH_PASSAGES);
-  return signs(query, passages, files, bestFile, project) >= bar;
+  return signs(query, passages, files, bestFile, project, subject) >= bar;
 }
 
 function signs(
@@ -103,9 +109,10 @@ function signs(
   passages: Passage[],
   files: string[],
   bestFile: string | undefined,
-  project: ProjectWords
+  project: ProjectWords,
+  subject: (text: string) => string[]
 ): number {
-  const asked = subjectWords(query);
+  const asked = subject(query);
   const rarity = new Map(
     asked.map((word) => [word, Math.log(1 + project.files / (1 + project.holding(word)))])
   );
@@ -161,7 +168,7 @@ function signs(
   const agrees = rank < 0 ? 0 : 1 / (1 + rank);
 
   // Words side by side in the question belong together: "soft delete", not "soft" and "delete".
-  const pairs = neighbours(query);
+  const pairs = neighbours(query, subject);
   const together = pairs.filter((pair) =>
     held.some((words) => pair.every((word) => words.includes(word)))
   );
@@ -174,11 +181,11 @@ function signs(
   );
 }
 
-function neighbours(query: string): [string, string][] {
+function neighbours(query: string, subject: (text: string) => string[]): [string, string][] {
   const words = query
     .split(/[^\p{L}\p{M}\p{N}_'-]+/u)
     .filter(Boolean)
-    .map(subjectWords);
+    .map((word) => subject(word));
   return words
     .slice(1)
     .flatMap((next, i) =>

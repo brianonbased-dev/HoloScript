@@ -73,6 +73,11 @@ it('answers from a PDF, masks keys in it, and names the documents it could not r
     hint: expect.stringMatching(/No indexed file holds the word aubergines.*may not answer/),
   });
 
+  // An everyday word that is nowhere is named, but does not put a good answer in doubt.
+  const plain = (await ask('okay how much is the late fee for rent')) as { hint?: string };
+  expect(plain.hint).toMatch(/holds the word okay/);
+  expect(plain.hint).not.toContain('may not answer');
+
   const name = 'where is getZebraMarmalade defined';
   expect(await ask(name)).toMatchObject({
     verdict: 'not found',

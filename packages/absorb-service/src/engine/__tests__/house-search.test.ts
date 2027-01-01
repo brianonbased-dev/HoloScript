@@ -27,8 +27,19 @@ function project(files: Record<string, string[]>) {
     fs.writeFileSync(path.join(root, name), lines.join('\n'));
   const ask =
     (whole: boolean) =>
-    (query: string, max = 10, includeWeak = false, words?: ProjectWords) =>
-      placesByHouse(root, Object.keys(files), query, max, includeWeak, words, undefined, whole);
+    (query: string, max = 10, includeWeak = false, words?: ProjectWords, onDoubt?: () => void) =>
+      placesByHouse(
+        root,
+        Object.keys(files),
+        query,
+        max,
+        includeWeak,
+        words,
+        undefined,
+        whole,
+        undefined,
+        onDoubt
+      );
   // How passages are chosen shows best when they are shown whole.
   return Object.assign(ask(true), { short: ask(false) });
 }
@@ -452,8 +463,8 @@ describe('a folder of documents', () => {
     const long = ['# Pets', ...Array.from({ length: 90 }, (_, i) => `Pets rule ${i}: no noise.`)];
     const places = await project({ 'long.md': long }).short('what are the rules for pets');
     const size = places.reduce((sum, { text }) => sum + text.length, 0);
-    expect(size).toBeGreaterThan(900);
-    expect(size).toBeLessThanOrEqual(1500);
+    expect(size).toBeGreaterThan(1500);
+    expect(size).toBeLessThanOrEqual(2500);
   });
 
   it('names the other documents that fit, with a part of their best line', async () => {
@@ -484,6 +495,33 @@ describe('a folder of documents', () => {
     const places = await ask.short('how do I bake banana bread in the oven');
     const [first] = places.filter(({ text }) => text.includes('## Serving'));
     expect(first.file).toBe('b.md');
+  });
+
+  it('does not take a long document for the answer because it holds more words', async () => {
+    const talk = (about: string): string[] => [`## The ${about}`, '', filler(about), ''];
+    const many = ['parking', 'visitor', 'permit', 'weekend'].flatMap(talk);
+    const ask = project({
+      'long.md': [...many, ...walks(80).flatMap((line) => [line, ''])],
+      'parking.md': ['## Cars', '', 'A visitor parks for free on a weekend.'],
+      ...Object.fromEntries(walks(8).map((line, i) => [`n${i}.md`, [line]])),
+    });
+    const [first] = await ask.short('do I need a permit as a visitor on the weekend');
+    expect(first.file).toBe('parking.md');
+  });
+
+  it('says when what it shows holds little of the question', async () => {
+    const files = {
+      'lease.md': ['# Lease', '', 'The rent is due on the first. Dogs are allowed.'],
+    };
+    const doubts = async (query: string): Promise<[number, boolean]> => {
+      let isDoubtful = false;
+      const found = await project(files)(query, 5, false, undefined, () => (isDoubtful = true));
+      return [found.length, isDoubtful];
+    };
+    expect(await doubts('when is the rent due')).toEqual([1, false]);
+    // One everyday word that stands nowhere is no reason for doubt.
+    expect(await doubts('okay when is the rent due on the first')).toEqual([1, false]);
+    expect(await doubts('who repairs a broken boiler or a leaking rent tap')).toEqual([1, true]);
   });
 
   it('reads a manual beside code as it reads code: in single lines', async () => {

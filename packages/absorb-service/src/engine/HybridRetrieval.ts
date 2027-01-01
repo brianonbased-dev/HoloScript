@@ -584,3 +584,137 @@ function clamp(value: number, min: number, max: number): number {
 function roundScore(value: number): number {
   return Math.round(value * 10_000) / 10_000;
 }
+
+/*
+ * Other languages than English: which words carry nothing, which endings a word may have, and
+ * which words are joined from others. A language not listed is searched by its plain words.
+ */
+export type Language = 'de' | 'nl' | 'fr' | 'es' | 'it' | 'pt';
+
+/** The words a sentence is built with, those that ask, and those that only say "I" or "much". */
+const SMALL_WORDS: Record<Language | 'en', string> = {
+  en:
+    'the a an and or of to in on for with is are was do does did what which who how when where why ' +
+    'can could should will would my your our i we you it this that be have has if from at by not',
+  de:
+    'der die das den dem des ein eine einen einem einer eines und oder aber auch als wie wer was ' +
+    'wann wo warum wieso weshalb wohin welche welcher welches welchen welchem wieviel viel viele ' +
+    'vielen ich du er sie es wir ihr mich mir dich dir uns euch ihn ihm ihnen mein meine meinen ' +
+    'meinem meiner meines dein deine sein seine seinen seinem seiner unser unsere kein keine ' +
+    'keinen ist sind war waren bin bist wird werden wurde wurden habe hat haben hatte hatten kann ' +
+    'können könnte darf dürfen durfte muss müssen musste soll sollen sollte will wollen möchte ' +
+    'bekomme bekommt bekommen gibt geben machen macht passiert nicht nur noch schon mehr sehr so ' +
+    'zu zum zur von vom für mit ohne bei beim bis auf an am im in ins aus nach vor über unter ' +
+    'zwischen durch gegen um ab seit während wenn ob dass weil damit dabei dafür davor danach dann ' +
+    'da hier man sich selbst nehmen lange lang hoch gilt gelten eigentlich mal bitte innerhalb mitten',
+  nl:
+    'de het een en of maar ook als hoe wie wat wanneer waar waarom welke welk hoeveel veel ik jij je ' +
+    'u hij zij ze wij we mij me ons mijn jouw uw zijn haar geen niet is was waren ben bent word ' +
+    'wordt worden werd heb hebt heeft hebben had kan kunnen mag mogen moet moeten zal zullen wil ' +
+    'krijg krijgt krijgen gebeurt doen doet naar van voor met zonder bij tot op aan in uit na over ' +
+    'onder tussen door tegen om te er dat dit die deze dan nog al zo lang lange',
+  fr:
+    'le la les un une des du de et ou mais aussi comme comment qui que quoi quand où pourquoi quel ' +
+    'quelle quels quelles combien je tu il elle on nous vous ils elles me moi mon ma mes ton ta tes ' +
+    'son sa ses notre nos votre vos leur leurs ce cet cette ces ne pas est sont était suis être ai a ' +
+    'as ont avoir peux peut puis pouvoir dois doit faut faire fait au aux en dans sur sous avec sans ' +
+    'pour par chez entre depuis pendant si y se plus très',
+  es:
+    'el la los las un una unos unas y o pero también como cómo quién qué que cuándo cuando dónde ' +
+    'donde cuál cuáles cuánto cuánta cuántos cuántas porqué yo tú él ella nosotros ustedes me mi mis ' +
+    'tu tus su sus nuestro nuestra no es son era soy ser está están estar hay he ha han haber puedo ' +
+    'puede pueden debo debe deben tengo tiene tienen tener hacer hace del de al a en con sin por ' +
+    'para entre desde hasta sobre si se lo le más muy',
+  it:
+    'il lo la i gli le un uno una e o ma anche come chi che cosa quando dove perché quale quali ' +
+    'quanto quanta quanti quante io tu lui lei noi voi loro mi mio mia miei mie tuo tua suo sua ' +
+    'nostro nostra non è sono era essere ho ha hanno avere posso può possono devo deve devono fare ' +
+    'fa del della dei delle di al alla ai da dal in nel nella su con senza per tra fra se si ci più',
+  pt:
+    'o a os as um uma uns umas e ou mas também como quem que quando onde qual quais quanto quanta ' +
+    'quantos quantas porque eu tu ele ela nós vocês você me meu minha meus minhas seu sua seus suas ' +
+    'nosso nossa não é são era ser está estão estar há tenho tem têm ter posso pode podem devo deve ' +
+    'devem fazer faz do da dos das de ao à no na nos nas em com sem por para entre desde até sobre ' +
+    'se mais muito',
+};
+const words = new Map(
+  Object.entries(SMALL_WORDS).map(([language, list]) => [
+    language as Language | 'en',
+    new Set(tokenize(list)),
+  ])
+);
+/** One shared word proves nothing: `die`, `a` and `on` are words in several of them. */
+const ENOUGH = 2;
+
+/** The language a text is written in, when it is one of those above and not English. */
+export function languageOf(text: string): Language | undefined {
+  const own = tokenize(text);
+  let best: Language | undefined;
+  let most = Math.max(ENOUGH - 1, own.filter((word) => words.get('en')?.has(word)).length);
+  for (const [language, known] of words) {
+    const count = own.filter((word) => known.has(word)).length;
+    if (language !== 'en' && count > most) [best, most] = [language, count];
+  }
+  return best;
+}
+
+/** Nouns have a capital in German, so there it makes no name. */
+export const capitalMeansName = (language: Language | undefined): boolean => language !== 'de';
+
+const ENDINGS: Partial<Record<Language, RegExp>> = {
+  de: /(?:ungen|ung|innen|en|em|ern|er|es|e|n|s)$/,
+  nl: /(?:ingen|ing|en|e|s)$/,
+  fr: /(?:ements?|ations?|ées?|és?|es|er|ez|ent|e|s)$/,
+  es: /(?:aciones|ación|amientos?|os|as|es|ar|er|ir|o|a|e|s)$/,
+  it: /(?:azioni|azione|amenti|amento|are|ere|ire|i|e|o|a)$/,
+  pt: /(?:ações|ação|amentos?|os|as|es|ar|er|ir|o|a|e|s)$/,
+};
+const LEAST_STEM = 4;
+
+/** A text's words as roots, in order and with repeats, in the language it is written in. */
+export function rootsIn(language: Language | undefined, text: string): string[] {
+  const endings = language && ENDINGS[language];
+  if (!endings) return wordRoots(text);
+  return tokenize(text).map((word) => {
+    const stem = word.replace(endings, '');
+    return stem.length >= LEAST_STEM ? stem : word;
+  });
+}
+
+/** The words of a question that carry it, as roots, each once. */
+export function carrying(language: Language, text: string): string[] {
+  const small = words.get(language);
+  const own = tokenize(text).filter((word) => !small?.has(word));
+  return [...new Set(rootsIn(language, own.join(' ')))];
+}
+
+/** Languages that write two words as one: `Resturlaub`, `opzegtermijn`. */
+const JOINS = new Set<Language>(['de', 'nl']);
+const LEAST_PART = 4;
+
+/** Whether a word is joined from this one and something else. */
+export function isJoinedFrom(language: Language | undefined, word: string, part: string): boolean {
+  if (!language || !JOINS.has(language) || part.length < LEAST_PART) return false;
+  return word.length > part.length + 2 && (word.startsWith(part) || word.endsWith(part));
+}
+
+/** What a joined word is made of, by words that are known; the longest on each side. */
+export function partsOf(
+  language: Language | undefined,
+  word: string,
+  isKnown: (part: string) => boolean
+): string[] {
+  const parts = new Set<string>();
+  for (const from of [
+    (length: number) => word.slice(0, length),
+    (length: number) => word.slice(-length),
+  ])
+    for (let length = word.length - 3; length >= LEAST_PART; length--) {
+      const part = from(length);
+      if (!isJoinedFrom(language, word, part)) break;
+      if (!isKnown(part)) continue;
+      parts.add(part);
+      break;
+    }
+  return [...parts];
+}

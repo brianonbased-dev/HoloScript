@@ -8,7 +8,15 @@
  */
 import { readProjectLines } from './code-lines';
 import { askedNames, FILLER, isCodeName, spelledOut, subjectWords } from './file-picker';
-import { wordRoots } from './HybridRetrieval';
+import {
+  carrying,
+  isJoinedFrom,
+  type Language,
+  languageOf,
+  partsOf,
+  rootsIn,
+  wordRoots,
+} from './HybridRetrieval';
 import {
   askedWords,
   ENOUGH_PASSAGES,
@@ -56,7 +64,7 @@ const PLACE_CHARS = 8;
 const FILE_CHARS = 30;
 const LONGEST_LINE = 200;
 /** The same for a text, and the least that is worth adding to it. */
-const PROSE_CHARS = 1500;
+const PROSE_CHARS = 2500;
 const LEAST_CHARS = 150;
 /** Every one of the best files is named with at least this much of a line, before one shows it all. */
 const NAMED_FILES = 4;
@@ -100,6 +108,13 @@ const TELLING_WORDS = 14;
 const FILE_SHARE = 0.3;
 /** What the rest of a document counts for each of its sections. */
 const DOCUMENT_SHARE = 0.5;
+/** How much a long document is held back: it holds more words of any question by chance. */
+const LONG_DOCUMENT = 0.25;
+/**
+ * In a text, the share of the question its best section holds, less the share that is nowhere.
+ * Below this the reply says that it may not be the answer. Set on 150 practice questions.
+ */
+const SURE_TEXT = 0.2;
 
 export async function placesByHouse(
   rootDir: string,
@@ -116,12 +131,19 @@ export async function placesByHouse(
   functions?: {
     of(file: string, lines: readonly string[]): CodeFunction[];
     onFound(found: FittingFunction[]): void;
-  }
+  },
+  /** Told when a text is shown that holds little of the question. */
+  onDoubt?: () => void
 ): Promise<Place[]> {
-  const asked = subjectWords(query);
-  if (asked.length === 0) return [];
   const texts = areTexts(files);
-  const read = await Promise.all(files.map(async (file) => cutFile(rootDir, file, texts)));
+  const language = texts ? languageOf(query) : undefined;
+  const plain = await Promise.all(
+    files.map(async (file) => cutFile(rootDir, file, texts, language))
+  );
+  const subject = subjectIn(language, plain);
+  const asked = subject(query);
+  if (asked.length === 0) return [];
+  const read = language ? plain.map((file) => withJoined(language, file, asked)) : plain;
   const blocks = read.flatMap((file) => file.blocks);
   const inBlocks = counter(read.map((file) => file.inBlocks));
   const rarity = (word: string): number => Math.log(1 + blocks.length / (1 + inBlocks(word)));
@@ -136,6 +158,8 @@ export async function placesByHouse(
   const wanted = withLinks(asked, read, blocks.length, inBlocks);
   const usual = blocks.reduce((sum, { size }) => sum + size, 0) / Math.max(1, blocks.length);
   const names = new Set(askedNames(query));
+  const usualFile =
+    (usual * blocks.length) / Math.max(1, read.filter(({ blocks }) => blocks.length).length);
   const worth = new Map(asked.map((word) => [word, rarity(word) / total]));
   const defining = new Map<string, number>();
   const definition = ({ file, defines }: Unit): number => {
@@ -156,11 +180,16 @@ export async function placesByHouse(
         [...names].some((name) => file.defines.has(name)) ||
         asked.filter((word) => file.definesOf.has(word)).length > 1;
       // A question often names the document and asks for something deep inside it.
+      const long = Math.max(1, file.blocks.reduce((n, { size }) => n + size, 0) / (2 * usualFile));
       const ofFile = texts
-        ? (DOCUMENT_SHARE * weigh(asked.filter((word) => file.inBlocks.has(word)))) / total
+        ? (long ** -LONG_DOCUMENT *
+            DOCUMENT_SHARE *
+            weigh(asked.filter((word) => file.inBlocks.has(word)))) /
+          total
         : 0;
-      return file.blocks.map((one) => {
-        const own = fit(one) / total;
+      const fits = file.blocks.map((one) => fit(one) / total);
+      return file.blocks.map((one, i) => {
+        const own = fits[i];
         return { one, value: own > 0 ? own + ofFile + (defines ? definition(one) : 0) : 0 };
       });
     })
@@ -185,7 +214,7 @@ export async function placesByHouse(
     .filter(({ value }) => value > 0);
 
   const lineValue = (text: string): number =>
-    [...new Set(wordRoots(text))].reduce(
+    [...new Set(withParts(language, rootsIn(language, text), [...wanted.keys()]))].reduce(
       (sum, word) => sum + (wanted.get(word) ?? 0) * rarity(word),
       0
     );
@@ -214,9 +243,17 @@ export async function placesByHouse(
         );
   };
   if (includeWeak) return show();
-  const all = project ?? wordsOf(files, blocks);
+  // The project's own count knows only English endings.
+  const all = language || !project ? wordsOf(files, blocks) : project;
+  const [top] = best(passages, 1);
+  const inTop = top ? weigh(known.filter((word) => top.one.words.has(word))) : 0;
+  const isSure = !texts || (inTop - (total - weigh(known))) / total >= SURE_TEXT;
+  if (texts && isSure) return show();
   if (definesAsked(names, asked, blocks, inBlocks)) return show();
-  if (isKnown && isItHere(query, blocks, files, places[0]?.file, all)) return show();
+  if (isKnown && isItHere(query, blocks, files, places[0]?.file, all, subject)) {
+    if (!isSure) onDoubt?.();
+    return show();
+  }
   onHeld?.(show());
   return [];
 }
@@ -585,6 +622,8 @@ export async function tooLittleToJudge(rootDir: string, files: string[]): Promis
 interface CutFile {
   file: string;
   asText: boolean;
+  /** Whose word endings its words were read with. */
+  language: Language | undefined;
   blocks: Unit[];
   telling: Unit[];
   /** In how many of them each word stands. */
@@ -599,12 +638,18 @@ interface CutFile {
 /** Cutting files into words is most of the work of a question, and the same for every question. */
 const cut = new WeakMap<readonly string[], CutFile>();
 
-async function cutFile(rootDir: string, file: string, asText: boolean): Promise<CutFile> {
+async function cutFile(
+  rootDir: string,
+  file: string,
+  asText: boolean,
+  language?: Language
+): Promise<CutFile> {
   const lines = await readProjectLines(rootDir, file);
   const before = cut.get(lines);
-  if (before?.file === file && before.asText === asText) return before;
+  if (before?.file === file && before.asText === asText && before.language === language)
+    return before;
   const blocks = cutBlocks(file, lines, asText).map(({ line, text, under = '' }) =>
-    unit(file, line, text, under)
+    unit(file, line, text, under, language)
   );
   const telling = tellingLines(file, lines).map(({ line, text, says }) =>
     unit(file, line, text, says)
@@ -612,7 +657,7 @@ async function cutFile(rootDir: string, file: string, asText: boolean): Promise<
   const inBlocks = countUnits(blocks);
   const defines = blocks.flatMap((one) => one.defines);
   const made = {
-    ...{ file, asText, blocks, telling, inBlocks, inTelling: countUnits(telling) },
+    ...{ file, asText, language, blocks, telling, inBlocks, inTelling: countUnits(telling) },
     lines,
     defines: new Set(defines.map(({ name }) => name)),
     definesOf: new Set(defines.flatMap(({ roots }) => roots)),
@@ -621,8 +666,51 @@ async function cutFile(rootDir: string, file: string, asText: boolean): Promise<
   return made;
 }
 
-function unit(file: string, line: number, text: string, more: string): Unit {
-  const all = wordRoots(`${text} ${more} ${file}`);
+/** The question's subject as roots; a joined word these files do not hold counts by its parts. */
+function subjectIn(language: Language | undefined, read: CutFile[]): (text: string) => string[] {
+  if (!language) return subjectWords;
+  const isKnown = (word: string): boolean => read.some(({ inBlocks }) => inBlocks.has(word));
+  const all = new Set(read.flatMap(({ inBlocks }) => [...inBlocks.keys()]));
+  const isPart = (part: string): boolean =>
+    all.has(part) || [...all].some((word) => isJoinedFrom(language, word, part));
+  return (text) => [
+    ...new Set(
+      carrying(language, text).flatMap((word) => {
+        const parts = isKnown(word) ? [] : partsOf(language, word, isPart);
+        // What no known word explains stays asked for, so it can be missed.
+        return parts.join('').length + 1 >= word.length ? parts : [word, ...parts];
+      })
+    ),
+  ];
+}
+
+/** These words, and the asked ones that the joined words among them are made of. */
+function withParts(language: Language | undefined, words: string[], asked: string[]): string[] {
+  if (!language) return words;
+  return words.flatMap((word) => [
+    word,
+    ...asked.filter((part) => isJoinedFrom(language, word, part)),
+  ]);
+}
+
+/** A file as this question reads it: a joined word holds the asked words it is made of. */
+function withJoined(language: Language, file: CutFile, asked: string[]): CutFile {
+  const joined = (one: Unit): Unit => {
+    const parts = [...one.words.keys()].flatMap((word) =>
+      asked.filter((part) => isJoinedFrom(language, word, part))
+    );
+    if (parts.length === 0) return one;
+    const words = new Map(one.words);
+    for (const part of parts) words.set(part, (words.get(part) ?? 0) + 1);
+    return { ...one, words };
+  };
+  const blocks = file.blocks.map(joined);
+  const telling = file.telling.map(joined);
+  return { ...file, blocks, telling, inBlocks: countUnits(blocks), inTelling: countUnits(telling) };
+}
+
+function unit(file: string, line: number, text: string, more: string, language?: Language): Unit {
+  const all = rootsIn(language, `${text} ${more} ${file}`);
   const words = new Map<string, number>();
   for (const word of all) words.set(word, (words.get(word) ?? 0) + 1);
   const lines = text.split('\n');
