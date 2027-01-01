@@ -142,8 +142,9 @@ describe('a number that the picture can not use as it is (HS1032)', () => {
   });
 
   it('leaves the scene valid, and the number as it was read', () => {
-    const { valid, ast } = check(scene('object "A" { temperature: 6000 K ± 1 }'));
-    expect(valid).toBe(true);
+    const { valid, ast, errors, warnings } = check(scene('object "A" { temperature: 6000 K ± 1 }'));
+    expect({ valid, errors }).toEqual({ valid: true, errors: [] });
+    expect(warnings.map(({ code, severity }) => [code, severity])).toEqual([['HS1032', 'warning']]);
     expect(checkPictureLimits(ast as never)).toHaveLength(1);
     expect(PICTURE_LIMITS.temperature.most).toBe(5000);
   });
@@ -174,8 +175,10 @@ describe('the hint that the three readers share (C32)', () => {
     expect(JSON.stringify(shared)).toContain(off.message.replaceAll('"', '\\"'));
   });
   it('is not given where the word is no unit', () => {
-    const said = parseHolo(scene('object "A" { radius: 5 stone }'), { readAmounts: amounts }).errors[0];
-    expect(said.suggestion).not.toMatch(/amounts group/);
+    for (const word of ['5 stone', '5stone', '86_400']) {
+      const [said] = parseHolo(scene(`object "A" { radius: ${word} }`), { readAmounts: amounts }).errors;
+      expect(said.suggestion, word).not.toMatch(/amounts group/);
+    }
   });
   it('a weight below zero is still HS1014, at its setting', () => {
     const { errors } = check(scene('object "A" { mass: -5 kg }'));
@@ -188,6 +191,7 @@ describe('inside a ${...}', () => {
     parseHolo(scene(`logic { action go() {\n  state.said = \`now \${${inside}} so\`\n} }`), { readAmounts }).errors;
   it('a number with a unit is refused at its own place', () => {
     expect(text('5 stone').map(({ code, loc }) => [code, loc?.line, loc?.column])).toEqual([['HS1020', 3, 23]]);
+    expect(text('5 stone')[0].message).toMatch(/^"5 stone" is not a number: "stone" would be lost/);
     expect(text('5 + 2')).toEqual([]);
   });
 });

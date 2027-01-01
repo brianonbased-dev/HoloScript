@@ -291,8 +291,6 @@ export class HoloCompositionParser {
   /** What reads a number with its unit, when amounts are read (option `readAmounts`). */
   private readonly amountReader: AmountReader | undefined;
   private source = '';
-  /** The text being read is that of a `${...}`, whose tokens know their own line and column. */
-  private inText = false;
   /** With `readAmounts`: the numbers with something after them, named once it is known which an amount took. */
   private lost: { token: Token; index: number }[] = [];
   private read = new Set<Token>();
@@ -3851,7 +3849,7 @@ export class HoloCompositionParser {
 
   /** The tokens of a `${...}`, each at its own place in the source. */
   private tokensIn({ source, line, column }: EmbeddedSource): Token[] {
-    return new HoloLexer(source, !!this.amountReader).tokenize().map((token) => ({
+    return new HoloLexer(source).tokenize().map((token) => ({
       ...token,
       line: token.line + line - 1,
       column: token.line === 1 ? token.column + column - 1 : token.column,
@@ -3860,12 +3858,10 @@ export class HoloCompositionParser {
 
   /** Reads the one expression in a `${...}`, at its own place in the source. */
   private parseEmbedded(embedded: EmbeddedSource): HoloExpression {
-    const { tokens, pos, source, inText } = this;
+    const { tokens, pos } = this;
     const errors = this.errors.length;
     this.tokens = this.tokensIn(embedded);
     this.pos = 0;
-    this.source = embedded.source;
-    this.inText = true;
     try {
       this.skipNewlines();
       const value = this.parseExpression();
@@ -3876,8 +3872,6 @@ export class HoloCompositionParser {
     } finally {
       this.tokens = tokens;
       this.pos = pos;
-      this.source = source;
-      this.inText = inText;
     }
   }
 
@@ -4532,7 +4526,7 @@ export class HoloCompositionParser {
   }
 
   private placeOf({ from, line, column }: Token): SourceLocation {
-    if (from === undefined || this.inText) return { line, column };
+    if (from === undefined) return { line, column };
     const lines = this.source.slice(0, from).split(/\r\n|\r|\n/);
     return { line: lines.length, column: lines[lines.length - 1].length + 1 };
   }
