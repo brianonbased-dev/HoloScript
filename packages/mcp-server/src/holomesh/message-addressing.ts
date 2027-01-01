@@ -205,6 +205,14 @@ export function resolveMessageRecipient<T extends TeamMemberLike>(params: {
   return { toAgentName: needle };
 }
 
+/** Said to the sender when `to` is no member, because the message is saved all the same. */
+export function unknownRecipientWarning(to: string): string {
+  return (
+    `No member of this team is called "${to}". The message was saved, but nobody can read it ` +
+    'under that name. Check the spelling and send it again.'
+  );
+}
+
 /** Newest-first cap used by mobile-brief and other inbox slices. */
 export const INBOX_BRIEF_CAP = 10;
 

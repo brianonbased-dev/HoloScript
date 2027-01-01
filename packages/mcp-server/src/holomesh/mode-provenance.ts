@@ -5,11 +5,11 @@
 import { ROOM_PRESETS } from '@holoscript/framework';
 import type { Team, TeamMessage, TeamModeChangeFeedItem } from './types';
 import { teamFeedStore, teamMessageStore, persistTeamDurable } from './state';
+import { keepTeamMessages } from './team-message-union';
 import { broadcastToTeam } from './team-room';
 
 const MODE_HISTORY_MAX = 10;
 const FEED_CAP = 200;
-const MESSAGES_CAP = 500;
 
 export type ModeChangeSource = 'api' | 'mcp_tool';
 
@@ -111,7 +111,7 @@ export async function recordTeamModeChange(opts: {
   };
   const msgs = teamMessageStore.get(teamId) || [];
   msgs.push(message);
-  teamMessageStore.set(teamId, msgs.slice(-MESSAGES_CAP));
+  teamMessageStore.set(teamId, keepTeamMessages(msgs));
 
   const feedItem: TeamModeChangeFeedItem = {
     id: `feed_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`,
