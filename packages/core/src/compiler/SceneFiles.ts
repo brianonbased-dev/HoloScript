@@ -12,8 +12,8 @@
  */
 import { parseHolo } from '../parser/HoloCompositionParser';
 import { HoloScriptPlusParser } from '../parser/HoloScriptPlusParser';
-import type { HoloAction, HoloStatement } from '../parser/HoloCompositionTypes';
-import { FOLLOWS, IN_TRAITS, type SceneBehavior, type SceneStateValue } from './SceneState';
+import type { HoloAction, HoloComposition, HoloStatement } from '../parser/HoloCompositionTypes';
+import { FOLLOWS, IN_TRAITS, type SceneBehavior, type SceneStateValue, type SceneWatch } from './SceneState';
 
 /** The `.hs` reader (@holoscript/wasm/node), handed in so that core does not load it. */
 export interface HsReader {
@@ -62,6 +62,44 @@ function lineOf(text: string, word: string): number {
   const plain = text.replace(/\/\/.*|\/\*[\s\S]*?\*\/|"[^"\n]*"/g, (all) => all.replace(/[^\n]/g, ' '));
   const at = plain.search(new RegExp(`\\b${word.replace(/\W/g, '\\$&')}\\b`));
   return plain.slice(0, Math.max(at, 0)).split('\n').length;
+}
+
+/**
+ * What the scene's `sim_contract { invariant "name" { … } }` says must stay so, and what its
+ * `on_wrong(failed) { noticed(failed) }` does when one stops being so. Null when there is no
+ * `on_wrong`: with nobody to tell, nothing is watched.
+ */
+function readWatch(scene: HoloComposition, holo: string, action: (name: string) => HoloAction): SceneWatch | null {
+  const [handler, second] = (scene.eventHandlers ?? []).filter(({ event }) => event === 'on_wrong');
+  if (!handler) return null;
+  const wrong = (word: string, message: string) => new Wrong('the scene', lineOf(holo, word), message);
+  if (second) throw new Wrong('the scene', second.loc?.start.line ?? 0, 'a scene has one on_wrong');
+  const [only, more] = handler.body;
+  const call = only?.type === 'ExpressionStatement' && only.expression.type === 'CallExpression' && !more ? only.expression : null;
+  const told = handler.parameters.map(({ name }) => name);
+  const given = call?.arguments.map((one) => (one.type === 'Identifier' ? one.name : '')) ?? [];
+  if (call?.callee.type !== 'Identifier' || told.length > 1 || given.some((name) => name !== told[0]))
+    throw wrong('on_wrong', 'on_wrong does one action, and can tell it what failed: on_wrong(failed) { noticed(failed) }');
+  const { name: does, parameters } = action(call.callee.name);
+  if (parameters.length !== given.length) throw wrong('on_wrong', `"${does}" is told ${parameters.length ? 'something' : 'nothing'}, and on_wrong tells it ${given.length ? 'what failed' : 'nothing'}`);
+  const invariants = scene.contract?.invariants ?? [];
+  if (!invariants.length) throw wrong('on_wrong', 'on_wrong needs something that must stay true: sim_contract { invariant "name" { … } }');
+  const names = new Set<string>();
+  const must = invariants.map(({ name, expr }, i) => {
+    const at = holo.slice(0, Math.max(holo.indexOf(`"${name}"`), 0)).split('\n').length;
+    if (names.has(name)) throw new Wrong('the scene', at, `two things that must stay true are called "${name}"`);
+    names.add(name);
+    const { ast, errors } = parseHolo(`composition "" { logic { action must${i}() { state.holds = ${expr} } } }`);
+    const [ask] = ast?.logic?.actions ?? [];
+    let odd = errors.length > 0 || !expr || ask?.body.length !== 1 || ask.body[0].type !== 'Assignment';
+    JSON.stringify(ask?.body, (key, v) => {
+      if (v?.type === 'Identifier' && key !== 'callee' && v.name !== 'state') odd = true;
+      return v;
+    });
+    if (odd) throw new Wrong('the scene', at, `"${name}" must be yes or no, from the state, numbers and rules: struck_right(state.blows)`);
+    return { name, ask };
+  });
+  return { must, does, ...(given.length ? { told: parameters[0].name } : {}) };
 }
 
 export function joinScene(text: string, hs: HsReader): JoinedScene | null {
@@ -133,6 +171,7 @@ export function joinScene(text: string, hs: HsReader): JoinedScene | null {
         const call = line.type === 'ExpressionStatement' && line.expression.type === 'CallExpression' ? line.expression : null;
         if (!call || call.callee.type !== 'Identifier' || call.arguments.length) throw new Wrong(plus.name, at, 'an action can set the state, ask "if", and do another action');
         known(call.callee.name, plus.name, plus.text, actions, 'action');
+        if (actions.get(call.callee.name)!.parameters.length) throw new Wrong(plus.name, at, `"${call.callee.name}" has to be told something, which only on_wrong can do`);
         if (depth > 8) throw new Wrong(plus.name, at, `"${call.callee.name}" goes round in circles`);
         return whole(actions.get(call.callee.name)!.body, depth + 1);
       });
@@ -141,20 +180,32 @@ export function joinScene(text: string, hs: HsReader): JoinedScene | null {
       return v?.type === 'CallExpression' && v.callee.name in behavior.rules ? { ...v, callee: { type: 'MemberExpression', object: { type: 'Identifier', name: 'rules' }, property: v.callee.name, computed: false } } : v;
     };
     const done = parseHolo('composition "" { logic { action a() { return { allowed: true, outcome: "done" } } } }').ast!.logic!.actions[0].body;
-    for (const action of actions.values()) {
+    const ready = (action: HoloAction, at: string, asking: string): HoloAction => {
       const body = whole(action.body);
       for (const { name, gives } of saidIn(body).calls) {
-        known(name, plus.name, plus.text, takes, 'rule');
-        if (takes.get(name) !== gives) throw new Wrong(plus.name, lineOf(plus.text, `${name}(`), `"${name}" takes ${takes.get(name)}, and is given ${gives}`);
+        known(name, at, asking, takes, 'rule');
+        if (takes.get(name) !== gives) throw new Wrong(at, lineOf(asking, `${name}(`), `"${name}" takes ${takes.get(name)}, and is given ${gives}`);
       }
-      behavior.actions.push(JSON.parse(JSON.stringify({ ...action, body: [...body, ...done] }, rule)) as HoloAction);
-    }
+      return JSON.parse(JSON.stringify({ ...action, body: [...body, ...done] }, rule)) as HoloAction;
+    };
+    for (const action of actions.values()) behavior.actions.push(ready(action, plus.name, plus.text));
 
     for (const { imported } of from[0].specifiers) known(imported, 'the scene', holo, actions, 'action');
     const usable = new Set(from[0].specifiers.map(({ imported }) => imported));
+    const watch = readWatch(scene.ast, holo, (name) => {
+      known(name, 'the scene', holo, usable, 'action');
+      return actions.get(name)!;
+    });
+    if (watch) {
+      for (const { ask } of watch.must) for (const word of saidIn(ask).words) if (word !== 'holds') known(word, 'the scene', holo, state, 'state');
+      behavior.watch = { ...watch, must: watch.must.map(({ name, ask }) => ({ name, ask: ready(ask, 'the scene', holo) })) };
+    }
     const traits = new Map<unknown, string>(); // the settings in a trait's { }, and whose they are
     JSON.stringify(scene.ast, function (this: { key?: string; type?: string }, key, v) {
-      if (key === 'keptHandlers') for (const { name } of saidIn(v).calls) known(name, 'the scene', holo, usable, 'action');
+      if (key === 'keptHandlers') for (const { name, gives } of saidIn(v).calls) {
+          known(name, 'the scene', holo, usable, 'action');
+          if (!gives && actions.get(name)!.parameters.length) throw new Wrong('the scene', lineOf(holo, name), `"${name}" has to be told something, which only on_wrong can do`);
+        }
       if (v?.__bind) for (const word of saidIn(v).words) known(word, 'the scene', holo, state, 'state');
       if (v?.config) traits.set(v.config, v.name);
       const trait = traits.get(this);

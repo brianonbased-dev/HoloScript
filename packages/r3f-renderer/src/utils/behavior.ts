@@ -41,7 +41,7 @@ export async function decide({ steps, rules }: SceneBehavior, name: string, give
  * The state after an action. The runtime cannot wait for the machine, and an action that stops
  * changes nothing: so it runs until it needs an answer, gets it, and runs again from the start.
  */
-export async function act(behavior: SceneBehavior, state: SceneStateValues, name: string): Promise<SceneStateValues> {
+export async function act(behavior: SceneBehavior, state: SceneStateValues, name: string, args: Record<string, string> = {}): Promise<SceneStateValues> {
   const known = new Map<string, Answer>();
   for (let asked = 0; asked <= MOST_ASKED; asked++) {
     let next: [string, Answer[]] | undefined;
@@ -53,11 +53,43 @@ export async function act(behavior: SceneBehavior, state: SceneStateValues, name
     const rules = Object.fromEntries(Object.keys(behavior.rules).map((rule) => [rule, ask(rule)]));
     const runtime = new DeterministicHsplusActionRuntime({ state, actions: behavior.actions }, { numericBuiltins: true, localBindings: true, hostBindings: { rules } });
     try {
-      return runtime.invoke({ kind: 'action', entrypoint: name, scheduleEntryId: name } as Parameters<typeof runtime.invoke>[0]).state as SceneStateValues;
+      return runtime.invoke({ kind: 'action', entrypoint: name, scheduleEntryId: name, args } as Parameters<typeof runtime.invoke>[0]).state as SceneStateValues;
     } catch (stopped) {
       if (!next) throw stopped;
       known.set(JSON.stringify(next), await decide(behavior, ...next));
     }
   }
   throw new Error(`"${name}" asks more than ${MOST_ASKED} things`);
+}
+
+/** Keeps an eye on what a scene says must stay so (its `sim_contract`), and says when one stops being so. */
+export class Watch {
+  private readonly was = new Map<string, boolean>();
+  private readonly silent = new Set<string>();
+  constructor(private readonly behavior: SceneBehavior) {}
+
+  /** The names of those that were so until now, and are not. One that was wrong before is not told again. */
+  async stopped(state: SceneStateValues): Promise<string[]> {
+    const names: string[] = [];
+    for (const { name, ask } of this.behavior.watch?.must ?? []) {
+      try {
+        const { holds } = await act({ ...this.behavior, actions: [ask] }, { ...state, holds: false }, ask.name);
+        if (typeof holds !== 'boolean') throw new Error('it is not yes or no');
+        if (!holds && this.was.get(name) !== false) names.push(name);
+        this.was.set(name, holds);
+        this.silent.delete(name);
+      } catch (error) {
+        // No answer is made up: it is as it was until its rule answers again.
+        if (!this.silent.has(name)) console.error(`"${name}" could not be looked at.`, error);
+        this.silent.add(name);
+      }
+    }
+    return names;
+  }
+
+  /** The state after a look at it: `on_wrong` is done once for each that has just stopped being so. */
+  async look(state: SceneStateValues, now: () => SceneStateValues, keep: (state: SceneStateValues) => void): Promise<void> {
+    const { does, told } = this.behavior.watch!;
+    for (const name of await this.stopped(state)) keep(await act(this.behavior, now(), does, told ? { [told]: name } : {}));
+  }
 }
