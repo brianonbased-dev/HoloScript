@@ -209,6 +209,11 @@ describe('touching', () => {
     const [near, far] = [steelBall([0, 0.024, 0]), steelBall([0, 0.026, 0])];
     expect(run(scene(plate(), near), 60).of(near)).toBeGreaterThan(20);
     expect(run(scene(plate(), far), 60).of(far)).toBe(20);
+    // Off a corner too, the plate's being at 0.5 and 0.
+    const off = (gap: number) => steelBall([0.5 + (0.02 + gap) * Math.SQRT1_2, (0.02 + gap) * Math.SQRT1_2, 0]);
+    const [close, apart] = [off(0.003), off(0.0065)];
+    expect(run(scene(plate(), close), 60).of(close)).toBeGreaterThan(20);
+    expect(run(scene(plate(), apart), 60).of(apart)).toBe(20);
   });
   it('a flat thing has some thickness: a wide ground hardly warms', () => {
     const ground = thing('material: "stone"', [0, 0, 0], [20, 20, 1], new PlaneGeometry(1, 1));
