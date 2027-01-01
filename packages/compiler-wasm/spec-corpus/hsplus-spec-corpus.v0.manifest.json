@@ -1,8 +1,8 @@
 {
   "schema": "holoscript.hsplus-spec-corpus.manifest.v0",
   "corpus": "packages/compiler-wasm/spec-corpus/hsplus-spec-corpus.v0.jsonl",
-  "corpus_sha256": "sha256:9cb9134a9372d1266c800d4d587d7443245d68aa3521175f4fed8f511ed83496",
-  "cases": 43,
+  "corpus_sha256": "sha256:9af790a244a34655a438248175523f092c4086e848a0422181141675921cf59d",
+  "cases": 44,
   "sections": {
     "first-class-ignorance-rfc §Stage 2": 2,
     "language-architecture.md §6 / FIELD_MODIFIER_ANNOTATIONS": 1,
@@ -25,13 +25,13 @@
     "grammar — declarations": 1,
     "grammar — top-level structural keywords keep their declaration role": 1,
     "native-machine-v34.md §Source contract": 2,
-    "native-machine-v34.md §Honesty operations": 2,
+    "native-machine-v34.md §Honesty operations": 3,
     "three-surface-semantic-closure.md / typed lazy logic": 2
   },
   "verifier_of_record": "packages/compiler-wasm pkg-node validate_detailed (committed ready-to-run WASM authority artifact)",
   "authority": {
     "artifact": "packages/compiler-wasm/pkg-node/holoscript_wasm_bg.wasm",
-    "wasmSha256": "sha256:ffc0c6a981444fe8d05e4debab5138074ecc855766f0a807aecac0847ebd706f",
+    "wasmSha256": "sha256:5b004a666f5264cce1098ebe9d36acad7ceaa0d97070b4c75bf5a37767bd403c",
     "rebuild_receipt": "packages/compiler-wasm/pkg-node/rebuild-receipt.json",
     "note": "The authority build every verdict in this corpus release was verified against. If the artifact hash no longer matches, rerun this script: all-verdicts-hold means the spec is stable under the new build (re-pin with --update-manifest); any drift means the language moved."
   }

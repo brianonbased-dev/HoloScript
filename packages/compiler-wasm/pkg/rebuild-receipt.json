@@ -1,8 +1,8 @@
 {
   "schema": "holoscript.compiler-wasm.pkg-web.rebuild-receipt.v1",
-  "generatedAt": "2027-01-01T23:17:58Z",
+  "generatedAt": "2027-01-01T23:34:57Z",
   "sourcePath": "packages/compiler-wasm/src",
-  "sourceCommit": "1cd71cf84d39c301f30ecaabf0ce0e6dd2a937f1",
+  "sourceCommit": "0f4f22e64170313aa7971d35f6e2abb9ba1ba8f2",
   "artifactPath": "packages/compiler-wasm/pkg",
   "commands": [
     "node scripts/build-wasm.mjs (wasm-pack build --target web --out-dir pkg --release)"
@@ -16,10 +16,10 @@
   "result": {
     "rebuilt": true,
     "artifactBytesChanged": true,
-    "wasmBytes": 728626,
-    "wasmSha256": "ffc0c6a981444fe8d05e4debab5138074ecc855766f0a807aecac0847ebd706f",
-    "previousWasmSha256": "bf806dda5f9bb76d74f693ea0d238329170a0a479e4cd8cbb64f0aca64072388",
+    "wasmBytes": 728661,
+    "wasmSha256": "5b004a666f5264cce1098ebe9d36acad7ceaa0d97070b4c75bf5a37767bd403c",
+    "previousWasmSha256": "ffc0c6a981444fe8d05e4debab5138074ecc855766f0a807aecac0847ebd706f",
     "repeatBuildSha256Matched": true,
-    "note": "Rebuilt so validate_detailed accepts isKnown(record.field) and unknownReason(record.field) on @unknown struct fields. Built with an older rustc than the previous artifact (1.100.1), with RUSTFLAGS --remap-path-prefix hiding the repo, .cargo and .rustup paths. pkg/ and pkg-node/ hold byte-identical WASM from two separate builds; a third build in an empty target directory matched. package.json and .npmignore kept as committed."
+    "note": "Rebuilt so validate_detailed refuses a bare @unknown read when the struct, function or trait is marked export. Built with rustc 1.91.0 and RUSTFLAGS --remap-path-prefix hiding the repo, .cargo and .rustup paths. pkg/ and pkg-node/ hold byte-identical WASM from two separate builds; a third build in an empty target directory matched. package.json and .npmignore kept as committed."
   }
 }
