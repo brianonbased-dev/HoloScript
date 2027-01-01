@@ -389,6 +389,7 @@ export function compilePipelineToNode(
 
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const RUN_DATE = new Date().toISOString().slice(0, 10);
 
@@ -549,7 +550,7 @@ export async function runPipeline() {
   return { count: data.length, data };
 }
 
-if (process.argv[1] && import.meta.url === new URL(process.argv[1], 'file:').href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   runPipeline().then((r) => {
     console.log(\`Pipeline completed: \${r.count} records\`);
   }).catch((err) => {
