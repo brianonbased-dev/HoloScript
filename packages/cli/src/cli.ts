@@ -897,7 +897,7 @@ async function main(): Promise<void> {
             consentRules,
             validateHsDetailed
           );
-          parseResult = { ast: canonicalResult.ast };
+          parseResult = { ast: canonicalResult.ast, amounts: canonicalResult.amounts };
           success = canonicalResult.valid;
           errorList = [...canonicalResult.errors, ...canonicalResult.warnings].map(
             (diagnostic) => ({
@@ -1058,6 +1058,7 @@ async function main(): Promise<void> {
           } else {
             console.log(`\x1b[32m✓ Validation successful!\x1b[0m\n`);
           }
+          if (parseResult?.amounts) console.log(parseResult.amounts.join('\n'));
           process.exit(0);
         } else {
           console.error(`\x1b[31mValidation failed with ${errorList.length} errors:\x1b[0m`);

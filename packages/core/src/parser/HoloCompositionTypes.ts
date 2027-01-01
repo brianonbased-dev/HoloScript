@@ -1763,8 +1763,10 @@ export interface HoloParserOptions {
    * a thing's own `amounts { }`. What stands after a number and is not read is an error then, in every
    * group of settings. Off by default; for `.holo` text only. Give it `@holoscript/meaning/amounts`: the
    * parser does not load the table of units itself, so whoever leaves this off does not carry it.
+   *
+   * `false` keeps it off whatever the default is. Say so wherever the text is known to be `.hsplus`.
    */
-  readAmounts?: AmountReader;
+  readAmounts?: AmountReader | false;
 }
 
 /**

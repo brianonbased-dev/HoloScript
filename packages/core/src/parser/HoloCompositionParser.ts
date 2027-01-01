@@ -36,6 +36,7 @@ import type {
   HoloParseError,
   HoloParseWarning,
   HoloParserOptions,
+  AmountReader,
   HoloValue,
   HoloBindValue,
   HoloLight,
@@ -263,6 +264,8 @@ const AMOUNT_PLACES: Record<'thing' | 'template' | 'environment' | 'physics', st
   physics: ['mass'],
 };
 
+const KEEP_THE_UNIT = " To keep a number with its unit, put it in the thing's amounts group.";
+
 const isPlain = ({ unit, how }: Amount): boolean => !unit && !how;
 
 /** Something wrong after a number, found where the first mistake throws. */
@@ -285,7 +288,11 @@ export class HoloCompositionParser {
   private errors: HoloParseError[] = [];
   private warnings: HoloParseWarning[] = [];
   private options: HoloParserOptions;
+  /** What reads a number with its unit, when amounts are read (option `readAmounts`). */
+  private readonly amountReader: AmountReader | undefined;
   private source = '';
+  /** The text being read is that of a `${...}`, whose tokens know their own line and column. */
+  private inText = false;
   /** With `readAmounts`: the numbers with something after them, named once it is known which an amount took. */
   private lost: { token: Token; index: number }[] = [];
   private read = new Set<Token>();
@@ -311,6 +318,7 @@ export class HoloCompositionParser {
       strict: false,
       ...options,
     };
+    this.amountReader = this.options.readAmounts || undefined;
     // Thread the injectable known-trait union into ErrorRecovery. Passing
     // `undefined` preserves the exact prior (VR_TRAITS-based) behavior.
     this.errorRecovery = new ErrorRecovery(this.options.knownTraits);
@@ -344,8 +352,8 @@ export class HoloCompositionParser {
       });
       return { success: false, errors: this.errors, warnings: this.warnings };
     }
-    const { readAmounts } = this.options;
-    const lexer = new HoloLexer(source, !!readAmounts);
+    const reader = this.amountReader;
+    const lexer = new HoloLexer(source, !!reader);
     this.tokens = lexer.tokenize();
     this.source = source;
     this.lost = [];
@@ -387,8 +395,8 @@ export class HoloCompositionParser {
       for (const { name, template, word, loc } of this.leaning)
         if (ast.templates?.some((one) => one.name === template && one.properties.some(({ key }) => key === word)))
           this.errors.push({ message: `say the ${word} of "${name}" where it is repeated: the one in "${template}" is not looked at`, loc, severity: 'error' });
-      if (readAmounts) {
-        this.errors.push(...checkAmounts(ast, readAmounts.unitOfSign).map((one) => ({ ...one, severity: 'error' as const })));
+      if (reader) {
+        this.errors.push(...checkAmounts(ast, reader.unitOfSign).map((one) => ({ ...one, severity: 'error' as const })));
         this.nameLost();
       }
 
@@ -399,7 +407,7 @@ export class HoloCompositionParser {
         warnings: this.warnings,
       };
     } catch (thrown) {
-      const error = readAmounts ? this.firstMistake(thrown) : thrown;
+      const error = reader ? this.firstMistake(thrown) : thrown;
       this.errors.push({
         message: error instanceof Error ? error.message : String(error),
         loc: this.currentLocation(),
@@ -3830,7 +3838,7 @@ export class HoloCompositionParser {
       const { refused, line, column, parts = [] } = token;
       for (const part of parts) if (typeof part !== 'string') this.refuseNumbers(this.tokensIn(part), at ?? i);
       if (!refused) continue;
-      if (this.options.readAmounts) {
+      if (this.amountReader) {
         this.lost.push({ token, index: at ?? i });
         continue;
       }
@@ -3843,7 +3851,7 @@ export class HoloCompositionParser {
 
   /** The tokens of a `${...}`, each at its own place in the source. */
   private tokensIn({ source, line, column }: EmbeddedSource): Token[] {
-    return new HoloLexer(source).tokenize().map((token) => ({
+    return new HoloLexer(source, !!this.amountReader).tokenize().map((token) => ({
       ...token,
       line: token.line + line - 1,
       column: token.line === 1 ? token.column + column - 1 : token.column,
@@ -3852,18 +3860,24 @@ export class HoloCompositionParser {
 
   /** Reads the one expression in a `${...}`, at its own place in the source. */
   private parseEmbedded(embedded: EmbeddedSource): HoloExpression {
-    const { tokens, pos } = this;
+    const { tokens, pos, source, inText } = this;
+    const errors = this.errors.length;
     this.tokens = this.tokensIn(embedded);
     this.pos = 0;
+    this.source = embedded.source;
+    this.inText = true;
     try {
       this.skipNewlines();
       const value = this.parseExpression();
       this.skipNewlines();
-      if (!this.isAtEnd()) this.error('A ${...} in a text holds one value');
+      // What a number in it lost is named already.
+      if (!this.isAtEnd() && this.errors.length === errors) this.error('A ${...} in a text holds one value');
       return value;
     } finally {
       this.tokens = tokens;
       this.pos = pos;
+      this.source = source;
+      this.inText = inText;
     }
   }
 
@@ -4290,7 +4304,7 @@ export class HoloCompositionParser {
     place: NumberPlace = 'group'
   ): { value: HoloValue; amounts?: Record<string, AmountNote> } {
     const first = this.current();
-    const known = this.options.readAmounts && AMOUNT_PLACES[holder].includes(key);
+    const known = this.amountReader && AMOUNT_PLACES[holder].includes(key);
     if (known && first.type === 'STRING' && /^\s*-?\d/.test(first.value)) {
       this.advance();
       this.refuseNumber(first, NOT_A_UNIT_CODE, `"${key}" is a number, and "${first.value}" is a text`, 'Take the quote marks off.');
@@ -4298,7 +4312,7 @@ export class HoloCompositionParser {
     }
     if (!known || !this.startsNumber()) return { value: this.parseValue(place) };
     const setting = key as AmountSetting;
-    const read = this.options.readAmounts!.readAmountFor(setting, this.source, first.from!);
+    const read = this.amountReader!.readAmountFor(setting, this.source, first.from!);
     if (!read.ok) return { value: this.refuseAmount(read.refused, first) };
     const amount = this.takeAmount(read.amount, read.end, first, place, setting);
     if (!amount) return { value: null };
@@ -4323,7 +4337,7 @@ export class HoloCompositionParser {
   }
 
   private isAmounts(): boolean {
-    return !!this.options.readAmounts && this.check('IDENTIFIER') && this.current().value === 'amounts';
+    return !!this.amountReader && this.check('IDENTIFIER') && this.current().value === 'amounts';
   }
 
   /** `amounts { flour: 500 g ± 5 source "scale" }`: numbers that belong to the thing, kept as written. */
@@ -4370,7 +4384,7 @@ export class HoloCompositionParser {
         );
         continue;
       }
-      const read = this.options.readAmounts!.readAmount(this.source, first.from!);
+      const read = this.amountReader!.readAmount(this.source, first.from!);
       if (!read.ok) {
         this.refuseAmount(read.refused, first);
         continue;
@@ -4402,7 +4416,10 @@ export class HoloCompositionParser {
     while (!this.isAtEnd() && this.current().from! < end) this.read.add(this.advance());
     const amount = { ...read };
     const isSource = this.check('IDENTIFIER') && this.current().value === 'source';
-    const told = isSource && this.peek(1).type === 'STRING' && !startsMember(this.asReader, this.pos, place);
+    // `source "Ledger" {` is a block of its own. `source "scale" @grabbable {` is a source, and then a trait.
+    let next = 2;
+    while (this.peek(next).type === 'NEWLINE') next++;
+    const told = isSource && this.peek(1).type === 'STRING' && this.peek(next).type !== 'LBRACE';
     if (told && /^[ \t\u00a0\u2009\u202f]+$/.test(this.source.slice(end, this.current().from))) {
       this.advance();
       const text = this.advance();
@@ -4438,7 +4455,7 @@ export class HoloCompositionParser {
   /** Right after a number that was read as one: refuses what stands after it and would be lost. */
   private checkAfterNumber(place: NumberPlace): void {
     const number = this.previous();
-    if (!this.options.readAmounts || number.refused || number.end === undefined) return;
+    if (!this.amountReader || number.refused || number.end === undefined) return;
     const first = this.tokens[this.pos - 2]?.type === 'MINUS' ? this.tokens[this.pos - 2] : number;
     this.lostAfter(first, number.end, place);
   }
@@ -4447,7 +4464,7 @@ export class HoloCompositionParser {
   private checkNumberInStep(): void {
     const number = this.previous();
     const { type, value } = this.current();
-    if (!this.options.readAmounts || number.refused || type !== 'IDENTIFIER') return;
+    if (!this.amountReader || number.refused || type !== 'IDENTIFIER') return;
     if (startsMember(this.asReader, this.pos, 'steps')) return;
     this.refuseNumber(
       number,
@@ -4469,7 +4486,7 @@ export class HoloCompositionParser {
     const next = this.current();
     const between = this.source.slice(end, next.from).replace(/\/\*[^]*?(?:\*\/|$)|\/\/[^\n]*/g, ' ');
     const clean = !/[^\s\ufeff]/.test(between);
-    const { AMOUNT_SETTINGS, signForWord, unitOfSign } = this.options.readAmounts!;
+    const { AMOUNT_SETTINGS, signForWord, unitOfSign } = this.amountReader!;
     const unitWord = (token: Token): boolean => isWord(token) && !!(unitOfSign(token.value) || signForWord(token.value));
     if (clean && next.type === 'COMMA' && place !== 'list') {
       // mass: 520, lb    mass: 520, 5
@@ -4504,7 +4521,7 @@ export class HoloCompositionParser {
       fits && !/[a-z°]$/i.test(written)
         ? `Write ${written} ${sign}.`
         : sign
-          ? `Write ${written}. A unit can go in the name, as in mass_kg, or in a comment.`
+          ? `Write ${written}. A unit can go in the name, as in mass_kg, or in a comment.${KEEP_THE_UNIT}`
           : `Write ${written}, and put what comes next on a line of its own.`
     );
     return true;
@@ -4515,7 +4532,7 @@ export class HoloCompositionParser {
   }
 
   private placeOf({ from, line, column }: Token): SourceLocation {
-    if (from === undefined) return { line, column };
+    if (from === undefined || this.inText) return { line, column };
     const lines = this.source.slice(0, from).split(/\r\n|\r|\n/);
     return { line: lines.length, column: lines[lines.length - 1].length + 1 };
   }
@@ -4547,7 +4564,7 @@ export class HoloCompositionParser {
 
   /** A setting written twice, one of them an amount, and `amounts` written twice. */
   private refuseTwice(settings: { key: string; amounts?: Record<string, AmountNote> }[]): void {
-    if (!this.options.readAmounts) return;
+    if (!this.amountReader) return;
     const seen = new Map<string, Record<string, AmountNote> | undefined>();
     for (const { key, amounts } of settings) {
       const note = Object.values(amounts ?? {})[0] ?? Object.values(seen.get(key) ?? {})[0];
@@ -4583,9 +4600,13 @@ export class HoloCompositionParser {
     const { line, column, value } = token;
     const { after, message, suggestion } = token.refused!;
     const unread = index >= this.endsAt;
+    // What the three readers say alike comes first. Only a scene has somewhere to keep the unit.
+    const word = /^\s*([\p{L}°º℃℉]+)$/u.exec(after)?.[1] ?? '';
+    const { unitOfSign, signForWord } = this.amountReader!;
+    const keep = unitOfSign(word) || signForWord(word) ? KEEP_THE_UNIT : '';
     return {
       message: unread ? `"${value}${after}" is not read: the composition ends before it` : message,
-      suggestion: unread ? 'See that each { has its }, and no more.' : suggestion,
+      suggestion: unread ? 'See that each { has its }, and no more.' : suggestion + keep,
       ...(unread && { code: NOT_READ_CODE }),
       loc: { line, column },
       severity: 'error',
@@ -10037,8 +10058,11 @@ function nthTraitOffset(source: string, name: string, k: number): number | undef
 /**
  * Quick parse - throws on error
  */
-export function parseHoloStrict(source: string): HoloComposition {
-  const result = parseHolo(source, { tolerant: false });
+export function parseHoloStrict(
+  source: string,
+  options?: Pick<HoloParserOptions, 'readAmounts'>
+): HoloComposition {
+  const result = parseHolo(source, { ...options, tolerant: false });
   if (!result.success || !result.ast) {
     throw new Error(`Failed to parse: ${result.errors[0]?.message}`);
   }

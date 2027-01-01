@@ -69,6 +69,8 @@ const WIND_SETTINGS = new Set(['direction', 'strength', 'radius', 'falloff']);
 const FALLING_KINDS = new Set(['dynamic', 'static', 'fixed', 'kinematic', 'none', 'true', 'false', '']);
 /** Asks for what the window does anyway: nothing moves by itself, and a plain surface is matte. */
 const TRUE_ALREADY = new Set(['static', 'matte']);
+/** The signs of units that `temperature:` and `mass:` take (core's reader has the table, and refuses any other). */
+const UNIT = /^(?:°[CF]|deg[CF]|K|kg|g|mg|lb|oz)$/;
 /** Notes for people, not for the window. */
 const NOTES = new Set(['name', 'id', 'title', 'description', 'version', 'author', 'comment', 'tags']);
 
@@ -267,6 +269,22 @@ export function notShown(code: string, goes = false, watched = false): string[] 
   };
   const isMark = (text: string, i = at) => tokens.at(i)?.kind === 'mark' && tokens.at(i)?.text === text;
 
+  /** Goes past what belongs to a number on its line: its unit, how far off it may be, where it came from. */
+  const restOfAmount = () => {
+    const here = (kind: Token['kind'], i = at) => tokens.at(i)?.kind === kind && !tokens.at(i)?.line;
+    const unit = () => {
+      const from = isMark('°') ? at + 1 : at;
+      if (here('word', from) && UNIT.test((from > at ? '°' : '') + tokens.at(from)!.text) && !isMark(':', from + 1) && !isMark('{', from + 1)) at = from + 1;
+    };
+    unit();
+    const sign = isMark('±') ? 1 : isMark('+') && isMark('/', at + 1) ? 2 + Number(isMark('-', at + 2)) : 0;
+    if (sign && here('number', at + sign)) {
+      at += sign + 1;
+      unit();
+    }
+    if (tokens.at(at)?.text === 'source' && here('word') && here('text', at + 1)) at += 2;
+  };
+
   /** Everything up to the bracket that closes the one at `at`. */
   const bracket = (): Token[] => {
     const start = at;
@@ -284,7 +302,7 @@ export function notShown(code: string, goes = false, watched = false): string[] 
     for (;;) {
       if (at >= tokens.length || isMark('}') || isMark(',')) break;
       if (isMark('{') || isMark('[') || isMark('(')) bracket();
-      else at++;
+      else if (take().kind === 'number' && at === start + 1) restOfAmount();
       if (isMark('(')) bracket();
       const next = tokens.at(at);
       if (!next || next.kind !== 'mark' || !'.+-*/?:<>=!&|'.includes(next.text)) break;

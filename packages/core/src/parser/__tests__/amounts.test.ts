@@ -499,3 +499,20 @@ describe('an amount on its way to a target', () => {
     expect(() => lower('object "A" { other: { a: 5 } }')).toThrow(/scalar values only/);
   });
 });
+
+describe('a source with more after it on its line', () => {
+  it.each([
+    ['mass: 5 lb source "a" amounts { eggs: 12 }', ['mass', 'amounts']],
+    ['mass: 5 lb source "a" physics { b: 1 }', ['mass', 'physics']],
+    ['mass: 5 lb source "a" @grabbable { snap: true }', ['mass']],
+    ['mass: 5 lb source "a" @grabbable', ['mass']],
+    ['mass: 5 lb source "a", color: "red"', ['mass', 'color']],
+  ])('%s', (text, keys) => {
+    const { ast, errors } = read(thing(text));
+    expect(errors).toEqual([]);
+    const [{ properties, traits = [] }] = ast!.objects;
+    expect(properties.filter(({ key }) => key !== 'physics' || keys.includes(key)).map(({ key }) => key)).toEqual(keys);
+    expect(properties[0].amounts?.mass.amount?.source).toBe('a');
+    expect(traits.map(({ name }) => name)).toEqual(text.includes('@') ? ['grabbable'] : []);
+  });
+});

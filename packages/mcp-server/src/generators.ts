@@ -536,7 +536,11 @@ function validateGeneratedCode(
 
   let result: HoloParseResult;
   try {
-    result = parseHolo(toParse) as HoloParseResult;
+    result = parseHolo(
+      toParse,
+      // An object may be asked for as .hsplus, where a number has no unit.
+      targetFormat === 'holo' ? {} : { readAmounts: false }
+    ) as HoloParseResult;
   } catch (err) {
     return {
       code,

@@ -466,6 +466,14 @@ describe('being warm', () => {
     ['temperature: 400 stays_at: true', []],
     ['stays_at: false', []],
     ['temperature: "hot"', ['the temperature "hot"']],
+    // A number with its unit, how far off it may be and where it came from, as the scene reader takes it.
+    ['temperature: 212 °F', []],
+    ['temperature: 57°F ± 2 source "thermometer" color: "red"', []],
+    ['temperature: 14 degC +/- 0.5 degC source "a" glimmer: 1', ['the setting "glimmer"']],
+    ['@physics(mass: 2 lb ± 0.1 source "scale")', []],
+    ['@physics(mass: 2 lb, drag: 1)', ['the setting "drag"']],
+    ['temperature: 20 K { }', ['the word "k"']],
+    ['amounts { flour: 500 g ± 5 source "scale" }', ['the word "amounts"']],
     ['stays_at: 400', ['the stays at "400"']],
   ])('%s', (words, said) => {
     expect(notShown(scene(ball(words)))).toEqual(said);

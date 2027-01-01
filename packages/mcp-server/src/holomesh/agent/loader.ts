@@ -24,7 +24,7 @@ export function loadNativeAgentCompositions() {
       if (!fs.existsSync(filePath)) continue;
 
       const content = fs.readFileSync(filePath, 'utf-8');
-      const parseResult = parseHolo(content);
+      const parseResult = parseHolo(content, { readAmounts: false }); // .hsplus text
       const ast = parseResult.ast;
 
       if (!ast) continue;

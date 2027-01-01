@@ -73,7 +73,7 @@ export function parseLifecycleBody(
     .map((line) => `      ${line}`)
     .join('\n');
   const source = `composition "lifecycle" {\n  logic {\n    action ${ACTION_NAME}(${params.join(', ')}) {\n${indented}\n    }\n  }\n}\n`;
-  const result = parseHolo(source);
+  const result = parseHolo(source, { readAmounts: false }); // the steps are .hsplus text
   if (result.errors.length > 0 || !result.ast) {
     const first = result.errors[0]?.message ?? 'no result';
     refuse(`the ${hook} body does not parse: ${first}`);

@@ -86,6 +86,7 @@ minor release; renaming or removing one is a major release.
 | `HS1029` | error | A line of `amounts` of another kind than the same line in the template | `water: 300 mL over water: 325 g` |
 | `HS1030` | error | A number with a unit after the end of the composition, where nothing is read | `} mass: 5 lb` |
 | `HS1031` | error | Where an amount came from, written with a colon, empty, or over several lines; or a `source:` line that names no model file on a thing with an amount | `mass: 5 lb source: "scale"` |
+| `HS1032` | warning | A weight in `@physics` or a temperature that the 3D window can not use as it is, so it draws with the nearest it can: 0.001 to 100000 kg, -273.15 to 5000 °C. Exports get the number as it was read. Core's canonical validator only (`src/validation/SceneAmounts.ts`) | `@physics(mass: 300000)` |
 
 `HS1003` works from a deliberately short denylist of tokens that cannot begin a
 top-level item in any reading of the grammar. A token missing from that list is

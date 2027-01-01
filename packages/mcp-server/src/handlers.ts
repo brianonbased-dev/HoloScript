@@ -1265,11 +1265,13 @@ async function handleValidate(args: Record<string, unknown>) {
       ...(validator === 'rust-wasm' && { compilerWasm: getCompilerWasmBuildIdentity() }),
       errors,
       ...(includeWarnings && { warnings }),
+      // What each number with a unit was read as, as `holoscript validate` prints it.
+      ...(validation.amounts && { amounts: validation.amounts }),
       summary:
         errors.length > 0
           ? `Found ${errors.length} error(s)`
           : hasWarnings
-            ? `Valid with ${warnings.length} warning(s) — review unknown traits`
+            ? `Valid with ${warnings.length} warning(s) — review ${validation.warnings.every(({ code }) => code === 'HS1006') ? 'unknown traits' : 'them'}`
             : 'Valid HoloScript code',
     };
   } catch (error) {

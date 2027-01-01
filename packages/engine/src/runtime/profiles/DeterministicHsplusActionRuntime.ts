@@ -564,7 +564,9 @@ function parseSpawnFactoryAliases(
   const spawn = trait.handlers.get('on_spawn');
   if (!spawn) return aliases;
 
-  const structured = readers.parseHolo(syntheticActionSource(trait.name, spawn, 'spawn'));
+  const structured = readers.parseHolo(syntheticActionSource(trait.name, spawn, 'spawn'), {
+    readAmounts: false,
+  });
   if (!structured.success || !structured.ast) {
     fail(
       `@trait "${trait.name}" on_spawn structured parse failed: ${structured.errors
@@ -603,7 +605,9 @@ function parseStructuredSpawnAction(trait: RawHsplusTrait, readers: HsplusReader
     fail(`@trait "${trait.name}" on_spawn must declare zero parameters`);
   }
 
-  const structured = readers.parseHolo(syntheticActionSource(trait.name, spawn, 'spawn'));
+  const structured = readers.parseHolo(syntheticActionSource(trait.name, spawn, 'spawn'), {
+    readAmounts: false,
+  });
   if (!structured.success || !structured.ast) {
     fail(
       `@trait "${trait.name}" on_spawn structured parse failed: ${structured.errors
@@ -1558,7 +1562,7 @@ export class DeterministicHsplusActionRuntime {
     const hsplusState = extractHsplusState(nodes);
     const rawActions = extractRawActions(nodes);
 
-    const structured = readers.parseHolo(source);
+    const structured = readers.parseHolo(source, { readAmounts: false });
     if (!structured.success || !structured.ast) {
       fail(
         `structured parse failed: ${structured.errors

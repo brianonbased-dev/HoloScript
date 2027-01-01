@@ -1,4 +1,5 @@
 import { HoloCompositionParser } from '../parser/HoloCompositionParser';
+import type { AmountReader } from '../parser/HoloCompositionTypes';
 import {
   HoloScriptPlusParser,
   preprocessAgentBrainSource,
@@ -12,6 +13,7 @@ import { VAULT_CODE, checkVaults } from './VaultCheck';
 import { BORROW_CODE, REVOKE_CODE, checkBorrows, checkRevokes } from './BorrowCheck';
 import { PASTED_KEY_CODE, findPastedKeys } from './PastedKeyCheck';
 import { CUSTODY_CODE, checkCustody, custodyPosition } from './CustodyCheck';
+import { checkPictureLimits, listAmounts } from './SceneAmounts';
 import { findUnknownTraits, isKnownTrait, UNKNOWN_TRAIT_CODE } from './KnownTraits';
 import {
   checkImpossibleValues,
@@ -73,6 +75,8 @@ export interface CanonicalSourceValidationRequest {
    * unknown-trait check. See `KnownTraits.ts`.
    */
   knownTraits?: Iterable<string>;
+  /** `.holo` only. What reads numbers with units, or `false` for none. Unset, the reader's own default. */
+  readAmounts?: AmountReader | false;
 }
 
 export type CanonicalHsDetailedValidator = (source: string) => string | unknown;
@@ -95,6 +99,8 @@ export interface CanonicalSourceValidationResult {
   errors: CanonicalDiagnostic[];
   warnings: CanonicalDiagnostic[];
   ast?: unknown;
+  /** The amounts in a valid scene, a line of text each (`SceneAmounts.ts`). Absent when there are none. */
+  amounts?: string[];
   preprocessedAgentBrain?: boolean;
   agentBrainHeader?: AgentBrainSourceHeader;
 }
@@ -383,10 +389,13 @@ function validateHolo(
   source: string,
   allowEmpty = false,
   consentRules?: ConsentRules | null,
-  knownTraits?: Iterable<string>
+  knownTraits?: Iterable<string>,
+  readAmounts?: AmountReader | false
 ): CanonicalSourceValidationResult {
   try {
-    const result = new HoloCompositionParser().parse(source);
+    const result = new HoloCompositionParser(
+      readAmounts === undefined ? {} : { readAmounts }
+    ).parse(source);
     // The parser refuses blank source with HS1001. An editor that passed allowEmpty keeps the
     // empty composition as valid, as before.
     if (allowEmpty) {
@@ -411,14 +420,22 @@ function validateHolo(
       ...normalizeDiagnosticList(result.warnings, 'warning'),
       ...unknownTraitDiagnostics(source, result.ast, knownTraits),
       ...impossibleValueDiagnostics(source, result.ast, 'warning'),
+      ...(result.ast ? checkPictureLimits(result.ast) : []).map(({ loc, ...finding }) => ({
+        severity: 'warning' as const,
+        ...finding,
+        ...loc,
+      })),
     ];
+    const valid = result.success === true && errors.length === 0;
+    const amounts = valid && result.ast ? listAmounts(result.ast) : [];
     return {
-      valid: result.success === true && errors.length === 0,
+      valid,
       surface: 'holo',
       validator: 'holo-parser',
       errors,
       warnings,
       ast: result.ast,
+      ...(amounts.length > 0 && { amounts }),
     };
   } catch (error) {
     return {
@@ -690,7 +707,8 @@ function validateSurface(
         request.source,
         request.allowEmpty === true,
         request.consentRules,
-        request.knownTraits
+        request.knownTraits,
+        request.readAmounts
       )
     );
   if (surface === 'hsplus')
