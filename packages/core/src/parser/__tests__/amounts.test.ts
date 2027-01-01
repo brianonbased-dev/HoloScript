@@ -516,3 +516,39 @@ describe('a source with more after it on its line', () => {
     expect(traits.map(({ name }) => name)).toEqual(text.includes('@') ? ['grabbable'] : []);
   });
 });
+
+describe('the condition of an arrow', () => {
+  const read = (arrow: string) =>
+    parseHolo(
+      `composition "A" {
+  @state_machine L { initial: "Idle"
+    input speed: number = 0
+    state "Idle" {}
+    state "Walk" {}
+    Idle -> Walk when ${arrow}
+  }
+  logic { action go() { speed = 5 over 2 } }
+}`,
+      { readAmounts: amounts }
+    ).errors.map(({ loc, message }) => `${loc?.line} ${message.split(' (in')[0]}`);
+  // A step, which has no such words, still refuses them.
+  const inTheStep = '8 "5 over" is not a number: "over" would be lost';
+
+  it.each([
+    'over 0.2 easing spring',
+    'duration 0.2',
+    'easing bounce',
+    'exitTime 0.5',
+    'priority 10 pauseWhenExiting',
+    'canTransitionToSelf',
+  ])('can be followed by %s', (rest) => {
+    expect(read(`speed > 0.15 ${rest}`).filter((error) => error[0] === '6')).toEqual([]);
+    expect(read(`speed > 0.15 ${rest}`)[0]).toBe(inTheStep);
+  });
+
+  it('can not be followed by another word', () => {
+    expect(read('speed > 5 stone over 0.2')[0]).toBe(
+      '6 "5 stone" is not a number: "stone" would be lost'
+    );
+  });
+});

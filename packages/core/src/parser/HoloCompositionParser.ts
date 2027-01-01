@@ -288,6 +288,8 @@ export class HoloCompositionParser {
   private errors: HoloParseError[] = [];
   private warnings: HoloParseWarning[] = [];
   private options: HoloParserOptions;
+  /** Where a number in an expression stands: in a step, or in the `when` of an arrow. */
+  private stepPlace: 'steps' | 'arrow' = 'steps';
   /** What reads a number with its unit, when amounts are read (option `readAmounts`). */
   private readonly amountReader: AmountReader | undefined;
   private source = '';
@@ -4459,7 +4461,7 @@ export class HoloCompositionParser {
     const number = this.previous();
     const { type, value } = this.current();
     if (!this.amountReader || number.refused || type !== 'IDENTIFIER') return;
-    if (startsMember(this.asReader, this.pos, 'steps')) return;
+    if (startsMember(this.asReader, this.pos, this.stepPlace)) return;
     this.refuseNumber(
       number,
       AFTER_NUMBER_CODE,
@@ -7022,7 +7024,12 @@ export class HoloCompositionParser {
       this.advance();
 
       if (clause === 'when') {
-        transition.condition = this.parseExpression();
+        this.stepPlace = 'arrow';
+        try {
+          transition.condition = this.parseExpression();
+        } finally {
+          this.stepPlace = 'steps';
+        }
         transition.conditions = this.expressionToAnimationConditions(transition.condition);
       } else if (clause === 'on') {
         const event = this.parseIdentifierOrStringValue();
