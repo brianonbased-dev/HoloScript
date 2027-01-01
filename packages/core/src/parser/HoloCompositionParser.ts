@@ -7470,6 +7470,15 @@ export class HoloCompositionParser {
     REAL_ESTATE: 'custom',
   };
 
+  /**
+   * Whether `word` opens a domain block, for the `.hsplus` parser to ask: a domain word such as
+   * `simulation`, or, where `anyWord` may, one this grammar gives no other meaning.
+   */
+  static opensDomainBlock(word: string, anyWord: boolean): boolean {
+    const type = KEYWORDS[word.toLowerCase()];
+    return type ? HoloCompositionParser.DOMAIN_TOKENS.has(type) : anyWord;
+  }
+
   /** Check if current token is a domain block token */
   private isDomainBlockToken(): boolean {
     return HoloCompositionParser.DOMAIN_TOKENS.has(this.current().type);
@@ -9084,16 +9093,7 @@ export class HoloCompositionParser {
       }
       // Bare domain decorators used as body directives, e.g. service { @cors_policy }.
       else if (this.check('AT')) {
-        this.advance();
-        const traitName = this.parseTraitName(); // '' (HS1005 recorded) when no name follows
-        if (traitName) {
-          traits.push(traitName);
-          if (this.check('LPAREN') || this.check('LBRACE') || this.check('COLON')) {
-            properties[`@${traitName}`] = this.parseOptionalTraitConfig();
-          }
-        } else {
-          this.discardOrphanTraitConfig(true);
-        }
+        this.parseDomainBodyTrait(traits, properties);
       }
       // Nested domain property block: post_processing { bloom { intensity: 0.3 } }
       else if (this.isNamedOrTraitedPropertyBlockStart()) {
@@ -9167,6 +9167,20 @@ export class HoloCompositionParser {
     };
   }
 
+  /** Parse one `@trait` in a domain block's body: its name into `traits`, its settings beside them. */
+  private parseDomainBodyTrait(traits: string[], properties: Record<string, HoloValue>): void {
+    this.advance(); // @
+    const traitName = this.parseTraitName(); // '' (HS1005 recorded) when no name follows
+    if (traitName) {
+      traits.push(traitName);
+      if (this.check('LPAREN') || this.check('LBRACE') || this.check('COLON')) {
+        properties[`@${traitName}`] = this.parseOptionalTraitConfig();
+      }
+    } else {
+      this.discardOrphanTraitConfig(true);
+    }
+  }
+
   private parsePCGGraphDomainBlock(
     startLoc: SourceLocation,
     name: string,
@@ -9194,6 +9208,8 @@ export class HoloCompositionParser {
         this.advance();
         this.expect('COLON');
         properties[key] = this.parseValue();
+      } else if (this.check('AT')) {
+        this.parseDomainBodyTrait(traits, properties); // not a node
       } else {
         const kind = token.value;
         this.advance();
@@ -9293,8 +9309,14 @@ export class HoloCompositionParser {
     // Track brace depth to find matching close
     let depth = 1;
     const bodyTokens: string[] = [];
+    const properties: Record<string, HoloValue> = {};
 
     while (depth > 0 && !this.isAtEnd()) {
+      // A trait on the pipeline itself, not a value (`schedule: @daily`): PipelineParser has no traits.
+      if (depth === 1 && this.check('AT') && this.peek(-1).type !== 'COLON') {
+        this.parseDomainBodyTrait(traits, properties);
+        continue;
+      }
       if (this.check('LBRACE')) {
         depth++;
       } else if (this.check('RBRACE')) {
@@ -9377,7 +9399,6 @@ export class HoloCompositionParser {
     const pipelineResult = parsePipelineSource(pipelineSource);
 
     // Extract flat properties for backward compat
-    const properties: Record<string, HoloValue> = {};
     if (pipelineResult.pipeline) {
       const p = pipelineResult.pipeline;
       if (p.schedule) properties['schedule'] = p.schedule;

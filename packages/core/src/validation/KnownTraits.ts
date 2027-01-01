@@ -110,12 +110,33 @@ export interface TraitUse {
   name: string;
 }
 
+export interface TraitUseOptions {
+  /**
+   * Also read the traits of `.holo` domain blocks (`simulation "A" @x { @y }`), which the parser
+   * keeps as plain names in `DomainBlock.traits`. Each is returned as a `DomainBlockTrait` made for
+   * this call, so changing it changes nothing in the AST, and its settings may be missing: the
+   * parser skips the `(...)` of a trait written before the `{`, and keeps only the last settings of
+   * one written twice. That is enough to ask whether a name is known. A check of the settings must
+   * not take missing ones for unwritten ones, so this is off unless asked for.
+   */
+  domainBlocks?: boolean;
+}
+
+/** The traits of a `.holo` domain block, which its `traits` holds as names and not as nodes. */
+function domainBlockTraits(block: Record<string, unknown>): TraitNode[] {
+  if (block.type !== 'DomainBlock' || !Array.isArray(block.traits)) return [];
+  const settings = (block.properties ?? {}) as Record<string, TraitNode['config']>;
+  return block.traits
+    .filter((name) => typeof name === 'string')
+    .map((name) => ({ type: 'DomainBlockTrait', name, config: settings[`@${name}`] }));
+}
+
 /**
  * Every trait use in an AST, in source order, each once. Reads both core ASTs: `.holo`
  * (`ObjectTrait` / `Trait` nodes) and `.hsplus` (`{ type: 'trait' }` directives; that AST
  * reaches one node through several fields, so nodes are visited once by identity).
  */
-export function collectTraitUses(ast: unknown): TraitUse[] {
+export function collectTraitUses(ast: unknown, options: TraitUseOptions = {}): TraitUse[] {
   const found: TraitUse[] = [];
   const seen = new WeakSet<object>();
   // `.holo` nodes carry their traits as `ObjectTrait` nodes in `traits` and mirror them as
@@ -138,6 +159,11 @@ export function collectTraitUses(ast: unknown): TraitUse[] {
         name: String(n.name ?? '').trim().replace(/^@/, ''),
       });
     }
+    if (options.domainBlocks) {
+      for (const trait of domainBlockTraits(n)) {
+        found.push({ trait, owner: n, name: String(trait.name).trim() });
+      }
+    }
     const next = n.loc && n.loc.start ? n : owner;
     for (const [key, value] of Object.entries(n)) {
       if (value && typeof value === 'object') {
@@ -153,7 +179,10 @@ export function collectTraitUses(ast: unknown): TraitUse[] {
  * Names this source itself declares: `@trait { name: "@x" }` (and `trait`, the declaration
  * form) and `trait X { ... }` (the AST's traitDefinitions).
  */
-export function declaredTraitNames(ast: unknown, uses: TraitUse[] = collectTraitUses(ast)): Set<string> {
+export function declaredTraitNames(
+  ast: unknown,
+  uses: TraitUse[] = collectTraitUses(ast, { domainBlocks: true })
+): Set<string> {
   const names = new Set<string>(['trait']);
   for (const { trait, name } of uses) {
     const config = trait.config;
@@ -179,7 +208,7 @@ export function findUnknownTraits(
   ast: unknown,
   options: { knownTraits?: Iterable<string> } = {}
 ): TraitUse[] {
-  const uses = collectTraitUses(ast);
+  const uses = collectTraitUses(ast, { domainBlocks: true });
   const declared = declaredTraitNames(ast, uses);
   const knownTraits = options.knownTraits ? [...options.knownTraits] : undefined;
   return uses.filter(

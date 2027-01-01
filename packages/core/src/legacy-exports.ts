@@ -156,6 +156,7 @@ export {
   UNKNOWN_TRAIT_CODE,
   type KnownTraitOptions,
   type TraitUse,
+  type TraitUseOptions,
 } from './validation/KnownTraits';
 export { traitNameKey, resolveTraitName } from './validation/TraitName';
 export { factory as holoFactory } from './parser/HoloCompositionFactory';

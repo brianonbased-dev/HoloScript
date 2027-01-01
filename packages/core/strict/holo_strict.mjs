@@ -450,7 +450,12 @@ function isKnownTrait(bare, traitIds) {
   return index.normalized.has(normalized) || index.squashed.has(squash(normalized));
 }
 
-/** Every trait node in the AST, with the nearest ancestor that carries a `loc`. */
+/**
+ * Every trait in the AST, with the nearest ancestor that carries a `loc`. A domain block
+ * (`simulation "A" @x { @y }`) keeps its traits as plain names, and the settings of one written in
+ * its body under `properties["@name"]`; core's collectTraitUses (KnownTraits.ts) reads them the
+ * same way, and known-traits-parity.test.ts holds the two walks to the same names.
+ */
 function collectTraits(node, found = [], owner = null) {
   if (!node || typeof node !== "object") return found;
   if (Array.isArray(node)) {
@@ -458,6 +463,13 @@ function collectTraits(node, found = [], owner = null) {
     return found;
   }
   if (node.type === "ObjectTrait" || node.type === "Trait") found.push({ trait: node, owner });
+  if (node.type === "DomainBlock" && Array.isArray(node.traits)) {
+    for (const name of node.traits) {
+      if (typeof name !== "string") continue;
+      const config = (node.properties || {})[`@${name}`];
+      found.push({ trait: { type: "DomainBlockTrait", name, config }, owner: node });
+    }
+  }
   const nextOwner = node.loc && node.loc.start ? node : owner;
   for (const value of Object.values(node)) {
     if (value && typeof value === "object") collectTraits(value, found, nextOwner);

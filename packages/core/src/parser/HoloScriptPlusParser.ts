@@ -356,6 +356,7 @@ import { VR_TRAITS, LIFECYCLE_HOOKS, STRUCTURAL_DIRECTIVES } from '../constants'
 import { analyzeFunctionRegion, scanHsType } from './hsTypeAnnotation';
 import { checkTypedHsFunction, type RustFunctionDiagnostic } from './hsplusRustTypeCheck';
 import { isKnownTrait } from '../validation/KnownTraits';
+import { HoloCompositionParser } from './HoloCompositionParser';
 import { ChunkDetector } from './ChunkDetector';
 import { ParseCache, globalParseCache } from './ParseCache';
 import { ChunkBasedIncrementalParser, type IncrementalParseResult } from './IncrementalParser';
@@ -2504,7 +2505,7 @@ export class HoloScriptPlusParser {
                 // e.g., channel("dev-team").broadcast({...}), on_start() { ... }, on_event("...", e) { ... }
                 while (this.check('LPAREN') || this.check('DOT') || this.check('LBRACE')) {
                   if (this.check('LPAREN')) this.skipParens();
-                  else if (this.check('LBRACE')) this.skipBraces();
+                  else if (this.check('LBRACE')) this.skipUnreadBlock(false);
                   else {
                     this.advance(); // consume .
                     if (this.check('IDENTIFIER')) this.advance(); // consume property name
@@ -5052,13 +5053,7 @@ export class HoloScriptPlusParser {
             : 'A block here needs a name. Write the name, then the brace block.',
           'HSP101'
         );
-        let depth = 1;
-        this.advance(); // consume {
-        while (depth > 0 && !this.check('EOF')) {
-          if (this.check('LBRACE')) depth++;
-          else if (this.check('RBRACE')) depth--;
-          this.advance();
-        }
+        this.skipUnreadBlock(true);
       } else {
         // Unexpected token in composition block - report error and skip
         if (!this.check('RBRACE') && !this.check('EOF')) {
@@ -7122,6 +7117,43 @@ export class HoloScriptPlusParser {
       if (this.check('RPAREN')) depth--;
       this.advance();
     }
+  }
+
+  /**
+   * Skip a `{ ... }` this grammar does not read. When a `.holo` file would read it as a domain block
+   * (`simulation "A" { @x }` in a composition, `rigidbody { @x }` in an object), its unknown traits
+   * are said here, each at its `@`: nothing in it reaches the AST, where HS1006 looks for them.
+   * Always a warning, in strict mode too: no file is refused for a trait in a block passed over.
+   */
+  private skipUnreadBlock(inComposition: boolean): void {
+    const isDomainBlock = this.isDomainBlockBody(inComposition);
+    const start = this.pos;
+    this.skipBraces();
+    const end = this.pos;
+    if (!isDomainBlock) return;
+    for (this.pos = start; this.pos < end; this.pos++) {
+      const name = this.peek(1);
+      if (this.check('AT') && name.type === 'IDENTIFIER' && !isKnownTrait(name.value)) {
+        this.warn(`Unknown directive @${name.value}`);
+      }
+    }
+  }
+
+  /** Whether the `{` here follows the start of a domain block: `word "Name" @trait(...)`. */
+  private isDomainBlockBody(inComposition: boolean): boolean {
+    let at = this.pos;
+    for (let parens = 0; at > 0; at--) {
+      const { type } = this.tokens[at - 1];
+      if (type === 'RPAREN') parens++;
+      else if (type === 'LPAREN') parens--;
+      else if (!parens && /^(?:NEWLINE|INDENT|DEDENT|LBRACE|RBRACE|COMMA)$/.test(type)) break;
+    }
+    const [word, name] = [this.tokens[at], this.tokens[at + 1]];
+    return (
+      word.type === 'IDENTIFIER' &&
+      /^(?:STRING|IDENTIFIER|AT|LBRACE)$/.test(name.type) &&
+      HoloCompositionParser.opensDomainBlock(word.value, inComposition && name.type !== 'LBRACE')
+    );
   }
 
   private skipBraces(): void {

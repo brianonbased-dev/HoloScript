@@ -1,0 +1,9 @@
+composition "Bench" {
+  data "Flow" @networkd {
+    @nope_xyz(rate: 2)
+    @networked
+  }
+  pipeline "Feed" {
+    @nope_xyz
+  }
+}
