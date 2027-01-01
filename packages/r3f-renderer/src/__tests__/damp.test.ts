@@ -234,7 +234,7 @@ describe('a pot', () => {
     const line = [[0, 0], [0.122, 0], [0.122, 0.12], [0.12, 0.12], [0.12, 0.01], [0, 0.01]].map(([x, y]) => new Vector2(x, y));
     const pot = thing('material: "steel" temperature: 20', [0, 0, 0], new LatheGeometry(line, 48));
     const water = thing('material: "water" temperature: 20', [0, 0.0535, 0], new CylinderGeometry(0.1195, 0.1195, 0.085, 48));
-    const stove = box('material: "steel" temperature: 500 stays_at: true', [0.097, 0.1, 0.097], [0, -0.05, 0]);
+    const stove = box('material: "steel" temperature: 500 stays_at: true', [0.1005, 0.1, 0.1005], [0, -0.05, 0]);
     const root = new Scene().add(stove, pot, water);
     if (lid) root.add(thing('material: "steel" temperature: 20', [0, 0.1225, 0], new CylinderGeometry(0.125, 0.125, 0.004, 48)));
     const heat = new Heat();
@@ -242,6 +242,20 @@ describe('a pot', () => {
     while ((heat.of(water) ?? 0) < 99.9 && seconds < 6000) (heat.update(root, 0.1, { temperature: 20, clock: 20, humidity }), (seconds += 2));
     return seconds;
   };
+  it('gives its steam back where it meets a lid, by how wide the water is and how thick the lid', () => {
+    const lost = (lid: boolean) => {
+      const water = thing('material: "water" temperature: 100', [0, 0.05, 0], new CylinderGeometry(0.1, 0.1, 0.1, 48));
+      const line = [[0.1, 0], [0.102, 0], [0.102, 0.12], [0.1, 0.12], [0.1, 0]].map(([x, y]) => new Vector2(x, y));
+      const root = new Scene().add(box('material: "steel" temperature: 300 stays_at: true', [0.3, 0.1, 0.3], [0, -0.05, 0]), thing('material: "steel" temperature: 100', [0, 0, 0], new LatheGeometry(line, 48)), water);
+      if (lid) root.add(thing('material: "steel" temperature: 99 stays_at: true', [0, 0.1225, 0], new CylinderGeometry(0.105, 0.105, 0.004, 48)));
+      const heat = new Heat();
+      for (let i = 0; i < 20; i++) heat.update(root, 0.1, { temperature: 100, clock: 10 });
+      return (1 - heat.left(water)!) * Math.PI * 0.1 ** 2 * 0.1 * 1000;
+    };
+    // As wide as the square round it. 10,000 watts a square metre and degree for the film, and half the lid, one degree colder.
+    const watts = 0.2 ** 2 / (1 / 10_000 + 0.002 / 50);
+    expect(((lost(false) - lost(true)) * 2_256_000) / 20 / watts).toBeCloseTo(1, 1);
+  });
   it('boils sooner with a lid', () => {
     const [shut, open] = [boils(true, 50), boils(false, 50)];
     expect(shut / 60).toBeCloseTo(12, 0);

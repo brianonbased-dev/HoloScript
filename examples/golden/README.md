@@ -122,14 +122,15 @@ Two blocks that touch even out at `2G/C`, with `G = A / (0.1/50 + 1/2000)`, and 
 | T3 | one of 8 cm is at 60 | 49.93 min | 49.72 min | 1% |
 | T4 | in air of 0 °C the small one is at 50 | 26.66 min | 26.55 min | 1% |
 | T5 | one of -60 °C is at 0 | 65.02 min | 64.73 min | 1% |
-| T6 | blocks of 10 cm, 60 and -20 °C: half as far apart | 5.22 min | 4.90 min | 7% |
+| T6 | blocks of 10 cm, 60 and -20 °C: half as far apart | 5.22 min | 5.17 min | 2% |
 | | and they meet at | 20 °C | the same | 0.5 °C |
+| T8 | blocks of 2 cm: the same | 23.46 s | 23.40 s | 1% |
 | T7 | one that nothing is said of | 20 °C | the same | 0.05 °C |
 
-**T6 is 6% ahead of the paper, and that is a fault of the program and not of the sum.** To see whether things touch it
-takes each side to be 2.5 mm further out, and it reckons the heat with that size too. Two blocks of 10 cm pass 6% too much,
-of 5 cm 13%, of 2 cm 41%. `heat.test.ts` knows it ("each is felt 2.5 mm further out than it is"), and nine older tests
-rest on it. So it is not mended here.
+**What it found.** T6 was 6% ahead of the paper at first. To see whether things touch the program takes each side to be
+2.5 mm further out, and it reckoned the heat with that size too: 6% too much between blocks of 10 cm, and 41% between
+blocks of 2 cm. That is mended, and T8 was added for it.
+What is left in T6 is that the program lets the air at the sides that touch as well, which on paper gives 5.16.
 
 ## `humidity.holo`: a cold ball in damp air
 

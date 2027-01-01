@@ -128,15 +128,15 @@ describe('touching', () => {
     const [hot, cold] = pair('material: "copper" temperature: 100', 'material: "copper" temperature: 40');
     const heat = new Heat();
     heat.update(scene(hot, cold), 1, { temperature: 70, clock: 60 });
-    // 0.055² / (1/2000 + 2 x 0.0275/385) = 4.71 watts a degree, between two of 1.12 kg of 385 each.
-    const expected = 70 + 30 * Math.exp((-4.71 * 60 * 2) / 431.2);
+    // 0.05² / (1/2000 + 2 x 0.025/385) = 3.97 watts a degree, between two of 1.12 kg of 385 each.
+    const expected = 70 + 30 * Math.exp((-3.97 * 60 * 2) / 431.2);
     expect(heat.of(hot)).toBeGreaterThan(expected - 1);
     expect(heat.of(hot)).toBeLessThan(expected + 0.5);
   });
   it('as much goes over as the two and the joint let through', () => {
     const [hot, cold] = pair('material: "steel" temperature: 100', 'material: "stone" temperature: 0');
-    const wide = 0.055 ** 2; // each is felt 2.5 mm further out than it is
-    const watts = (100 * wide) / (0.0275 / 50 + 1 / 2000 + 0.0275 / 2.8);
+    const wide = 0.05 ** 2;
+    const watts = (100 * wide) / (0.025 / 50 + 1 / 2000 + 0.025 / 2.8);
     const took = joules(2600 * 0.05 ** 3, 790, run(scene(hot, cold), 1, { temperature: 0, clock: 1 }).of(cold)!);
     expect(took / watts).toBeGreaterThan(0.93);
     expect(took / watts).toBeLessThan(1.02);
@@ -147,9 +147,9 @@ describe('touching', () => {
     const heat = run(scene(stove, ...on), 30);
     const warm = on.map((one) => heat.of(one)!);
     expect([...warm].sort((a, b) => b - a)).toEqual(warm);
-    // Copper: 0.055² / (1/2000 + 0.0275/385) = 5.3 watts a degree, into 1.12 kg of 385 each.
-    expect(warm[0]).toBeGreaterThan(20 + 180 * (1 - Math.exp((-5.3 * 30) / 431)) - 1.5);
-    expect(warm[0]).toBeLessThan(20 + 180 * (1 - Math.exp((-5.3 * 30) / 431)) + 1.5);
+    // Copper: 0.05² / (1/2000 + 0.025/385) = 4.43 watts a degree, into 1.12 kg of 385 each.
+    expect(warm[0]).toBeGreaterThan(20 + 180 * (1 - Math.exp((-4.43 * 30) / 431)) - 1.5);
+    expect(warm[0]).toBeLessThan(20 + 180 * (1 - Math.exp((-4.43 * 30) / 431)) + 1.5);
     expect(warm[3]).toBeLessThan(21);
     expect(heat.of(stove)).toBe(200);
   });

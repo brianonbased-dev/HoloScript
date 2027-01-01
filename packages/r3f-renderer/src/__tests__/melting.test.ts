@@ -106,7 +106,7 @@ describe('melting', () => {
 describe('how it looks', () => {
   it('it gets smaller on its foot, alike every way', () => {
     const cube = thing(ICE, [0.2, 0.015, 0.1], CUBE);
-    const heat = run(scene(cube, STOVE()), 30);
+    const heat = run(scene(cube, STOVE()), 40);
     const { min, max } = boxOf(cube);
     const size = max.clone().sub(min);
     expect(size.x).toBeLessThan(0.029);
