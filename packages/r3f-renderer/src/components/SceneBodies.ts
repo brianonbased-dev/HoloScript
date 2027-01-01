@@ -138,12 +138,15 @@ export function SceneBodies({ root, here, falls, air, walking, onDoor }: SceneBo
       falling.current = null;
     };
   }, [falls, heat]);
-  useFrame((_state, seconds) => {
+  useFrame(({ gl, scene }, seconds) => {
     const world = root.current;
     if (!world || !here || !(falls || walking.current)) return;
     liveOn(world, seconds, falling.current, walking.current && { ...walking.current, camera });
     for (const hit of falling.current?.hits.splice(0) ?? []) heat.hit(hit);
     if (falling.current) heat.update(world, Math.min(seconds, LONGEST), air);
+    // The first spot of rot would hold the picture up while the phone works out how to draw it.
+    const soon = heat.soon();
+    if (soon) gl.compile(soon, camera, scene);
     // Somebody goes through a door on their own feet, or on those of the thing they steer.
     const mover = walking.current?.being.mover;
     const to = mover && walking.current?.doorways.through(world, mover.feet);

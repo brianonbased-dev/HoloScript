@@ -34,14 +34,14 @@
  * Blown air (wind.ts) takes more heat to a side and from it than still air does. It neither feeds a fire nor
  * puts it out, for how much air a fire gets is not worked out.
  */
-import { Box3, Color, CylinderGeometry, Group, Mesh, Quaternion, Vector3, type MeshPhysicalMaterial, type Object3D } from 'three';
+import { Box3, Color, CylinderGeometry, Group, Mesh, Quaternion, Vector3, type Material, type MeshPhysicalMaterial, type Object3D } from 'three';
 import { dampOn, driesWith, leavesAt, WALLS, type Drinks } from './damp';
 import { DEW, lidOver, type Lid } from './lid';
 import { gasNear, passRot, type Fruit } from './neighbours';
 import { beginsAt, bruise, foldedAt, MOST_EATEN, nameOf, ownOf, rotOn, showsRot, soundOf, waitsCut, type Rots, type Rotting } from './rot';
 import { FLAME, highOf, Puffs, STEAM } from './steam';
 import { Beetles } from './beetles';
-import { Threads } from './threads';
+import { Threads, threadLook } from './threads';
 import { airAt, blownOn, windsIn, type Wind } from './wind';
 import { OBB } from 'three/examples/jsm/math/OBB.js';
 import { drawnBodies, placed, unseenGround, volumeOf } from './sceneBodies';
@@ -376,6 +376,9 @@ export class Heat {
   readonly group = new Group();
   private threads = new Threads();
   private beetles = new Beetles();
+  /** What rot will look like on the surfaces here, never shown, so that a phone can make ready for it before it begins. */
+  private ahead = new Map<string, Mesh>();
+  private asked = new WeakSet<Material>();
   private things = new Map<Mesh, Warm>();
   private spare = 0;
   private winds: Wind[] = [];
@@ -606,6 +609,9 @@ export class Heat {
     this.flames.over([], this.group);
     this.threads.stop();
     this.beetles.stop();
+    for (const { material } of this.ahead.values()) (material as Material).dispose();
+    this.ahead.clear();
+    this.asked = new WeakSet();
   }
 
   /** What leaves one comes to the other, however long the step is, and they never pass each other. */
@@ -812,6 +818,30 @@ export class Heat {
       surface.userData.glows = true; // drawn by itself too
     }
     surface.opacity = one.clear.opacity * Math.min(1, deep / Math.min(DEEP, deep / one.drawn));
+  }
+
+  /** What of that is new since this was last asked. */
+  soon(): Group | undefined {
+    const fresh: Mesh[] = [];
+    const add = (key: string, { geometry }: Mesh, look: () => Material) => {
+      if (this.ahead.has(key)) return;
+      const mesh = new Mesh(geometry, look());
+      this.ahead.set(key, mesh);
+      fresh.push(mesh);
+    };
+    for (const { mesh, rot, rots, whole } of this.things.values()) {
+      const surface = mesh.material as MeshPhysicalMaterial;
+      if (!rot || rot.look || !surface.color || this.asked.has(surface)) continue;
+      this.asked.add(surface);
+      const { onBeforeCompile, customProgramCacheKey, type, transparent, side } = surface;
+      add([type, customProgramCacheKey.call(surface), transparent, side, !!surface.map, ...Object.keys(mesh.geometry.attributes)].join(), mesh, () => {
+        const look = Object.assign(surface.clone(), { onBeforeCompile, customProgramCacheKey });
+        showsRot(look, rot, 2 * roundOf(whole));
+        return look;
+      });
+      if (rots!.eats) add('threads', mesh, () => threadLook({}));
+    }
+    return fresh.length ? new Group().add(...fresh) : undefined;
   }
 
   /** Its spot and its folds, once there are any. */
