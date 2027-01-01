@@ -79,6 +79,8 @@ export interface Rots {
   readonly bare?: boolean;
   /** How much sooner mould comes the damper its side is: with that to this power. Left out, it is as soon at all that it can live on. */
   readonly damper?: number;
+  /** The share of its weight that brown rot eats in a second at 20 °C, while it is wet. Left out, nothing eats it through. */
+  readonly eats?: readonly [number, number];
 }
 
 /** How it takes up water (docs/proposals/wet.md). On what does not, water is a film. */
@@ -215,7 +217,7 @@ const MATERIALS: Record<string, Material> = {
     specificHeat: 1700,
     burns: { at: 350, eats: 0.65e-3 / 60, gives: 12.5e6 },
     // Where each is from, and which are guesses, stands in docs/proposals/decay.md.
-    rots: { ...DRY, waits: [14.2 * DAY, 1.5], spreads: [0.001 / DAY, 1.3] },
+    rots: { ...DRY, waits: [14.2 * DAY, 1.5], spreads: [0.001 / DAY, 1.3], eats: [0.049 / (30 * DAY), 1.3] },
     drinks: { most: 0.68, lets: 1.5e-11 },
     hardness: 0.6,
     albedo: [0.42, 0.28, 0.14],

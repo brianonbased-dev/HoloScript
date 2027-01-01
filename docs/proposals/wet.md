@@ -1,6 +1,6 @@
 # Wet: a thing that has water in it or on it
 
-Status: **step 1 is built**, the rest is a plan. 2027-01-01. It has one new word, `wet`. Joseph said yes to it the same day: "add the word wet and build step 1". It waits for a clear from another AI family before it reaches main.
+Status: **steps 1 and 2 are built**, the rest is a plan. 2027-01-01. It has one new word, `wet`. Joseph said yes to it the same day: "add the word wet and build step 1". It waits for a clear from another AI family before it reaches main.
 
 A scene could say how damp the **air** is (`humidity`). It could not say that a **thing** is wet. Three things wait for that: wood that rots through, paper that moulds in a day, and rust.
 
@@ -38,7 +38,7 @@ One thing decides the rest: **does the material drink?**
 
 | What | When it is wet |
 |---|---|
-| Paper | moulds in a day or two, not in weeks |
+| Paper | moulds in two or three days, not in weeks |
 | Wood | rots: brown, soft and cracked in squares, over months. Above about 30 % water in it, not under 20 % |
 | Iron and steel | rust, while there is water on them |
 | Wet wood in a fire | has to boil its water off before it burns |
@@ -66,7 +66,30 @@ Free water comes out at 10⁻⁹ m²/s, a guess. All was read through search sum
 
 **Held against what set no number:** a board of an inch gets down to 20 % water on day 55 here, in a room of 20 °C and 50 %. Real ones take 15 to 30 days at the quickest ([Wood Handbook](http://www.woodbodger.com/wp-content/uploads/2012/02/Wood-Handbook-Chapter-13-Drying-and-Control-of-Moisture-Content1.pdf)), and up to 200 ([a table](https://woodycalc.com/wood-drying-time-estimator/)). That is a wide range, so it says only that the speed is not far out.
 
-**Not in step 1:** a wet thing is no heavier and takes no more heat to warm. Dew does not make a thing wet. What is wet does not mould sooner yet: that is step 2.
+**Not in step 1:** a wet thing is no heavier and takes no more heat to warm. Dew does not make a thing wet.
+
+## Step 2, as built
+
+`examples/damp/forgotten.holo` shows it: wet papers on a wet beam, and a dry beam beside them.
+
+**Mould.** It asked how damp the air is. Now it asks how damp the side is: the air's share, and what comes out of the thing on top of it. That is the rule of drying, and no new number. While water stands free in it, it is as good as full air, for mould lives between the pages (a guess). There it also comes 2.1 times as soon, which is set by wet paper: mould after two or three days at 20 °C.
+
+So a wet sheet in a dry room dries before it moulds, and a wet pile does not. That is what those who save wet books say: [dry it within 48 hours](https://epa.gov/mold/mold-remediation-schools-and-commercial-buildings-guide-chapter-4).
+
+**Rot through.** Only wood. It takes hold as mould does and then eats, as long as the wood holds more than 30 % water. Damp air alone never brings it there: full air leaves it at 29 %.
+
+| What | Number | Where it is from |
+|---|---|---|
+| How fast | 4.9 % of the weight in a month at 20 °C | the slope of a formula for brown rot in pine (Viitanen), by a search's summary of [a preprint](https://hal.science/hal-00599240v1/document). A second search could not find the formula again: **to be read at its source** |
+| Warmth | 0.14 % more in a month for each degree, to 30 °C | the same formula. That it then falls to nothing at 40 °C is a guess, near the 35 °C that [others](https://research.fs.usda.gov/download/treesearch/42499.pdf) give |
+| The most | 65 %, for it leaves what makes wood brown | [a paper on poles](https://woodpreservation.ca/wp-content/uploads/2025/04/morris-2.pdf) |
+| How long it waits | as long as the mould, about a week in wet wood | a guess |
+| What air puts in wood | 9 % at 50 % humidity, 20 % at 90 % | the formula of the Wood Handbook, at 20 °C |
+| The look | dark brown, cracked along and across into blocks | [a handbook](https://research.fs.usda.gov/download/treesearch/42499.pdf). How big the blocks are is a guess |
+
+**Held against what set no number:** blocks in a laboratory lose 20 to 60 % in eight weeks, with the fungus put on them in warm soil. Ours loses about 9 % at that warmth. So it is slower than the laboratory, as wood that catches it by itself should be. How much slower is not known.
+
+**Not in step 2:** eaten wood is no lighter, no smaller and no weaker. In life it is weak long before it looks bad: 5 to 10 % gone takes 20 to 80 % of its strength ([Wood Handbook](https://www.woodweb.com/Resources/wood_eng_handbook/Ch04.pdf)). The threads of the fungus are not drawn, and it does not go from a wet beam to a dry one.
 
 ## What real life says so far
 
@@ -100,9 +123,11 @@ By hand, with the rule for drying: still air at 20 °C and 50 % takes 1 to 3 mm 
 Each is a change of its own, with faults planted in it, and a picture for Joseph.
 
 1. **The word, the look and drying.** Built.
-2. **Wet paper moulds fast, and wet wood rots through.** About 80.
+2. **Wet paper moulds fast, and wet wood rots through.** Built.
 3. **What touches water drinks.** About 50.
 4. **Rust.** About 100. First `iron`, `steel` and `chrome` have to part: today they are one material, and chrome does not rust.
+
+5. **Grubs, and the threads of the fungus.** Asked for by Joseph. The deathwatch beetle lives only in wood that a fungus has softened, so it follows from step 2. It needs a plan of its own.
 
 ## What Remains After This Plan
 

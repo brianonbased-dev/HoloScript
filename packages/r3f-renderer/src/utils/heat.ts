@@ -38,7 +38,7 @@ import { Box3, Color, CylinderGeometry, Group, Mesh, Quaternion, Vector3, type M
 import { dampOn, driesWith, leavesAt, WALLS, type Drinks } from './damp';
 import { DEW, lidOver, type Lid } from './lid';
 import { gasNear, passRot, type Fruit } from './neighbours';
-import { beginsAt, bruise, foldedAt, nameOf, ownOf, rotOn, showsRot, soundOf, waitsCut, type Rots, type Rotting } from './rot';
+import { beginsAt, bruise, foldedAt, MOST_EATEN, nameOf, ownOf, rotOn, showsRot, soundOf, waitsCut, type Rots, type Rotting } from './rot';
 import { FLAME, highOf, Puffs, STEAM } from './steam';
 import { airAt, blownOn, windsIn, type Wind } from './wind';
 import { OBB } from 'three/examples/jsm/math/OBB.js';
@@ -416,7 +416,7 @@ export class Heat {
       for (const one of all) {
         one.dried = 0;
         if (!one.rot) continue;
-        rotOn(one.rot, one.rots!, time / steps, one.now, air, 3 / (roundOf(one.whole) * one.rots!.weighs), 2 * roundOf(one.whole));
+        rotOn(one.rot, one.rots!, time / steps, one.now, air, 3 / (roundOf(one.whole) * one.rots!.weighs), 2 * roundOf(one.whole), one.water && one.drinks ? { damp: one.damp, water: one.water * one.drinks.most } : undefined);
         if (one.rots!.water) one.left = 1 - (one.rot.dried * one.rots!.weighs) / 1000;
       }
       const before = lidded.map(({ water }) => water.left);
@@ -552,6 +552,11 @@ export class Heat {
   /** How much of it has not melted, 1 to 0. */
   left(mesh: Object3D): number | undefined {
     return this.things.get(mesh as Mesh)?.left;
+  }
+
+  /** The share of its weight that rot has eaten, where it goes through. */
+  eaten(mesh: Object3D): number | undefined {
+    return this.things.get(mesh as Mesh)?.rot?.eaten;
   }
 
   /** How much of it is not rotten, 1 to 0. */
@@ -796,7 +801,7 @@ export class Heat {
     const folds = rot ? foldedAt(rot) : 0;
     // It holds its shape until half of its glue is cut.
     const slack = rot ? Math.max(0, 1 - 2 * rot.glue) : 0;
-    if (!rot || !surface.color || (!rot.spot && !folds && !slack && !rot.bruises && rot.brown === undefined)) return;
+    if (!rot || !surface.color || (!rot.spot && !folds && !slack && !rot.eaten && !rot.bruises && rot.brown === undefined)) return;
     // The scene can give it another surface at any time.
     if (!surface.customProgramCacheKey().startsWith('rot ')) rot.look = showsRot(surface, rot, 2 * roundOf(whole), mesh.geometry.boundingBox!.getSize(new Vector3()).multiply(rot.wide).divideScalar(2));
     const { told } = rot.look!;
@@ -806,6 +811,7 @@ export class Heat {
     told.rotMould.value = rot.mould;
     told.rotSpot.value = rot.spot;
     told.rotFolds.value = folds;
+    told.rotEaten.value = (rot.eaten ?? 0) / MOST_EATEN;
     told.rotBrown.value = rot.brown ?? -1;
     rot.bruises?.forEach(({ at, wide, brown }, i) => {
       told.rotHurt.value[i].set(at.x * rot.wide.x, at.y * rot.wide.y, at.z * rot.wide.z, wide);

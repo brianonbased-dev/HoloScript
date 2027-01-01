@@ -46,6 +46,12 @@ export interface Drinks {
 }
 /** Kilograms of water that the walls of a kilo of wood hold. What is over stands free in its pores. */
 export const WALLS = 0.3;
+/** Kilograms of water that a kilo of wood takes from air that damp and has in it when it is called dry, at 20 °C. */
+export function heldAt(humidity: number): number {
+  const wet = (0.8186 * humidity) / 100;
+  const [one, two] = [5.961 * wet, 15.54 * wet * wet];
+  return 0.04734 * (wet / (1 - wet) + (one + 2 * two) / (1 + one + two));
+}
 /** How fast that comes out, in square metres a second. A guess. */
 const FREE = 1e-9;
 
