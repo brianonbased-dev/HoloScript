@@ -47,19 +47,32 @@ export interface Part {
   of?: { name: string; methods: ReadonlyMap<string, number> };
 }
 
+/**
+ * How sure a use is to happen when the code around it runs: behind a condition, after a line that
+ * may have left already, in a function that is only handed over.
+ */
+export const IF = 0.5;
+export const AFTER = 0.8;
+export const LATER = 0.8;
+/** A file is likely to run the code when it is at least this share as sure as the surest one. */
+const LIKELY = 0.5;
+
 /** The parts of a project's code in one language, and which uses which. */
 export class Uses<P extends Part = Part> {
   protected readonly parts: P[] = [];
   /** For each part, the parts that use it. */
-  protected readonly users: Set<number>[] = [];
+  protected readonly users: Map<number, number>[] = [];
 
   protected addPart(part: P): number {
-    this.users.push(new Set());
+    this.users.push(new Map());
     return this.parts.push(part) - 1;
   }
 
-  protected use(target: number, user: number): void {
-    if (target !== user) this.users[target].add(user);
+  /** `sure` from 0 to 1; of several uses by one part the surest counts. */
+  protected use(target: number, user: number, sure = 1): void {
+    if (target === user) return;
+    const users = this.users[target];
+    users.set(user, Math.max(sure, users.get(user) ?? 0));
   }
 
   /** The parts a name stands for, a class by its methods; empty when this code does not define it. */
@@ -89,11 +102,34 @@ export class Uses<P extends Part = Part> {
     const files = new Set<string>();
     // A set may grow while it is walked, and gives what was added in that order.
     for (const part of seen)
-      for (const user of this.users[part]) {
+      for (const user of this.users[part].keys()) {
         seen.add(user);
         files.add(this.parts[user].file);
       }
     return [...files];
+  }
+
+  /** Of `files`, those likely to run these parts: fewest doubts on the way there. */
+  likely(parts: readonly number[], files: ReadonlySet<string>): string[] {
+    const sure = new Map(parts.map((part) => [part, 1]));
+    const reached = new Map<string, number>();
+    // A part comes again when a surer way to it is found.
+    for (let open = new Set(parts); open.size > 0;) {
+      const next = new Set<number>();
+      for (const part of open)
+        for (const [user, share] of this.users[part]) {
+          const value = (sure.get(part) ?? 0) * share;
+          if (value <= (sure.get(user) ?? 0)) continue;
+          sure.set(user, value);
+          next.add(user);
+          const { file } = this.parts[user];
+          if (files.has(file)) reached.set(file, Math.max(value, reached.get(file) ?? 0));
+        }
+      open = next;
+    }
+    const least = LIKELY * Math.max(0, ...reached.values());
+    const found = [...reached].filter(([, value]) => value >= least);
+    return found.sort((a, b) => b[1] - a[1]).map(([file]) => file);
   }
 }
 
@@ -193,6 +229,42 @@ export const list = <K, V>(map: Map<K, V[]>, key: K): V[] => {
 /** Text with strings and comments emptied: what they say is not used by the program. */
 const codeOnly = (text: string): string =>
   text.replace(/("""|''')[\s\S]*?\1|#[^\n]*|(["'])(?:\\.|(?!\2)[^\\\n])*\2/g, blank);
+
+/** How sure the code at a place of a function is to run when the function does. */
+function sureness(code: string): (at: number) => number {
+  const starts: number[] = [];
+  const values: number[] = [];
+  /** The blocks around a line, by how far the line that opens them stands in. */
+  const around = [{ indent: -1, value: 1, leaves: false }];
+  let start = 0;
+  let inFunction = false;
+  for (const line of code.split('\n')) {
+    starts.push(start);
+    start += line.length + 1;
+    const indent = line.search(/\S/);
+    if (indent >= 0) {
+      while (around.length > 1 && around[around.length - 1].indent >= indent)
+        if (around.pop()?.leaves) around[around.length - 1].value *= AFTER;
+    }
+    const block = around[around.length - 1];
+    values.push(block.value);
+    const [, opens] = /^\s*(?:async\s+)?(if|elif|else|except|case|def)\b/.exec(line) ?? [];
+    if (opens === 'def' && !inFunction) inFunction = true;
+    else if (opens) {
+      const value = block.value * (opens === 'def' ? LATER : IF);
+      around.push({ indent, value, leaves: false });
+    } else if (/^\s*(?:return|raise|continue)\b/.test(line)) block.leaves = around.length > 1;
+  }
+  return (at) => {
+    let low = 0;
+    for (let high = starts.length - 1; low < high;) {
+      const middle = Math.ceil((low + high) / 2);
+      if (starts[middle] <= at) low = middle;
+      else high = middle - 1;
+    }
+    return values[low] ?? 1;
+  };
+}
 
 /**
  * Who uses each function of a project's Python code.
@@ -368,7 +440,7 @@ export class PythonUses extends Uses<PythonPart> {
 
   private readonly lines = {
     up: new Map<PythonClass, Set<PythonClass>>(),
-    all: new Map<PythonClass, Set<PythonClass>>(),
+    down: new Map<PythonClass, Set<PythonClass>>(),
   };
 
   /** The class and all it is built on. */
@@ -381,23 +453,23 @@ export class PythonUses extends Uses<PythonPart> {
     return seen;
   }
 
-  /** Its ancestors, itself, and all built on it: a call on one may land in any of them. */
-  private family(cls: PythonClass): Set<PythonClass> {
-    const before = this.lines.all.get(cls);
+  /** All built on the class: a call on it may land in any of them. */
+  private below(cls: PythonClass): Set<PythonClass> {
+    const before = this.lines.down.get(cls);
     if (before) return before;
     const below = new Set([cls]);
     for (const one of below) for (const child of this.children.get(one) ?? []) below.add(child);
-    const all = new Set([...this.ancestors(cls), ...below]);
-    this.lines.all.set(cls, all);
-    return all;
+    below.delete(cls);
+    this.lines.down.set(cls, below);
+    return below;
   }
 
   // ── Who uses what ──────────────────────────────────────────────────────────
 
   /** Python itself calls `__init__`, `__enter__` and the like when an object is used. */
-  private useClass(cls: PythonClass, user: number): void {
+  private useClass(cls: PythonClass, user: number, sure: number): void {
     for (const one of this.ancestors(cls))
-      for (const [name, part] of one.methods) if (SPECIAL.test(name)) this.use(part, user);
+      for (const [name, part] of one.methods) if (SPECIAL.test(name)) this.use(part, user, sure);
   }
 
   /** What kind of object each local name holds, where the code says so. */
@@ -459,10 +531,12 @@ export class PythonUses extends Uses<PythonPart> {
     for (const m of code.matchAll(checks)) idle.push([m.index, m.index + m[0].length]);
     let check = 0;
 
+    const sure = kind === 'function' ? sureness(code) : undefined;
     for (const m of code.matchAll(/(?:([\w\])]+)\s*\.\s*)?\b([A-Za-z_]\w*)\b(?!\s*=[^=])/g)) {
       const [all, holder, name] = m;
       const end = m.index + all.length;
       const inside = code[m.index - 1] === '.';
+      const runsHere = sure?.(end - 1) ?? 1;
       const module = holder && !inside ? here.modules.get(holder) : undefined;
       if (module || (holder === undefined && !inside)) {
         if (!module && own.has(name)) continue;
@@ -472,9 +546,9 @@ export class PythonUses extends Uses<PythonPart> {
         const wraps = /@\s*(?:\w+\.)*$/.test(code.slice(Math.max(0, m.index - 30), m.index));
         const runs = kind !== 'function' && (wraps || /^\s*\(/.test(code.slice(end, end + 9)));
         const users = runs ? [i, here.loading] : [i];
-        if ('part' in found) for (const user of users) this.use(found.part, user);
+        if ('part' in found) for (const user of users) this.use(found.part, user, runsHere);
         else if (!(check < idle.length && idle[check][0] <= m.index))
-          for (const user of users) this.useClass(found.type, user);
+          for (const user of users) this.useClass(found.type, user, runsHere);
         continue;
       }
 
@@ -490,7 +564,7 @@ export class PythonUses extends Uses<PythonPart> {
         if (!of) continue;
         const above = new Set(this.ancestors(of));
         above.delete(of);
-        for (const one of among(above)) this.use(one, i);
+        for (const one of among(above)) this.use(one, i, runsHere);
         continue;
       }
       let type: PythonClass | undefined;
@@ -500,11 +574,15 @@ export class PythonUses extends Uses<PythonPart> {
         for (const one of this.ancestors(of)) type ??= attributes.get(one)?.get(holder);
       }
       if (type) {
-        const kin = among(this.family(type));
-        for (const one of kin) this.use(one, i);
-        if (kin.length > 0 || type !== of) continue;
+        const meant = [...this.ancestors(type)].find((one) => one.methods.has(name));
+        const own = meant?.methods.get(name);
+        if (own !== undefined) this.use(own, i, runsHere);
+        const kin = among(this.below(type));
+        for (const one of kin) this.use(one, i, runsHere / (kin.length + 1));
+        if (own !== undefined || kin.length > 0 || type !== of) continue;
       }
-      if (!SPECIAL.test(name) && !COMMON.has(name)) for (const one of methods) this.use(one, i);
+      if (!SPECIAL.test(name) && !COMMON.has(name))
+        for (const one of methods) this.use(one, i, runsHere / methods.length);
     }
   }
 
@@ -583,7 +661,7 @@ export class PythonUses extends Uses<PythonPart> {
       const { of } = this.parts[start];
       const seen = new Set([start]);
       for (const one of seen)
-        for (const user of this.users[one]) {
+        for (const user of this.users[one].keys()) {
           const { kind, of: cls } = this.parts[user];
           if (kind !== 'module' && kind !== 'class' && cls !== of) return false;
           seen.add(user);

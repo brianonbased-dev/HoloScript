@@ -7,7 +7,7 @@
  */
 import * as path from 'path';
 import type * as TypeScript from 'typescript';
-import { type GraphFiles, list, slashed, Uses } from './functions';
+import { AFTER, IF, LATER, type GraphFiles, list, slashed, Uses } from './functions';
 
 type Node = TypeScript.Node;
 type FunctionNode = TypeScript.FunctionExpression | TypeScript.ArrowFunction;
@@ -366,8 +366,9 @@ export class ScriptUses extends Uses {
     else if (ts.isPropertyAssignment(parent) && parent.name === name) return;
     else found = this.meaning(name);
 
-    const use = (part: number): void => {
-      for (const user of users) this.use(part, user);
+    const sure = this.parts[users[0]].kind === 'function' ? this.sureness(name, users[0]) : 1;
+    const use = (part: number, share = 1): void => {
+      for (const user of users) this.use(part, user, sure * share);
     };
     const { parts, holder, onlyNamed } = found;
     if (holder) this.useHolder(holder, users);
@@ -380,12 +381,51 @@ export class ScriptUses extends Uses {
       const from = (type && this.declared(type).holder) ?? (of as Holder);
       for (const one of below(from)) {
         const other = one.methods.get(name.text);
-        if (other !== undefined) use(other);
+        if (other !== undefined) use(other, 1 / below(from).size);
       }
     }
     if (parts.length > 0 || holder) return;
     if (onlyNamed || (receiver && !found.found && !this.isForeign(receiver)))
-      for (const part of this.named.get(name.text) ?? []) use(part);
+      this.named.get(name.text)?.forEach((part, _, all) => use(part, 1 / all.length));
+  }
+
+  /** How sure a place in a function is to run when the function does. */
+  private sureness(place: Node, part: number): number {
+    const { ts } = this;
+    let value = 1;
+    for (let one = place; one.parent && this.partOf.get(one) !== part; one = one.parent) {
+      const { parent } = one;
+      if (this.isChoice(one, parent)) value *= IF;
+      else if (ts.isFunctionLike(one)) value *= LATER;
+      if (!ts.isBlock(parent)) continue;
+      for (const before of parent.statements) {
+        if (before === one) break;
+        if (ts.isIfStatement(before) && this.leaves(before.thenStatement)) value *= AFTER;
+      }
+    }
+    return value;
+  }
+
+  /** Whether `node` runs only if the code around it chooses so. */
+  private isChoice(node: Node, parent: Node): boolean {
+    const { ts } = this;
+    if (ts.isIfStatement(parent)) return node !== parent.expression;
+    if (ts.isConditionalExpression(parent)) return node !== parent.condition;
+    if (ts.isCaseClause(parent)) return node !== parent.expression;
+    if (ts.isDefaultClause(parent) || ts.isCatchClause(parent)) return true;
+    const { AmpersandAmpersandToken, BarBarToken, QuestionQuestionToken } = ts.SyntaxKind;
+    const either: number[] = [AmpersandAmpersandToken, BarBarToken, QuestionQuestionToken];
+    return (
+      ts.isBinaryExpression(parent) &&
+      node === parent.right &&
+      either.includes(parent.operatorToken.kind)
+    );
+  }
+
+  private leaves(node: Node): boolean {
+    const { ts } = this;
+    const last = ts.isBlock(node) ? node.statements[node.statements.length - 1] : node;
+    return last !== undefined && (ts.isReturnStatement(last) || ts.isThrowStatement(last));
   }
 
   private useHolder(holder: Holder, users: number[]): void {
@@ -410,7 +450,7 @@ export class ScriptUses extends Uses {
       const { of } = this.parts[start];
       const seen = new Set([start]);
       for (const one of seen)
-        for (const user of this.users[one]) {
+        for (const user of this.users[one].keys()) {
           if (this.parts[user].of !== of) return false;
           seen.add(user);
         }

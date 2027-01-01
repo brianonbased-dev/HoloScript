@@ -9,16 +9,86 @@ const graphOf = (names: string[]) => ({
   getImportsOf: () => [],
 });
 
-/** The files that use `Owner.name` or `name`. */
-async function usersOf(files: Files, symbol: string): Promise<string[]> {
+/** The files that use `Owner.name` or `name`; with `among`, those of them likely to run it. */
+async function usersOf(files: Files, symbol: string, among?: string[]): Promise<string[]> {
   const uses = await ScriptUses.read(graphOf(Object.keys(files)), async (file) =>
     (files[file] ?? '').split('\n')
   );
   const [name, owner] = symbol.split('.').reverse();
   const parts = uses?.find(name, owner) ?? [];
   expect(parts, `${symbol} is defined`).not.toEqual([]);
+  if (among) return uses?.likely(parts, new Set(among)) ?? [];
   return (uses?.filesUsing(parts) ?? []).sort();
 }
+
+const BRANCHES: Record<string, string> = {
+  if: 'if (n) rare()',
+  else: 'if (n) { n++ } else rare()',
+  'the sides of ?:': 'return n ? rare() : 0',
+  case: 'switch (n) { case 1: rare() }',
+  default: 'switch (n) { case 1: break; default: rare() }',
+  catch: 'try { n++ } catch { rare() }',
+  '&&': 'return n && rare()',
+  '??': 'return n ?? rare()',
+};
+it.each(Object.entries(BRANCHES))('doubts a use behind %s', async (_, code) => {
+  const files = {
+    'src/a.ts': `export const rare = () => 1\nexport function some(n) { ${code} }\nexport function more(n) { if (n) some(n) }`,
+    'test/direct.ts': "import { rare } from '../src/a'\nit('', () => { rare() })",
+    'test/some.ts': "import { some } from '../src/a'\nit('', () => { some(1) })",
+    'test/more.ts': "import { more } from '../src/a'\nit('', () => { more(1) })",
+  };
+  const tests = Object.keys(files).slice(1);
+  expect((await usersOf(files, 'rare')).slice(1)).toEqual(tests.sort());
+  // One doubt is half as sure, two are less than that.
+  expect(await usersOf(files, 'rare', tests)).toEqual(['test/direct.ts', 'test/some.ts']);
+  // With nothing surer, the least sure stays.
+  expect(await usersOf(files, 'rare', ['test/more.ts'])).toEqual(['test/more.ts']);
+});
+
+it('doubts what comes after a way out, is handed over, or only shares a name', async () => {
+  const chain = (body: string) => ({
+    'src/a.ts': `export const rare = () => 1\nexport function some(n, on) { ${body} }`,
+    'test/direct.ts': "import { rare } from '../src/a'\nit('', () => { rare() })",
+    'test/some.ts': "import { some } from '../src/a'\nit('', () => { some(1) })",
+  });
+  const likely = (body: string) => usersOf(chain(body), 'rare', ['test/direct.ts', 'test/some.ts']);
+  const both = ['test/direct.ts', 'test/some.ts'];
+  const out = 'if (n > 1) return; ';
+  // Each leaves 0.8: three are still more than half, four are not.
+  expect(await likely(`${out.repeat(3)} rare()`)).toEqual(both);
+  expect(await likely(`${out.repeat(4)} rare()`)).toEqual(['test/direct.ts']);
+  expect(await likely(`${out.repeat(3)} on(() => rare())`)).toEqual(['test/direct.ts']);
+  // What the condition itself asks always runs.
+  expect(await likely(`${out} if (rare()) n++`)).toEqual(both);
+  // Of two uses the surer one counts.
+  expect(await likely('rare(); if (n) { if (n > 1) rare() }')).toEqual(both);
+
+  const names = {
+    'src/a.js': ['a', 'b', 'c']
+      .map((one) => `const ${one} = exports.${one} = {}\n${one}.send = function () { return 1 }`)
+      .join('\n'),
+    'test/any.js': 'module.exports = (thing) => { thing.send() }',
+    'test/known.js': "const { a } = require('../src/a')\nit('', () => { a.send() })",
+  };
+  const tests = ['test/any.js', 'test/known.js'];
+  expect(await usersOf(names, 'send')).toEqual(['src/a.js', ...tests]);
+  expect(await usersOf(names, 'send', tests)).toEqual(['test/known.js']);
+
+  // A call on the parent may mean any of its children.
+  const kin = {
+    'src/a.ts': ['B', 'C', 'D'].reduce(
+      (code, name) => `${code}\nexport class ${name} extends A { run() { return 1 } }`,
+      'export class A { run() { return 0 } }'
+    ),
+    'test/child.ts': "import { B } from '../src/a'\nit('', () => { new B().run() })",
+    'test/parent.ts': "import { A } from '../src/a'\nconst go = (a: A) => { a.run() }",
+  };
+  expect(await usersOf(kin, 'B.run')).toEqual(['test/child.ts', 'test/parent.ts']);
+  expect(await usersOf(kin, 'B.run', ['test/child.ts', 'test/parent.ts'])).toEqual([
+    'test/child.ts',
+  ]);
+});
 
 it('follows a function through others and through a file that passes it on', async () => {
   const files = {

@@ -6373,7 +6373,7 @@ export const codebaseTools: Tool[] = [
   {
     name: 'holo_impact_analysis',
     description:
-      'Analyze the impact of changing files or symbols. File traversal is cooperatively bounded and returns explicit completeness/truncation metadata. Given a symbol name, returns the files that use it, directly or through others; in Python the closest come first.',
+      'Analyze the impact of changing files or symbols. File traversal is cooperatively bounded and returns explicit completeness/truncation metadata. Given a symbol name, returns the files that use it, directly or through others (affectedFiles), and the tests most likely to run it, the surest first (runFirst). No runFirst means that no test stands out.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -10914,14 +10914,15 @@ function usesIn(graph: CodebaseGraph, rootDir: string): Promise<Uses[]> {
   return uses;
 }
 
+const isTest = (file: string): boolean =>
+  /(?:^|[\\/])(?:tests?|__tests__|specs?)[\\/]|[._](?:test|spec)\.\w+$|(?:^|[\\/])test_[^\\/]*$/i.test(
+    file
+  );
+
 /** When not all fit, tests go before other files: they are what to run after the change. */
 function mostUseful(files: ReadonlySet<string>, most: number): string[] {
   const all = [...files];
   if (all.length <= most) return all;
-  const isTest = (file: string): boolean =>
-    /(?:^|[\\/])(?:tests?|__tests__|specs?)[\\/]|[._](?:test|spec)\.\w+$|(?:^|[\\/])test_[^\\/]*$/i.test(
-      file
-    );
   const kept = new Set([...all.filter(isTest), ...all].slice(0, most));
   return all.filter((file) => kept.has(file));
 }
@@ -11059,16 +11060,18 @@ async function handleImpact(args: Record<string, unknown>): Promise<unknown> {
     const affected = new Set<string>(read.flatMap(({ one, parts }) => one.filesUsing(parts)));
     if (read.length === 0 || defined.some((one) => !READ_FOR_USES.has(one.language)))
       for (const file of graph.getSymbolImpact(changedSymbol, symbolOwner)) affected.add(file);
-    const tooMany = defined.some((one) => /^(?:java|type)script$/.test(one.language))
-      ? ScriptUses.tooMany(graph)
-      : undefined;
-    const known = read.length > 0 || defined.length > 0;
     const shown = boundedImpactInteger(
       args.maxAffectedFiles,
       IMPACT_DEFAULT_SYMBOL_FILES,
       1,
       IMPACT_DEFAULT_MAX_AFFECTED_FILES
     );
+    const tests = new Set([...affected].filter(isTest));
+    const runFirst = read.flatMap(({ one, parts }) => one.likely(parts, tests)).slice(0, shown);
+    const tooMany = defined.some((one) => /^(?:java|type)script$/.test(one.language))
+      ? ScriptUses.tooMany(graph)
+      : undefined;
+    const known = read.length > 0 || defined.length > 0;
     const places =
       symbolOwner === undefined && defined.length > 1
         ? read.flatMap(({ one, parts }) => one.places(parts))
@@ -11078,6 +11081,8 @@ async function handleImpact(args: Record<string, unknown>): Promise<unknown> {
       affectedFiles: mostUseful(affected, shown),
       affectedCount: affected.size,
       ...(affected.size > shown && { notShown: affected.size - shown }),
+      // The rest reach it only behind conditions, or through names that may mean something else.
+      ...(runFirst.length > 0 && runFirst.length < tests.size && { runFirst }),
       blastRadius: `${affected.size} files affected by changes to ${changedSymbol}`,
       ...(places.length > 1 && {
         alsoNamed: places.slice(0, 5),

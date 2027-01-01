@@ -7,7 +7,42 @@ import { handleCodebaseTool, resetCodebaseToolStateForTests } from './codebase-t
 
 const saved = { ...process.env };
 const made: string[] = [];
+const DEEP = {
+  direct: ['    deep()'],
+  after: ['    if n:', '        return 0', '    deep()'],
+  if: ['    if n:', '        deep()'],
+  elif: ['    if n > 2:', '        pass', '    elif n:', '        deep()'],
+  else: ['    if n:', '        pass', '    else:', '        deep()'],
+  except: ['    try:', '        n()', '    except TypeError:', '        deep()'],
+  twice: ['    if n:', '        if n > 1:', '            deep()'],
+  later: ['    if n:', '        def inner():', '            deep()', '        return inner'],
+};
 const FILES: Record<string, string> = {
+  'src/shop/kin.py': [
+    'class Kin:',
+    '    def go(self):',
+    '        return 0',
+    ...['One', 'Two', 'Three'].flatMap((name) => [
+      `class ${name}(Kin):`,
+      '    def go(self):',
+      '        return 1',
+    ]),
+  ].join('\n'),
+  'tests/test_k_known.py':
+    'from shop.kin import One\n\ndef test_it():\n    one = One()\n    one.go()\n',
+  'tests/test_k_parent.py': 'from shop.kin import Kin\n\ndef test_it(kin: Kin):\n    kin.go()\n',
+  'tests/test_k_any.py': 'def test_it(thing):\n    thing.go()\n',
+  'src/shop/deep.py': [
+    'def deep():',
+    '    return 1',
+    ...Object.entries(DEEP).flatMap(([name, body]) => ['', `def by_${name}(n):`, ...body]),
+  ].join('\n'),
+  ...Object.fromEntries(
+    Object.keys(DEEP).map((name) => [
+      `tests/test_d_${name}.py`,
+      `from shop.deep import by_${name}\n\ndef test_it():\n    by_${name}(1)\n`,
+    ])
+  ),
   'src/shop/__init__.py': 'from .cart import Cart as Cart\nfrom .tax import rate\n',
   'src/shop/tax.py': [
     'def rate(country):',
@@ -120,6 +155,7 @@ interface Reply {
   notShown?: number;
   hint?: string;
   alsoNamed?: string[];
+  runFirst?: string[];
 }
 const ask = async (changedSymbol: string, more = {}): Promise<Reply> =>
   (await handleCodebaseTool('holo_impact_analysis', { changedSymbol, ...more })) as Reply;
@@ -164,6 +200,19 @@ it('says when it means several, shows no more than asked, and never calls silenc
     hint: expect.stringContaining('not proof'),
   });
   expect((await ask('nowhere')).hint).toContain('defines nothing by that name');
+});
+
+it('names first the tests that surely run it, and leaves no other out', async () => {
+  const { affectedFiles, runFirst } = await ask('deep');
+  const named = (one: string): string => `tests/test_d_${one}.py`;
+  expect(affectedFiles).toEqual(expect.arrayContaining(Object.keys(DEEP).map(named)));
+  expect(runFirst?.slice(0, 2)).toEqual(['direct', 'after'].map(named));
+  expect(runFirst?.slice(2).sort()).toEqual(['elif', 'else', 'except', 'if'].map(named));
+  const go = await ask('go', { symbolOwner: 'One' });
+  expect(tests(go).sort()).toEqual(['test_k_any.py', 'test_k_known.py', 'test_k_parent.py']);
+  expect(go.runFirst).toEqual(['tests/test_k_known.py']);
+  // One test: nothing to put first.
+  expect((await ask('lookup')).runFirst).toBeUndefined();
 });
 
 it('follows Python imports from a changed file too', async () => {
