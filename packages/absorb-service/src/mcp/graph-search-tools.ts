@@ -437,10 +437,12 @@ async function sayWhatIsMissing(
   if (found > 0) {
     if (names.length > 0)
       return { hint: `${nowhere('uses the name', names)} Check that these are about it.` };
-    if (words.length > 0)
-      return {
-        hint: `${nowhere('holds the word', words)}${doubtful === false ? '' : ' What is shown may not answer that.'}`,
-      };
+    if (words.length > 0) {
+      // One everyday word may well be missing; two say that it is about something else.
+      const isLikelyIt = doubtful === false && words.length === 1;
+      const doubt = isLikelyIt ? '' : ' What is shown may not answer that.';
+      return { hint: `${nowhere('holds the word', words)}${doubt}` };
+    }
     if (doubtful)
       return { hint: 'What is shown holds little of the question, and may not answer it.' };
     const rest = "Try the project's own words, or pass includeWeak: true to see the rest.";

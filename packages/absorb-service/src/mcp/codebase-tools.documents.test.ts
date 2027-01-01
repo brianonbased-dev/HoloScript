@@ -78,6 +78,11 @@ it('answers from a PDF, masks keys in it, and names the documents it could not r
   expect(plain.hint).toMatch(/holds the word okay/);
   expect(plain.hint).not.toContain('may not answer');
 
+  const unsure = (await ask(
+    'okay is the late rent fee 45 dollars, and the door key, this fortnight'
+  )) as { hint?: string };
+  expect(unsure.hint).toMatch(/okay or fortnight.*may not answer/);
+
   const name = 'where is getZebraMarmalade defined';
   expect(await ask(name)).toMatchObject({
     verdict: 'not found',

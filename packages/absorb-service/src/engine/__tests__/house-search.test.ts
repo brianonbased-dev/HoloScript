@@ -497,6 +497,23 @@ describe('a folder of documents', () => {
     expect(first.file).toBe('b.md');
   });
 
+  it('gives a question that asks for two things more room', async () => {
+    const files = Object.fromEntries(
+      Array.from({ length: 8 }, (_, i) => [
+        `hall${i}.md`,
+        [`# Hall ${i}`, '', `The hall rent is ${i} dollars. ${filler('hall').repeat(11)}`],
+      ])
+    );
+    const size = async (query: string): Promise<number> =>
+      (await project(files).short(query)).reduce((sum, { text }) => sum + text.length, 0);
+    const one = await size('what is the rent of the hall and the office');
+    expect(one).toBeGreaterThan(2000);
+    expect(one).toBeLessThanOrEqual(2900);
+    const two = await size('what is the rent of the hall, and who answers letters');
+    expect(two).toBeGreaterThan(one + 500);
+    expect(two).toBeLessThanOrEqual(3900);
+  });
+
   it('does not take a long document for the answer because it holds more words', async () => {
     const talk = (about: string): string[] => [`## The ${about}`, '', filler(about), ''];
     const many = ['parking', 'visitor', 'permit', 'weekend'].flatMap(talk);

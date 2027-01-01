@@ -718,3 +718,13 @@ export function partsOf(
     }
   return [...parts];
 }
+
+const AND = /\s*[,;]?\s+(?:and|versus|or|und|oder|en|of|et|ou|y|o|e)\s+/giu;
+const ASKS =
+  /^(?:(?:for|at|in|on|by|from|to|with|until|bis|ab|seit|innerhalb|unter|über|für|um|mit|om|tot|à|de|en|a|por|per|da)\s+)?(?:what|when|who|which|how|where|why|will|do|does|did|is|are|can|may|must|should|was|wer|wie|wo|wann|warum|welche[rsnm]?|muss|darf|kann|ist|gilt|hoe|wat|wanneer|welke?|waar|mag|moet|comment|quand|combien|où|quel(?:le)?s?|cómo|cuándo|cuánto|dónde|qué|quién|come|quando|quanto|dove|como|onde|qual)(?![\p{L}])/iu;
+/** Whether a question asks for two things: "how long is it, and who decides?" */
+export function asksTwo(query: string): boolean {
+  return [...query.matchAll(AND)].some(({ 0: and, index }) =>
+    ASKS.test(query.slice(index + and.length))
+  );
+}

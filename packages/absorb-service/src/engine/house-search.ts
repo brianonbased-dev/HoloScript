@@ -9,6 +9,7 @@
 import { readProjectLines } from './code-lines';
 import { askedNames, FILLER, isCodeName, spelledOut, subjectWords } from './file-picker';
 import {
+  asksTwo,
   carrying,
   isJoinedFrom,
   type Language,
@@ -65,6 +66,8 @@ const FILE_CHARS = 30;
 const LONGEST_LINE = 200;
 /** The same for a text, and the least that is worth adding to it. */
 const PROSE_CHARS = 2500;
+/** And this much more when it asks for two things, which often stand in two places. */
+const SECOND_QUESTION_CHARS = 1000;
 const LEAST_CHARS = 150;
 /** Every one of the best files is named with at least this much of a line, before one shows it all. */
 const NAMED_FILES = 4;
@@ -233,7 +236,13 @@ export async function placesByHouse(
       functions.onFound(fittingFunctions(read, functions.of, wanted, worth, total, bestInFile));
     if (whole) return shorten(places);
     return texts
-      ? sections(best(passages, PICK_PASSAGES), named, max, lineValue)
+      ? sections(
+          best(passages, PICK_PASSAGES),
+          named,
+          max,
+          lineValue,
+          PROSE_CHARS + (asksTwo(query) ? SECOND_QUESTION_CHARS : 0)
+        )
       : bestLines(
           [...new Set([...best(passages, PICK_PASSAGES), ...named])],
           best(lines, PICK_TELLING),
@@ -266,10 +275,10 @@ function sections(
   passages: Ranked[],
   named: Ranked[],
   max: number,
-  lineValue: (text: string) => number
+  lineValue: (text: string) => number,
+  room: number
 ): Place[] {
   const places: Place[] = [];
-  let room = PROSE_CHARS;
   for (const { one, value } of passages) {
     if (value < passages[0].value * WORTH_SHOWING || room < LEAST_CHARS) break;
     const shown = fillRoom(one, value, room, lineValue);

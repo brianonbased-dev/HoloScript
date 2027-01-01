@@ -5,7 +5,7 @@ import * as path from 'path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { placesByHouse } from '../house-search';
 import { askedWords } from '../is-it-here';
-import { carrying, languageOf, partsOf, rootsIn } from '../HybridRetrieval';
+import { asksTwo, carrying, languageOf, partsOf, rootsIn } from '../HybridRetrieval';
 
 const made: string[] = [];
 afterEach(() => {
@@ -28,6 +28,25 @@ it('tells the language of a question by its small words, and leaves English alon
     'getUserById',
   ])
     expect(languageOf(english)).toBeUndefined();
+});
+
+it('sees when a question asks for two things', () => {
+  for (const two of [
+    'How long is the trial, and who decides?',
+    'what does it cost and until when can I cancel',
+    'Wie lange dauert die Probezeit, und mit welcher Frist kann ich kündigen?',
+    'Combien ça coûte et quand faut-il payer ?',
+    '¿Cuánto cuesta y cuándo se paga?',
+  ])
+    expect(asksTwo(two), two).toBe(true);
+  for (const one of [
+    'how much are bread and butter',
+    'who pays for travel and meals',
+    'is it open and warm',
+    'where are the handbook and wholesale prices',
+    'Wie teuer sind Brot und Butter?',
+  ])
+    expect(asksTwo(one), one).toBe(false);
 });
 
 it('takes a German noun for a word, and an English capital for a name', () => {
