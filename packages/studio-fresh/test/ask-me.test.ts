@@ -116,6 +116,44 @@ describe('rule 1: nothing is taken away without a yes', () => {
     expect(sent).toHaveLength(1);
     expect([page.code, page.offers.all[0].label]).toEqual([PLAIN, 'Yes, take away Jug']);
   });
+  it('on: a request that also does something else is asked about by the names of what goes', async () => {
+    await set('yes');
+    answers = [scene(), scene()];
+    await change('make the cup red and take away the jug');
+    expect([page.code, page.offers.all[0].label]).toEqual([PLAIN, 'Yes, take away Cup (white) and Jug (green)']);
+    answers = [scene(thing('Cup', 'red')), scene()];
+    await change('make the cup red and take away the jug');
+    expect([page.code, page.offers.all[0].label]).toEqual([PLAIN, 'Yes, take away Jug']);
+    await press();
+    expect([page.code, page.offers.all[0].label]).toEqual([PLAIN, 'Yes, take away Cup']);
+  });
+  it('on: the worlds behind a door are looked at too', async () => {
+    const door = (to: string) => `  portal "To${to}" {\n    position: [0, 1.2, 3]\n    destination: "${to}"\n  }\n`;
+    const world = (name: string, ...things: string[]) => `composition "${name}" {\n${things.join('')}}\n`;
+    const [first, tree, rock] = [world('A', CUP, FLOOR, door('B')), thing('Tree', 'green'), thing('Rock', 'gray')];
+    const had = (first + world('B', tree, rock, door('A'))).trim();
+    await open(had);
+    await set('yes');
+    sent = [];
+    answers = [first + world('B', rock, door('A'))];
+    await change('make the cup red');
+    expect([page.code, page.message]).toEqual([had, "The AI's answer takes away Tree (in B). You told Studio to ask first. Nothing is changed yet."]);
+    await press();
+    expect([page.code, page.offers.any]).toEqual([answers[0], '']);
+    expect(JSON.parse(sent[1]).about).toEqual(['Cup']);
+    await back();
+    expect(page.code).toBe(had);
+    answers = [world('A', CUP, FLOOR)];
+    await change('make the cup red');
+    expect(page.message).toMatch(/takes away ToB and the world B\./);
+    answers = [world('A', CUP, FLOOR, door('C')) + world('C', tree, rock, door('A'))];
+    await change('make the cup red');
+    expect(page.message).not.toMatch(/Tree|Rock/);
+    answers = [world('A', FLOOR)];
+    await change('remove everything');
+    await press();
+    expect([page.code, page.offers.any]).toEqual([answers[0], '']);
+  });
   it('on: saying which one is the yes', async () => {
     await open(scene(CUP, thing('Cup 2', 'red'), JUG));
     await set('yes');

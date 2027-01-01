@@ -40,9 +40,21 @@ export function keepAskMe(store: Store, answer: 'yes' | 'no'): boolean {
 type Made = { code: string; scene: unknown };
 const within = (path: string, one: string) => path === one || path.startsWith(`${one}/`);
 
+type Place = { type?: string; id?: unknown; children?: Place[] };
+const WORLD = 'the world ';
+/** Everything in the scene, the worlds behind its doors too. askFirst.ts looks at the first world only. */
+function everything({ scene, code }: Made): Thing[] {
+  const worlds = ((scene as Place | null)?.children ?? []).filter((one) => one?.type === 'World');
+  return [...thingsIn(scene, code), ...worlds.flatMap((world) => {
+    const [name, inside] = [`${WORLD}${String(world.id)}`, thingsIn(world, code)];
+    const itself: Thing = { path: name, name, heads: [], words: [], number: 0, at: [], reach: 0, look: '', colour: '', own: JSON.stringify(inside.map(({ own }) => own)) };
+    return [itself, ...inside.map((thing) => ({ ...thing, path: `${name}/${thing.path}`, name: `${thing.name} (in ${String(world.id)})` }))];
+  })];
+}
+
 /** What was in the one scene and is not in the other. A thing stands for its parts, and a new name is not a loss. */
 export function takenAway(was: Made, is: Made): Thing[] {
-  const [before, after] = [thingsIn(was.scene, was.code), thingsIn(is.scene, is.code)];
+  const [before, after] = [everything(was), everything(is)];
   const renamed = after.filter(({ path }) => !before.some((one) => one.path === path)).map(({ own }) => own);
   const gone = before.filter(({ path, own }) => {
     if (after.some((one) => one.path === path)) return false;
@@ -55,20 +67,22 @@ export function takenAway(was: Made, is: Made): Thing[] {
 
 const TOLD = 'You told Studio to ask first. Nothing is changed yet.';
 
-/** A question before a request that says to take something away. One that is asked already is enough. */
+/** A request that also does something else does not say which things it takes away: the AI's answer does. */
+const onlyTakes = ({ kinds }: Plan) => kinds.length === 1 && kinds[0] === 'remove';
+
+/** A question before a request to take something away. One that is asked already is enough. */
 export function askMe(plan: Plan, picked?: Offer): Plan {
-  if (picked || plan.stop || !plan.kinds.includes('remove')) return plan;
+  if (picked || plan.stop || !onlyTakes(plan)) return plan;
   const whole = thingsIn(plan.had.scene, plan.had.code).filter(({ path }) => plan.paths.includes(path));
-  const only = whole.length && plan.kinds.length === 1;
-  const say = only ? `Take away ${list(labels(whole))}?` : 'Go ahead? This may take things away.';
+  const say = whole.length ? `Take away ${list(labels(whole))}?` : 'Go ahead? This may take things away.';
   const yes: Offer = { id: 0, label: 'Yes, go ahead', words: plan.words, had: plan.had, paths: plan.paths.length ? plan.paths : null, after: plan.after, kinds: plan.kinds };
   return { ...plan, stop: true, say: `${`${plan.say} ${say}`.trim()} ${TOLD}`, offers: [yes] };
 }
 
 /** What the visitor has said may go, by answering a question. Saying which one of several to take away is a yes too. */
 export function yesSoFar(plan: Plan, picked?: Offer): string[] {
-  const asked = picked && plan.kinds.includes('remove');
-  const named = asked ? (plan.paths.length ? plan.paths : thingsIn(plan.had.scene, plan.had.code).map(({ path }) => path)) : [];
+  const asked = picked && onlyTakes(plan);
+  const named = asked ? (plan.paths.length ? plan.paths : everything(plan.had).map(({ path }) => path)) : [];
   return [...new Set([...(picked?.takes ?? []), ...named])];
 }
 
@@ -86,7 +100,7 @@ export function takesMore(plan: Plan, made: Made, picked?: Offer): { say: string
     say: `The AI's answer takes away ${names}. ${TOLD}`,
     offers: [{
       id: 0, label: `Yes, take away ${names}`, words: plan.words, had: plan.had, after: plan.after, kinds: plan.kinds,
-      paths: plan.paths.length ? [...new Set([...plan.paths, ...gone])] : null, takes: [...yes, ...gone],
+      paths: plan.paths.length ? [...new Set([...plan.paths, ...gone.filter((path) => !path.startsWith(WORLD))])] : null, takes: [...yes, ...gone],
     }],
   };
 }
