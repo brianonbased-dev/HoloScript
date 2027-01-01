@@ -1,0 +1,10 @@
+// A hot ball and a cold one, each half a metre from the next, and one that nothing is said of. The air is dry. Ten seconds go by in one.
+composition "Warm and cold" {
+  environment { skybox: "studio" temperature: 20 humidity: 0 clock: 10 }
+  camera "perspective" { position: [0, 1.1, 1] look_at: [0, 1, 0] }
+  object "Hot" { geometry: "sphere" radius: 0.02 position: [-0.5, 1, 0] material: "steel" temperature: 100 }
+  object "Plain" { geometry: "sphere" radius: 0.02 position: [0, 1, 0] material: "steel" }
+  object "Cold" { geometry: "sphere" radius: 0.02 position: [0.5, 1, 0] material: "steel" temperature: -60 }
+  object "Hot block" { geometry: "cube" scale: [0.1, 0.1, 0.1] position: [-0.05, 2, 0] material: "steel" temperature: 60 }
+  object "Cold block" { geometry: "cube" scale: [0.1, 0.1, 0.1] position: [0.05, 2, 0] material: "steel" temperature: -20 }
+}

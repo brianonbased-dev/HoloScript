@@ -1,0 +1,2237 @@
+{
+ "type": "group",
+ "props": {},
+ "id": "Said once",
+ "children": [
+  {
+   "type": "Environment",
+   "props": {
+    "background": true,
+    "preset": "studio"
+   },
+   "children": [],
+   "traits": {},
+   "directives": []
+  },
+  {
+   "type": "ambientLight",
+   "props": {
+    "color": "#ffffff",
+    "intensity": 0.4
+   },
+   "children": [],
+   "traits": {},
+   "directives": []
+  },
+  {
+   "type": "directionalLight",
+   "props": {
+    "color": "#ffffff",
+    "intensity": 1,
+    "position": [
+     5,
+     10,
+     5
+    ],
+    "castShadow": true,
+    "shadow-mapSize": [
+     2048,
+     2048
+    ]
+   },
+   "children": [],
+   "traits": {},
+   "directives": []
+  },
+  {
+   "type": "mesh",
+   "props": {
+    "hsType": "plane",
+    "rotation": [
+     -1.5707963267948966,
+     0,
+     0
+    ],
+    "position": [
+     0,
+     -0.01,
+     0
+    ],
+    "receiveShadow": true,
+    "args": [
+     200,
+     200
+    ],
+    "color": "#cccccc",
+    "materialProps": {
+     "roughness": 0.8,
+     "metalness": 0
+    }
+   },
+   "id": "__ground",
+   "children": [],
+   "traits": {},
+   "directives": []
+  },
+  {
+   "type": "mesh",
+   "props": {
+    "scale": [
+     6,
+     0.1,
+     6
+    ],
+    "position": [
+     0,
+     -0.05,
+     0
+    ],
+    "madeOf": {
+     "name": "stone",
+     "density": 2600,
+     "restitution": 0.35,
+     "friction": 0.7,
+     "youngsModulus": 50000000000,
+     "conductivity": 2.8,
+     "specificHeat": 790
+    },
+    "materialProps": {
+     "roughness": 0.85,
+     "metalness": 0,
+     "color": "#808080"
+    },
+    "hsType": "cube",
+    "args": [
+     1,
+     1,
+     1
+    ]
+   },
+   "id": "Slab",
+   "children": [],
+   "traits": {},
+   "directives": []
+  },
+  {
+   "type": "mesh",
+   "props": {
+    "scale": [
+     0.1,
+     1,
+     0.2
+    ],
+    "position": [
+     1.5,
+     0.5,
+     0
+    ],
+    "rotation": [
+     0,
+     0,
+     -20
+    ],
+    "madeOf": {
+     "name": "wood",
+     "density": 750,
+     "restitution": 0.5,
+     "friction": 0.5,
+     "youngsModulus": 11000000000,
+     "conductivity": 0.15,
+     "specificHeat": 1700,
+     "burns": {
+      "at": 350,
+      "eats": 0.000010833333333333334,
+      "gives": 12500000
+     },
+     "rots": {
+      "between": [
+       0,
+       30,
+       50
+      ],
+      "freezes": 0,
+      "skin": [
+       1e-9,
+       1.1
+      ],
+      "water": 0,
+      "dissolved": 0,
+      "needs": 0.8,
+      "moulds": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       0
+      ],
+      "bare": true,
+      "damper": 12.72,
+      "waits": [
+       1226880,
+       1.5
+      ],
+      "spreads": [
+       1.1574074074074074e-8,
+       1.3
+      ],
+      "eats": [
+       1.890432098765432e-8,
+       1.3
+      ]
+     },
+     "drinks": {
+      "most": 0.68,
+      "lets": 1.5e-11
+     }
+    },
+    "materialProps": {
+     "roughness": 0.8,
+     "metalness": 0
+    },
+    "hsType": "cube",
+    "args": [
+     1,
+     1,
+     1
+    ]
+   },
+   "id": "Post 1",
+   "children": [],
+   "traits": {},
+   "directives": []
+  },
+  {
+   "type": "mesh",
+   "props": {
+    "scale": [
+     0.1,
+     1,
+     0.2
+    ],
+    "position": [
+     1.06066,
+     0.5,
+     -1.06066
+    ],
+    "rotation": [
+     0,
+     45,
+     -20
+    ],
+    "madeOf": {
+     "name": "wood",
+     "density": 750,
+     "restitution": 0.5,
+     "friction": 0.5,
+     "youngsModulus": 11000000000,
+     "conductivity": 0.15,
+     "specificHeat": 1700,
+     "burns": {
+      "at": 350,
+      "eats": 0.000010833333333333334,
+      "gives": 12500000
+     },
+     "rots": {
+      "between": [
+       0,
+       30,
+       50
+      ],
+      "freezes": 0,
+      "skin": [
+       1e-9,
+       1.1
+      ],
+      "water": 0,
+      "dissolved": 0,
+      "needs": 0.8,
+      "moulds": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       0
+      ],
+      "bare": true,
+      "damper": 12.72,
+      "waits": [
+       1226880,
+       1.5
+      ],
+      "spreads": [
+       1.1574074074074074e-8,
+       1.3
+      ],
+      "eats": [
+       1.890432098765432e-8,
+       1.3
+      ]
+     },
+     "drinks": {
+      "most": 0.68,
+      "lets": 1.5e-11
+     }
+    },
+    "materialProps": {
+     "roughness": 0.8,
+     "metalness": 0
+    },
+    "hsType": "cube",
+    "args": [
+     1,
+     1,
+     1
+    ]
+   },
+   "id": "Post 2",
+   "children": [],
+   "traits": {},
+   "directives": []
+  },
+  {
+   "type": "mesh",
+   "props": {
+    "scale": [
+     0.1,
+     1,
+     0.2
+    ],
+    "position": [
+     0,
+     0.5,
+     -1.5
+    ],
+    "rotation": [
+     -20,
+     90,
+     0
+    ],
+    "madeOf": {
+     "name": "wood",
+     "density": 750,
+     "restitution": 0.5,
+     "friction": 0.5,
+     "youngsModulus": 11000000000,
+     "conductivity": 0.15,
+     "specificHeat": 1700,
+     "burns": {
+      "at": 350,
+      "eats": 0.000010833333333333334,
+      "gives": 12500000
+     },
+     "rots": {
+      "between": [
+       0,
+       30,
+       50
+      ],
+      "freezes": 0,
+      "skin": [
+       1e-9,
+       1.1
+      ],
+      "water": 0,
+      "dissolved": 0,
+      "needs": 0.8,
+      "moulds": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       0
+      ],
+      "bare": true,
+      "damper": 12.72,
+      "waits": [
+       1226880,
+       1.5
+      ],
+      "spreads": [
+       1.1574074074074074e-8,
+       1.3
+      ],
+      "eats": [
+       1.890432098765432e-8,
+       1.3
+      ]
+     },
+     "drinks": {
+      "most": 0.68,
+      "lets": 1.5e-11
+     }
+    },
+    "materialProps": {
+     "roughness": 0.8,
+     "metalness": 0
+    },
+    "hsType": "cube",
+    "args": [
+     1,
+     1,
+     1
+    ]
+   },
+   "id": "Post 3",
+   "children": [],
+   "traits": {},
+   "directives": []
+  },
+  {
+   "type": "mesh",
+   "props": {
+    "scale": [
+     0.1,
+     1,
+     0.2
+    ],
+    "position": [
+     -1.06066,
+     0.5,
+     -1.06066
+    ],
+    "rotation": [
+     180,
+     45,
+     160
+    ],
+    "madeOf": {
+     "name": "wood",
+     "density": 750,
+     "restitution": 0.5,
+     "friction": 0.5,
+     "youngsModulus": 11000000000,
+     "conductivity": 0.15,
+     "specificHeat": 1700,
+     "burns": {
+      "at": 350,
+      "eats": 0.000010833333333333334,
+      "gives": 12500000
+     },
+     "rots": {
+      "between": [
+       0,
+       30,
+       50
+      ],
+      "freezes": 0,
+      "skin": [
+       1e-9,
+       1.1
+      ],
+      "water": 0,
+      "dissolved": 0,
+      "needs": 0.8,
+      "moulds": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       0
+      ],
+      "bare": true,
+      "damper": 12.72,
+      "waits": [
+       1226880,
+       1.5
+      ],
+      "spreads": [
+       1.1574074074074074e-8,
+       1.3
+      ],
+      "eats": [
+       1.890432098765432e-8,
+       1.3
+      ]
+     },
+     "drinks": {
+      "most": 0.68,
+      "lets": 1.5e-11
+     }
+    },
+    "materialProps": {
+     "roughness": 0.8,
+     "metalness": 0
+    },
+    "hsType": "cube",
+    "args": [
+     1,
+     1,
+     1
+    ]
+   },
+   "id": "Post 4",
+   "children": [],
+   "traits": {},
+   "directives": []
+  },
+  {
+   "type": "mesh",
+   "props": {
+    "scale": [
+     0.1,
+     1,
+     0.2
+    ],
+    "position": [
+     -1.5,
+     0.5,
+     0
+    ],
+    "rotation": [
+     180,
+     0,
+     160
+    ],
+    "madeOf": {
+     "name": "wood",
+     "density": 750,
+     "restitution": 0.5,
+     "friction": 0.5,
+     "youngsModulus": 11000000000,
+     "conductivity": 0.15,
+     "specificHeat": 1700,
+     "burns": {
+      "at": 350,
+      "eats": 0.000010833333333333334,
+      "gives": 12500000
+     },
+     "rots": {
+      "between": [
+       0,
+       30,
+       50
+      ],
+      "freezes": 0,
+      "skin": [
+       1e-9,
+       1.1
+      ],
+      "water": 0,
+      "dissolved": 0,
+      "needs": 0.8,
+      "moulds": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       0
+      ],
+      "bare": true,
+      "damper": 12.72,
+      "waits": [
+       1226880,
+       1.5
+      ],
+      "spreads": [
+       1.1574074074074074e-8,
+       1.3
+      ],
+      "eats": [
+       1.890432098765432e-8,
+       1.3
+      ]
+     },
+     "drinks": {
+      "most": 0.68,
+      "lets": 1.5e-11
+     }
+    },
+    "materialProps": {
+     "roughness": 0.8,
+     "metalness": 0
+    },
+    "hsType": "cube",
+    "args": [
+     1,
+     1,
+     1
+    ]
+   },
+   "id": "Post 5",
+   "children": [],
+   "traits": {},
+   "directives": []
+  },
+  {
+   "type": "mesh",
+   "props": {
+    "scale": [
+     0.1,
+     1,
+     0.2
+    ],
+    "position": [
+     -1.06066,
+     0.5,
+     1.06066
+    ],
+    "rotation": [
+     180,
+     -45,
+     160
+    ],
+    "madeOf": {
+     "name": "wood",
+     "density": 750,
+     "restitution": 0.5,
+     "friction": 0.5,
+     "youngsModulus": 11000000000,
+     "conductivity": 0.15,
+     "specificHeat": 1700,
+     "burns": {
+      "at": 350,
+      "eats": 0.000010833333333333334,
+      "gives": 12500000
+     },
+     "rots": {
+      "between": [
+       0,
+       30,
+       50
+      ],
+      "freezes": 0,
+      "skin": [
+       1e-9,
+       1.1
+      ],
+      "water": 0,
+      "dissolved": 0,
+      "needs": 0.8,
+      "moulds": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       0
+      ],
+      "bare": true,
+      "damper": 12.72,
+      "waits": [
+       1226880,
+       1.5
+      ],
+      "spreads": [
+       1.1574074074074074e-8,
+       1.3
+      ],
+      "eats": [
+       1.890432098765432e-8,
+       1.3
+      ]
+     },
+     "drinks": {
+      "most": 0.68,
+      "lets": 1.5e-11
+     }
+    },
+    "materialProps": {
+     "roughness": 0.8,
+     "metalness": 0
+    },
+    "hsType": "cube",
+    "args": [
+     1,
+     1,
+     1
+    ]
+   },
+   "id": "Post 6",
+   "children": [],
+   "traits": {},
+   "directives": []
+  },
+  {
+   "type": "mesh",
+   "props": {
+    "scale": [
+     0.1,
+     1,
+     0.2
+    ],
+    "position": [
+     0,
+     0.5,
+     1.5
+    ],
+    "rotation": [
+     20,
+     -90,
+     0
+    ],
+    "madeOf": {
+     "name": "wood",
+     "density": 750,
+     "restitution": 0.5,
+     "friction": 0.5,
+     "youngsModulus": 11000000000,
+     "conductivity": 0.15,
+     "specificHeat": 1700,
+     "burns": {
+      "at": 350,
+      "eats": 0.000010833333333333334,
+      "gives": 12500000
+     },
+     "rots": {
+      "between": [
+       0,
+       30,
+       50
+      ],
+      "freezes": 0,
+      "skin": [
+       1e-9,
+       1.1
+      ],
+      "water": 0,
+      "dissolved": 0,
+      "needs": 0.8,
+      "moulds": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       0
+      ],
+      "bare": true,
+      "damper": 12.72,
+      "waits": [
+       1226880,
+       1.5
+      ],
+      "spreads": [
+       1.1574074074074074e-8,
+       1.3
+      ],
+      "eats": [
+       1.890432098765432e-8,
+       1.3
+      ]
+     },
+     "drinks": {
+      "most": 0.68,
+      "lets": 1.5e-11
+     }
+    },
+    "materialProps": {
+     "roughness": 0.8,
+     "metalness": 0
+    },
+    "hsType": "cube",
+    "args": [
+     1,
+     1,
+     1
+    ]
+   },
+   "id": "Post 7",
+   "children": [],
+   "traits": {},
+   "directives": []
+  },
+  {
+   "type": "mesh",
+   "props": {
+    "scale": [
+     0.1,
+     1,
+     0.2
+    ],
+    "position": [
+     1.06066,
+     0.5,
+     1.06066
+    ],
+    "rotation": [
+     0,
+     -45,
+     -20
+    ],
+    "madeOf": {
+     "name": "wood",
+     "density": 750,
+     "restitution": 0.5,
+     "friction": 0.5,
+     "youngsModulus": 11000000000,
+     "conductivity": 0.15,
+     "specificHeat": 1700,
+     "burns": {
+      "at": 350,
+      "eats": 0.000010833333333333334,
+      "gives": 12500000
+     },
+     "rots": {
+      "between": [
+       0,
+       30,
+       50
+      ],
+      "freezes": 0,
+      "skin": [
+       1e-9,
+       1.1
+      ],
+      "water": 0,
+      "dissolved": 0,
+      "needs": 0.8,
+      "moulds": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       0
+      ],
+      "bare": true,
+      "damper": 12.72,
+      "waits": [
+       1226880,
+       1.5
+      ],
+      "spreads": [
+       1.1574074074074074e-8,
+       1.3
+      ],
+      "eats": [
+       1.890432098765432e-8,
+       1.3
+      ]
+     },
+     "drinks": {
+      "most": 0.68,
+      "lets": 1.5e-11
+     }
+    },
+    "materialProps": {
+     "roughness": 0.8,
+     "metalness": 0
+    },
+    "hsType": "cube",
+    "args": [
+     1,
+     1,
+     1
+    ]
+   },
+   "id": "Post 8",
+   "children": [],
+   "traits": {},
+   "directives": []
+  },
+  {
+   "type": "mesh",
+   "props": {
+    "scale": [
+     0.6,
+     0.05,
+     0.25
+    ],
+    "position": [
+     0.5,
+     0.1,
+     0
+    ],
+    "madeOf": {
+     "name": "wood",
+     "density": 750,
+     "restitution": 0.5,
+     "friction": 0.5,
+     "youngsModulus": 11000000000,
+     "conductivity": 0.15,
+     "specificHeat": 1700,
+     "burns": {
+      "at": 350,
+      "eats": 0.000010833333333333334,
+      "gives": 12500000
+     },
+     "rots": {
+      "between": [
+       0,
+       30,
+       50
+      ],
+      "freezes": 0,
+      "skin": [
+       1e-9,
+       1.1
+      ],
+      "water": 0,
+      "dissolved": 0,
+      "needs": 0.8,
+      "moulds": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       0
+      ],
+      "bare": true,
+      "damper": 12.72,
+      "waits": [
+       1226880,
+       1.5
+      ],
+      "spreads": [
+       1.1574074074074074e-8,
+       1.3
+      ],
+      "eats": [
+       1.890432098765432e-8,
+       1.3
+      ]
+     },
+     "drinks": {
+      "most": 0.68,
+      "lets": 1.5e-11
+     }
+    },
+    "materialProps": {
+     "roughness": 0.8,
+     "metalness": 0
+    },
+    "hsType": "cube",
+    "args": [
+     1,
+     1,
+     1
+    ]
+   },
+   "id": "Tread 1",
+   "children": [],
+   "traits": {},
+   "directives": []
+  },
+  {
+   "type": "mesh",
+   "props": {
+    "scale": [
+     0.6,
+     0.05,
+     0.25
+    ],
+    "position": [
+     0.433013,
+     0.3,
+     -0.25
+    ],
+    "madeOf": {
+     "name": "wood",
+     "density": 750,
+     "restitution": 0.5,
+     "friction": 0.5,
+     "youngsModulus": 11000000000,
+     "conductivity": 0.15,
+     "specificHeat": 1700,
+     "burns": {
+      "at": 350,
+      "eats": 0.000010833333333333334,
+      "gives": 12500000
+     },
+     "rots": {
+      "between": [
+       0,
+       30,
+       50
+      ],
+      "freezes": 0,
+      "skin": [
+       1e-9,
+       1.1
+      ],
+      "water": 0,
+      "dissolved": 0,
+      "needs": 0.8,
+      "moulds": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       0
+      ],
+      "bare": true,
+      "damper": 12.72,
+      "waits": [
+       1226880,
+       1.5
+      ],
+      "spreads": [
+       1.1574074074074074e-8,
+       1.3
+      ],
+      "eats": [
+       1.890432098765432e-8,
+       1.3
+      ]
+     },
+     "drinks": {
+      "most": 0.68,
+      "lets": 1.5e-11
+     }
+    },
+    "materialProps": {
+     "roughness": 0.8,
+     "metalness": 0
+    },
+    "rotation": [
+     0,
+     30,
+     0
+    ],
+    "hsType": "cube",
+    "args": [
+     1,
+     1,
+     1
+    ]
+   },
+   "id": "Tread 2",
+   "children": [],
+   "traits": {},
+   "directives": []
+  },
+  {
+   "type": "mesh",
+   "props": {
+    "scale": [
+     0.6,
+     0.05,
+     0.25
+    ],
+    "position": [
+     0.25,
+     0.5,
+     -0.433013
+    ],
+    "madeOf": {
+     "name": "wood",
+     "density": 750,
+     "restitution": 0.5,
+     "friction": 0.5,
+     "youngsModulus": 11000000000,
+     "conductivity": 0.15,
+     "specificHeat": 1700,
+     "burns": {
+      "at": 350,
+      "eats": 0.000010833333333333334,
+      "gives": 12500000
+     },
+     "rots": {
+      "between": [
+       0,
+       30,
+       50
+      ],
+      "freezes": 0,
+      "skin": [
+       1e-9,
+       1.1
+      ],
+      "water": 0,
+      "dissolved": 0,
+      "needs": 0.8,
+      "moulds": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       0
+      ],
+      "bare": true,
+      "damper": 12.72,
+      "waits": [
+       1226880,
+       1.5
+      ],
+      "spreads": [
+       1.1574074074074074e-8,
+       1.3
+      ],
+      "eats": [
+       1.890432098765432e-8,
+       1.3
+      ]
+     },
+     "drinks": {
+      "most": 0.68,
+      "lets": 1.5e-11
+     }
+    },
+    "materialProps": {
+     "roughness": 0.8,
+     "metalness": 0
+    },
+    "rotation": [
+     0,
+     60,
+     0
+    ],
+    "hsType": "cube",
+    "args": [
+     1,
+     1,
+     1
+    ]
+   },
+   "id": "Tread 3",
+   "children": [],
+   "traits": {},
+   "directives": []
+  },
+  {
+   "type": "mesh",
+   "props": {
+    "scale": [
+     0.6,
+     0.05,
+     0.25
+    ],
+    "position": [
+     0,
+     0.7,
+     -0.5
+    ],
+    "madeOf": {
+     "name": "wood",
+     "density": 750,
+     "restitution": 0.5,
+     "friction": 0.5,
+     "youngsModulus": 11000000000,
+     "conductivity": 0.15,
+     "specificHeat": 1700,
+     "burns": {
+      "at": 350,
+      "eats": 0.000010833333333333334,
+      "gives": 12500000
+     },
+     "rots": {
+      "between": [
+       0,
+       30,
+       50
+      ],
+      "freezes": 0,
+      "skin": [
+       1e-9,
+       1.1
+      ],
+      "water": 0,
+      "dissolved": 0,
+      "needs": 0.8,
+      "moulds": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       0
+      ],
+      "bare": true,
+      "damper": 12.72,
+      "waits": [
+       1226880,
+       1.5
+      ],
+      "spreads": [
+       1.1574074074074074e-8,
+       1.3
+      ],
+      "eats": [
+       1.890432098765432e-8,
+       1.3
+      ]
+     },
+     "drinks": {
+      "most": 0.68,
+      "lets": 1.5e-11
+     }
+    },
+    "materialProps": {
+     "roughness": 0.8,
+     "metalness": 0
+    },
+    "rotation": [
+     0,
+     90,
+     0
+    ],
+    "hsType": "cube",
+    "args": [
+     1,
+     1,
+     1
+    ]
+   },
+   "id": "Tread 4",
+   "children": [],
+   "traits": {},
+   "directives": []
+  },
+  {
+   "type": "mesh",
+   "props": {
+    "scale": [
+     0.6,
+     0.05,
+     0.25
+    ],
+    "position": [
+     -0.25,
+     0.9,
+     -0.433013
+    ],
+    "madeOf": {
+     "name": "wood",
+     "density": 750,
+     "restitution": 0.5,
+     "friction": 0.5,
+     "youngsModulus": 11000000000,
+     "conductivity": 0.15,
+     "specificHeat": 1700,
+     "burns": {
+      "at": 350,
+      "eats": 0.000010833333333333334,
+      "gives": 12500000
+     },
+     "rots": {
+      "between": [
+       0,
+       30,
+       50
+      ],
+      "freezes": 0,
+      "skin": [
+       1e-9,
+       1.1
+      ],
+      "water": 0,
+      "dissolved": 0,
+      "needs": 0.8,
+      "moulds": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       0
+      ],
+      "bare": true,
+      "damper": 12.72,
+      "waits": [
+       1226880,
+       1.5
+      ],
+      "spreads": [
+       1.1574074074074074e-8,
+       1.3
+      ],
+      "eats": [
+       1.890432098765432e-8,
+       1.3
+      ]
+     },
+     "drinks": {
+      "most": 0.68,
+      "lets": 1.5e-11
+     }
+    },
+    "materialProps": {
+     "roughness": 0.8,
+     "metalness": 0
+    },
+    "rotation": [
+     0,
+     120,
+     0
+    ],
+    "hsType": "cube",
+    "args": [
+     1,
+     1,
+     1
+    ]
+   },
+   "id": "Tread 5",
+   "children": [],
+   "traits": {},
+   "directives": []
+  },
+  {
+   "type": "mesh",
+   "props": {
+    "scale": [
+     0.6,
+     0.05,
+     0.25
+    ],
+    "position": [
+     -0.433013,
+     1.1,
+     -0.25
+    ],
+    "madeOf": {
+     "name": "wood",
+     "density": 750,
+     "restitution": 0.5,
+     "friction": 0.5,
+     "youngsModulus": 11000000000,
+     "conductivity": 0.15,
+     "specificHeat": 1700,
+     "burns": {
+      "at": 350,
+      "eats": 0.000010833333333333334,
+      "gives": 12500000
+     },
+     "rots": {
+      "between": [
+       0,
+       30,
+       50
+      ],
+      "freezes": 0,
+      "skin": [
+       1e-9,
+       1.1
+      ],
+      "water": 0,
+      "dissolved": 0,
+      "needs": 0.8,
+      "moulds": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       0
+      ],
+      "bare": true,
+      "damper": 12.72,
+      "waits": [
+       1226880,
+       1.5
+      ],
+      "spreads": [
+       1.1574074074074074e-8,
+       1.3
+      ],
+      "eats": [
+       1.890432098765432e-8,
+       1.3
+      ]
+     },
+     "drinks": {
+      "most": 0.68,
+      "lets": 1.5e-11
+     }
+    },
+    "materialProps": {
+     "roughness": 0.8,
+     "metalness": 0
+    },
+    "rotation": [
+     0,
+     150,
+     0
+    ],
+    "hsType": "cube",
+    "args": [
+     1,
+     1,
+     1
+    ]
+   },
+   "id": "Tread 6",
+   "children": [],
+   "traits": {},
+   "directives": []
+  },
+  {
+   "type": "mesh",
+   "props": {
+    "scale": [
+     0.6,
+     0.05,
+     0.25
+    ],
+    "position": [
+     -0.5,
+     1.3,
+     0
+    ],
+    "madeOf": {
+     "name": "wood",
+     "density": 750,
+     "restitution": 0.5,
+     "friction": 0.5,
+     "youngsModulus": 11000000000,
+     "conductivity": 0.15,
+     "specificHeat": 1700,
+     "burns": {
+      "at": 350,
+      "eats": 0.000010833333333333334,
+      "gives": 12500000
+     },
+     "rots": {
+      "between": [
+       0,
+       30,
+       50
+      ],
+      "freezes": 0,
+      "skin": [
+       1e-9,
+       1.1
+      ],
+      "water": 0,
+      "dissolved": 0,
+      "needs": 0.8,
+      "moulds": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       0
+      ],
+      "bare": true,
+      "damper": 12.72,
+      "waits": [
+       1226880,
+       1.5
+      ],
+      "spreads": [
+       1.1574074074074074e-8,
+       1.3
+      ],
+      "eats": [
+       1.890432098765432e-8,
+       1.3
+      ]
+     },
+     "drinks": {
+      "most": 0.68,
+      "lets": 1.5e-11
+     }
+    },
+    "materialProps": {
+     "roughness": 0.8,
+     "metalness": 0
+    },
+    "rotation": [
+     0,
+     180,
+     0
+    ],
+    "hsType": "cube",
+    "args": [
+     1,
+     1,
+     1
+    ]
+   },
+   "id": "Tread 7",
+   "children": [],
+   "traits": {},
+   "directives": []
+  },
+  {
+   "type": "mesh",
+   "props": {
+    "scale": [
+     0.6,
+     0.05,
+     0.25
+    ],
+    "position": [
+     -0.433013,
+     1.5,
+     0.25
+    ],
+    "madeOf": {
+     "name": "wood",
+     "density": 750,
+     "restitution": 0.5,
+     "friction": 0.5,
+     "youngsModulus": 11000000000,
+     "conductivity": 0.15,
+     "specificHeat": 1700,
+     "burns": {
+      "at": 350,
+      "eats": 0.000010833333333333334,
+      "gives": 12500000
+     },
+     "rots": {
+      "between": [
+       0,
+       30,
+       50
+      ],
+      "freezes": 0,
+      "skin": [
+       1e-9,
+       1.1
+      ],
+      "water": 0,
+      "dissolved": 0,
+      "needs": 0.8,
+      "moulds": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       0
+      ],
+      "bare": true,
+      "damper": 12.72,
+      "waits": [
+       1226880,
+       1.5
+      ],
+      "spreads": [
+       1.1574074074074074e-8,
+       1.3
+      ],
+      "eats": [
+       1.890432098765432e-8,
+       1.3
+      ]
+     },
+     "drinks": {
+      "most": 0.68,
+      "lets": 1.5e-11
+     }
+    },
+    "materialProps": {
+     "roughness": 0.8,
+     "metalness": 0
+    },
+    "rotation": [
+     0,
+     210,
+     0
+    ],
+    "hsType": "cube",
+    "args": [
+     1,
+     1,
+     1
+    ]
+   },
+   "id": "Tread 8",
+   "children": [],
+   "traits": {},
+   "directives": []
+  },
+  {
+   "type": "mesh",
+   "props": {
+    "scale": [
+     0.6,
+     0.05,
+     0.25
+    ],
+    "position": [
+     -0.25,
+     1.7,
+     0.433013
+    ],
+    "madeOf": {
+     "name": "wood",
+     "density": 750,
+     "restitution": 0.5,
+     "friction": 0.5,
+     "youngsModulus": 11000000000,
+     "conductivity": 0.15,
+     "specificHeat": 1700,
+     "burns": {
+      "at": 350,
+      "eats": 0.000010833333333333334,
+      "gives": 12500000
+     },
+     "rots": {
+      "between": [
+       0,
+       30,
+       50
+      ],
+      "freezes": 0,
+      "skin": [
+       1e-9,
+       1.1
+      ],
+      "water": 0,
+      "dissolved": 0,
+      "needs": 0.8,
+      "moulds": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       0
+      ],
+      "bare": true,
+      "damper": 12.72,
+      "waits": [
+       1226880,
+       1.5
+      ],
+      "spreads": [
+       1.1574074074074074e-8,
+       1.3
+      ],
+      "eats": [
+       1.890432098765432e-8,
+       1.3
+      ]
+     },
+     "drinks": {
+      "most": 0.68,
+      "lets": 1.5e-11
+     }
+    },
+    "materialProps": {
+     "roughness": 0.8,
+     "metalness": 0
+    },
+    "rotation": [
+     0,
+     240,
+     0
+    ],
+    "hsType": "cube",
+    "args": [
+     1,
+     1,
+     1
+    ]
+   },
+   "id": "Tread 9",
+   "children": [],
+   "traits": {},
+   "directives": []
+  },
+  {
+   "type": "mesh",
+   "props": {
+    "scale": [
+     0.6,
+     0.05,
+     0.25
+    ],
+    "position": [
+     0,
+     1.9,
+     0.5
+    ],
+    "madeOf": {
+     "name": "wood",
+     "density": 750,
+     "restitution": 0.5,
+     "friction": 0.5,
+     "youngsModulus": 11000000000,
+     "conductivity": 0.15,
+     "specificHeat": 1700,
+     "burns": {
+      "at": 350,
+      "eats": 0.000010833333333333334,
+      "gives": 12500000
+     },
+     "rots": {
+      "between": [
+       0,
+       30,
+       50
+      ],
+      "freezes": 0,
+      "skin": [
+       1e-9,
+       1.1
+      ],
+      "water": 0,
+      "dissolved": 0,
+      "needs": 0.8,
+      "moulds": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       0
+      ],
+      "bare": true,
+      "damper": 12.72,
+      "waits": [
+       1226880,
+       1.5
+      ],
+      "spreads": [
+       1.1574074074074074e-8,
+       1.3
+      ],
+      "eats": [
+       1.890432098765432e-8,
+       1.3
+      ]
+     },
+     "drinks": {
+      "most": 0.68,
+      "lets": 1.5e-11
+     }
+    },
+    "materialProps": {
+     "roughness": 0.8,
+     "metalness": 0
+    },
+    "rotation": [
+     0,
+     270,
+     0
+    ],
+    "hsType": "cube",
+    "args": [
+     1,
+     1,
+     1
+    ]
+   },
+   "id": "Tread 10",
+   "children": [],
+   "traits": {},
+   "directives": []
+  },
+  {
+   "type": "mesh",
+   "props": {
+    "scale": [
+     0.6,
+     0.05,
+     0.25
+    ],
+    "position": [
+     0.25,
+     2.1,
+     0.433013
+    ],
+    "madeOf": {
+     "name": "wood",
+     "density": 750,
+     "restitution": 0.5,
+     "friction": 0.5,
+     "youngsModulus": 11000000000,
+     "conductivity": 0.15,
+     "specificHeat": 1700,
+     "burns": {
+      "at": 350,
+      "eats": 0.000010833333333333334,
+      "gives": 12500000
+     },
+     "rots": {
+      "between": [
+       0,
+       30,
+       50
+      ],
+      "freezes": 0,
+      "skin": [
+       1e-9,
+       1.1
+      ],
+      "water": 0,
+      "dissolved": 0,
+      "needs": 0.8,
+      "moulds": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       0
+      ],
+      "bare": true,
+      "damper": 12.72,
+      "waits": [
+       1226880,
+       1.5
+      ],
+      "spreads": [
+       1.1574074074074074e-8,
+       1.3
+      ],
+      "eats": [
+       1.890432098765432e-8,
+       1.3
+      ]
+     },
+     "drinks": {
+      "most": 0.68,
+      "lets": 1.5e-11
+     }
+    },
+    "materialProps": {
+     "roughness": 0.8,
+     "metalness": 0
+    },
+    "rotation": [
+     0,
+     300,
+     0
+    ],
+    "hsType": "cube",
+    "args": [
+     1,
+     1,
+     1
+    ]
+   },
+   "id": "Tread 11",
+   "children": [],
+   "traits": {},
+   "directives": []
+  },
+  {
+   "type": "mesh",
+   "props": {
+    "scale": [
+     0.6,
+     0.05,
+     0.25
+    ],
+    "position": [
+     0.433013,
+     2.3,
+     0.25
+    ],
+    "madeOf": {
+     "name": "wood",
+     "density": 750,
+     "restitution": 0.5,
+     "friction": 0.5,
+     "youngsModulus": 11000000000,
+     "conductivity": 0.15,
+     "specificHeat": 1700,
+     "burns": {
+      "at": 350,
+      "eats": 0.000010833333333333334,
+      "gives": 12500000
+     },
+     "rots": {
+      "between": [
+       0,
+       30,
+       50
+      ],
+      "freezes": 0,
+      "skin": [
+       1e-9,
+       1.1
+      ],
+      "water": 0,
+      "dissolved": 0,
+      "needs": 0.8,
+      "moulds": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       0
+      ],
+      "bare": true,
+      "damper": 12.72,
+      "waits": [
+       1226880,
+       1.5
+      ],
+      "spreads": [
+       1.1574074074074074e-8,
+       1.3
+      ],
+      "eats": [
+       1.890432098765432e-8,
+       1.3
+      ]
+     },
+     "drinks": {
+      "most": 0.68,
+      "lets": 1.5e-11
+     }
+    },
+    "materialProps": {
+     "roughness": 0.8,
+     "metalness": 0
+    },
+    "rotation": [
+     0,
+     330,
+     0
+    ],
+    "hsType": "cube",
+    "args": [
+     1,
+     1,
+     1
+    ]
+   },
+   "id": "Tread 12",
+   "children": [],
+   "traits": {},
+   "directives": []
+  },
+  {
+   "type": "mesh",
+   "props": {
+    "size": 0.1,
+    "position": [
+     -2.8,
+     0.05,
+     -2.8
+    ],
+    "madeOf": {
+     "name": "steel",
+     "density": 7850,
+     "restitution": 0.6,
+     "friction": 0.6,
+     "youngsModulus": 200000000000,
+     "conductivity": 50,
+     "specificHeat": 490
+    },
+    "materialProps": {
+     "roughness": 0.28,
+     "metalness": 1
+    },
+    "hsType": "sphere",
+    "args": [
+     0.05,
+     32,
+     32
+    ]
+   },
+   "id": "Pin 1 1",
+   "children": [],
+   "traits": {},
+   "directives": []
+  },
+  {
+   "type": "mesh",
+   "props": {
+    "size": 0.1,
+    "position": [
+     -2.8,
+     0.05,
+     -2.5
+    ],
+    "madeOf": {
+     "name": "steel",
+     "density": 7850,
+     "restitution": 0.6,
+     "friction": 0.6,
+     "youngsModulus": 200000000000,
+     "conductivity": 50,
+     "specificHeat": 490
+    },
+    "materialProps": {
+     "roughness": 0.28,
+     "metalness": 1
+    },
+    "hsType": "sphere",
+    "args": [
+     0.05,
+     32,
+     32
+    ]
+   },
+   "id": "Pin 2 1",
+   "children": [],
+   "traits": {},
+   "directives": []
+  },
+  {
+   "type": "mesh",
+   "props": {
+    "size": 0.1,
+    "position": [
+     -2.4,
+     0.05,
+     -2.8
+    ],
+    "madeOf": {
+     "name": "steel",
+     "density": 7850,
+     "restitution": 0.6,
+     "friction": 0.6,
+     "youngsModulus": 200000000000,
+     "conductivity": 50,
+     "specificHeat": 490
+    },
+    "materialProps": {
+     "roughness": 0.28,
+     "metalness": 1
+    },
+    "hsType": "sphere",
+    "args": [
+     0.05,
+     32,
+     32
+    ]
+   },
+   "id": "Pin 1 2",
+   "children": [],
+   "traits": {},
+   "directives": []
+  },
+  {
+   "type": "mesh",
+   "props": {
+    "size": 0.1,
+    "position": [
+     -2.4,
+     0.05,
+     -2.5
+    ],
+    "madeOf": {
+     "name": "steel",
+     "density": 7850,
+     "restitution": 0.6,
+     "friction": 0.6,
+     "youngsModulus": 200000000000,
+     "conductivity": 50,
+     "specificHeat": 490
+    },
+    "materialProps": {
+     "roughness": 0.28,
+     "metalness": 1
+    },
+    "hsType": "sphere",
+    "args": [
+     0.05,
+     32,
+     32
+    ]
+   },
+   "id": "Pin 2 2",
+   "children": [],
+   "traits": {},
+   "directives": []
+  },
+  {
+   "type": "mesh",
+   "props": {
+    "size": 0.1,
+    "position": [
+     -2,
+     0.05,
+     -2.8
+    ],
+    "madeOf": {
+     "name": "steel",
+     "density": 7850,
+     "restitution": 0.6,
+     "friction": 0.6,
+     "youngsModulus": 200000000000,
+     "conductivity": 50,
+     "specificHeat": 490
+    },
+    "materialProps": {
+     "roughness": 0.28,
+     "metalness": 1
+    },
+    "hsType": "sphere",
+    "args": [
+     0.05,
+     32,
+     32
+    ]
+   },
+   "id": "Pin 1 3",
+   "children": [],
+   "traits": {},
+   "directives": []
+  },
+  {
+   "type": "mesh",
+   "props": {
+    "size": 0.1,
+    "position": [
+     -2,
+     0.05,
+     -2.5
+    ],
+    "madeOf": {
+     "name": "steel",
+     "density": 7850,
+     "restitution": 0.6,
+     "friction": 0.6,
+     "youngsModulus": 200000000000,
+     "conductivity": 50,
+     "specificHeat": 490
+    },
+    "materialProps": {
+     "roughness": 0.28,
+     "metalness": 1
+    },
+    "hsType": "sphere",
+    "args": [
+     0.05,
+     32,
+     32
+    ]
+   },
+   "id": "Pin 2 3",
+   "children": [],
+   "traits": {},
+   "directives": []
+  },
+  {
+   "type": "mesh",
+   "props": {
+    "size": 0.08,
+    "position": [
+     2,
+     0.54,
+     2
+    ],
+    "madeOf": {
+     "name": "steel",
+     "density": 7850,
+     "restitution": 0.6,
+     "friction": 0.6,
+     "youngsModulus": 200000000000,
+     "conductivity": 50,
+     "specificHeat": 490
+    },
+    "materialProps": {
+     "roughness": 0.28,
+     "metalness": 1
+    },
+    "rigidBody": {
+     "type": "dynamic"
+    },
+    "collider": {
+     "type": "auto"
+    },
+    "hsType": "sphere",
+    "args": [
+     0.04,
+     32,
+     32
+    ]
+   },
+   "id": "Ball 1",
+   "children": [],
+   "traits": {},
+   "directives": []
+  },
+  {
+   "type": "mesh",
+   "props": {
+    "size": 0.08,
+    "position": [
+     2.3,
+     1.04,
+     2
+    ],
+    "madeOf": {
+     "name": "steel",
+     "density": 7850,
+     "restitution": 0.6,
+     "friction": 0.6,
+     "youngsModulus": 200000000000,
+     "conductivity": 50,
+     "specificHeat": 490
+    },
+    "materialProps": {
+     "roughness": 0.28,
+     "metalness": 1
+    },
+    "rigidBody": {
+     "type": "dynamic"
+    },
+    "collider": {
+     "type": "auto"
+    },
+    "hsType": "sphere",
+    "args": [
+     0.04,
+     32,
+     32
+    ]
+   },
+   "id": "Ball 2",
+   "children": [],
+   "traits": {},
+   "directives": []
+  },
+  {
+   "type": "mesh",
+   "props": {
+    "size": 0.08,
+    "position": [
+     2.6,
+     1.54,
+     2
+    ],
+    "madeOf": {
+     "name": "steel",
+     "density": 7850,
+     "restitution": 0.6,
+     "friction": 0.6,
+     "youngsModulus": 200000000000,
+     "conductivity": 50,
+     "specificHeat": 490
+    },
+    "materialProps": {
+     "roughness": 0.28,
+     "metalness": 1
+    },
+    "rigidBody": {
+     "type": "dynamic"
+    },
+    "collider": {
+     "type": "auto"
+    },
+    "hsType": "sphere",
+    "args": [
+     0.04,
+     32,
+     32
+    ]
+   },
+   "id": "Ball 3",
+   "children": [],
+   "traits": {},
+   "directives": []
+  },
+  {
+   "type": "Camera",
+   "props": {
+    "position": [
+     0,
+     3,
+     6
+    ],
+    "lookAt": [
+     0,
+     1,
+     0
+    ],
+    "cameraType": "perspective"
+   },
+   "id": "__camera",
+   "children": [],
+   "traits": {},
+   "directives": []
+  }
+ ],
+ "traits": {},
+ "directives": []
+}

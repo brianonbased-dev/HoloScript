@@ -1,0 +1,137 @@
+{
+ "type": "group",
+ "props": {},
+ "id": "Cold in damp air",
+ "children": [
+  {
+   "type": "Environment",
+   "props": {
+    "background": true,
+    "preset": "studio",
+    "temperature": 20,
+    "humidity": 90,
+    "clock": 10
+   },
+   "children": [],
+   "traits": {},
+   "directives": []
+  },
+  {
+   "type": "ambientLight",
+   "props": {
+    "color": "#ffffff",
+    "intensity": 0.4
+   },
+   "children": [],
+   "traits": {},
+   "directives": []
+  },
+  {
+   "type": "directionalLight",
+   "props": {
+    "color": "#ffffff",
+    "intensity": 1,
+    "position": [
+     5,
+     10,
+     5
+    ],
+    "castShadow": true,
+    "shadow-mapSize": [
+     2048,
+     2048
+    ]
+   },
+   "children": [],
+   "traits": {},
+   "directives": []
+  },
+  {
+   "type": "mesh",
+   "props": {
+    "hsType": "plane",
+    "rotation": [
+     -1.5707963267948966,
+     0,
+     0
+    ],
+    "position": [
+     0,
+     -0.01,
+     0
+    ],
+    "receiveShadow": true,
+    "args": [
+     200,
+     200
+    ],
+    "color": "#cccccc",
+    "materialProps": {
+     "roughness": 0.8,
+     "metalness": 0
+    }
+   },
+   "id": "__ground",
+   "children": [],
+   "traits": {},
+   "directives": []
+  },
+  {
+   "type": "mesh",
+   "props": {
+    "size": 0.04,
+    "position": [
+     0,
+     1,
+     0
+    ],
+    "madeOf": {
+     "name": "steel",
+     "density": 7850,
+     "restitution": 0.6,
+     "friction": 0.6,
+     "youngsModulus": 200000000000,
+     "conductivity": 50,
+     "specificHeat": 490
+    },
+    "materialProps": {
+     "roughness": 0.28,
+     "metalness": 1
+    },
+    "temperature": 2,
+    "hsType": "sphere",
+    "args": [
+     0.02,
+     32,
+     32
+    ]
+   },
+   "id": "Ball",
+   "children": [],
+   "traits": {},
+   "directives": []
+  },
+  {
+   "type": "Camera",
+   "props": {
+    "position": [
+     0,
+     1.05,
+     0.3
+    ],
+    "lookAt": [
+     0,
+     1,
+     0
+    ],
+    "cameraType": "perspective"
+   },
+   "id": "__camera",
+   "children": [],
+   "traits": {},
+   "directives": []
+  }
+ ],
+ "traits": {},
+ "directives": []
+}
