@@ -4454,18 +4454,22 @@ export class HoloCompositionParser {
   }
 
   /** Goes past what can not be read up to the end of the setting it stands in, and says so. */
-  private passOver(): void {
+  private passOver(nextStarts?: () => boolean): void {
     const loc = this.currentLocation();
-    const rest = this.restOfSetting();
+    const rest = this.restOfSetting(nextStarts);
     this.warnings.push({ message: `"${rest}" is not read`, loc });
   }
 
-  /** What stands up to the next comma, line or closing bracket, brackets in it taken whole. */
-  private restOfSetting(): string {
+  /**
+   * What stands up to the next comma, line or closing bracket, brackets in it taken whole. Where
+   * things may follow each other on one line, `nextStarts` tells that the next one starts here.
+   */
+  private restOfSetting(nextStarts?: () => boolean): string {
     const words: string[] = [];
     let depth = 0;
     while (!this.isAtEnd()) {
       if (depth === 0 && words.length && this.check(['NEWLINE', 'COMMA', 'SEMICOLON'])) break;
+      if (depth === 0 && words.length && nextStarts?.()) break;
       if (this.check(['LBRACE', 'LBRACKET', 'LPAREN'])) depth++;
       else if (this.check(['RBRACE', 'RBRACKET', 'RPAREN'])) {
         if (depth > 0) depth--;
@@ -5942,7 +5946,7 @@ export class HoloCompositionParser {
     };
 
     while (!this.check('RBRACE') && !this.isAtEnd()) {
-      this.skipNewlines();
+      this.skipBlockMemberSeparators();
       if (this.check('RBRACE')) break;
 
       if (this.isAnimationTransitionShorthandStart()) {
@@ -5968,22 +5972,20 @@ export class HoloCompositionParser {
             transitions: [],
           };
           while (!this.check('RBRACE') && !this.isAtEnd()) {
-            this.skipNewlines();
+            this.skipBlockMemberSeparators();
             if (this.check('RBRACE')) break;
-            // Guard: if the current token cannot be an identifier, skip it to
-            // avoid the infinite loop that occurs when expectIdentifier() fails
-            // (adds an error but does NOT advance), e.g. on_tap: transition("x")
-            // leaves "(" as the next token after parseValue() reads "transition".
+            // Guard: expectIdentifier() does not go past what is not a name (tolerant mode),
+            // so without this the loop would never end.
             if (
               this.current().type !== 'IDENTIFIER' &&
               !this.isKeywordAsIdentifierType(this.current().type)
             ) {
-              if (this.check('LPAREN')) this.skipParens();
-              else if (this.check('LBRACE')) this.skipBlock();
-              else this.advance();
+              this.passOver(() => this.startsStateMember(state));
               continue;
             }
+            const start = this.pos;
             const key = this.expectIdentifier();
+            const colon = this.pos;
             if (this.check('COLON')) {
               this.advance(); // consume :
               if (key === 'enter' || key === 'entry') {
@@ -6001,7 +6003,7 @@ export class HoloCompositionParser {
               } else if (this.parseAnimationStateMetadata(state, key)) {
                 // Metadata consumed by parseAnimationStateMetadata.
               } else if (key === 'transitions') {
-                state.transitions = this.parseStateTransitions();
+                state.transitions.push(...this.parseStateTransitions());
               } else if (key === 'onDamage') {
                 state.onDamage = this.parseStatementBlock();
               } else if (key === 'timeout') {
@@ -6009,16 +6011,8 @@ export class HoloCompositionParser {
               } else if (key === 'onTimeout') {
                 state.onTimeout = this.parseStatementBlock();
               } else {
-                // Unknown key:value — consume the value (which may include
-                // a call expression like `transition("placing")`).
-                if (!this.check('RBRACE') && !this.isAtEnd()) {
-                  const v = this.parseValue();
-                  // parseValue() reads the identifier but NOT a following call
-                  // expression — skip any trailing parens/block.
-                  if (this.check('LPAREN')) this.skipParens();
-                  if (this.check('LBRACE')) this.skipBlock();
-                  void v;
-                }
+                this.pos = colon;
+                this.parseStateMember(state, key, start);
               }
             } else if (this.check('LBRACE')) {
               // key { ... } shorthand (e.g., enter { ... })
@@ -6033,12 +6027,10 @@ export class HoloCompositionParser {
                 state.exit = this.parseStatementBlock();
                 this.expect('RBRACE');
               } else {
-                this.skipBlock();
+                this.parseStateMember(state, key, start);
               }
-            } else if (this.check('LPAREN')) {
-              // Bare call expression (e.g. key was already the fn name): skip args.
-              this.skipParens();
-              if (this.check('LBRACE')) this.skipBlock();
+            } else {
+              this.parseStateMember(state, key, start);
             }
             this.skipNewlines();
           }
@@ -6054,12 +6046,10 @@ export class HoloCompositionParser {
         this.current().type !== 'IDENTIFIER' &&
         !this.isKeywordAsIdentifierType(this.current().type)
       ) {
-        if (this.check('LPAREN')) this.skipParens();
-        else if (this.check('LBRACE')) this.skipBlock();
-        else this.advance();
-        this.skipNewlines();
+        this.passOver(() => this.startsStateMember(sm));
         continue;
       }
+      const start = this.pos;
       const key = this.expectIdentifier();
 
       // Handle `initial: "stateName"` (short form of initialState)
@@ -6072,22 +6062,12 @@ export class HoloCompositionParser {
         sm.listeners!.push(this.parseAnimationListenerDeclaration(startLoc));
       } else if (key === 'states' && this.check('COLON')) {
         this.advance(); // consume ':'
-        sm.states = this.parseStateMachineStates();
+        Object.assign(sm.states, this.parseStateMachineStates());
       } else if (key === 'transitions' && this.check('COLON')) {
         this.advance(); // consume ':'
-        sm.transitions = this.parseStateTransitions();
-      } else if (this.check('COLON')) {
-        // Unknown key:value — skip value
-        this.advance(); // consume ':'
-        this.parseValue();
-        if (this.check('LPAREN')) this.skipParens();
-        if (this.check('LBRACE')) this.skipBlock();
-      } else if (this.check('LBRACE')) {
-        // Unknown block — skip it
-        this.skipBlock();
-      } else if (this.check('LPAREN')) {
-        this.skipParens();
-        if (this.check('LBRACE')) this.skipBlock();
+        sm.transitions!.push(...this.parseStateTransitions());
+      } else {
+        this.parseStateMember(sm, key, start);
       }
 
       this.skipNewlines();
@@ -6127,7 +6107,7 @@ export class HoloCompositionParser {
     };
 
     while (!this.check('RBRACE') && !this.isAtEnd()) {
-      this.skipNewlines();
+      this.skipBlockMemberSeparators();
       if (this.check('RBRACE')) break;
 
       if (this.isAnimationTransitionShorthandStart()) {
@@ -6151,20 +6131,20 @@ export class HoloCompositionParser {
             transitions: [],
           };
           while (!this.check('RBRACE') && !this.isAtEnd()) {
-            this.skipNewlines();
+            this.skipBlockMemberSeparators();
             if (this.check('RBRACE')) break;
-            // Guard: skip non-identifier tokens to avoid an infinite loop when
-            // expectIdentifier() fails without advancing (tolerant mode).
+            // Guard: expectIdentifier() does not go past what is not a name (tolerant mode),
+            // so without this the loop would never end.
             if (
               this.current().type !== 'IDENTIFIER' &&
               !this.isKeywordAsIdentifierType(this.current().type)
             ) {
-              if (this.check('LPAREN')) this.skipParens();
-              else if (this.check('LBRACE')) this.skipBlock();
-              else this.advance();
+              this.passOver(() => this.startsStateMember(state));
               continue;
             }
+            const start = this.pos;
             const key = this.expectIdentifier();
+            const colon = this.pos;
             if (this.check('COLON')) {
               this.advance();
               if (key === 'enter' || key === 'entry' || key === 'on_entry') {
@@ -6182,15 +6162,12 @@ export class HoloCompositionParser {
               } else if (this.parseAnimationStateMetadata(state, key)) {
                 // Metadata consumed by parseAnimationStateMetadata.
               } else if (key === 'transitions') {
-                state.transitions = this.parseStateTransitions();
+                state.transitions.push(...this.parseStateTransitions());
               } else if (key === 'timeout') {
                 state.timeout = this.parseValue() as number;
               } else {
-                if (!this.check('RBRACE') && !this.isAtEnd()) {
-                  this.parseValue();
-                  if (this.check('LPAREN')) this.skipParens();
-                  if (this.check('LBRACE')) this.skipBlock();
-                }
+                this.pos = colon;
+                this.parseStateMember(state, key, start);
               }
             } else if (this.check('LBRACE')) {
               if (key === 'enter' || key === 'entry' || key === 'on_entry') {
@@ -6204,13 +6181,12 @@ export class HoloCompositionParser {
                 state.exit = this.parseStatementBlock();
                 this.expect('RBRACE');
               } else if (key === 'transitions') {
-                state.transitions = this.parseStateTransitions();
+                state.transitions.push(...this.parseStateTransitions());
               } else {
-                this.skipBlock();
+                this.parseStateMember(state, key, start);
               }
-            } else if (this.check('LPAREN')) {
-              this.skipParens();
-              if (this.check('LBRACE')) this.skipBlock();
+            } else {
+              this.parseStateMember(state, key, start);
             }
             this.skipNewlines();
           }
@@ -6226,12 +6202,10 @@ export class HoloCompositionParser {
         this.current().type !== 'IDENTIFIER' &&
         !this.isKeywordAsIdentifierType(this.current().type)
       ) {
-        if (this.check('LPAREN')) this.skipParens();
-        else if (this.check('LBRACE')) this.skipBlock();
-        else this.advance();
-        this.skipNewlines();
+        this.passOver(() => this.startsStateMember(sm));
         continue;
       }
+      const start = this.pos;
       const key = this.expectIdentifier();
       if (key === 'initial' || key === 'initialState') {
         this.expect('COLON');
@@ -6245,20 +6219,12 @@ export class HoloCompositionParser {
         sm.name = this.parseValue() as string;
       } else if (key === 'states' && this.check('COLON')) {
         this.advance();
-        sm.states = this.parseStateMachineStates();
+        Object.assign(sm.states, this.parseStateMachineStates());
       } else if (key === 'transitions' && this.check('COLON')) {
         this.advance();
-        sm.transitions = this.parseStateTransitions();
-      } else if (this.check('COLON')) {
-        this.advance();
-        this.parseValue();
-        if (this.check('LPAREN')) this.skipParens();
-        if (this.check('LBRACE')) this.skipBlock();
-      } else if (this.check('LBRACE')) {
-        this.skipBlock();
-      } else if (this.check('LPAREN')) {
-        this.skipParens();
-        if (this.check('LBRACE')) this.skipBlock();
+        sm.transitions!.push(...this.parseStateTransitions());
+      } else {
+        this.parseStateMember(sm, key, start);
       }
       this.skipNewlines();
     }
@@ -6293,7 +6259,14 @@ export class HoloCompositionParser {
         this.skipNewlines();
         if (this.check('RBRACE')) break;
 
+        const start = this.pos;
         const key = this.expectIdentifier();
+        const colon = this.pos;
+        if (this.pos > start && !this.check('COLON')) {
+          this.parseStateMember(state, key, start);
+          this.skipBlockMemberSeparators();
+          continue;
+        }
         this.expect('COLON');
 
         if (key === 'entry') state.entry = this.parseStatementBlock();
@@ -6304,7 +6277,12 @@ export class HoloCompositionParser {
         } else if (key === 'onDamage') state.onDamage = this.parseStatementBlock();
         else if (key === 'timeout') state.timeout = this.parseValue() as number;
         else if (key === 'onTimeout') state.onTimeout = this.parseStatementBlock();
-        else if (key === 'transitions') state.transitions = this.parseStateTransitions();
+        else if (key === 'transitions') state.transitions.push(...this.parseStateTransitions());
+        else if (colon > start) {
+          this.pos = colon;
+          this.parseStateMember(state, key, start);
+          this.skipBlockMemberSeparators();
+        }
 
         this.skipNewlines();
       }
@@ -6317,6 +6295,238 @@ export class HoloCompositionParser {
 
     this.expect('RBRACE');
     return states;
+  }
+
+  /**
+   * What stands in a machine, or in one of its states, under a name its reader does not know:
+   * a rule goes to the transitions, the steps of an event to the handlers, and a setting to the
+   * properties. What is none of these is named. Reads on from behind the name, which is at `start`.
+   */
+  private parseStateMember(
+    into: HoloStateMachine | HoloState_Machine,
+    key: string,
+    start: number
+  ): void {
+    const nextStarts = () => this.startsStateMember(into);
+    const unread = () => {
+      this.pos = start;
+      this.passOver(nextStarts);
+    };
+    const colon = this.match('COLON');
+
+    if (key === 'on' && (colon || this.check('LBRACE'))) {
+      this.parseEventRules(into); // on: { open: "opened" }
+    } else if (colon && this.isIdentifierValue('transition') && this.peek(1).type === 'LPAREN') {
+      this.parseEventRule(into, key, start); // on_tap: transition("placing")
+    } else if (key === 'on') {
+      const event = this.takeEventName(); // on open -> "opened"
+      if (event && this.consumeStateTransitionArrow()) this.parseEventRule(into, event, start);
+      else unread();
+    } else if (key === 'transitions' && this.check('LBRACE')) {
+      // transitions { idle -> walk on step }: without the colon it was never a mistake either.
+      const { rules, end } = this.tryRead(() => ({
+        rules: this.parseStateTransitions(),
+        end: this.pos,
+      }));
+      if (!rules) return unread();
+      (into.transitions ??= []).push(...rules);
+      this.pos = end!;
+    } else if (
+      /^on(_|[A-Z])/.test(key) &&
+      (this.check('LBRACE') || (!colon && this.check('LPAREN')))
+    ) {
+      // on_tap { ... }, on_tap: { ... } and on_tap(hand) { ... }
+      const { parameters = [] } = this.check('LPAREN')
+        ? this.tryRead(() => ({ parameters: this.parseParameterList() }))
+        : {};
+      this.skipParens();
+      if (!this.check('LBRACE')) return unread();
+      const empty = this.isEmptyBlock();
+      const handlers = (into.handlers ??= []);
+      this.keepHandler(key, handlers);
+      const handler = handlers[handlers.length - 1];
+      handler.parameters = parameters;
+      if (empty || handler.body.length) this.skipBlock();
+      else unread();
+    } else if (colon ? !this.check('RBRACE') : this.check('LBRACE')) {
+      // description: "..." and physics { ... }
+      const group = this.check('LBRACE') && !this.isEmptyBlock();
+      const read = () => {
+        const before = this.warnings.length;
+        const value = this.parseValue();
+        return { value, end: this.pos, warnings: this.warnings.slice(before) };
+      };
+      // Without the colon it may hold anything, and was never a mistake.
+      const { value, end, warnings = [] } = colon ? read() : this.tryRead(read);
+      const nothing = group && Object.keys(value ?? {}).length === 0;
+      if (end === undefined || nothing) return unread();
+      if (!colon) {
+        this.pos = end;
+        this.warnings.push(...warnings);
+      }
+      const at = this.tokens[start];
+      (into.properties ??= []).push({
+        type: 'StateProperty',
+        key,
+        value: value!,
+        loc: { start: { line: at.line, column: at.column }, end: this.currentLocation() },
+      });
+      if (!this.endsStateMember() && !this.isWord()) this.passOver(nextStarts);
+    } else unread();
+  }
+
+  /** `{ open: "opened", close: { target: "closed" } }`: for each event, the state it goes to. */
+  private parseEventRules(into: HoloStateMachine | HoloState_Machine): void {
+    if (!this.match('LBRACE')) {
+      this.error(
+        `Expected { after "on", got ${this.current().type}`,
+        'Write the events and where each goes: on: { open: "opened" }'
+      );
+      this.restOfSetting();
+      return;
+    }
+    while (!this.check('RBRACE') && !this.isAtEnd()) {
+      this.skipBlockMemberSeparators();
+      if (this.check('RBRACE')) break;
+
+      const start = this.pos;
+      const event = this.isRuleCondition() ? undefined : this.takeEventName();
+      if (event && (this.match('COLON') || this.consumeStateTransitionArrow())) {
+        this.parseEventRule(into, event, start);
+      } else {
+        this.refuseEventRule(this.current().value, start);
+      }
+    }
+    this.expect('RBRACE');
+  }
+
+  /**
+   * Where an event goes: `"opened"`, `transition("opened")` or `{ target: "opened" }`. It becomes
+   * a transition like those in `transitions: [...]`. With more to it than the state it is refused:
+   * a rule kept without its condition would fire when it must not.
+   */
+  private parseEventRule(
+    into: HoloStateMachine | HoloState_Machine,
+    event: string,
+    start: number
+  ): void {
+    const name = () =>
+      this.isStateNameToken() && this.current().value ? this.advance().value : undefined;
+    let target: string | undefined;
+    let whole = true;
+    if (this.isIdentifierValue('transition') && this.peek(1).type === 'LPAREN') {
+      this.advance();
+      this.advance();
+      target = name();
+      whole = target !== undefined && this.match('RPAREN');
+    } else if (this.match('LBRACE')) {
+      this.skipBlockMemberSeparators();
+      while (
+        target === undefined &&
+        (this.isIdentifierValue('target') || this.isIdentifierValue('to')) &&
+        this.peek(1).type === 'COLON'
+      ) {
+        this.advance();
+        this.advance();
+        target = name();
+        if (target === undefined) break;
+        this.skipBlockMemberSeparators();
+      }
+      whole = target !== undefined && this.match('RBRACE');
+    } else {
+      target = name();
+    }
+
+    const goesOn = !this.endsStateMember() && (!this.isWord() || this.isRuleCondition());
+    if (target === undefined || !whole || goesOn) return this.refuseEventRule(event, start);
+
+    const at = this.tokens[start];
+    const loc = { start: { line: at.line, column: at.column }, end: this.currentLocation() };
+    (into.transitions ??= []).push({
+      type: 'StateTransition',
+      target,
+      event,
+      conditions: [this.eventCondition(event, loc)],
+      loc,
+    });
+  }
+
+  /**
+   * The name of an event, where a colon or an arrow follows: `open`, `"door open"`, `door.open`.
+   * Any word will do, also one the language uses, as in `light -> "on"`.
+   */
+  private takeEventName(): string | undefined {
+    const words: string[] = [];
+    let next = 0;
+    do {
+      if (!this.isWord(next) || !this.peek(next).value) return undefined;
+      words.push(this.peek(next).value);
+    } while (this.peek(next + 1).type === 'DOT' && (next += 2));
+    const [{ type }, { type: after }] = [this.peek(next + 1), this.peek(next + 2)];
+    if (type !== 'COLON' && type !== 'ARROW' && !(type === 'MINUS' && after === 'GREATER')) {
+      return undefined;
+    }
+    this.pos += next + 1;
+    return words.join('.');
+  }
+
+  private isWord(offset = 0): boolean {
+    const { type, value } = this.peek(offset);
+    return type === 'STRING' || /^[A-Za-z_$][\w$-]*$/.test(value);
+  }
+
+  /** The event is here, as a transition asks for it. */
+  private eventCondition(event: string, loc?: SourceRange): HoloAnimationTransitionCondition {
+    return {
+      type: 'AnimationTransitionCondition',
+      parameter: event,
+      operator: '==',
+      value: true,
+      loc,
+    };
+  }
+
+  /** The reader stands at what it can not read of a rule. Goes on behind the rule. */
+  private refuseEventRule(event: string, start: number): void {
+    const what = this.current().value.trim() || this.current().type;
+    this.error(
+      `The rule for "${event}" is not read, because of "${what}": here it says only which state it goes to`,
+      `Write a rule with a condition in the transitions of the state, as in: transitions: [{ target: "opened" condition: power > 0 }]`
+    );
+    this.pos = start;
+    this.restOfSetting();
+  }
+
+  /** `guard`, `when` and the like, behind a rule: it does not always hold. */
+  private isRuleCondition(): boolean {
+    return /^(guard|when|if|unless|condition)$/.test(this.current().value);
+  }
+
+  private endsStateMember(): boolean {
+    return this.check(['RBRACE', 'NEWLINE', 'COMMA', 'SEMICOLON', 'EOF']);
+  }
+
+  /** The next thing in a machine or a state starts here, also where it is on the same line. */
+  private startsStateMember(into: HoloStateMachine | HoloState_Machine): boolean {
+    if (this.check('STATE')) return true;
+    if (!this.isStateNameToken()) return false;
+    if (into.type === 'StateMachine' && this.isAnimationTransitionShorthandStart()) return true;
+    // In `on tap { ... }` and `go -> walk { ... }` the block is not that of a new thing.
+    const { type, value } = this.previous();
+    if (this.check('STRING') || type === 'ARROW' || type === 'GREATER' || value === 'on')
+      return false;
+    return (
+      /^on(_|[A-Z]|$)/.test(this.current().value) ||
+      this.peek(1).type === 'COLON' ||
+      this.peek(1).type === 'LBRACE'
+    );
+  }
+
+  /** `{ }`, with nothing in it. */
+  private isEmptyBlock(): boolean {
+    let next = 1;
+    while (this.peek(next).type === 'NEWLINE') next++;
+    return this.peek(next).type === 'RBRACE';
   }
 
   private parseOptionalStateMachineName(defaultName: string): string {
@@ -6571,13 +6781,7 @@ export class HoloCompositionParser {
         const event = this.parseIdentifierOrStringValue();
         transition.event = event;
         transition.conditions = [
-          {
-            type: 'AnimationTransitionCondition',
-            parameter: event,
-            operator: '==',
-            value: true,
-            loc: { start: startLoc, end: this.currentLocation() },
-          },
+          this.eventCondition(event, { start: startLoc, end: this.currentLocation() }),
         ];
       } else if (clause === 'over' || clause === 'duration') {
         transition.duration = this.parseNumberClauseValue();
@@ -6817,15 +7021,7 @@ export class HoloCompositionParser {
           transition.conditions = this.expressionToAnimationConditions(transition.condition);
         } else if (key === 'event' || key === 'on') {
           transition.event = this.parseValue() as string;
-          transition.conditions = [
-            {
-              type: 'AnimationTransitionCondition',
-              parameter: transition.event,
-              operator: '==',
-              value: true,
-              loc: transition.loc,
-            },
-          ];
+          transition.conditions = [this.eventCondition(transition.event, transition.loc)];
         } else if (key === 'duration' || key === 'over') {
           const duration = this.parseValue();
           transition.duration = typeof duration === 'number' ? duration : Number(duration) || 0;

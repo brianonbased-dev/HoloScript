@@ -1572,6 +1572,9 @@ export interface HoloStateMachine extends HoloNode {
   listeners?: HoloAnimationListener[];
   states: Record<string, HoloState_Machine>;
   transitions?: HoloStateTransition[];
+  /** What is written on the machine and is none of the above. */
+  properties?: HoloStateProperty[];
+  handlers?: HoloEventHandler[];
 }
 
 export interface HoloState_Machine extends HoloNode {
@@ -1593,6 +1596,9 @@ export interface HoloState_Machine extends HoloNode {
   onDamage?: HoloStatement[];
   timeout?: number;
   onTimeout?: HoloStatement[];
+  /** What is written in the state and is none of the above. */
+  properties?: HoloStateProperty[];
+  handlers?: HoloEventHandler[];
 }
 
 export interface HoloStateTransition extends HoloNode {
