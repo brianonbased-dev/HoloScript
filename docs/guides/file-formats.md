@@ -129,7 +129,7 @@ pipeline "InventorySync" {
 
 | Target       | Output                               |
 | ------------ | ------------------------------------ |
-| `node`       | ES module with node-cron scheduler   |
+| `node`       | ES module that keeps its own time    |
 | `python`     | Async script with APScheduler        |
 | `lambda`     | AWS Lambda handler + CloudWatch rule |
 | `docker`     | Dockerfile + entrypoint with crond   |

@@ -172,7 +172,7 @@ export class HoloScriptCLI {
   }
 
   private async tryRunPipelineSource(content: string): Promise<number | null> {
-    const { isPipelineSource } = await import('@holoscript/core');
+    const { isPipelineSource, parsePipeline } = await import('@holoscript/core');
     if (!isPipelineSource(content)) return null;
 
     const { compilePipelineSourceToNode } = await import('@holoscript/core/compiler/index');
@@ -187,6 +187,12 @@ export class HoloScriptCLI {
       }
       return 1;
     }
+
+    const { pipeline } = parsePipeline(content);
+    if (pipeline?.schedule && pipeline.schedule.trim() !== 'manual')
+      console.error(
+        `This runs the pipeline once, now. Its schedule "${pipeline.schedule}" is kept by: holoscript compile ${this.options.input} --target node -o job.mjs, then node job.mjs`
+      );
 
     // The operator decides which environment variables this pipeline may read
     // (--allow-env NAME, repeatable). The generated module reads the merged list
