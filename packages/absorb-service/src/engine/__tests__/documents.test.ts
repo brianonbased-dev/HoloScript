@@ -120,9 +120,14 @@ it('gives no text, and no error, for a scan, a locked file, a broken one or anot
   expect(await read('plain.txt', 'as it is')).toBe('as it is');
 });
 
-it('gives documents more room than text files, and does not unfold a trap', async () => {
+it('gives long texts more room than code, and documents more still, and does not unfold a trap', async () => {
   const mb = 1024 * 1024;
-  expect(isTooBig('a.txt', 2 * mb, mb)).toBe(true);
+  expect(isTooBig('a.ts', 2 * mb, mb)).toBe(true);
+  expect(isTooBig('a.json', 2 * mb, mb)).toBe(true);
+  expect(isTooBig('a.md', 2 * mb, mb)).toBe(false);
+  expect(isTooBig('a.TXT', 6 * mb, mb)).toBe(true);
+  // A limit someone set lower is meant for every text.
+  expect(isTooBig('a.md', 100, 64)).toBe(true);
   expect(isTooBig('a.pdf', 2 * mb, mb)).toBe(false);
   expect(isTooBig('a.PDF', 21 * mb, mb)).toBe(true);
   expect(isDocument('a.md')).toBe(false);

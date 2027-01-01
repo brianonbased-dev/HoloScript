@@ -10,7 +10,11 @@ import * as zlib from 'zlib';
 
 /** Pictures make these big, so they get more room than a text file; their text does not. */
 const MAX_DOCUMENT_BYTES = 20 * 1024 * 1024;
-const MAX_TEXT_CHARS = 1024 * 1024;
+/** Long laws and manuals run past a million characters; a code file that big is made by a machine. */
+const MAX_PROSE = 5 * 1024 * 1024;
+const PROSE = /\.(?:md|mdx|markdown|txt|text|rst|adoc|org)$/i;
+/** From here up a limit is the usual one; a lower one was asked for and holds for every text. */
+const USUAL_LIMIT = 1024 * 1024;
 /** What one packed part may unfold to: a small file can be made to fill the memory. */
 const MAX_PART_BYTES = 64 * 1024 * 1024;
 const READ_HERE = /\.(?:docx|docm|pdf)$/i;
@@ -23,12 +27,17 @@ export function isDocument(file: string): boolean {
 }
 
 /**
- * The scanner's size limit, with more room for files that are mostly pictures. Give it the size on
+ * The scanner's size limit, with more room for long texts and for files that are mostly pictures. Give it the size on
  * disk, or the length of the text read: never its size as UTF-8. That can be three times the size
  * on disk, and a file that is chosen to be read and then dropped makes the project look unread.
  */
 export function isTooBig(file: string, size: number, limit: number): boolean {
-  return size > (READ_HERE.test(file) ? Math.max(limit, MAX_DOCUMENT_BYTES) : limit);
+  const room = READ_HERE.test(file)
+    ? MAX_DOCUMENT_BYTES
+    : PROSE.test(file) && limit >= USUAL_LIMIT
+      ? MAX_PROSE
+      : 0;
+  return size > Math.max(limit, room);
 }
 
 /** A file's text. A document that cannot be read gives none. */
@@ -40,7 +49,7 @@ export async function readText(file: string): Promise<string> {
   const bytes = await fs.promises.readFile(file);
   try {
     const text = /\.pdf$/i.test(file) ? pdfText(bytes) : wordText(bytes);
-    return text.slice(0, MAX_TEXT_CHARS);
+    return text.slice(0, MAX_PROSE);
   } catch {
     return '';
   }
@@ -608,7 +617,7 @@ function pdfText(bytes: Buffer): string {
     const lines = drawn.split('\n').map((line) => line.replace(/[^\S\n]+/g, ' ').trim());
     const filled = lines.filter((line) => line && SIZED.exec(line)?.[2] !== '');
     text += `${filled.join('\n')}\n\n`;
-    if (text.length > MAX_TEXT_CHARS) break;
+    if (text.length > MAX_PROSE) break;
   }
   return markHeadings(text.trim());
 }

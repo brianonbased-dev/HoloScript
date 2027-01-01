@@ -56,35 +56,60 @@ export class HybridLexicalIndex {
     this.nameTokenCounts = new Uint16Array(entries.length);
     this.stemTokenCounts = new Uint16Array(entries.length);
 
+    const table = new WordTable(bodyTokens);
+    const holding: number[][] = [];
+    const counts: number[] = [];
+    const post = (words: number[], index: number): void => {
+      for (const word of words) (holding[word] ??= []).push(index);
+    };
+    // A long document is many entries with one path, so each path is taken apart once.
+    const pathWords = new Map<string, { stem: string[]; path: string[] }>();
     for (let index = 0; index < entries.length; index++) {
-      const symbol = entries[index].symbol;
-      const nameTokens = uniqueTokens(
-        tokenize(symbol.owner ? `${symbol.owner} ${symbol.name}` : symbol.name)
-      );
-      const stemTokens = uniqueTokens(tokenize(fileStem(symbol.filePath)));
-      const pathTokens = uniqueTokens(tokenize(symbol.filePath));
+      const { symbol } = entries[index];
+      const { owner, name, filePath, signature, docComment, text, words } = symbol;
+      let file = pathWords.get(filePath);
+      if (!file) {
+        file = {
+          stem: uniqueTokens(tokenize(fileStem(filePath))),
+          path: uniqueTokens(tokenize(filePath)),
+        };
+        pathWords.set(filePath, file);
+      }
+      const nameTokens = uniqueTokens(tokenize(owner ? `${owner} ${name}` : name));
 
       this.nameTokenCounts[index] = Math.min(nameTokens.length, 0xffff);
-      this.stemTokenCounts[index] = Math.min(stemTokens.length, 0xffff);
+      this.stemTokenCounts[index] = Math.min(file.stem.length, 0xffff);
       addPostings(this.namePostings, nameTokens, index);
-      addPostings(this.stemPostings, stemTokens, index);
-      addPostings(this.pathPostings, pathTokens, index);
+      addPostings(this.stemPostings, file.stem, index);
+      addPostings(this.pathPostings, file.path, index);
       addPhrase(this.exactPhrases, nameTokens, index);
-      addPhrase(this.exactPhrases, stemTokens, index);
-      for (const word of ownWords(symbol))
-        this.entriesWithWord.set(word, (this.entriesWithWord.get(word) ?? 0) + 1);
-      if (symbol.words) {
-        const words = symbol.words.split(' ');
+      addPhrase(this.exactPhrases, file.stem, index);
+
+      // The same words as `ownWords`, and on the way the ones inside the passage.
+      table.startOver();
+      const own: number[] = [];
+      if (text) {
         this.passageCount += 1;
-        this.wordCounts.set(index, words.length);
-        this.wordsByFile.set(symbol.filePath, symbol.words);
-        addPostings(this.bodyPostings, words, index);
+        post(table.read(text, own), index);
       }
-      if (symbol.text) {
+      for (const part of [owner, name, filePath, signature, docComment])
+        if (part) table.read(part, own);
+      if (words) {
+        const list = words.split(' ');
         this.passageCount += 1;
-        addPostings(this.bodyPostings, uniqueTokens(bodyTokens(symbol.text)), index);
+        this.wordCounts.set(index, list.length);
+        this.wordsByFile.set(filePath, words);
+        post(
+          list.map((word) => table.numberOf(word, own)),
+          index
+        );
       }
+      for (const word of own) counts[word] = (counts[word] ?? 0) + 1;
     }
+    table.words.forEach((word, at) => {
+      if (holding[at]) this.bodyPostings.set(word, holding[at]);
+      if (counts[at]) this.entriesWithWord.set(word, counts[at]);
+    });
   }
 
   /** How well a text covers the question's words, 0 to 1; rare words count for more. */
@@ -233,9 +258,129 @@ const QUESTION_WORDS = new Set(
 
 /** Body words match across a plain plural: "refund" finds "refunds". */
 function bodyTokens(text: string): string[] {
-  return tokenize(text).map((word) =>
-    word.length > 3 && word.endsWith('s') && !word.endsWith('ss') ? word.slice(0, -1) : word
-  );
+  return tokenize(text).map(withoutPlural);
+}
+
+function withoutPlural(word: string): string {
+  return word.length > 3 && word.endsWith('s') && !word.endsWith('ss') ? word.slice(0, -1) : word;
+}
+
+/**
+ * The distinct words of very many texts, as numbers. Texts share most of their words, so each
+ * written form is taken apart once and looked up by its letters after that, without making a
+ * string of it. That is what makes the first search in a big collection quick.
+ */
+export class WordTable {
+  /** Each word by its number. */
+  readonly words: string[] = [];
+  private readonly numbers = new Map<string, number>();
+  /** The words of the few pieces that hold more or less than one. */
+  private readonly several: number[][] = [];
+  /**
+   * What each piece holds, found by two hashes of its letters: both hashes, then its word plus
+   * one, or its place in `several` as minus that plus one. The letters themselves are not kept:
+   * the hashes are 64 bits together, far more than the words of any collection can fill.
+   */
+  private slots = new Int32Array(1 << 14);
+  private filled = 0;
+  private readonly lastSeenIn: number[] = [];
+  private group = 0;
+
+  /** `split` takes one text apart. No word of it may reach across an ASCII sign or a space. */
+  constructor(private readonly split: (text: string) => string[]) {}
+
+  /** From here on, every word counts as new again. */
+  startOver(): void {
+    this.group++;
+  }
+
+  /** The words of a text that were not read since `startOver`, in order. */
+  read(text: string, found: number[] = []): number[] {
+    let from = -1;
+    let one = 0;
+    let two = 0;
+    const end = text.length;
+    for (let at = 0; at <= end; at++) {
+      const code = at < end ? text.charCodeAt(at) : 32;
+      const inWord =
+        code > 127 ||
+        (code > 96 && code < 123) ||
+        (code > 64 && code < 91) ||
+        (code > 47 && code < 58);
+      if (inWord) {
+        if (from < 0) {
+          from = at;
+          one = 0;
+          two = 0;
+        }
+        one = (Math.imul(one, 31) + code) | 0;
+        two = Math.imul(two ^ code, 0x01000193);
+      } else if (from >= 0) {
+        const held = this.heldBy(text, from, at, one, two);
+        if (held > 0) this.note(held - 1, found);
+        else for (const word of this.several[-held - 1]) this.note(word, found);
+        from = -1;
+      }
+    }
+    return found;
+  }
+
+  /** The number of one word, taken as it is. */
+  numberOf(word: string, found: number[]): number {
+    const number = this.keep(word);
+    this.note(number, found);
+    return number;
+  }
+
+  private note(word: number, found: number[]): void {
+    if (this.lastSeenIn[word] === this.group) return;
+    this.lastSeenIn[word] = this.group;
+    found.push(word);
+  }
+
+  private heldBy(text: string, from: number, to: number, one: number, two: number): number {
+    const { slots } = this;
+    let slot = this.slotFor(one, two);
+    for (; slots[slot + 2] !== 0; slot = (slot + 4) & (slots.length - 1))
+      if (slots[slot] === one && slots[slot + 1] === two) return slots[slot + 2];
+    const words = this.number(text.slice(from, to));
+    const held = words.length === 1 ? words[0] + 1 : -this.several.push(words);
+    slots[slot] = one;
+    slots[slot + 1] = two;
+    slots[slot + 2] = held;
+    if (++this.filled * 8 > slots.length) this.grow();
+    return held;
+  }
+
+  private slotFor(one: number, two: number): number {
+    return (Math.imul(one ^ (two >>> 7), 0x9e3779b1) >>> 6) & (this.slots.length - 4);
+  }
+
+  /** Twice the room, so that it stays at most half full. */
+  private grow(): void {
+    const before = this.slots;
+    this.slots = new Int32Array(before.length * 2);
+    for (let old = 0; old < before.length; old += 4) {
+      if (before[old + 2] === 0) continue;
+      let slot = this.slotFor(before[old], before[old + 1]);
+      while (this.slots[slot + 2] !== 0) slot = (slot + 4) & (this.slots.length - 1);
+      this.slots.set(before.subarray(old, old + 4), slot);
+    }
+  }
+
+  private number(piece: string): number[] {
+    return this.split(piece).map((word) => this.keep(word));
+  }
+
+  private keep(word: string): number {
+    let number = this.numbers.get(word);
+    if (number === undefined) {
+      number = this.words.push(word) - 1;
+      this.numbers.set(word, number);
+      this.lastSeenIn.push(-1);
+    }
+    return number;
+  }
 }
 
 /** The question's words, each with its share of the question's meaning; shares add up to 1. */

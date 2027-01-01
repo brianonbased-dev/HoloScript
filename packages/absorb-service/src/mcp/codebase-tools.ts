@@ -2643,8 +2643,9 @@ interface GraphRootAuthorityPin {
  * 6: Amazon secret keys, and any name ending in "secret", are masked too.
  * 7: Word and PDF files carry their text (engine/documents.ts).
  * 8: their headings are marked, so a section knows its title.
+ * 9: texts up to 5 MB are read, to the end.
  */
-export const GRAPH_EXTRACTOR_VERSION = 8;
+export const GRAPH_EXTRACTOR_VERSION = 9;
 
 /** The last cache refused for an older extractor, so status can say why it found none. */
 let lastOutdatedGraphCache: { cacheFile: string; found: number; required: number } | null = null;
@@ -6105,7 +6106,7 @@ export const codebaseTools: Tool[] = [
         },
         maxFileSize: {
           type: 'number',
-          description: 'Maximum content file size in bytes. Defaults to 1048576.',
+          description: 'Maximum content file size in bytes. Defaults to 1048576, with room up to 5 MB for long texts and 20 MB for Word and PDF files.',
         },
         maxRssMb: {
           type: 'number',

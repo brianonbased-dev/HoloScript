@@ -4,7 +4,7 @@
  * nothing by repeating itself, and it is held back a little for its length. A file that
  * defines what the question names counts for more, and a page in several languages is one page.
  */
-import { distinctWords, QUESTION_FILLER, splitCase, wordRoots } from './HybridRetrieval';
+import { distinctWords, QUESTION_FILLER, splitCase, wordRoots, WordTable } from './HybridRetrieval';
 import type { ProjectWords } from './is-it-here';
 import type { FileFingerprint } from './SearchIndex';
 import { mayBeCutShort } from './text-chunks';
@@ -56,6 +56,8 @@ export class FilePicker {
 
   constructor(symbols: ExternalSymbolDefinition[]) {
     const byPath = new Map<string, Known>();
+    const table = new WordTable(wordRoots);
+    let last: Known | undefined;
     symbols.forEach((symbol, entry) => {
       let known = byPath.get(symbol.filePath);
       if (!known) {
@@ -83,8 +85,11 @@ export class FilePicker {
         known.text += `${symbol.text}\n`;
         known.passages++;
       }
-      for (const root of wordRoots(symbol.words ?? symbol.text ?? symbol.name))
-        known.roots.add(root);
+      // The passages of a file follow each other, so a word is only new to it once.
+      if (known !== last) table.startOver();
+      last = known;
+      for (const root of table.read(symbol.words ?? symbol.text ?? symbol.name))
+        known.roots.add(table.words[root]);
     });
     joinTranslations(this.files);
     const addTo = <T>(all: Map<string, T[]>, key: string, one: T): void => {

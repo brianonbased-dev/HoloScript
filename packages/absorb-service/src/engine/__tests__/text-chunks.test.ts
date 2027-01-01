@@ -48,6 +48,11 @@ describe('chunkText', () => {
     expect(chunkText(long, 'dump.jsonl').textCutShort).toBe(true);
     expect(chunkText(long, 'ledger.md').textCutShort).toBeUndefined();
     expect(chunkText(long, 'ledger.md').textChunks?.at(-1)?.line).toBeGreaterThan(4950);
+    // A law of two megabytes is read to its last paragraph.
+    const law = '## Section\n\n' + 'some words on a line\n'.repeat(25);
+    const all = chunkText(law.repeat(4000) + '\n## The last one', 'law.md');
+    expect(all.textCutShort).toBeUndefined();
+    expect(all.textChunks?.at(-1)?.text).toContain('The last one');
   });
 
   it('gives nothing for empty and binary files', () => {

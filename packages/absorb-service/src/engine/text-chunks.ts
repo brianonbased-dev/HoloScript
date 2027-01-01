@@ -11,8 +11,8 @@ import type { TextChunk } from './types';
 const CHUNK_CHARS = 800;
 const EXCERPT_CHARS = 300;
 const EXCERPT_LINES = 6;
-/** Written by people: read to the end (the scanner already skips files over 1 MB). */
-const MAX_CHUNKS = 2000;
+/** Written by people: read to the end (the scanner already skips texts over 5 MB). */
+const MAX_CHUNKS = 10_000;
 /** Mostly generated: enough for any settings file, without data dumps filling the index. */
 const MAX_DATA_CHUNKS = 60;
 const DATA_FILE = /\.(?:jsonl?|ndjson|csv|tsv|snap|log|xml|html?)$/i;

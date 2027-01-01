@@ -140,3 +140,30 @@ it('answers from notes, follows edits, masks keys and names files cut short', as
   }
   expect(await restart()).toBe(false);
 }, 60_000);
+
+it('answers from the end of a text of more than a megabyte', async () => {
+  const repo = tmp('holoabsorb-long-repo-');
+  const line = 'The office keeps its usual papers in the usual order.\n';
+  fs.writeFileSync(
+    path.join(repo, 'law.md'),
+    `${line.repeat(22_000)}\n## Gnomes\n\nThe gnome tax is seven florins.\n`
+  );
+  fs.writeFileSync(path.join(repo, 'note.md'), 'The canteen opens at noon.\n');
+  resetCodebaseToolStateForTests();
+  Object.assign(process.env, {
+    HOLOSCRIPT_CACHE_DIR: tmp('holoabsorb-long-cache-'),
+    HOLOSCRIPT_WORKSPACE_ROOT: repo,
+    ABSORB_AUTO_BACKGROUND: '0',
+    ABSORB_REQUIRE_ISOLATION: '0',
+    ABSORB_MIN_SYSTEM_FREE_MB: '64',
+  });
+  await handleCodebaseTool('holo_absorb_repo', { rootDir: repo, force: true });
+  const reply = (await handleGraphRagTool('holo_semantic_search', {
+    query: 'how much is the gnome tax',
+    useCachedAbsorbIndex: true,
+  })) as { results: Array<{ file: string; text?: string }> };
+  expect(reply.results[0]).toMatchObject({
+    file: 'law.md',
+    text: expect.stringContaining('seven florins'),
+  });
+});

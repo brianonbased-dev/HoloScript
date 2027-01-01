@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  distinctWords,
   fuseHybridScore,
   HybridLexicalIndex,
   scoreLexicalMatch,
@@ -96,4 +97,30 @@ it('reads words of every script, with or without their accents', () => {
   expect(wordRoots('срок аренды')).toEqual(['срок', 'аренды']);
   // No spaces between words: pairs of signs.
   expect(wordRoots('家賃は')).toEqual(['家賃', '賃は']);
+});
+
+it('counts the same words when it builds the index as when it judges a result', () => {
+  const texts = [
+    "Refunds for the soufflé-maker's guests (since 2021): readHTMLFile, HTMLParser2",
+    '家賃は毎月1日に、支払う。Überweisungen/Kündigung—Straße',
+    'refund_policy.class e\u0301te\u0301 ½ ﬁnal \u0301 ABCDef9G срок.аренды',
+  ];
+  const entries = texts.map((text, i) => ({
+    symbol: symbol({ name: `Class notes ${i}`, filePath: `docs/myGuests/été-${i}.md`, text }),
+  }));
+  const index = new HybridLexicalIndex(entries) as unknown as {
+    bodyPostings: Map<string, number[]>;
+    entriesWithWord: Map<string, number>;
+  };
+  // `distinctWords` takes a text apart in one go; it leaves out plain numbers.
+  const expected = new Map<string, number[]>();
+  texts.forEach((text, i) => {
+    for (const word of distinctWords(text).split(' '))
+      expected.set(word, [...(expected.get(word) ?? []), i]);
+  });
+  const found = [...index.bodyPostings].filter(([word]) => !/^\d+$/.test(word));
+  expect(new Map(found)).toEqual(expected);
+  // In one text, and in the path of all three.
+  expect(index.bodyPostings.get('guest')).toEqual([0]);
+  expect(index.entriesWithWord.get('guest')).toBe(3);
 });
