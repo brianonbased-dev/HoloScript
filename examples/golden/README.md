@@ -132,6 +132,32 @@ Two blocks that touch even out at `2G/C`, with `G = A / (0.1/50 + 1/2000)`, and 
 blocks of 2 cm. That is mended, and T8 was added for it.
 What is left in T6 is that the program lets the air at the sides that touch as well, which on paper gives 5.16.
 
+## `round.holo`: round things on a hot plate
+
+The plate stays at 100 °C and the air at 20 °C. A ball rests on one tiny spot, and most of its heat goes through the thin
+wedge of air round that. The paper has the ball in 120,000 pieces, with the spot as wide as Hertz has it. The program has a
+short rule for that, and is not given the paper's numbers.
+
+| | | Paper | Run | Before | May be off by |
+|---|---|---|---|---|---|
+| R1 | a copper ball of 4 cm is at 60 °C | after 11.38 min | 11.27 min | 1.07 min | 3% |
+| | and ends at | 76.6 °C | 76.6 °C | 96.1 °C | 3% of what it rose |
+| R2 | one of steel is at 40 °C | after 25.94 min | 25.95 min | 0.80 min | 3% |
+| | and ends at | 50.1 °C | 50.0 °C | 93.9 °C | 3% |
+| R3 | one of glass is at 30 °C | after 19.36 min | 20.68 min | 5.07 min | 9% |
+| | and ends at | 35.1 °C | 34.5 °C | 50.7 °C | 5% |
+| R4 | a steel cube of 4 cm lies flat and is at 60 °C | after 1.65 min | 1.65 min | 1.65 min | 1% |
+| | and ends at | 94.95 °C | 94.77 °C | 94.77 °C | 1% |
+
+**What it found.** A ball used to touch with a patch 5 mm deep, and its own size was taken 2.5 mm too big, so that it also
+touched what was up to 10 mm off. Between 10 and 65 times too much heat went into metal balls on paper; into glass and fruit
+of 2 to 20 cm between 0.3 and 5 times as much as should.
+
+**What is a guess or not there.** That air fills a gap of 13 micrometres even where things touch is the house's 2000 watts
+read backwards. Real metal is rougher or smoother than that, and bare metal passes more. Only what is one plain ball is
+taken to be round: a strawberry, a lying cylinder and the inside of a bowl still touch as boxes do. What presses on a ball
+from above does not count. None of this was checked against a real ball.
+
 ## `humidity.holo`: a cold ball in damp air
 
 While the ball is colder than the dew point the air leaves dew on it, and that warms it: `5/66 W/m²` for each pascal.
@@ -180,7 +206,7 @@ A3 is 1.4% under, as a drawn ball is that much smaller than a round one.
 
 ## What the scenes are compiled to
 
-The same test keeps what eighteen scenes are compiled to, in `src/__tests__/golden/`. If one changes,
+The same test keeps what nineteen scenes are compiled to, in `src/__tests__/golden/`. If one changes,
 look at what changed before you take it. `npx vitest run src/__tests__/golden.test.ts -u` takes it.
 
 ## Still without a golden example

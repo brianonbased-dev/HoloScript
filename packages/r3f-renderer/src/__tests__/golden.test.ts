@@ -222,6 +222,22 @@ describe('golden: what `cut` takes out', () => {
   });
 });
 
+describe('golden: round things on a hot plate', () => {
+  const open4 = (name: string) => open(file('golden/round.holo'), ['Plate', name]);
+  it.each<[string, string, number, number, number, number]>([
+    ['R1 copper is at 60 degrees, and ends at 76.6', 'Copper ball', 60, 11.38, 76.6, 3],
+    ['R2 steel is at 40, and ends at 50.1', 'Steel ball', 40, 25.94, 50.1, 3],
+    ['R3 glass is at 30, and ends at 35.1', 'Glass ball', 30, 19.36, 35.1, 9],
+    ['R4 a steel cube lies flat and is at 60', 'Steel cube', 60, 1.65, 94.95, 1],
+  ])('%s', (_, name, to, minutes, ends, percent) => {
+    const { mesh, heat, when } = open4(name);
+    const now = () => heat.of(mesh(name))!;
+    within(when(0.5, HOUR, () => now() >= to) / 60, minutes, percent);
+    when(10, 10 * HOUR, () => false);
+    within(now() - 20, ends - 20, Math.min(percent, 5));
+  });
+});
+
 describe('golden: `temperature`', () => {
   const until = (name: string, so: (now: number) => boolean, ...words: [string, string][]) => {
     const { mesh, heat, when } = open(but('golden/temperature.holo', ...words));
@@ -310,7 +326,7 @@ describe('golden: fruit left alone', () => {
 
 /** What the language makes of our fruit and wood. Any change to these is to be looked at before it is taken. */
 describe('golden: what the scenes are compiled to', () => {
-  it.each(['golden/fruit', 'golden/repeat', 'golden/cut', 'golden/temperature', 'golden/humidity', 'golden/slopes', 'golden/melting', 'golden/drying', 'golden/mould', 'fruit/bowl', 'fruit/together', 'fruit/orange', 'fruit/strawberry', 'damp/after-the-flood', 'damp/cellar', 'damp/creeping', 'damp/deathwatch', 'damp/forgotten'])('%s', async (name) => {
+  it.each(['golden/fruit', 'golden/repeat', 'golden/cut', 'golden/temperature', 'golden/humidity', 'golden/round', 'golden/slopes', 'golden/melting', 'golden/drying', 'golden/mould', 'fruit/bowl', 'fruit/together', 'fruit/orange', 'fruit/strawberry', 'damp/after-the-flood', 'damp/cellar', 'damp/creeping', 'damp/deathwatch', 'damp/forgotten'])('%s', async (name) => {
     await expect(JSON.stringify(compiled(file(`${name}.holo`)), null, 1) + '\n').toMatchFileSnapshot(`./golden/${name.replace('/', '-')}.json`);
   });
 });

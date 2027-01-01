@@ -41,7 +41,7 @@ const joules = (mass: number, each: number, by: number) => mass * each * by;
 
 describe('the words', () => {
   it('how warm a thing is, and that it stays so, come through', () => {
-    expect(warmthOf(propsOf('temperature: 400 stays_at: true material: "steel"'))).toEqual({ temperature: 400, stays: true, glows: true, conductivity: 50, holds: 7850 * 490 });
+    expect(warmthOf(propsOf('temperature: 400 stays_at: true material: "steel"'))).toEqual({ temperature: 400, stays: true, glows: true, stiff: 2e11, weighs: 7850, conductivity: 50, holds: 7850 * 490 });
     expect(warmthOf(propsOf('temperature: -5'))).toMatchObject({ temperature: -5, stays: false });
     expect(warmthOf(propsOf(''))).toMatchObject({ temperature: null, stays: false });
   });
@@ -185,6 +185,30 @@ describe('touching', () => {
     expect(run(scene(hot, near), 60).of(near)).toBe(20);
     near.position.set(0.2, 1, 0);
     expect(run(scene(hot, near), 60).of(near)).toBeGreaterThan(20);
+  });
+  /** The watts that go for each degree from what stays at 20.1 into a steel ball of 4 cm at 20. The air does not count yet. */
+  const into = (other: Mesh, ball: Mesh) => ((run(scene(other, ball), 1).of(ball)! - 20) * (4 / 3) * Math.PI * 0.02 ** 3 * 7850 * 490) / 0.1;
+  const steelBall = (at: Three, words = 'material: "steel"') => thing(words, at, [0.04, 0.04, 0.04], new SphereGeometry(0.5, 64, 64));
+  // Each of these was worked out with the ball in 120,000 pieces: 0.0334 on a plate, 0.2263 on water and 0.0161 from ball to ball.
+  it.each<[string, number, () => Mesh]>([
+    ['on steel, at a spot and through the air round it', 0.0334, () => thing('material: "steel" temperature: 20.1 stays_at: true', [0, -0.05, 0], [1, 0.1, 1])],
+    ['on water, and through the water round it', 0.2263, () => thing('material: "water" temperature: 20.1 stays_at: true', [0, -0.05, 0], [1, 0.1, 1])],
+  ])('a ball gets its heat %s', (_, watts, under) => expect(Math.abs(into(under(), steelBall([0, 0.02, 0])) / watts - 1)).toBeLessThan(0.05));
+  it('two balls side by side pass it on through one narrow gap', () => {
+    const [hot, cold] = [steelBall([0, 1, 0], 'material: "steel" temperature: 20.1'), steelBall([0.04, 1, 0])];
+    expect(Math.abs(into(hot, cold) / 0.0161 - 1)).toBeLessThan(0.1);
+  });
+  it('a ball in water takes its heat from all that is under', () => {
+    const got = (deep: number) => into(thing('material: "water" temperature: 20.1 stays_at: true', [0, -0.05, 0], [1, 0.1, 1]), steelBall([0, 0.02 - deep, 0]));
+    const each = (deep: number) => (2 * Math.PI * 0.02 * deep) / (1 / 2000 + 0.02 / 50);
+    expect(got(0.01) / each(0.01)).toBeCloseTo(1, 1);
+    expect(got(0.02) / each(0.02)).toBeCloseTo(1, 1);
+  });
+  it('a ball 6 mm off does not touch, and one 4 mm off does', () => {
+    const plate = () => thing('temperature: 90 stays_at: true', [0, -0.05, 0], [1, 0.1, 1]);
+    const [near, far] = [steelBall([0, 0.024, 0]), steelBall([0, 0.026, 0])];
+    expect(run(scene(plate(), near), 60).of(near)).toBeGreaterThan(20);
+    expect(run(scene(plate(), far), 60).of(far)).toBe(20);
   });
   it('a flat thing has some thickness: a wide ground hardly warms', () => {
     const ground = thing('material: "stone"', [0, 0, 0], [20, 20, 1], new PlaneGeometry(1, 1));

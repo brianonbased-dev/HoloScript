@@ -1,0 +1,11 @@
+// Golden: four balls of 4 cm on a plate that stays at 100 °C. A ball touches with one spot and the narrow gap round it.
+// The answers are in README.md.
+composition "Golden round" {
+  environment { skybox: "studio" temperature: 20 humidity: 0 clock: 60 }
+  camera "perspective" { position: [0, 0.35, 0.6] look_at: [0, 0, 0] }
+  object "Plate" { geometry: "box" scale: [0.6, 0.04, 0.2] position: [0, -0.02, 0] material: "steel" temperature: 100 stays_at: true }
+  object "Copper ball" { geometry: "sphere" radius: 0.02 position: [-0.18, 0.02, 0] material: "copper" temperature: 20 }
+  object "Steel ball" { geometry: "sphere" radius: 0.02 position: [-0.06, 0.02, 0] material: "steel" temperature: 20 }
+  object "Glass ball" { geometry: "sphere" radius: 0.02 position: [0.06, 0.02, 0] material: "glass" temperature: 20 }
+  object "Steel cube" { geometry: "box" scale: [0.04, 0.04, 0.04] position: [0.18, 0.02, 0] material: "steel" temperature: 20 }
+}
