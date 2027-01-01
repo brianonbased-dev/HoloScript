@@ -127,9 +127,18 @@ impl DeclarationSite {
 /// [`check_unknown_struct_field_guards`].
 fn check_unknown_field_guards(ast: &Ast) -> Result<(), SemanticDiagnostic> {
     for node in &ast.body {
-        check_unknown_field_guards_in_node(node)?;
+        check_unknown_field_guards_in_node(without_export(node))?;
     }
     Ok(())
+}
+
+/// The declaration itself when `node` is `export <declaration>`, otherwise `node`. Whether other
+/// files can see a declaration has no bearing on the `@unknown` rules, so both look through it.
+fn without_export(mut node: &AstNode) -> &AstNode {
+    while let AstNode::Export(export) = node {
+        node = export.declaration.as_ref();
+    }
+    node
 }
 
 /// The native operations that read whether an `@unknown` field is known, never its payload
@@ -165,12 +174,8 @@ impl UnknownStructFields<'_> {
 }
 
 fn program_binds_top_level_name(ast: &Ast, name: &str) -> bool {
-    ast.body.iter().any(|node| match node {
+    ast.body.iter().any(|node| match without_export(node) {
         AstNode::Function(function) => function.name == name,
-        AstNode::Export(export) => matches!(
-            export.declaration.as_ref(),
-            AstNode::Function(function) if function.name == name
-        ),
         AstNode::Import(import) => import
             .specifiers
             .iter()
@@ -195,7 +200,7 @@ fn check_unknown_struct_field_guards(ast: &Ast) -> Result<(), SemanticDiagnostic
     let names: HashSet<&str> = ast
         .body
         .iter()
-        .filter_map(|node| match node {
+        .filter_map(|node| match without_export(node) {
             AstNode::StructDeclaration(structure) => Some(structure),
             _ => None,
         })
@@ -226,7 +231,7 @@ fn check_unknown_struct_field_guards(ast: &Ast) -> Result<(), SemanticDiagnostic
     };
 
     for node in &ast.body {
-        let AstNode::Function(function) = node else {
+        let AstNode::Function(function) = without_export(node) else {
             continue;
         };
         for statement in &function.body {
