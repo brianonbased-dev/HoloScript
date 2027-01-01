@@ -135,7 +135,7 @@ The first row set two numbers from two sizes, so those two are no proof. The hou
 
 **Guessed:** how wide the bands are, the colours, the dimples and the segments' walls; when it wrinkles; how much it bounces and weighs; how fast it goes soft by itself (from one study in the cold that gives only its softest and firmest). When it freezes and how fast heat goes through were worked out from how much water and sugar an orange usually has.
 
-**Not in it:** how fast it dries differs between studies by ten times, so an orange with no wax may dry much faster than here. Mould opens the skin, so a mouldy one should shrink and end as a dry husk; here it only sags. Its dust does not fly. Up close its dimples stand a little in rows. A cut side does not dry by itself. A yellow or a green one is asked about, or taken for an apple.
+**Not in it:** how fast it dries differs between studies by ten times, so an orange with no wax may dry much faster than here. A mouldy one shrinks to a husk: see [what is rotten dries out](#what-is-rotten-dries-out). Its dust does not fly. Up close its dimples stand a little in rows. A cut side does not dry by itself. A yellow or a green one is asked about, or taken for an apple.
 
 ## What a scene would say
 
@@ -350,6 +350,19 @@ Two days is **a guess** too: as long as mould takes in a cut orange, where it ha
 **What does not follow:** any two kinds side by side. An orange beside a strawberry changes neither, as far as was found. It takes a ripe apple, or a mould both can get. Mouldy oranges make the gas too, and a lot of it; no number was found that could be used, so here they make none.
 
 [Fruit put together](../../examples/fruit/together.holo) shows it, to take and change.
+
+## What is rotten dries out
+
+Built on 2026-12-31, for all that rots and not for fruit alone. Rot opens the skin, and the water goes. About 10 lines, no new word, and one number.
+
+- **The number:** a strawberry with its skin scraped open loses 2.6 times as much water ([skin study](https://pmc.ncbi.nlm.nih.gov/articles/PMC8118533/)). That much goes through any rotten skin, whatever it is of. That one opened skin is like another is **a guess**.
+- **It leaks as much more as is rotten**, and a sound one is as it was.
+- **The check:** oranges with blue mould lost 2 to 7 times as much weight in 14 days as sound ones (from a search summary; the study could not be opened, and how warm it was kept is not known). Here a middle one at 20 °C comes out between the two, and no number was set by it.
+- **In the end** it is a small dry husk. In air of 100 % it never is. When it is dry enough the mould stops too, which was so before.
+
+One test had to change. It said that half as dry is half as fast, on an apple after 50 days. A rotten one now runs low by then, so that is asked of it on day 10, while it is sound. That damp air does nothing to the rot is asked as before.
+
+**Not in it:** the skin of a cut leaks no more than other skin while it is sound. A husk stays a round thing with folds; it does not cave in.
 
 ## How it is known to work
 

@@ -113,6 +113,22 @@ It is a branch of its own and would come second. What is known:
 
 **Two things stop it for now.** No good number for clean damp air was found. And `iron`, `metal` and `chrome` all mean `steel` today: chrome does not rust, so they would have to part first.
 
+## For all things, by what they are made of
+
+Joseph, 2026-12-31: "this same degradation work should be universally to all living and non living things if their in the same domain". So a rule belongs to a way of going, never to one thing. A thing takes part when its material has the numbers for that way.
+
+| Way of going | Same rule for | Stands |
+| --- | --- | --- |
+| **Rots and dries out** | fruit, vegetables, bread, cheese, meat | Built. The rules name no fruit. Three have numbers: apple, strawberry, orange |
+| **Goes on by touch** | all that the same mould can live on | Built, for the moulds of those three |
+| **Rots only when wet** | wood, leaves, paper, cloth, leather | Waits for a way to say that a thing is wet |
+| **Rusts or tarnishes** | steel, copper; gold does not | Waits for a number. Chrome has to part from steel |
+| **Fades, cracks, wears** | plastic, rubber, paint, stone, clay, glass | Nothing found yet. Slow: years to thousands of them |
+
+**What is alive is not in it.** A living body mends itself and holds rot off, so it does not go by these rules until it is dead. `flesh` stays as it is: people and animals are made of it. Whether they ever should is Joseph's to say.
+
+A thing gets numbers only when they were found. Without them it stays as it is, and is not made up.
+
 ## Order and size
 
 1. **An apple rots and dries out**, whole or cut. Looks: one brown patch that spreads, then darker and smaller.
@@ -141,7 +157,6 @@ Only the first is built, in a file of its own (`rot.ts` of r3f-renderer).
 - It is as round as the scene makes it: no dent, and no streaks while fresh. A shape of its own would be another new word.
 - A stem or a leaf put on it does not come down with it when it sags.
 - No bruises or wormholes; a `cut` is the only hurt there is.
-- A rotten one dries no faster than a sound one, which nobody was found to have measured.
 - The bitten face does not dry faster than the skin, though a real one does.
 - An apple that is moved by the scene is fresh again, as ice is whole again.
 - Two copies made by one `repeat` can share a name. Then which one it is counts, so one more at the front changes them.

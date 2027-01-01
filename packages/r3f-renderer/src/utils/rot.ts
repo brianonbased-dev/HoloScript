@@ -178,12 +178,13 @@ export function freeOf(dried: number, { water, dissolved }: Rots): number {
 }
 
 /**
- * Move on by `time` seconds in which it is that warm. `skin` is how many square metres it has for each kilogram.
- * However it is cut into steps, the same comes out.
+ * Move on by `time` seconds in which it is that warm. `skin` is how many square metres it has for each kilogram, and
+ * `across` how wide it is. However it is cut into steps, the same comes out, but for how much of its skin is rotten:
+ * that is as it was when the step began.
  */
-export function rotOn(one: Rotting, rots: Rots, time: number, degrees: number, air: { temperature: number; humidity?: number }, skin: number): void {
+export function rotOn(one: Rotting, rots: Rots, time: number, degrees: number, air: { temperature: number; humidity?: number }, skin: number, across = Infinity): void {
   const { water, dissolved, needs } = rots;
-  const wet = dryOn(one, rots, time, degrees, air, skin, water - (dissolved * water * needs) / (1 - needs));
+  const wet = dryOn(one, rots, time, degrees, air, skin * leakier(one, across), water - (dissolved * water * needs) / (1 - needs));
   // Enzymes need water that is free as well. That they stop where mould does is a guess.
   const works = worksAt(degrees, rots) * wet;
   // There is never less in it than round it.
@@ -200,6 +201,13 @@ export function rotOn(one: Rotting, rots: Rots, time: number, degrees: number, a
   const left = one.waited < 1 ? (each ? Math.max(0, wet - (1 - one.waited) / each) : 0) : wet;
   one.waited = Math.min(1, one.waited + each * wet);
   one.spot += one.spreads * spreadAt(degrees, rots.between) * left;
+}
+
+/** Rot opens the skin. Then it lets through what a strawberry's does when that is scraped open, whatever it is of: kg/m² s Pa at 20 °C. */
+const OPEN = 2.6 * 1.7e-9;
+/** How many times as much its skin lets through as when all of it was sound: a cap of a ball is as much of it as its width squared. */
+export function leakier({ spot, skin }: Pick<Rotting, 'spot' | 'skin'>, across: number): number {
+  return 1 + (Math.max(1, OPEN / skin) - 1) * Math.min(1, spot / across) ** 2;
 }
 
 /** The water that leaves it in that time. It gives back how much of the time less than `enough` had dried out of it. */
