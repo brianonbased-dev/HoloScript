@@ -628,6 +628,24 @@ state_machine "BossPhases" {
 | `condition` | expression | Transition fires when truthy             |
 | `event`     | `string`   | Event name that triggers this transition |
 
+### Short rules
+
+A rule that only says which state an event goes to can be written in the state itself. These three
+say the same as `transitions: [{ target: "open" event: "..." }]`, and the event keeps the name it
+is written with:
+
+```holoscript
+state "closed" {
+  on_tap: transition("open")
+  on: { unlock: "open", kick: { target: "broken" } }
+  on knock -> "open"
+}
+```
+
+Written on the machine, outside its states, such a rule holds in every state. A rule that holds only
+sometimes goes in `transitions`, with its `condition`: a short rule with a `guard` or a `when` is
+refused, because without it the rule would always fire.
+
 ### Minimal example
 
 ```holoscript

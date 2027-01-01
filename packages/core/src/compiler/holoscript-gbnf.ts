@@ -136,17 +136,22 @@ export const RESERVED_GROUP_NAMES = [
  * Keys a state machine's parser reads itself, so they take only its own shapes: in the
  * machine body `states`, `transitions` and `listen` (`input` is a keyword, already in
  * {@link RESERVED_PROPERTY_NAMES}); in a state `actions`, `enter`,
- * `entry`, `exit`, `transitions`, the five `blend` spellings (one of two words each), and
+ * `entry`, `exit`, `transitions`, `on` (this one in both), the five `blend` spellings (one of
+ * two words each), and
  * `onDamage` / `onTimeout`, which read statements up to the state's `}` and so swallow the
  * next property (measured: `transitions: 1`, `enter: 1` and `blend: 1` are errors). The
  * grammar leaves them out of state-machine property names and writes a state's
- * `transitions:` itself, in the one shape the parser takes (see `state-transitions`).
+ * `transitions:` and the `on:` of both itself, each in a shape the parser takes (see
+ * `state-transitions` and `event-rules`).
  */
 // prettier-ignore
 export const RESERVED_MACHINE_NAMES = [
   'actions', 'blend', 'blendMode', 'blendType', 'blend_mode', 'blend_type', 'enter', 'entry',
-  'exit', 'listen', 'onDamage', 'onTimeout', 'states', 'transitions',
+  'exit', 'listen', 'on', 'onDamage', 'onTimeout', 'states', 'transitions',
 ] as const;
+
+/** Not names of events in `on: { }`: a condition beside a rule is refused, not taken for a rule. */
+export const RULE_CONDITION_NAMES = ['condition', 'guard', 'if', 'unless', 'when'] as const;
 
 /** GBNF alternation of quoted literals: ["a","b"] -> `"a" | "b"`. Empty -> a never-matching rule. */
 function literalAlternation(values: readonly string[]): string {
@@ -330,10 +335,13 @@ function compositionGrammar(options: HoloScriptGbnfOptions): string {
     'effect-sep ::= wsp | ws "," ws',
     // A state machine needs a non-empty name; the parser refuses `state_machine ""`.
     `state-machine ::= "state_machine" sp "\\"" str-char+ "\\"" hs "{" ws ${items('machine-item')} ws "}"`,
-    'machine-item ::= machine-property | machine-state',
+    'machine-item ::= machine-property | machine-state | event-rules',
     'machine-property ::= machine-name hs ":" hs value (hs ",")?',
     `machine-state ::= "state" sp string hs "{" ws ${items('state-item')} ws "}"`,
-    'state-item ::= machine-property | state-transitions',
+    'state-item ::= machine-property | state-transitions | event-rules',
+    // `on: { open: "opened" }`: for each event, the state it goes to, which has a name.
+    `event-rules ::= "on" hs ":" hs "{" ws ${items('event-rule')} ws "}"`,
+    'event-rule ::= event-name hs ":" hs "\\"" str-char+ "\\"" (hs ",")?',
     // A state's transitions are blocks whose pairs are separated by whitespace, never by
     // commas (`{ target: "b", event: "go" }` is an error); a comma may follow a block on
     // the same line (`}` then a line break then `,` is an error).
@@ -401,6 +409,9 @@ function compositionGrammar(options: HoloScriptGbnfOptions): string {
     '',
     '# State-machine property names exclude the keys its parser reads itself.',
     ...identExcluding('machine-name', [...RESERVED_PROPERTY_NAMES, ...RESERVED_MACHINE_NAMES]),
+    '',
+    '# Names of events in `on: { }`: property names that do not read as a condition.',
+    ...identExcluding('event-name', [...RESERVED_PROPERTY_NAMES, ...RULE_CONDITION_NAMES]),
     '',
     '# Template trait names: any identifier but `version` (written as `@version(N)`).',
     ...identExcluding('trait-name', ['version']),

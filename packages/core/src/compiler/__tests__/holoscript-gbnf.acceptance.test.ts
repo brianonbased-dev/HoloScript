@@ -19,6 +19,7 @@ import {
   RESERVED_GROUP_NAMES,
   RESERVED_MACHINE_NAMES,
   RESERVED_PROPERTY_NAMES,
+  RULE_CONDITION_NAMES,
 } from '../holoscript-gbnf';
 import { parseHolo, tokenizeHoloSource } from '../../parser/HoloCompositionParser';
 import { KEYWORDS, PRIMITIVE_SHAPES } from '../../parser/composition/tokens';
@@ -326,6 +327,40 @@ describe('whole-program HoloScript grammar (composition root)', () => {
     expect(refused).toEqual([...RESERVED_MACHINE_NAMES].sort());
     for (const k of RESERVED_MACHINE_NAMES) {
       for (const mk of positions) expect(gbnfAccepts(grammar, mk(k, '1')), k).toBe(false);
+    }
+  }, 120_000);
+
+  it('the grammar writes `on:` only as events and the states they go to, which the parser keeps', () => {
+    const positions = [
+      (rules: string) => `composition "C" {\n  state_machine "d" {\n    on: ${rules}\n  }\n}`,
+      (rules: string) =>
+        `composition "C" {\n  state_machine "d" {\n    state "s" { on: ${rules} }\n  }\n}`,
+    ];
+    for (const mk of positions) {
+      for (const rules of [
+        '{ }',
+        '{ open: "s" }',
+        '{ open: "s", close: "s" }',
+        '{ a: "s"\n b: "s" }',
+      ]) {
+        expect(errorsOf(mk(rules)), rules).toEqual([]);
+        expect(gbnfAccepts(grammar, mk(rules)), rules).toBe(true);
+      }
+      const names = [...new Set([...parserNames, ...keywordsAndShapes])];
+      const written = names.filter((name) => gbnfAccepts(grammar, mk(`{ ${name}: "s" }`)));
+      expect(written.length).toBeGreaterThan(500);
+      expect(written.filter((name) => errorsOf(mk(`{ ${name}: "s" }`)).length > 0)).toEqual([]);
+      const refused = [
+        '1',
+        '"s"',
+        '{ open: 1 }',
+        '{ open: "" }',
+        '{ open: { target: "s", guard: "g" } }',
+      ];
+      for (const rules of [...refused, ...RULE_CONDITION_NAMES.map((name) => `{ ${name}: "s" }`)]) {
+        expect(errorsOf(mk(rules)), rules).not.toEqual([]);
+        expect(gbnfAccepts(grammar, mk(rules)), rules).toBe(false);
+      }
     }
   }, 120_000);
 
