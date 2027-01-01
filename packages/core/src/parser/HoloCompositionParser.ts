@@ -975,6 +975,8 @@ export class HoloCompositionParser {
       }
     } else if (this.isLooseOnHandlerStart()) {
       this.parseLooseHandler(composition);
+    } else if (this.check('IDENTIFIER') && this.current().value === 'on_wrong' && ['LPAREN', 'LBRACE'].includes(this.peek(1).type)) {
+      this.parseOnWrong(composition);
     } else if (this.check('COLON')) {
       // Stray colon at composition level (e.g. from @anchored_to: "value")
       this.advance(); // skip colon
@@ -7543,6 +7545,21 @@ export class HoloCompositionParser {
       else this.advance();
     }
     this.skipBlock();
+  }
+
+  /** `on_wrong(failed) { noticed(failed) }`: what is done when an `invariant` of the scene stops being so. */
+  private parseOnWrong(composition: HoloComposition): void {
+    const start = this.currentLocation();
+    this.advance();
+    const { handler, problem } = this.tryRead(() => {
+      const parameters = this.check('LPAREN') ? this.parseParameterList() : [];
+      const body = this.parseBody();
+      return { handler: { type: 'EventHandler' as const, event: 'on_wrong', parameters, body, loc: { start, end: this.currentLocation() } } };
+    });
+    if (handler) (composition.eventHandlers ??= []).push(handler);
+    else this.error(`This on_wrong cannot be read: ${problem}`);
+    if (this.check('LPAREN')) this.skipParens();
+    if (this.check('LBRACE')) this.skipBlock();
   }
 
   private isLooseDomainBlockStart(): boolean {

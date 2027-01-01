@@ -1,0 +1,43 @@
+// A bell that strikes by itself: 1 after one minute, then 2, 3, 4, then 1 again.
+import { noticed } from "./bell.hsplus"
+composition "Minute bell" {
+  sim_contract { invariant "strikes the minute" { struck_right(state.beats, state.blows) } }
+  on_wrong(failed) { noticed(failed) }
+
+  template "Wheel" { geometry: "gear" height: 0.002 }
+  template "Drum" { geometry: "cylinder" radius: 0.0125 height: 0.03 rotation: [90, 0, 0] position: [0, 0, 0.018] }
+  template "Weight" { @physics { type: "kinematic" mass: 6 } geometry: "cylinder" radius: 0.03 height: 0.2 }
+  template "Line" { geometry: "cylinder" radius: 0.0008 height: 0.05 position: [0, 0.124, 0] }
+
+  object "Escape wheel" using "Wheel" {
+    teeth: 30 size: 0.04 position: [-0.2, 0, 0] drives: "Pendulum"
+    object "Drum 1" using "Drum" {}
+    object "Pin" { geometry: "cylinder" radius: 0.001 height: 0.006 rotation: [90, 0, 0] position: [0.012, 0, 0.005] drives: "Lever" }
+  }
+  object "Weight 1" using "Weight" { position: [-0.2125, -0.3, 0.018] object "Line 1" using "Line" { drives: "Drum 1" } }
+  object "Pendulum" {
+    @pendulum { length: 0.9933 oscillating: bind(state.going) }
+    catches: "Escape wheel" beats_done: bind(state.beats) beats_remaining: bind(state.left)
+    geometry: "cylinder" radius: 0.0015 position: [-0.2, -0.45, -0.05]
+  }
+
+  object "Strike wheel" using "Wheel" {
+    teeth: 20 size: 0.05 position: [0, 0, 0] drives: "Pin pinion"
+    object "Drum 2" using "Drum" {}
+    object "Count wheel" using "Wheel" { teeth: [1, 2, 3, 4] size: 0.07 position: [0, 0, 0.036] }
+  }
+  object "Weight 2" using "Weight" { position: [0.0125, -0.3, 0.018] object "Line 2" using "Line" { drives: "Drum 2" } }
+  object "Pin wheel" using "Wheel" {
+    teeth: 5 size: 0.02 position: [0, 0.0375, 0.004] drives: "Hammer"
+    object "Pin pinion" using "Wheel" { teeth: 10 size: 0.025 position: [0, 0, -0.004] }
+  }
+  object "Lever" {
+    geometry: "cube" scale: [0.06, 0.005, 0.014] position: [-0.05, 0, 0.036]
+    @latch { engaged: bind(state.caught) } catches: "Count wheel"
+  }
+  object "Hammer" {
+    geometry: "cylinder" radius: 0.002 height: 0.14 position: [0.02, 0.1, 0] strikes: "Bell"
+    beats_done: bind(state.blows) beats_remaining: bind(state.pull)
+  }
+  object "Bell" { geometry: "cylinder" radius: 0.03 height: 0.03 position: [0.05, 0.17, 0] }
+}

@@ -1577,6 +1577,7 @@ export const MATERIAL_PRESETS: Record<string, Record<string, unknown>> = {
     transparent: true,
     opacity: 0.88,
   },
+  apple: { roughness: 0.35, metalness: 0.0, clearcoat: 0.3, clearcoatRoughness: 0.35 },
   foam: { roughness: 0.95, metalness: 0.0, color: '#f0f0f0' },
   composite: { roughness: 0.5, metalness: 0.25, color: '#333338' },
   carbon_fiber: {

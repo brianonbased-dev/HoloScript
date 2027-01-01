@@ -30,6 +30,27 @@ export interface Burns {
   readonly gives: number;
 }
 
+/**
+ * How it rots and dries out (docs/proposals/decay.md). No two of a kind are alike: each pair is a middle one,
+ * and how many times that or how many times less two in three stay within. rot.ts of r3f-renderer uses it.
+ */
+export interface Rots {
+  /** Seconds that it keeps at 20 °C before its rot begins. */
+  readonly waits: readonly [number, number];
+  /** Metres a second that the edge of its spot goes where it goes fastest. */
+  readonly spreads: readonly [number, number];
+  /** In °C: it does not spread at the first, is fastest at the second, and stops at the third. */
+  readonly between: readonly [number, number, number];
+  /** In °C. Frozen, it keeps. */
+  readonly freezes: number;
+  /** Kilograms of water through a square metre of skin in a second for each pascal, at 20 °C. */
+  readonly skin: readonly [number, number];
+  /** How much of its weight is water. */
+  readonly water: number;
+  /** What share of its weight is dried out when it begins to wrinkle. */
+  readonly wrinkles: readonly [number, number];
+}
+
 /** How a solid turns to liquid. */
 export interface Melts {
   /** In °C. */
@@ -66,6 +87,8 @@ export interface Material {
   readonly boils?: Boils;
   /** Absent for what does not burn, or is not known to. */
   readonly burns?: Burns;
+  /** Absent for what does not rot, or is not known to. */
+  readonly rots?: Rots;
   /** Relative hardness 0..1 (Mohs-ish, normalized). */
   readonly hardness: number;
   // ── render ("paint the window") ──────────────────────────────────────────────
@@ -82,6 +105,7 @@ export interface Material {
 // Canonical matter. Constants are real-world order-of-magnitude values (density kg/m^3,
 // restitution/friction measured against a hard surface). Adding a material is one entry.
 const WATER = { density: 1000, specificHeat: 4186, boils: { at: 100, takes: 2_256_000 } };
+const DAY = 86_400;
 const MATERIALS: Record<string, Material> = {
   water: {
     name: 'water',
@@ -282,6 +306,30 @@ const MATERIALS: Record<string, Material> = {
     metalness: 0.0,
     subsurface: 0.2,
   },
+  apple: {
+    name: 'apple',
+    density: 850,
+    restitution: 0.2,
+    friction: 0.4,
+    youngsModulus: 3.0e6,
+    conductivity: 0.42,
+    specificHeat: 3810,
+    // Where each is from, and which are guesses, stands in docs/proposals/decay.md.
+    rots: {
+      waits: [143 * DAY, 2.86],
+      spreads: [0.0036 / DAY, 1.3],
+      between: [2, 25, 35],
+      freezes: -1.7,
+      skin: [2.6e-10, 1.5],
+      water: 0.84,
+      wrinkles: [0.09, 1.2],
+    },
+    hardness: 0.1,
+    albedo: [0.45, 0.03, 0.03],
+    roughness: 0.35,
+    metalness: 0.0,
+    subsurface: 0.3,
+  },
   // Toward "limbs and body" (D.125) — soft, subsurface-heavy matter for later deformation.
   flesh: {
     name: 'flesh',
@@ -353,6 +401,7 @@ const ALIAS: Record<string, string> = {
   rock: 'stone',
   concrete: 'stone',
   granite: 'stone',
+  apple: 'apple',
   flesh: 'flesh',
   skin: 'flesh',
   meat: 'flesh',

@@ -83,13 +83,13 @@ In three parts, each of use alone. The guess was 200 lines for all three; part 1
 | | Melting | Drying | Rotting | Rusting |
 | --- | --- | --- | --- | --- |
 | Warmth | drives it, at one temperature | faster | faster, then stops when too hot or frozen | faster |
-| Humidity of the air | dew on cold ice adds heat | slower | needs damp | needs damp |
-| Wind | faster | faster | dries it, so slower | little |
+| Humidity of the air | dew on cold ice adds heat | slower | nothing for fruit, as far as was found (not confirmed); wood has to be wet itself | needs damp |
+| Wind | faster | faster | nothing for fruit | little |
 | Oxygen | none | none | decides which kind of rot | needs it |
 | Salt | melts ice below 0 °C | little | slower | faster |
 | Time alone | nothing | nothing | nothing | nothing |
 
-That table says which way each goes, from general knowledge; no rate in it is measured yet. Each cause is to be a number of its own, and a test for each has to change that one alone. [`humidity`](./humidity.md) is built, on `environment`, beside `temperature`; the others are not. Decay also needs real rates for each stuff, and what rots (fruit, leaves) is not in the table. It gets a proposal of its own before anything is built.
+That table says which way each goes, from general knowledge; no rate in it is measured yet. Each cause is to be a number of its own, and a test for each has to change that one alone. [`humidity`](./humidity.md) is built, on `environment`, beside `temperature`; the others are not. Decay also needs real rates for each stuff, and what rots (fruit, leaves) is not in the table. It has [a plan of its own](./decay.md), with rates for an apple, which is the only part of it that is built.
 
 Tests take what is expected from the physics: heat is neither made nor lost between two things, ice needs 334 kJ a kilo to melt, and copper is ahead of wood. A build with any of these broken has to fail.
 
