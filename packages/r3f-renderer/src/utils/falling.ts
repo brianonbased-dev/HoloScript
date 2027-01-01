@@ -412,10 +412,14 @@ export class Falling {
       if (speed > GENTLE) this.hits.push({ mesh: thing.body.mesh, way: way.normalize(), joules: (thing.body.mass * speed * speed) / 2 });
     });
     const touching = new Map<string, number>();
+    const leans = new Map<string, Vector3>();
+    const moving = new Set(falling.map(({ ids }) => ids[0]));
     for (const { bodyA, bodyB, contacts } of this.world.getContacts())
       for (const { normal } of contacts) {
         // From A to B: it holds B up when it points up, and A up when it points down.
         const up = (normal as unknown as Three)[1];
+        // What lies on more than one thing, or on one that can fall too, has no slope to roll along.
+        for (const [id, other] of [[bodyA, bodyB], [bodyB, bodyA]]) leans.set(id, leans.has(id) || moving.has(other) ? UP : new Vector3(...(normal as unknown as Three)));
         if (up > 0.5) touching.set(bodyB, this.grip(bodyA));
         if (up < -0.5) touching.set(bodyA, this.grip(bodyB));
         if (Math.abs(up) > 0.5) continue;
@@ -451,11 +455,12 @@ export class Falling {
       if (thing.spin) thing.turn.premultiply(new Quaternion().setFromAxisAngle(UP, thing.spin * STEP)).normalize();
       const speed = Math.hypot(x, z);
       if (thing.ball && held !== undefined) {
-        const goes = Math.max(speed, whirl.length() * thing.ball);
+        // Along what it is on. How it bounces off that is not rolling.
+        const along = new Vector3(x, y, z).projectOnPlane(leans.get(id)!);
+        const goes = Math.max(speed, along.length(), whirl.length() * thing.ball);
         const left = goes && Math.max(0, goes - (ROLLING + goes * 0.4) * STEP) / goes;
         whirl.multiplyScalar(left);
-        x *= left;
-        z *= left;
+        [x, y, z] = [x * left, y + along.y * (left - 1), z * left];
       }
       const whirls = whirl.length();
       if (whirls) thing.turn.premultiply(new Quaternion().setFromAxisAngle(whirl.clone().divideScalar(whirls), whirls * STEP)).normalize();

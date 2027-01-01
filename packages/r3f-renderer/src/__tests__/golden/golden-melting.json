@@ -1,0 +1,155 @@
+{
+ "type": "group",
+ "props": {},
+ "id": "One cube of ice",
+ "children": [
+  {
+   "type": "Environment",
+   "props": {
+    "background": true,
+    "preset": "studio",
+    "temperature": 20,
+    "humidity": 50,
+    "clock": 1000
+   },
+   "children": [],
+   "traits": {},
+   "directives": []
+  },
+  {
+   "type": "ambientLight",
+   "props": {
+    "color": "#ffffff",
+    "intensity": 0.4
+   },
+   "children": [],
+   "traits": {},
+   "directives": []
+  },
+  {
+   "type": "directionalLight",
+   "props": {
+    "color": "#ffffff",
+    "intensity": 1,
+    "position": [
+     5,
+     10,
+     5
+    ],
+    "castShadow": true,
+    "shadow-mapSize": [
+     2048,
+     2048
+    ]
+   },
+   "children": [],
+   "traits": {},
+   "directives": []
+  },
+  {
+   "type": "mesh",
+   "props": {
+    "hsType": "plane",
+    "rotation": [
+     -1.5707963267948966,
+     0,
+     0
+    ],
+    "position": [
+     0,
+     -0.01,
+     0
+    ],
+    "receiveShadow": true,
+    "args": [
+     200,
+     200
+    ],
+    "color": "#cccccc",
+    "materialProps": {
+     "roughness": 0.8,
+     "metalness": 0
+    }
+   },
+   "id": "__ground",
+   "children": [],
+   "traits": {},
+   "directives": []
+  },
+  {
+   "type": "mesh",
+   "props": {
+    "scale": [
+     0.04,
+     0.04,
+     0.04
+    ],
+    "position": [
+     0,
+     1,
+     0
+    ],
+    "madeOf": {
+     "name": "ice",
+     "density": 917,
+     "restitution": 0.12,
+     "friction": 0.05,
+     "youngsModulus": 9000000000,
+     "conductivity": 2.2,
+     "specificHeat": 2050,
+     "melts": {
+      "at": 0,
+      "takes": 334000,
+      "density": 1000,
+      "specificHeat": 4186,
+      "boils": {
+       "at": 100,
+       "takes": 2256000
+      }
+     }
+    },
+    "materialProps": {
+     "roughness": 0.1,
+     "metalness": 0,
+     "color": "#d6eaf8",
+     "transmission": 0.8,
+     "ior": 1.31,
+     "transparent": true
+    },
+    "temperature": 0,
+    "hsType": "cube",
+    "args": [
+     1,
+     1,
+     1
+    ]
+   },
+   "id": "Ice",
+   "children": [],
+   "traits": {},
+   "directives": []
+  },
+  {
+   "type": "Camera",
+   "props": {
+    "position": [
+     0,
+     1.05,
+     0.25
+    ],
+    "lookAt": [
+     0,
+     1,
+     0
+    ],
+    "cameraType": "perspective"
+   },
+   "id": "__camera",
+   "children": [],
+   "traits": {},
+   "directives": []
+  }
+ ],
+ "traits": {},
+ "directives": []
+}
