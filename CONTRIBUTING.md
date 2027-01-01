@@ -9,13 +9,15 @@ Please read our [Code of Conduct](./CODE_OF_CONDUCT.md) before participating.
 ```bash
 git clone https://github.com/brianonbased-dev/HoloScript.git
 cd HoloScript
+npm install -g corepack # Only if `corepack --version` fails (Node.js 25+ no longer ships it)
+corepack enable         # Gives you the exact pnpm version this repo pins
 cp .env.example .env    # Fill in your API keys
 pnpm install
 pnpm build
 pnpm test
 ```
 
-**Requirements:** Node.js >= 18, pnpm 9+
+**Requirements:** Node.js >= 18, and pnpm through Corepack (the install refuses any other pnpm version)
 
 ## Environment Setup
 

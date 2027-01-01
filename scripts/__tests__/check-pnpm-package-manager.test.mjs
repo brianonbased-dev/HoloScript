@@ -116,6 +116,34 @@ console.log('check-pnpm-package-manager.test.mjs');
 }
 
 {
+  // A machine with Node.js but no Corepack: the refusal must carry its own remedy.
+  const root = setup('pnpm@9.15.9');
+  const emptyBin = mkdtempSync(join(tmpdir(), 'pnpm-package-manager-empty-'));
+  try {
+    const result = run(root, { npm_config_user_agent: '' }, { skipProbes: false, path: emptyBin });
+    assertEq(result.code, 1, 'missing Corepack fails');
+    assertMatch(result.out, /npm install -g corepack/u, 'says how to get Corepack');
+    assertMatch(result.out, /corepack enable/u, 'says how to turn pnpm on');
+  } finally {
+    cleanup(root);
+    cleanup(emptyBin);
+  }
+}
+
+{
+  const guide = readFileSync(resolve(REPO_ROOT, 'CONTRIBUTING.md'), 'utf8');
+  const lines = guide.split(/\r?\n/u);
+  const steps = ['npm install -g corepack', 'corepack enable', 'pnpm install'].map((command) =>
+    lines.findIndex((line) => line.startsWith(command))
+  );
+  assertEq(
+    steps.every((at, i) => at >= 0 && (i === 0 || at > steps[i - 1])),
+    true,
+    'CONTRIBUTING gets Corepack, then enables it, before the first pnpm install'
+  );
+}
+
+{
   const script = readFileSync(HARDWARE_PATH_SCRIPT, 'utf8');
   assertMatch(
     script,
@@ -167,7 +195,9 @@ function run(root, env, options = {}) {
   } else {
     delete childEnv.HOLOSCRIPT_PNPM_GUARD_SKIP_PROBES;
   }
-  if (options.pathPrepend) {
+  if (options.path) {
+    childEnv[pathKey] = options.path;
+  } else if (options.pathPrepend) {
     childEnv[pathKey] = `${options.pathPrepend}${delimiter}${childEnv[pathKey] || ''}`;
   }
 
