@@ -40,8 +40,10 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const here = path.dirname(new URL(import.meta.url).pathname);
+// fileURLToPath, not .pathname: on Windows .pathname is "/C:/...", which resolves to "C:\C:\...".
+const here = path.dirname(fileURLToPath(import.meta.url));
 const coreRoot = path.resolve(here, '../..');
 const pkg = JSON.parse(readFileSync(path.join(coreRoot, 'package.json'), 'utf8')) as {
   exports: Record<string, { import?: string }>;
