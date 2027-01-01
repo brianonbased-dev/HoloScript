@@ -3221,7 +3221,19 @@ fn aggregate_contract_rejects_ambiguous_layout_and_escape() {
         ),
         (
             "struct Pair { value: i32 } function main(): i32 { slot pair: Pair = Pair(5) return load(pair[\"value\"]) }",
-            "does not support computed aggregate field access",
+            "`load` does not support computed aggregate field access; write `pair.value`",
+        ),
+        (
+            "struct Pair { value: i32 } function main(): i32 { slot pair: Pair = Pair(5) store(pair[\"value\"], 7) return 5 }",
+            "`store` does not support computed aggregate field access; write `pair.value`",
+        ),
+        (
+            "struct Pair { left: i32, right: i64 } function main(): i32 { slot pair: Pair = Pair(5, 6) return load(pair[\"left\"]) }",
+            "`load` does not support computed aggregate field access; write `pair.left`",
+        ),
+        (
+            "struct Pair { left: i32, right: i64 } function main(): i32 { slot pair: Pair = Pair(5, 6) return load(pair[0]) }",
+            "runtime aggregate indexing requires a flat, contiguous, homogeneous scalar layout",
         ),
         (
             "struct Pair { value: i32 } function main(): i32 { scope { slot pair: Pair = Pair(5) } return load(pair.value) }",
