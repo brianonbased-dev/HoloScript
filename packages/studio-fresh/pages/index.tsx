@@ -6,7 +6,7 @@ import { useBuild } from '../lib/useBuild';
 import { useSharing } from '../lib/useShare';
 
 export function BuildScreenComponent() {
-  const { status, message, code, scene, view, signin, home, build, change, offers, pick, tapped, openScene, openStarter, openBeach, visit, walk, standing, startWalking, stopWalking, controls, setControl, back, saved, keptMessage, askingStartOver, openSaved, askStartOver, dontStartOver, startOver, single, canStartOver, helpers, addHelper, removeHelper, showCard, copyCard, startIdea, dropIdea, leaveIdea, lookAt, stopLooking, sayYes, sayNo, goBack } = useBuild();
+  const { status, message, code, scene, view, signin, home, build, change, offers, pick, asksMe, askNext, setAskMe, tapped, openScene, openStarter, openBeach, visit, walk, standing, startWalking, stopWalking, controls, setControl, back, saved, keptMessage, askingStartOver, openSaved, askStartOver, dontStartOver, startOver, single, canStartOver, helpers, addHelper, removeHelper, showCard, copyCard, startIdea, dropIdea, leaveIdea, lookAt, stopLooking, sayYes, sayNo, goBack } = useBuild();
   const { driveOn, driveReady, driveAsking, driveListed, driveLinks, driveMessage, askDrive, dontDrive, showDrive, shareToDrive, copyDrive, deleteFromDrive, sharing, keeps, shareReady, asking, made, newLink, listed, links, shareMessage, askToShare, dontShare, shareScene, deleteLink, copyLink } = useSharing();
   const [prompt, setPrompt] = useState("");
   const [changeText, setChangeText] = useState("");
@@ -210,6 +210,23 @@ export function BuildScreenComponent() {
       ))}
       </div>
     )}
+{(askNext) === "yes" && (
+      <div className="fresh-ask" role="group" aria-labelledby="ask-next" data-ask-next="">
+        
+        <p id="ask-next" className="fresh-ask-text">
+        {`That brought back something a change had taken away. Ask you first next time?`}
+        
+      </p>
+  <button className="px-4 py-2 rounded-lg font-medium transition-all fresh-small" onClick={() => setAskMe('no')} type="button">
+        {`No`}
+        
+      </button>
+  <button className="px-4 py-2 rounded-lg font-medium transition-all fresh-button" onClick={() => setAskMe('yes')} type="button">
+        {`Yes, ask me first`}
+        
+      </button>
+      </div>
+    )}
 {(signin) === "yes" && (
       <a className="fresh-link" href="/signin">
         {`Sign in`}
@@ -284,6 +301,29 @@ export function BuildScreenComponent() {
         {`Change`}
         
       </button>
+    )}
+{(view) === "scene" && (
+      <div className="fresh-share">
+        
+        {(asksMe) === "off" && (
+        <button className="px-4 py-2 rounded-lg font-medium transition-all fresh-small" onClick={() => setAskMe('yes')} type="button">
+          {`Ask me before anything is taken away`}
+          
+        </button>
+      )}
+  {(asksMe) === "on" && (
+        <p className="fresh-note">
+          {`Studio asks you before a change takes anything away. Kept in this browser only.`}
+          
+        </p>
+      )}
+  {(asksMe) === "on" && (
+        <button className="px-4 py-2 rounded-lg font-medium transition-all fresh-small" onClick={() => setAskMe('no')} type="button">
+          {`Stop asking me`}
+          
+        </button>
+      )}
+      </div>
     )}
 {(view) === "scene" && (
       <div className="fresh-share">
@@ -456,7 +496,7 @@ export function BuildScreenComponent() {
       
     </p>
 <p className="fresh-note">
-      {`Only you can: say yes to an idea, go back, start over, share, delete, sign in, and add or remove a helper. This is a house rule for helpers, not a lock: a helper using your own browser could still press these buttons, and the list below would say it was you.`}
+      {`Only you can: say yes to an idea, go back, start over, share, delete, sign in, add or remove a helper, and answer when Studio asks first or switch that on or off. This is a house rule for helpers, not a lock: a helper using your own browser could still press these buttons, and the list below would say it was you.`}
       
     </p>
 {(helpers?.rows ?? []).map((item, i) => (

@@ -15,12 +15,12 @@ import { COLOUR, one as single, saidBy, thingsIn, whichOne, type Just, type Thin
 type Made = { code: string; scene: unknown };
 /** The last change or tap. It counts only while `scene` is the one on screen. */
 export type Last = Just & { scene: unknown; words: string; had: Made };
-/** Things to change, or null to leave it to the AI. */
-export type Offer = { id: number; label: string; words: string; had: Made; paths: string[] | null; after: string; kinds?: string[] };
+/** Things to change, or null to leave it to the AI. `takes` is what a yes lets it take away (askMe.ts). */
+export type Offer = { id: number; label: string; words: string; had: Made; paths: string[] | null; after: string; kinds?: string[]; takes?: string[] };
 export type Plan = { words: string; had: Made; paths: string[]; all?: string[]; after: string; say: string; offers: Offer[]; stop: boolean; kinds: string[] };
 
 const MOST = 5;
-const list = (names: string[]) => (names.length > 3 ? `${names.slice(0, 3).join(', ')} and ${names.length - 3} more` : names.join(', ').replace(/, ([^,]*)$/, ' and $1'));
+export const list = (names: string[]) => (names.length > 3 ? `${names.slice(0, 3).join(', ')} and ${names.length - 3} more` : names.join(', ').replace(/, ([^,]*)$/, ' and $1'));
 
 /** What each is called on a button: "Lamp 2" for its flame when all are flames, "Cup 3 (white)" among coloured cups. */
 export function labels(things: Thing[]): string[] {
