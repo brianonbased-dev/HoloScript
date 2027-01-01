@@ -1,6 +1,6 @@
 # Wet: a thing that has water in it or on it
 
-Status: **steps 1 and 2 are built, and of step 5 the threads**, the rest is a plan. 2027-01-01. It has one new word, `wet`. Joseph said yes to it the same day: "add the word wet and build step 1". It waits for a clear from another AI family before it reaches main.
+Status: **steps 1 and 2 are built, and step 5: the threads and the beetle**, the rest is a plan. 2027-01-01. It has one new word, `wet`. Joseph said yes to it the same day: "add the word wet and build step 1". It waits for a clear from another AI family before it reaches main.
 
 A scene could say how damp the **air** is (`humidity`). It could not say that a **thing** is wet. Three things wait for that: wood that rots through, paper that moulds in a day, and rust.
 
@@ -114,6 +114,26 @@ All was read through search summaries.
 
 **Not in it:** threads do not cross air, go through a wall or come back where they met a second fungus. They do not grow mushrooms. On a thing with more than one side they take the straight way through it, and not round the corner.
 
+## The beetle, as built
+
+`examples/damp/deathwatch.holo` shows it. No new word. **`clock` can go to 1,000,000 now**, ten times more than before, or nobody would see it: a year takes half a minute.
+
+Grubs of the deathwatch beetle live in wood that a fungus has softened, as they do in real beams. They come to any such wood by themselves, as the rot does. They are in the wood for years and are not seen. What is seen is where the beetles come out: a round hole, a heap of dust, and for some weeks the beetle.
+
+| What | Number | Where it is from |
+|---|---|---|
+| How long a grub eats | 3 years at 20 °C, and two in three between 1.9 and 4.8 | [3 years on average, 2 at the least](http://insectes-nuisibles.cicrp.fr/en/les-insectes-de-a-a-z/xestobium-rufovillosum), and [1 to 13 in a laboratory](https://www.researchgate.net/profile/Steven-Belmain/publication/232557254_The_Biology_of_the_Deathwatch_Beetle/links/0fcfd50865cd5191ff000000/The-Biology-of-the-Deathwatch-Beetle.pdf). Twice as fast for ten degrees more is a guess |
+| Wood they live in | over 14 % water | [a surveyor](https://www.marshallsgroup.com/deathwatch%20beetle.aspx), who says that they die under 12 |
+| Hole | 3 mm | [museums](https://museumpests.net/wp-content/uploads/2014/03/Deathwatch-Beetle.pdf) |
+| Beetle | 7 mm, and lives 45 days | [7 mm, one to two months](https://en.wikipedia.org/wiki/Deathwatch_beetle) |
+| They die | at 55 °C inside | [a pest site's figure](https://pestinsight.org/deathwatch-beetle/), near the 56 °C of the rule for wood that is shipped |
+| How soft the wood has to be | a tenth eaten by the fungus | a guess |
+| How many | 500 holes on a square metre by the end, and 60 on one thing at most | a guess: no count was found |
+
+All was read through search summaries.
+
+**Not in it:** grubs and their tunnels inside, which a cut through the wood would show; what they eat makes the wood no lighter and no weaker; beetles that lay eggs for the next ones, tap, fly or go to other wood; seasons, for they come out in spring. Other beetles, ants and termites eat sound wood too, and are not here.
+
 ## What real life says so far
 
 | What | Number | Where it is from |
@@ -150,7 +170,7 @@ Each is a change of its own, with faults planted in it, and a picture for Joseph
 3. **What touches water drinks.** About 50.
 4. **Rust.** About 100. First `iron`, `steel` and `chrome` have to part: today they are one material, and chrome does not rust.
 
-5. **The threads of the fungus**: built. **Grubs** come next, asked for by Joseph: the deathwatch beetle lives only in wood that a fungus has softened.
+5. **The threads of the fungus, and the deathwatch beetle**, both asked for by Joseph. Built.
 
 ## What Remains After This Plan
 

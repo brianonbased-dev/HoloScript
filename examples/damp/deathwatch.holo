@@ -1,0 +1,11 @@
+// A wet beam that a fungus has softened, to take and change. Grubs of the deathwatch beetle live in it, out of sight.
+// From the second year on the beetles come out: a round hole, a little heap of dust, and for some weeks the beetle.
+// The dry block has none. A year goes by in half a minute.
+composition "Deathwatch" {
+  environment { skybox: "studio" temperature: 22 humidity: 90 clock: 1000000 }
+  camera "perspective" { position: [0.01, 0.22, 0.24] look_at: [-0.01, 0.045, 0.01] }
+
+  object "Floor" { geometry: "box" scale: [0.8, 0.04, 0.6] position: [0, -0.02, 0] material: "stone" color: "#8f8b83" }
+  object "Beam" { geometry: "box" scale: [0.12, 0.08, 0.16] position: [-0.05, 0.04, 0] rotation: [0, 12, 0] material: "wood" color: "#b58a57" wet: true }
+  object "Dry block" { geometry: "box" scale: [0.06, 0.06, 0.12] position: [0.08, 0.03, -0.03] rotation: [0, -8, 0] material: "wood" color: "#b58a57" }
+}
