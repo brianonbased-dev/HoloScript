@@ -1,0 +1,7 @@
+// A soaked board, and a wet steel ball of 1 cm. Nothing touches them. A day goes by in a second.
+composition "What is wet dries" {
+  environment { skybox: "studio" temperature: 20 humidity: 50 clock: 86400 }
+  camera "perspective" { position: [0, 1.2, 0.6] look_at: [0, 1, 0] }
+  object "Board" { geometry: "cube" scale: [0.4, 0.02, 0.2] position: [0, 1, 0] material: "wood" color: "#b58a57" wet: true }
+  object "Ball" { geometry: "sphere" radius: 0.005 position: [0, 1.15, 0] material: "steel" wet: true }
+}

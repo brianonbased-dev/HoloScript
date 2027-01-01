@@ -1,0 +1,6 @@
+// One cube of ice, 4 cm wide, that nothing holds and nothing touches, in a room. An hour goes by in 3.6 seconds.
+composition "One cube of ice" {
+  environment { skybox: "studio" temperature: 20 humidity: 50 clock: 1000 }
+  camera "perspective" { position: [0, 1.05, 0.25] look_at: [0, 1, 0] }
+  object "Ice" { geometry: "cube" scale: [0.04, 0.04, 0.04] position: [0, 1, 0] material: "ice" temperature: 0 }
+}

@@ -1,0 +1,6 @@
+// One dry beam in damp air. A day goes by in a second.
+composition "One beam in damp air" {
+  environment { skybox: "studio" temperature: 20 humidity: 95 clock: 86400 }
+  camera "perspective" { position: [0, 1.2, 0.8] look_at: [0, 1, 0] }
+  object "Beam" { geometry: "cube" scale: [0.4, 0.1, 0.1] position: [0, 1, 0] material: "wood" color: "#b58a57" }
+}
