@@ -35,5 +35,7 @@ export default defineConfig({
     include: ['src/**/*.test.ts'],
     globals: true,
     testTimeout: 30000,
+    // `holoscript ask` is tested as built, with the built core it will run on.
+    server: { deps: { external: [/dist[\\/]ask\.mjs$/] } },
   },
 });

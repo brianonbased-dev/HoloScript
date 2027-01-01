@@ -54,6 +54,7 @@ holoscript run policy.hs           # Run main() of a typed .hs file
 holoscript repl                    # Interactive shell
 holoscript watch src/              # Watch for changes
 holoscript headless scene.holo     # Headless runtime
+holoscript ask scene.holo Ball --at 0.5   # Where the ball is after half a second, and what it stands on
 ```
 
 ### Test typed `.hs`

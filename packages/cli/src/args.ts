@@ -55,6 +55,7 @@ export interface CLIOptions {
     | 'diff'
     | 'wot-export'
     | 'headless'
+    | 'ask'
     | 'package'
     | 'deploy'
     | 'monitor'
@@ -167,6 +168,8 @@ export interface CLIOptions {
   tickRate?: number;
   /** Duration to run headless runtime (ms), 0 = indefinite */
   duration?: number;
+  /** For `ask`: how many seconds in */
+  at?: number;
   /** Deterministic `.hs` schedule plan for a headless experiment */
   planPath?: string;
   /** Stateful `.hsplus` action/observation behavior for a headless experiment */
@@ -362,6 +365,7 @@ export function parseArgs(args: string[]): CLIOptions {
           'diff',
           'wot-export',
           'headless',
+          'ask',
           'package',
           'deploy',
           'monitor',
@@ -427,6 +431,9 @@ export function parseArgs(args: string[]): CLIOptions {
         options.input = arg;
       } else if (!options.input) {
         options.input = arg;
+      } else if (options.command === 'ask') {
+        // Which thing is asked about, after the file. A name can be more than one word.
+        options.name = options.name ? `${options.name} ${arg}` : arg;
       }
       i++;
       continue;
@@ -533,6 +540,9 @@ export function parseArgs(args: string[]): CLIOptions {
         break;
       case '--tick-rate':
         options.tickRate = parseInt(args[++i], 10) || 10;
+        break;
+      case '--at':
+        options.at = Number(args[++i] || NaN);
         break;
       case '--duration':
         options.duration = parseInt(args[++i], 10) || 0;
@@ -803,6 +813,10 @@ Usage: holoscript <command> [options] [input]
 
 \x1b[1mCommands:\x1b[0m
   parse <file>      Parse a HoloScript file and validate syntax
+  ask <file> [name] Say where things are, and what each stands on, after
+                    some seconds: holoscript ask room.holo Ball --at 0.5
+                    Runs the same physics Studio shows. Without a name it
+                    lists everything. Use --json for machine-readable output
   run <file>        Execute a HoloScript file. A typed .hs file runs its main()
                     Use --max-steps to allow a longer run
   test [path]       Run the checks in .test.hs files and name each result:

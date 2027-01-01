@@ -22,14 +22,14 @@ import { OBB } from 'three/examples/jsm/math/OBB.js';
 import { blownOn, windsIn, type Gust, type Solid } from './wind';
 import { cornersOf, drawnBodies, placed, unseenGround, volumeOf, type DrawnBody, type SceneBody } from './sceneBodies';
 
-const STEP = 1 / 180;
+export const STEP = 1 / 180;
 /** A tab that slept, or a slow frame, moves on by at most this much. */
 const LONGEST = 0.1;
 const GRAVITY = 9.81;
 /** How far things may rest in each other: less than can be seen, or a lid sinks into its jar. */
 const SLOP = 0.0005;
 /** Faster than this, a small thing could pass through a thin floor between two steps. */
-const FASTEST = 12;
+export const FASTEST = 12;
 /** A flat shape has no thickness to land on, so it is given some, behind it. */
 const BEHIND = 0.2;
 /** The unseen ground goes this far past everything in the scene. */

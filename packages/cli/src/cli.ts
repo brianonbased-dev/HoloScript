@@ -1562,6 +1562,23 @@ async function main(): Promise<void> {
       }
     }
 
+    case 'ask': {
+      const { readFileSync } = await import('node:fs');
+      const { askScene, sayAnswer } = await import('./ask-scene');
+      const usage = 'holoscript ask room.holo [Thing] --at 0.5';
+      let asked: Awaited<ReturnType<typeof askScene>>;
+      try {
+        asked = await askScene(readFileSync(options.input ?? '', 'utf8'), options.input!, options.name, options.at ?? 0);
+      } catch (error) {
+        asked = { ok: false, code: 'E001', message: options.input ? (error as Error).message : 'No scene given.' };
+      }
+      if (options.json) printJson(asked);
+      else if ('ok' in asked) cliError(asked.code, asked.message, { usage, hint: asked.hint });
+      else console.log(sayAnswer(asked));
+      process.exit('ok' in asked ? 1 : 0);
+      break;
+    }
+
     case 'headless': {
       if (!options.input) {
         console.error('\x1b[31mError: No input file specified.\x1b[0m');
