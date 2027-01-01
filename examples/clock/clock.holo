@@ -1,0 +1,109 @@
+// A clock for the wall of Joe's Bread. Teeth: Joseph Knibb, about 1675, British Museum 1958,1006.2100.
+import { push, wind, look, hold, strike, rewind, hush } from "./clock.hsplus"
+composition "Clock" {
+  environment { skybox: "studio" render_mode: "world" }
+  material "wood" { color: "#4a2c1c" roughness: 0.55 }
+  material "blue" { color: "#1d2f55" roughness: 0.3 metalness: 0.8 }
+  material "brass" { color: "#c9a24a" roughness: 0.3 metalness: 0.92 }
+  material "steel" { color: "#b9bec4" roughness: 0.3 metalness: 0.92 }
+
+  object "Foot" { geometry: "cube" scale: [0.365, 0.209, 0.21] position: [0, 0.1045, -0.03] material: "wood" }
+  object "Case" {
+    geometry: "cube" scale: [0.3, 1.33, 0.19] position: [0, 0.872, -0.03] material: "wood"
+    cut { geometry: "cube" scale: [0.26, 1.33, 0.19] position: [0, 0, 0.02] }
+  }
+  object "Hood" {
+    geometry: "cube" scale: [0.365, 0.413, 0.21] position: [0, 1.7435, -0.03] material: "wood"
+    cut { geometry: "cube" scale: [0.325, 0.393, 0.21] position: [0, -0.01, 0.02] }
+  }
+
+  template "Wheel" { geometry: "gear" height: 0.002 material: "brass" }
+  template "Pinion" { geometry: "gear" height: 0.008 position: [0, 0, 0.008] material: "steel" }
+  template "Drum" { geometry: "cylinder" radius: 0.0125 height: 0.03 rotation: [90, 0, 0] position: [0, 0, 0.018] material: "brass" }
+  template "Line" { geometry: "cylinder" radius: 0.0008 height: 0.05 position: [0, 0.124, 0] material: "steel" }
+  template "Weight" { @physics { type: "kinematic" mass: 6.35 } geometry: "cylinder" radius: 0.03 height: 0.198 material: "brass" }
+  template "Key" { geometry: "ring" size: 0.022 material: "steel" }
+  object "Great wheel" using "Wheel" {
+    teeth: 96 size: 0.0686 height: 0.003 position: [0, 1.7136, -0.02] rotation: [0, 0, 0.94] drives: "Centre pinion"
+    object "Drum" using "Drum" {}
+  }
+  object "Weight" using "Weight" {
+    position: [-0.0125, 1.5646, -0.002]
+    object "Line" using "Line" { drives: "Drum" }
+  }
+  object "Centre wheel" using "Wheel" {
+    teeth: 70 size: 0.0468 position: [0, 1.75, -0.03]
+    drives: "Third pinion"
+    object "Centre pinion" using "Pinion" { teeth: 8 size: 0.007 }
+    object "Cannon" using "Wheel" { teeth: 36 size: 0.0266 position: [0, 0, 0.052] drives: "Minute wheel" }
+    object "Pin" { geometry: "cylinder" radius: 0.001 height: 0.006 rotation: [90, 0, 0] position: [0.012, 0, 0.055] material: "steel" drives: "Lever" }
+    object "Rod" { geometry: "cylinder" radius: 0.0015 height: 0.1 rotation: [90, 0, 0] position: [0, 0, 0.04] material: "steel" }
+    object "Minute hand" { geometry: "cube" scale: [0.004, 0.1, 0.001] position: [0, 0.045, 0.09] material: "blue" }
+  }
+  object "Third wheel" using "Wheel" {
+    teeth: 48 size: 0.03 position: [-0.0125, 1.7717, -0.038] rotation: [0, 0, 8.58]
+    drives: "Escape pinion"
+    object "Third pinion" using "Pinion" { teeth: 7 size: 0.0059 position: [0, 0, 0.006] }
+  }
+  object "Escape wheel" using "Wheel" {
+    teeth: 30 size: 0.038 height: 0.0015 position: [0, 1.7829, -0.048] rotation: [0, 0, 28.15]
+    drives: "Pendulum"
+    object "Escape pinion" using "Pinion" { teeth: 8 size: 0.006 height: 0.01 }
+  }
+  object "Minute wheel" using "Wheel" {
+    teeth: 36 size: 0.0266 position: [0.01782, 1.73218, 0.022] rotation: [0, 0, 2.5]
+    object "Minute pinion" using "Pinion" { teeth: 6 size: 0.0052 position: [0, 0, 0.006] rotation: [0, 0, 57.5] drives: "Hour wheel" }
+  }
+  object "Hour wheel" using "Wheel" {
+    teeth: 72 size: 0.0478 position: [0, 1.75, 0.029]
+    object "Hour hand" { geometry: "cube" scale: [0.007, 0.055, 0.001] position: [0, 0.024, 0.028] material: "blue" }
+  }
+  object "Pendulum" {
+    @pendulum { length: 0.9933 oscillating: bind(state.going) }
+    catches: "Escape wheel" beats_done: bind(state.beats) beats_remaining: bind(state.left)
+    on_beat() { look() }
+    on_click() { push() }
+    geometry: "cylinder" radius: 0.0015 position: [0, 1.313, -0.07] material: "steel"
+    object "Bob" { @physics { type: "kinematic" mass: 1.8 } geometry: "cylinder" radius: 0.05 height: 0.02 rotation: [90, 0, 0] position: [0, -0.497, 0] material: "brass" }
+  }
+
+  object "Strike wheel" using "Wheel" {
+    teeth: 78 size: 0.056 position: [0.066, 1.7136, -0.02] drives: "Pin pinion"
+    object "Reel" using "Drum" {}
+    object "Count wheel" using "Wheel" { teeth: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] size: 0.076 position: [0, 0, 0.036] }
+  }
+  object "Weight 2" using "Weight" {
+    position: [0.0785, 1.5646, -0.002]
+    object "Line 2" using "Line" { drives: "Reel" }
+  }
+  object "Pin wheel" using "Wheel" {
+    teeth: 48 size: 0.0325 position: [0.066, 1.7437, -0.03] rotation: [0, 0, 11.25] drives: "Hoop pinion"
+    object "Pin pinion" using "Pinion" { teeth: 8 size: 0.007 }
+    object "Pins" using "Wheel" { teeth: 8 size: 0.026 position: [0, 0, 0.003] material: "steel" drives: "Hammer" }
+  }
+  object "Hoop wheel" using "Wheel" {
+    teeth: 48 size: 0.03 position: [0.066, 1.76125, -0.038] rotation: [0, 0, 45] drives: "Warning pinion"
+    object "Hoop pinion" using "Pinion" { teeth: 6 size: 0.0052 }
+  }
+  object "Warning wheel" using "Wheel" {
+    teeth: 45 size: 0.02585 position: [0.066, 1.77745, -0.046] rotation: [0, 0, 15] drives: "Fly"
+    object "Warning pinion" using "Pinion" { teeth: 6 size: 0.0048 }
+  }
+  object "Fly" using "Pinion" { teeth: 5 size: 0.00385 position: [0.066, 1.7912, -0.046] rotation: [0, 0, 63] }
+  object "Lever" { geometry: "cube" scale: [0.06, 0.005, 0.014] position: [0.044, 1.75, 0.02] material: "steel" @latch { engaged: bind(state.caught) } catches: "Count wheel" on_click() { strike() } }
+  object "Hammer" {
+    @lockable { locked: bind(state.held) } beats_done: bind(state.blows) beats_remaining: bind(state.pull)
+    on_beat() { look() }
+    on_click() { hold() }
+    geometry: "cylinder" radius: 0.002 height: 0.14 position: [0.067, 1.83, -0.024] material: "steel" strikes: "Bell"
+  }
+  object "Bell" { geometry: "cylinder" radius: 0.03 height: 0.03 position: [0.0995, 1.89, -0.024] material: "brass" muted: bind(state.muted) on_click() { hush() } }
+  object "Key 2" using "Key" { position: [0.066, 1.7136, 0.045] on_click() { rewind() } }
+  object "Key" using "Key" { position: [0, 1.7136, 0.045] on_click() { wind() } }
+  object "Dial" { geometry: "ring" size: 0.24 position: [0, 1.75, 0.05] color: "ivory" }
+  text "XII" { text: "XII" size: 0.02 position: [0, 1.85, 0.052] color: "black" }
+  text "III" { text: "III" size: 0.02 position: [0.1, 1.75, 0.052] color: "black" }
+  text "VI" { text: "VI" size: 0.02 position: [0, 1.65, 0.052] color: "black" }
+  text "IX" { text: "IX" size: 0.02 position: [-0.1, 1.75, 0.052] color: "black" }
+  text "Says" { text: bind(state.says) size: 0.03 position: [0, 2.02, 0] color: "white" }
+}

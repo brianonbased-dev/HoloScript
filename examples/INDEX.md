@@ -36,6 +36,7 @@ Complete catalog of all HoloScript examples organized by category, platform, and
 | 21  | [Smart Building](cross-domain/smart-building.holo)                      | Cross-Domain | Advanced     | `.holo`                     | R3F, Unity, OpenXR          | IoT + Architecture + DataViz           |
 | 22  | [Concert Venue](cross-domain/concert-venue.holo)                        | Cross-Domain | Advanced     | `.holo`                     | R3F, Unity, Godot           | Music + Input + Rendering + Procedural |
 | 23  | [Immersive Classroom](cross-domain/immersive-classroom.holo)            | Cross-Domain | Advanced     | `.holo`                     | R3F, Unity, OpenXR          | Education + DataViz + Nav + Web3       |
+| 24  | [Striking Clock](clock/)                                                | Mechanics    | Intermediate | `.holo` + `.hs` + `.hsplus` | HoloScript Studio           | Wheels turn by teeth, strikes 1 to 12  |
 
 **Note**: Most general examples use `.holo` (composition layer). Robotics examples use `.hsplus` (advanced features). The integration demo and three-format showcase show all three file types working together. Domain starters are minimal templates for specific verticals. Cross-domain examples combine multiple domain handlers.
 
