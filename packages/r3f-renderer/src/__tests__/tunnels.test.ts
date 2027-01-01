@@ -181,6 +181,21 @@ it('heat kills them, and what they had eaten stays as it was', () => {
   expect(many(face())).toBe(after);
   expect(grubs()!.count).toBe(0);
 });
+it('they are only as far in as the fungus has come, and go when the beam does', () => {
+  const { mesh, heat, on, face } = beam();
+  on(900);
+  const all = many(face());
+  // As if it had come over from something else, and had got 9.5 cm in from one end: the cut begins at 9.
+  (heat as any).things.get(mesh).rot.reached = { from: new Vector3(-0.5, 0, 0), far: 0.095 };
+  on(2);
+  expect(many(face())).toBeGreaterThan(0);
+  expect(many(face())).toBeLessThan(all / 2);
+  const group = heat.group.children.length;
+  mesh.removeFromParent();
+  on(2);
+  expect(face()).toBeUndefined();
+  expect(heat.group.children.length).toBeLessThan(group - 1);
+});
 it('what was inside has no mould and no threads on it', () => {
   const told = (look: any) => {
     const shader = { uniforms: {}, vertexShader: '#include <common>\n#include <begin_vertex>', fragmentShader: '#include <common>\n#include <color_fragment>' };
