@@ -1,0 +1,6 @@
+// A cold steel ball in a room. Damp air leaves dew on it while it is colder than the dew point, and that warms it.
+composition "Cold in damp air" {
+  environment { skybox: "studio" temperature: 20 humidity: 90 clock: 10 }
+  camera "perspective" { position: [0, 1.05, 0.3] look_at: [0, 1, 0] }
+  object "Ball" { geometry: "sphere" radius: 0.02 position: [0, 1, 0] material: "steel" temperature: 2 }
+}

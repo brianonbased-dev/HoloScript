@@ -83,9 +83,73 @@ Each beam has a wait of its own: two in three are within 1.5 times of the middle
 
 **What is a guess or the house's own** in these three stands in `docs/proposals/decay.md`, `air.md` and `wet.md`.
 
+## `repeat.holo`: said once and made many times
+
+Copy `n` is turned `(n - 1) x turn` about the middle and then moved `(n - 1) x move`: `x = r cos`, `z = -r sin`, as a
+turn to the left seen from above. In a repeat inside another the inner number comes first.
+
+| | | Paper | Run | May be off by |
+|---|---|---|---|---|
+| R1 | 8 posts, 45° apart, at 1.5 m. Post 2, 4 and 7 | (1.0607, -1.0607), (-1.0607, -1.0607), (0, 1.5) | the same | 0.5 mm |
+| | each leans 20° outwards. The way its top points, post 2 and 7 | (0.2418, 0.9397, -0.2418), (0, 0.9397, 0.3420) | the same | 0.0005 |
+| R2 | 12 treads, 30° and 0.2 m apart. Tread 4, 8 and 12 | (0, 0.7, -0.5), (-0.433, 1.5, 0.25), (0.433, 2.3, 0.25) | the same | 0.5 mm |
+| R3 | a grid of 3 by 2: "Pin 2 3" | (-2, 0.05, -2.5) | the same | 0.5 mm |
+| R4 | how many of each | 1, 8, 12, 6, 3 | the same | none |
+| R5 | balls let go 0.5, 1 and 1.5 m up: the third after half a second | 0.327 m high | 0.327 m | 2% |
+| | and after 3 s all lie on the slab | 0.04 m | the same | 5 mm |
+
+## `cut.holo`: holes
+
+| | | Sum | Paper | Run | May be off by |
+|---|---|---|---|---|---|
+| C1 | a ball of 5 cm over a hole of 6 cm | it goes through and lies on the slab | 0.025 m | 0.0245 m | 1 mm |
+| C2 | a ball of 7 cm over the same hole | `√(3.5² - 3²) = 1.8 cm` over the plate | 0.328 m | 0.328 m | 1 mm |
+| C3 | a marble in a cup with a floor of 1 cm | floor and half the marble | 0.020 m | 0.0196 m | 1 mm |
+| C4 | the plate and the cup, in steel | what is left, times 7850 | 5.836, 1.227 kg | 5.839, 1.219 kg | 1%, 2% |
+| C5 | ice with a hole of 2 cm through its 4 | `(48/120) / (64/96) = 0.6` times as long | 0.897 h | 0.900 h | 2% |
+
+A round thing is drawn with 32 flat sides, which takes 0.6% off it. Things may rest 0.5 mm in each other.
+
+## `temperature.holo`: a hot ball and a cold one in a dry room
+
+Air and light take `5 + 0.9σ(Ta² + Ts²)(Ta + Ts)` from each square metre and degree, added up in steps of 0.05 s.
+Two blocks that touch even out at `2G/C`, with `G = A / (0.1/50 + 1/2000)`, and the air does the rest.
+
+| | | Paper | Run | May be off by |
+|---|---|---|---|---|
+| T1 | a steel ball of 4 cm and 100 °C is at 60 | 24.97 min | 24.87 min | 1% |
+| T2 | and at 30 | 80.14 min | 79.78 min | 1% |
+| T3 | one of 8 cm is at 60 | 49.93 min | 49.72 min | 1% |
+| T4 | in air of 0 °C the small one is at 50 | 26.66 min | 26.55 min | 1% |
+| T5 | one of -60 °C is at 0 | 65.02 min | 64.73 min | 1% |
+| T6 | blocks of 10 cm, 60 and -20 °C: half as far apart | 5.22 min | 4.90 min | 7% |
+| | and they meet at | 20 °C | the same | 0.5 °C |
+| T7 | one that nothing is said of | 20 °C | the same | 0.05 °C |
+
+**T6 is 6% ahead of the paper, and that is a fault of the program and not of the sum.** To see whether things touch it
+takes each side to be 2.5 mm further out, and it reckons the heat with that size too. Two blocks of 10 cm pass 6% too much,
+of 5 cm 13%, of 2 cm 41%. `heat.test.ts` knows it ("each is felt 2.5 mm further out than it is"), and nine older tests
+rest on it. So it is not mended here.
+
+## `humidity.holo`: a cold ball in damp air
+
+While the ball is colder than the dew point the air leaves dew on it, and that warms it: `5/66 W/m²` for each pascal.
+
+| | | Dew point | Paper, from 2 to 15 °C | Run | May be off by |
+|---|---|---|---|---|---|
+| H1 | 90% | 18.3 °C | 33.62 min | 33.48 min | 1% |
+| H2 | 50% | 9.3 °C | 53.09 min | 52.87 min | 1% |
+| H3 | 30% | 1.9 °C, so none | 55.40 min | 55.17 min | 1% |
+| H4 | dry | | 55.40 min | 55.17 min | 1% |
+
+The dew itself is not kept: it does not wet the ball and does not dry from it. What `humidity` does to what is wet stands
+under `drying.holo`, and to mould under `mould.holo`.
+
+**Each of the 56 answers in these four was changed, one at a time, and each turned its own test red.**
+
 ## What the scenes are compiled to
 
-The same test keeps what thirteen scenes are compiled to, in `src/__tests__/golden/`. If one changes,
+The same test keeps what seventeen scenes are compiled to, in `src/__tests__/golden/`. If one changes,
 look at what changed before you take it. `npx vitest run src/__tests__/golden.test.ts -u` takes it.
 
 ## Still without a golden example

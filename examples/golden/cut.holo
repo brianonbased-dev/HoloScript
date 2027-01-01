@@ -1,0 +1,25 @@
+// Holes: a small ball goes through one and a larger ball stays in it, a cup holds a marble, and ice with a hole is gone sooner.
+composition "Holes" {
+  environment { skybox: "studio" temperature: 20 humidity: 50 clock: 1000 }
+  camera "perspective" { position: [0, 0.6, 1.5] look_at: [0, 0.3, 0] }
+  object "Slab" { geometry: "cube" scale: [3, 0.1, 3] position: [0, -0.05, 0] material: "stone" }
+  repeat 2 {
+    move: [0.4, 0, 0]
+    object "Plate" {
+      geometry: "cube" scale: [0.2, 0.02, 0.2] position: [-0.2, 0.3, 0] material: "steel"
+      cut { geometry: "cylinder" radius: 0.03 height: 0.02 }
+    }
+  }
+  object "Small ball" @physics { geometry: "sphere" radius: 0.025 position: [-0.2, 0.4, 0] material: "steel" }
+  object "Large ball" @physics { geometry: "sphere" radius: 0.035 position: [0.2, 0.4, 0] material: "steel" }
+  object "Cup" {
+    geometry: "cylinder" radius: 0.04 height: 0.1 position: [0.6, 0.05, 0] material: "steel"
+    cut { geometry: "cylinder" radius: 0.035 height: 0.09 position: [0, 0.005, 0] }
+  }
+  object "Marble" @physics { geometry: "sphere" radius: 0.01 position: [0.6, 0.2, 0] material: "steel" }
+  object "Ice" { geometry: "cube" scale: [0.04, 0.04, 0.04] position: [-0.6, 1, 0] material: "ice" temperature: 0 }
+  object "Ice with a hole" {
+    geometry: "cube" scale: [0.04, 0.04, 0.04] position: [-0.8, 1, 0] material: "ice" temperature: 0
+    cut { geometry: "cube" scale: [0.02, 0.04, 0.02] }
+  }
+}
