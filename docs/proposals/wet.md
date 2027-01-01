@@ -132,7 +132,23 @@ Grubs of the deathwatch beetle live in wood that a fungus has softened, as they 
 
 All was read through search summaries.
 
-**Not in it:** grubs and their tunnels inside, which a cut through the wood would show; what they eat makes the wood no lighter and no weaker; beetles that lay eggs for the next ones, tap, fly or go to other wood; seasons, for they come out in spring. Other beetles, ants and termites eat sound wood too, and are not here.
+### Inside: a cut shows the grubs
+
+`examples/damp/inside.holo` shows it. No new word: the `cut` that opens an apple opens a beam. Each beetle that comes out was one grub with one tunnel. Where a cut side crosses a tunnel it is seen, and so is a grub that happens to be there. **The cut is taken to be there to look in by.** So no beetle comes out of a cut side, and no mould or thread lies on it. Wood that is carved to a shape with `cut` is treated alike, which is not right for that.
+
+| What | Number | Where it is from |
+|---|---|---|
+| Tunnel | 3 mm wide at its end | [UK beetles](https://www.ukbeetles.co.uk/xestobium-rufovillosum). Half a millimetre at the start is the [youngest grub's length](https://www.english-heritage.org.uk/siteassets/home/learn/conservation/collections-advice--guidance/death_watch_beetle_-_fact_sheet_3.pdf) |
+| Which way | along the grain, wandering | told of them by one source; another says across the rings |
+| Packed with | bun-shaped pellets | [museums](https://museumpests.net/wp-content/uploads/2014/03/Deathwatch-Beetle.pdf). Half a millimetre each is a guess |
+| Grub | 11 mm, cream, hooked | one source says 11, English Heritage 8, Rentokil 25 |
+| How long a tunnel is | 20 cm | **a guess: no figure was found** |
+
+All was read through search summaries. By Delesse's rule of 1847 a cut shows as great a share eaten as the whole block has lost. A test holds the program to that within 8 %.
+
+At most 96 pieces of tunnel show on one thing, the widest. Only wood with straight or outward-round sides gets them all: in a ring or a bell they would not know where the outside is.
+
+**Not in it:** what they eat makes the wood no lighter and no weaker; beetles that lay eggs for the next ones, tap, fly or go to other wood; seasons, for they come out in spring. Other beetles, ants and termites eat sound wood too, and are not here.
 
 ## What real life says so far
 

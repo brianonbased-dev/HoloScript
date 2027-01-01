@@ -206,7 +206,7 @@ A3 is 1.4% under, as a drawn ball is that much smaller than a round one.
 
 ## What the scenes are compiled to
 
-The same test keeps what nineteen scenes are compiled to, in `src/__tests__/golden/`. If one changes,
+The same test keeps what twenty scenes are compiled to, in `src/__tests__/golden/`. If one changes,
 look at what changed before you take it. `npx vitest run src/__tests__/golden.test.ts -u` takes it.
 
 ## Still without a golden example

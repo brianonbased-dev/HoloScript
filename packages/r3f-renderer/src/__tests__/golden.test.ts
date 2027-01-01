@@ -326,7 +326,7 @@ describe('golden: fruit left alone', () => {
 
 /** What the language makes of our fruit and wood. Any change to these is to be looked at before it is taken. */
 describe('golden: what the scenes are compiled to', () => {
-  it.each(['golden/fruit', 'golden/repeat', 'golden/cut', 'golden/temperature', 'golden/humidity', 'golden/round', 'golden/slopes', 'golden/melting', 'golden/drying', 'golden/mould', 'fruit/bowl', 'fruit/together', 'fruit/orange', 'fruit/strawberry', 'damp/after-the-flood', 'damp/cellar', 'damp/creeping', 'damp/deathwatch', 'damp/forgotten'])('%s', async (name) => {
+  it.each(['golden/fruit', 'golden/repeat', 'golden/cut', 'golden/temperature', 'golden/humidity', 'golden/round', 'damp/inside', 'golden/slopes', 'golden/melting', 'golden/drying', 'golden/mould', 'fruit/bowl', 'fruit/together', 'fruit/orange', 'fruit/strawberry', 'damp/after-the-flood', 'damp/cellar', 'damp/creeping', 'damp/deathwatch', 'damp/forgotten'])('%s', async (name) => {
     await expect(JSON.stringify(compiled(file(`${name}.holo`)), null, 1) + '\n').toMatchFileSnapshot(`./golden/${name.replace('/', '-')}.json`);
   });
 });
