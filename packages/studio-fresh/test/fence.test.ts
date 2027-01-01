@@ -411,7 +411,10 @@ export function findOpenings(root: string): string[] {
     problems.push('jsconfig.json: Next can follow its import settings to a file the scan never reads');
   }
   if (files.includes('tsconfig.json')) {
-    const read = ts.readConfigFile(path.join(root, 'tsconfig.json'), (p) => readFileSync(p, 'utf8'));
+    // Forward slashes, as TypeScript writes paths: handed a Windows path and a file that does
+    // not parse, it throws instead of returning the error, and the scan stops there.
+    const tsconfig = path.join(root, 'tsconfig.json').split(path.sep).join('/');
+    const read = ts.readConfigFile(tsconfig, (p) => readFileSync(p, 'utf8'));
     const config = read.config as { extends?: unknown; compilerOptions?: Record<string, unknown> } | undefined;
     if (read.error || !config) {
       problems.push('tsconfig.json: does not parse');
@@ -616,7 +619,8 @@ describe('fence part 1: each planted opening turns the check red', () => {
     }
     expect(missed).toEqual([]);
     // It reads the whole package once per entry and spelling, so it slows as Studio grows.
-  }, 30_000);
+    // This limit wins over --testTimeout. On one Windows laptop it took 34 s by itself and 50 s beside other tests.
+  }, 120_000);
 
   it('allows exactly the listed imports, next for types only, and nothing deep inside a package', () => {
     const wrong: string[] = [];
