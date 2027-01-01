@@ -109,6 +109,7 @@ pnpm build                                # Build (core first, then rest — ord
 pnpm --filter "@holoscript/core..." run build  # Build one package AND its workspace deps, in order
 pnpm --filter @holoscript/net-service run build  # Authoritative holoscript.net service build
 pnpm test                                 # Run all tests (vitest)
+pnpm run build:core-tests                 # Fresh clone: build what core's tests load (skip after a full pnpm build)
 pnpm --filter @holoscript/core test       # Test specific package (its deps must be built first)
 pnpm lint                                 # ESLint
 pnpm format                               # Prettier

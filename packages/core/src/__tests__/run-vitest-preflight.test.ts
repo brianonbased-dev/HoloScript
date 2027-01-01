@@ -16,7 +16,15 @@
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import { spawnSync } from 'child_process';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 
@@ -144,5 +152,35 @@ describe('run-vitest.mjs build preflight (task_1786984409320_7d3l)', () => {
     const r = run(runner, ['src/__tests__/any.test.ts'], tempDir('core-preflight-empty-'));
     expect(r.output).not.toContain('workspace not built');
     expect(r.status).not.toBe(2);
+  });
+
+  it('(f) documents a build step that covers every package the runner requires', () => {
+    const repo = path.resolve(CORE_DIR, '..', '..');
+    const read = (rel: string) => readFileSync(path.join(repo, rel), 'utf8');
+    const manifest = JSON.parse(read('packages/core/package.json')) as Record<
+      'dependencies' | 'devDependencies',
+      Record<string, string> | undefined
+    >;
+    const coreDeps = { ...manifest.dependencies, ...manifest.devDependencies };
+    const script = (JSON.parse(read('package.json')) as { scripts: Record<string, string> })
+      .scripts['build:core-tests'];
+
+    // "@holoscript/core..." builds core's own dependencies; anything else needs its own filter.
+    const filtered = [...(script ?? '').matchAll(/--filter "([^"]+)\.\.\."/g)].map((m) => m[1]);
+    expect(filtered).toContain('@holoscript/core');
+    const uncovered = REQUIRED_BUILDS.map(([name]) => name).filter(
+      (name) => !filtered.includes(name) && !(name in coreDeps)
+    );
+    expect(uncovered, 'add these to build:core-tests in the root package.json').toEqual([]);
+
+    // Every page that sends a reader to core's tests names that step first.
+    for (const page of ['AGENTS.md', 'CONTRIBUTING.md', 'docs/guides/testing.md']) {
+      const text = read(page);
+      const build = text.indexOf('pnpm run build:core-tests');
+      const test = text.indexOf('pnpm --filter @holoscript/core test');
+      expect(test, `${page} no longer says how to run core's tests`).toBeGreaterThan(-1);
+      expect(build, `${page} never names pnpm run build:core-tests`).toBeGreaterThan(-1);
+      expect(build, `${page} names the build after the test it is for`).toBeLessThan(test);
+    }
   });
 });

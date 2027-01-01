@@ -307,6 +307,10 @@ pnpm vitest run --coverage
 # Run all tests
 pnpm test
 
+# Run only the core package's tests (the build is needed once, on a fresh clone)
+pnpm run build:core-tests
+pnpm --filter @holoscript/core test
+
 # Run specific test file
 pnpm vitest run src/__tests__/MyTest.test.ts
 
