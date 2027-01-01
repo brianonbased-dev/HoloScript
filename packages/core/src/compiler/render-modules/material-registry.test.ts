@@ -37,9 +37,9 @@ describe('material-registry — the reality of matter as data (D.125)', () => {
     expect(resolveMaterial('iron').material.name).toBe('steel');
   });
 
-  it('only fruit rots, and the numbers of it can be used', () => {
-    expect(materialNames().filter((name) => resolveMaterial(name).material.rots)).toEqual(['apple', 'strawberry', 'orange']);
-    for (const fruit of ['apple', 'strawberry', 'orange']) {
+  it('only fruit and bread rot, and the numbers of it can be used', () => {
+    expect(materialNames().filter((name) => resolveMaterial(name).material.rots)).toEqual(['apple', 'strawberry', 'orange', 'bread']);
+    for (const fruit of ['apple', 'strawberry', 'orange', 'bread']) {
       const { waits, spreads, between, skin, water } = resolveMaterial(fruit).material.rots!;
       for (const [middle, apart] of [waits, spreads, skin]) expect(middle > 0 && apart > 1).toBe(true);
       expect([...between].sort((a, b) => a - b)).toEqual([...between]);

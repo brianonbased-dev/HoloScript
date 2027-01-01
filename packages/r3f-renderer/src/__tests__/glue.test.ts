@@ -13,7 +13,7 @@ function madeOf(name: string): { rots: Rots; density: number } {
   return all(new SceneIRCompiler().compileComposition(ast!) as unknown as Node).find(({ id }) => id === 'It')!.props.madeOf as never;
 }
 const [APPLE, BERRY] = [madeOf('apple'), madeOf('strawberry')];
-const fresh = ({ rots }: typeof APPLE): Rotting => ({ ...ownOf('One', rots), waits: rots.waits[0], spreads: rots.spreads[0], skin: rots.skin[0], softens: rots.softens[0], starts: rots.gas?.starts[0], waited: 0, spot: 0, dried: 0, glue: 1 });
+const fresh = ({ rots }: typeof APPLE): Rotting => ({ ...ownOf('One', rots), waits: rots.waits[0], spreads: rots.spreads[0], skin: rots.skin[0], softens: rots.softens![0], starts: rots.gas?.starts[0], waited: 0, spot: 0, dried: 0, glue: 1 });
 /** The glue left in one in the middle of its kind. */
 const glue = (made: typeof APPLE, days: number, temperature: number, one = fresh(made), steps = 1, humidity = 90) => {
   for (let i = 0; i < steps; i++) rotOn(one, made.rots, (days * DAY) / steps, temperature, { temperature, humidity }, 3 / (0.015 * made.density));
@@ -31,7 +31,7 @@ describe('how firm it still is, against what was seen in the cold. No number was
 });
 
 describe('strawberry', () => {
-  const [made, half] = [BERRY, BERRY.rots.softens[0] / DAY];
+  const [made, half] = [BERRY, BERRY.rots.softens![0] / DAY];
   it('half of it is cut in its time at 20 °C, and it goes twice as fast for each 10 °C', () => {
     expect(glue(made, half, 20, undefined, 1, 100)).toBeCloseTo(0.5, 9);
     expect(glue(made, half / 2, 30, undefined, 1, 100)).toBeCloseTo(0.5, 9);

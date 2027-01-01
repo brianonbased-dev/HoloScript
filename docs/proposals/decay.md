@@ -119,15 +119,49 @@ Joseph, 2026-12-31: "this same degradation work should be universally to all liv
 
 | Way of going | Same rule for | Stands |
 | --- | --- | --- |
-| **Rots and dries out** | fruit, vegetables, bread, cheese, meat | Built. The rules name no fruit. Three have numbers: apple, strawberry, orange |
-| **Goes on by touch** | all that the same mould can live on | Built, for the moulds of those three |
-| **Rots only when wet** | wood, leaves, paper, cloth, leather | Waits for a way to say that a thing is wet |
+| **Rots and dries out** | fruit, vegetables, bread, cheese, meat | Built. The rules name no fruit. Four have numbers: apple, strawberry, orange and [bread](#bread) |
+| **Goes on by touch** | all that the same mould can live on | Built, for the moulds of those four |
+| **Rots only when wet** | wood, leaves, paper, cloth, leather | Waits for a way to say that a thing is wet. That its side goes by the air is built, for bread |
 | **Rusts or tarnishes** | steel, copper; gold does not | Waits for a number. Chrome has to part from steel |
 | **Fades, cracks, wears** | plastic, rubber, paint, stone, clay, glass | Nothing found yet. Slow: years to thousands of them |
 
 **What is alive is not in it.** A living body mends itself and holds rot off, so it does not go by these rules until it is dead. `flesh` stays as it is: people and animals are made of it. Whether they ever should is Joseph's to say.
 
 A thing gets numbers only when they were found. Without them it stays as it is, and is not made up.
+
+## Bread
+
+Built on 2026-12-31, as the first thing that is not fruit. Joseph: "A and fitting lol". `bread` was a word before, for a colour only, and no scene in the repo used it. Now it has numbers and a look: a crust, and crumb with holes where it is cut. About 90 lines, most of them its look.
+
+It goes by the rules that fruit does. **It needed one thing more: it has no skin** (`bare`). Skin keeps fruit wet outside whatever the air is. Without one:
+
+- **its side is nearly as damp as the air**, so in a closed bag it moulds, and on a table it only goes dry;
+- mould has nothing to open, so it dries no faster by it;
+- it neither softens nor wrinkles, and a ripe apple does nothing to it.
+
+Wood, paper and cloth have no skin either, so this is what they will go by.
+
+| What | Number | From |
+| --- | --- | --- |
+| Water in it | 45.4 % | [storing study](https://pmc.ncbi.nlm.nih.gov/articles/PMC7824337/), white tin bread |
+| Water through its side | 1.65 × 10⁻⁹ | 29.7 % of a roll in 14 days at 23 °C and 65 % ([coating study](https://pmc.ncbi.nlm.nih.gov/articles/PMC8050008/)). How big the roll was is worked out from 100 g of dough |
+| When it moulds | 5.6 days at 20 °C, 1.35 times more or less | The first study: seen from day 4, 5 or 6 at about 22 °C |
+| How dry stops mould | 0.83 | its commonest mould was seen to sprout from 0.82 at 25 °C (search summary) |
+| How its water is held | 0.058 | So that it has 24 g of water to 100 g dry at 0.83, as a fit for half-baked bread has it (search summary, and one of its numbers was left out as small). In very dry air it keeps less here than in life |
+| How fast a spot grows | 4 mm a day | **A guess.** 13.4 mm a day for a colony at its best in a dish, and bread is drier |
+| How warm | from 0, best at 25, to 33 °C | It sprouts from -0.2 to 33 °C (search summary). Between 0 and 15 °C it goes slower here than was measured |
+| How damp its side is | halfway from the air to the inside | **A guess** |
+| Weight, heat, when it freezes, how wide its holes are | 250 kg/m³ and so on | **Guesses** |
+
+**The checks, which no number was set by:**
+
+- On day 4 that roll had lost 12.5 %. Here it is 12.7 %.
+- At 8 °C none moulded in 10 days. Here the middle one waits for 13.
+- In a paper bag with 80.5 % in it, it moulded on day 5 or 6. Here it does as well.
+
+Another test found bread from a shop mouldy later: 60 % on day 8, all on day 13. That is why the spread is wide.
+
+**Not in it:** it does not get harder, though real bread does, and sooner in the fridge. There is no bag: a scene says how damp the air is for all that is in it. One side of a slice is not drier than another. Mould is of one kind, green with a white edge; black and pink ones are left out. Toast and burning are not here. Spots after the first are only a look: what touches the bread gets the mould when the first has come there. Cooking and eating are for another time.
 
 ## Order and size
 
@@ -147,7 +181,7 @@ Only the first is built, in a file of its own (`rot.ts` of r3f-renderer).
 
 - Apples differ in how they rot, not in shape or colour while fresh. Kinds of apple (one that keeps for months, one that does not) are not told apart.
 - No juice, no flies and no smell. Mould is a look on the skin; its fur does not stand out from it. Grey and brown rots spread as blue mould does, though they likely do not.
-- Other fruit, bread, meat and leaves have no numbers here, and none were made up. `flesh` stays as it is, on purpose: people and animals are made of it.
+- Other fruit, meat and leaves have no numbers here, and none were made up. `flesh` stays as it is, on purpose: people and animals are made of it.
 - One apple is one warmth all through, so half of it in the sun rots like the rest.
 - Cooking does not kill the rot. A hot apple waits, and goes on when it is cool.
 - Shutting out air (a sealed jar, a store with little oxygen) slows real rot. How much air a thing gets is not kept count of yet; fire waits for that too.

@@ -754,7 +754,7 @@ export class Heat {
     const slack = rot ? Math.max(0, 1 - 2 * rot.glue) : 0;
     if (!rot || !surface.color || (!rot.spot && !folds && !slack && !rot.bruises && rot.brown === undefined)) return;
     // The scene can give it another surface at any time.
-    if (!surface.customProgramCacheKey().startsWith('rot ')) rot.look = showsRot(surface, rot, 2 * roundOf(whole));
+    if (!surface.customProgramCacheKey().startsWith('rot ')) rot.look = showsRot(surface, rot, 2 * roundOf(whole), mesh.geometry.boundingBox!.getSize(new Vector3()).multiply(rot.wide).divideScalar(2));
     const { told } = rot.look!;
     const dry = Math.min(rot.dried / (0.4 * rots!.water), 1);
     // One beside it can have given it another rot since.
@@ -769,7 +769,7 @@ export class Heat {
     });
     told.rotDry.value = dry;
     // One that dried is limp as well, and so is one that went soft.
-    told.rotSoft.value = Math.max((1 - soundOf(roundOf(whole), rot.spot)) * (rot.mould ? 1 : 0.6), 0.4 * folds, 0.6 * slack);
+    told.rotSoft.value = rots!.bare ? 0 : Math.max((1 - soundOf(roundOf(whole), rot.spot)) * (rot.mould ? 1 : 0.6), 0.4 * folds, 0.6 * slack);
     told.rotDown.value.set(0, -1, 0).applyQuaternion(mesh.getWorldQuaternion(new Quaternion()).invert());
   }
 

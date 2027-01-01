@@ -5,6 +5,7 @@
  */
 
 import type { R3FNode } from '@holoscript/core';
+import { CRUMB, CRUST } from './crumb';
 import { PEEL } from './peel';
 import { SEEDS } from './seeds';
 import { MATERIAL_PRESETS } from '@holoscript/core/compiler/scene-render-helpers';
@@ -286,8 +287,10 @@ export function getMaterialProps(
   }
 
   // Its own, and not the preset's: what is written on it later would be on all of them.
-  const { seeds, peel, ...userData } = matProps.userData ?? {};
-  if (seeds || peel) Object.assign(matProps, seeds ? SEEDS : PEEL, { userData });
+  const { seeds, peel, crumb, ...userData } = matProps.userData ?? {};
+  if (seeds || peel || crumb) Object.assign(matProps, seeds ? SEEDS : peel ? PEEL : CRUMB, { userData });
+  // The preset has a colour, which would go before what the scene says.
+  if (crumb) matProps.color = props.color ?? CRUST;
 
   // Default color if none set
   if (!matProps.color) matProps.color = '#8888cc';

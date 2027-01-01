@@ -15,7 +15,7 @@ function madeOf(name: string): { rots: Rots; density: number } {
 const APPLE = madeOf('apple');
 const { rots } = APPLE;
 /** One in the middle of its kind, just picked. */
-const picked = (more: Partial<Rotting> = {}): Rotting => ({ ...ownOf('One', rots), softens: rots.softens[0], starts: rots.gas!.starts[0], waited: 0, spot: 0, dried: 0, glue: 1, ...more });
+const picked = (more: Partial<Rotting> = {}): Rotting => ({ ...ownOf('One', rots), softens: rots.softens![0], starts: rots.gas!.starts[0], waited: 0, spot: 0, dried: 0, glue: 1, ...more });
 const keep = (one: Rotting, days: number, temperature: number, steps = 1, humidity = 90) => {
   for (let i = 0; i < steps; i++) rotOn(one, rots, (days * DAY) / steps, temperature, { temperature, humidity }, 3 / (0.04 * APPLE.density));
   return one;

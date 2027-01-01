@@ -14,7 +14,7 @@ const WIDE = { apple: 0.076, strawberry: 0.032, orange: 0.074 };
 /** The share of its weight that a middle one has lost: `spot` is how wide its rot was, or none for one that stays sound. */
 function lost(material: keyof typeof WIDE, days: number, spot: number | null, humidity = 60, degrees = 20): Rotting {
   const { rots, density } = madeOf(material);
-  const one: Rotting = { ...ownOf('It', rots), waits: spot === null ? 1e15 : 1, spreads: rots.spreads[0], skin: rots.skin[0], waited: spot === null ? 0 : 1, spot: spot ?? 0, dried: 0, glue: 1, softens: rots.softens[0] };
+  const one: Rotting = { ...ownOf('It', rots), waits: spot === null ? 1e15 : 1, spreads: rots.spreads[0], skin: rots.skin[0], waited: spot === null ? 0 : 1, spot: spot ?? 0, dried: 0, glue: 1, softens: rots.softens![0] };
   for (let hour = 0; hour < days * 24; hour++) rotOn(one, rots, 3600, degrees, { temperature: degrees, humidity }, 6 / (WIDE[material] * density), WIDE[material]);
   return one;
 }

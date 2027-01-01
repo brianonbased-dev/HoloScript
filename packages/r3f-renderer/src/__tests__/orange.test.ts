@@ -35,7 +35,7 @@ const SKIN = 3 / (RADIUS * density);
 const airOf = (temperature: number, humidity?: number, clock = 20_000): Air => ({ temperature, clock, humidity, asked: true });
 /** The middle one, after so long. */
 function after(time: number, degrees: number, humidity: number): Rotting {
-  const one: Rotting = { ...many[0], waits: rots.waits[0], spreads: rots.spreads[0], skin: rots.skin[0], softens: rots.softens[0], waited: 0, spot: 0, dried: 0, glue: 1 };
+  const one: Rotting = { ...many[0], waits: rots.waits[0], spreads: rots.spreads[0], skin: rots.skin[0], softens: rots.softens![0], waited: 0, spot: 0, dried: 0, glue: 1 };
   rotOn(one, rots, time, degrees, { temperature: degrees, humidity }, SKIN);
   return one;
 }
