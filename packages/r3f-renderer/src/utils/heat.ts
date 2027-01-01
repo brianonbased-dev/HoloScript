@@ -376,7 +376,8 @@ export class Heat {
     const steps = all.some((one) => one.skin || one.boils || isPool(one)) ? Math.min(Math.ceil(time / STEP), 100) : 1;
     const shines = all.flatMap((from) => shinesOn(from, all, touch, air));
     const fruit = all.filter(({ rot }) => rot);
-    const [side, near] = [touch.filter(({ a, b }) => a.rot && b.rot), fruit.map((one) => gasNear(one as Fruit, fruit as Fruit[]))];
+    const send = fruit.filter(({ rot }) => rot!.gas) as Fruit[];
+    const [side, near] = [touch.filter(({ a, b }) => a.rot && b.rot), fruit.map((one) => gasNear(one as Fruit, send))];
     fruit.forEach(({ rot }, i) => (rot!.near = near[i]));
     for (const { a, b } of side) (passRot(a as Fruit, b as Fruit), passRot(b as Fruit, a as Fruit));
     this.winds = windsIn(root);
@@ -386,7 +387,7 @@ export class Heat {
         one.dried = 0;
         if (!one.rot) continue;
         rotOn(one.rot, one.rots!, time / steps, one.now, air, 3 / (roundOf(one.whole) * one.rots!.weighs), 2 * roundOf(one.whole));
-        one.left = 1 - (one.rot.dried * one.rots!.weighs) / 1000;
+        if (one.rots!.water) one.left = 1 - (one.rot.dried * one.rots!.weighs) / 1000;
       }
       const before = lidded.map(({ water }) => water.left);
       this.pass(all, touch, shines, time / steps, air);
@@ -688,7 +689,9 @@ export class Heat {
     const name = nameOf(mesh);
     const nth = [...this.things.keys()].filter((other) => other !== mesh && nameOf(other) === name).length;
     const own = ownOf(nth ? `${name} ${nth + 1}` : name, rots!);
-    return { ...own, ...(cut && rots!.catches && { waits: waitsCut(own, rots!) }), waited: cut && !rots!.catches ? 1 : 0, spot: 0, dried: 0, glue: 1, ...(cut && own.browns && { brown: 0 }), from: beginsAt(mesh, own.way, cut), wide: mesh.getWorldScale(new Vector3()) };
+    // A cut lets mould in through the skin. What has none is as open without it.
+    const opened = cut && !rots!.bare;
+    return { ...own, ...(opened && rots!.catches && { waits: waitsCut(own, rots!) }), waited: opened && !rots!.catches ? 1 : 0, spot: 0, dried: 0, glue: 1, ...(cut && own.browns && { brown: 0 }), from: beginsAt(mesh, own.way, cut), wide: mesh.getWorldScale(new Vector3()) };
   }
 
   /** As it was, or anew when the scene changed what it is. */
@@ -756,7 +759,7 @@ export class Heat {
     // The scene can give it another surface at any time.
     if (!surface.customProgramCacheKey().startsWith('rot ')) rot.look = showsRot(surface, rot, 2 * roundOf(whole), mesh.geometry.boundingBox!.getSize(new Vector3()).multiply(rot.wide).divideScalar(2));
     const { told } = rot.look!;
-    const dry = Math.min(rot.dried / (0.4 * rots!.water), 1);
+    const dry = rots!.water && Math.min(rot.dried / (0.4 * rots!.water), 1);
     // One beside it can have given it another rot since.
     told.rotFrom.value.copy(rot.from).multiply(rot.wide);
     told.rotMould.value = rot.mould;

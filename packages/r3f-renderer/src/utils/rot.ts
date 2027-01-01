@@ -36,6 +36,7 @@ export interface Rots {
   moulds?: readonly number[];
   catches?: number;
   bare?: boolean;
+  damper?: number;
 }
 
 /** What one has of its own. */
@@ -54,7 +55,7 @@ export interface Own {
   browns?: number;
   /** Which way its spot is from its middle, if it has no cut. */
   way: Vector3;
-  /** Which rot it gets, and it is only a look: 0 is firm and brown, 1 blue mould, 2 grey mould, on an orange 3 green and 4 blue, and on bread 5, in many spots. */
+  /** Which rot it gets, and it is only a look: 0 is firm and brown, 1 blue mould, 2 grey mould, on an orange 3 green and 4 blue, on bread 5, in many spots, and on wood and paper 6. */
   mould: number;
   /** From 0 to 1: the less, the sooner it takes over the rot of one it touches. */
   touched: number;
@@ -185,11 +186,14 @@ export function freeOf(dried: number, { water, dissolved }: Rots): number {
  */
 export function rotOn(one: Rotting, rots: Rots, time: number, degrees: number, air: { temperature: number; humidity?: number }, skin: number, across = Infinity): void {
   const { water, dissolved, needs } = rots;
-  const wet = dryOn(one, rots, time, degrees, air, skin * (rots.bare ? 1 : leakier(one, across)), water - (dissolved * water * needs) / (1 - needs));
+  const wet = !water ? time : dryOn(one, rots, time, degrees, air, skin * (rots.bare ? 1 : leakier(one, across)), water - (dissolved * water * needs) / (1 - needs));
   // Enzymes need water that is free as well. That they stop where mould does is a guess.
   const works = worksAt(degrees, rots) * wet;
-  // With no skin, mould lives on a side that is between as damp as the air and as it is inside. That it is halfway is a guess.
-  const grows = rots.bare && air.humidity !== undefined && (freeOf(one.dried, rots) + air.humidity / 100) / 2 < needs ? 0 : wet;
+  // How damp the side is that mould lives on. Skin keeps it wet. With none it is as damp as the air, or if it is wet inside
+  // between the two. That it is halfway is a guess.
+  const round = (air.humidity ?? (water ? 100 : 0)) / 100;
+  const side = !rots.bare ? 1 : water ? (freeOf(one.dried, rots) + round) / 2 : round;
+  const [grows, sooner] = [side < needs ? 0 : wet, side ** (rots.damper ?? 0)];
   // There is never less in it than round it.
   if (one.gas) one.gas = Math.max(one.gas, one.near ?? 0);
   const pull = one.starts ? WITHOUT + (1 - WITHOUT) * gasOn(one, works) : 1;
@@ -200,10 +204,10 @@ export function rotOn(one: Rotting, rots: Rots, time: number, degrees: number, a
     if (one.brown !== undefined) one.brown = browner(one.brown, 1);
     for (const hurt of one.bruises ?? []) hurt.brown = browner(hurt.brown, UNDER_SKIN);
   }
-  const each = waitsAt(degrees, rots, one) * hurriedBy(one.near ?? 0, rots);
+  const each = waitsAt(degrees, rots, one) * hurriedBy(one.near ?? 0, rots) * sooner;
   const left = one.waited < 1 ? (each ? Math.max(0, grows - (1 - one.waited) / each) : 0) : grows;
   one.waited = Math.min(1, one.waited + each * grows);
-  one.spot += one.spreads * spreadAt(degrees, rots.between) * left;
+  one.spot += one.spreads * spreadAt(degrees, rots.between) * left * sooner;
 }
 
 /** Rot opens the skin. Then it lets through what a strawberry's does when that is scraped open, whatever it is of: kg/m² s Pa at 20 °C. */
@@ -327,6 +331,9 @@ float rotBad() { return rotSpot > 0.0 ? smoothstep(-0.01 * rotAcross, 0.012 * ro
 float rotBehind() { return (rotSpot - rotOff()) / rotAcross; }
 float rotFur() {
   if (rotMould < 0.5) return 0.0;
+  // On wood and paper small specks all over it, in patches, and more of them the longer it has been there.
+  if (rotMould > 5.5) return 0.85 * smoothstep(0.0, 0.14, 0.45 * rotNoise(vRotAt * 190.0) + 0.3 * rotNoise(vRotAt * 75.0) + 0.25 * rotNoise(vRotAt * 480.0)
+    + 0.45 * rotNoise(vRotAt * 17.0) - 1.12 + 0.6 * min(1.0, rotSpot / 0.03));
   if (rotMould > 4.5) return smoothstep(0.0, 0.03, rotBehind() + 0.02 * rotNoise(vRotAt / rotAcross * 60.0));
   // On an orange it leaves nothing bare.
   if (rotMould > 2.5) return smoothstep(0.1, 0.16, rotBehind() + 0.04 * rotNoise(vRotAt / rotAcross * 40.0));
@@ -356,7 +363,7 @@ const COLOUR = /* glsl */ `
   // An orange's peel goes soft and wet, and keeps some of its colour.
   if (rotMould > 2.5) brown = mix(diffuseColor.rgb * 0.75, vec3(0.42, 0.17, 0.03), 0.5);
   brown = mix(brown, vec3(0.035, 0.013, 0.006), 0.8 * rotDry * old);
-  if (rotMould > 4.5) brown = diffuseColor.rgb * 0.9; // mould lies on bread, and it does not go brown
+  if (rotMould > 4.5) brown = diffuseColor.rgb * (rotMould > 5.5 ? 1.0 : 0.9); // mould lies on these, and they do not go brown
   diffuseColor.rgb = mix(diffuseColor.rgb, brown, bad * 0.96);
   // Mould comes white, and turns blue-green or grey.
   float speck = 0.75 + 0.5 * rotNoise(vRotAt / rotAcross * 90.0);
@@ -365,7 +372,8 @@ const COLOUR = /* glsl */ `
   if (rotMould > 2.5) fur = rotMould < 3.5
     ? mix(vec3(0.8, 0.79, 0.71), vec3(0.17, 0.215, 0.075), smoothstep(0.36, 0.5, rotBehind() + 0.1 * rotNoise(vRotAt / rotAcross * 12.0)))
     : mix(vec3(0.8, 0.79, 0.71), vec3(0.13, 0.23, 0.26), smoothstep(0.2, 0.28, rotBehind() + 0.05 * rotNoise(vRotAt / rotAcross * 12.0)));
-  if (rotMould > 4.5) fur = mix(vec3(0.8, 0.8, 0.74), vec3(0.11, 0.2, 0.15), smoothstep(0.035, 0.07, rotBehind()));
+  if (rotMould > 5.5) fur = vec3(0.05, 0.06, 0.042);
+  else if (rotMould > 4.5) fur = mix(vec3(0.8, 0.8, 0.74), vec3(0.11, 0.2, 0.15), smoothstep(0.035, 0.07, rotBehind()));
   diffuseColor.rgb = mix(diffuseColor.rgb, fur * speck, rotFur() * 0.92);
   diffuseColor.rgb *= 1.0 - 0.5 * rotFolds * (1.0 - fold);
 }
@@ -377,7 +385,7 @@ roughnessFactor = mix(roughnessFactor, 0.85, max(max(rotOpen(), min(1.0, 3.0 * r
 const BUMPS = /* glsl */ `
 #include <normal_fragment_maps>
 {
-  float high = rotAcross * (0.055 * rotFolds * rotFold(vRotAt) + 0.02 * rotFur() * (0.6 + 0.4 * rotNoise(vRotAt / rotAcross * 90.0)) - 0.012 * rotBad());
+  float high = rotMould > 5.5 ? 0.0002 * rotFur() : rotAcross * (0.055 * rotFolds * rotFold(vRotAt) + 0.02 * rotFur() * (0.6 + 0.4 * rotNoise(vRotAt / rotAcross * 90.0)) - 0.012 * rotBad());
   vec3 dx = dFdx(vViewPosition), dy = dFdy(vViewPosition), r1 = cross(dy, normal), r2 = cross(normal, dx);
   float det = dot(dx, r1);
   normal = normalize(abs(det) * normal + sign(det) * (dFdx(high) * r1 + dFdy(high) * r2));

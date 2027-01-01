@@ -121,7 +121,8 @@ Joseph, 2026-12-31: "this same degradation work should be universally to all liv
 | --- | --- | --- |
 | **Rots and dries out** | fruit, vegetables, bread, cheese, meat | Built. The rules name no fruit. Four have numbers: apple, strawberry, orange and [bread](#bread) |
 | **Goes on by touch** | all that the same mould can live on | Built, for the moulds of those four |
-| **Rots only when wet** | wood, leaves, paper, cloth, leather | Waits for a way to say that a thing is wet. That its side goes by the air is built, for bread |
+| **Moulds on its side in damp air** | wood, paper, cloth, leather, leaves | Built for wood and paper: dark specks, and it stays as strong |
+| **Rots through when it is wet** | wood, leaves | Waits for a way to say that a thing is wet |
 | **Rusts or tarnishes** | steel, copper; gold does not | Waits for a number. Chrome has to part from steel |
 | **Fades, cracks, wears** | plastic, rubber, paint, stone, clay, glass | Nothing found yet. Slow: years to thousands of them |
 
@@ -139,7 +140,7 @@ It goes by the rules that fruit does. **It needed one thing more: it has no skin
 - mould has nothing to open, so it dries no faster by it;
 - it neither softens nor wrinkles, and a ripe apple does nothing to it.
 
-Wood, paper and cloth have no skin either, so this is what they will go by.
+Wood and paper have no skin either, and go by the same rule (the next part).
 
 | What | Number | From |
 | --- | --- | --- |
@@ -163,13 +164,31 @@ Another test found bread from a shop mouldy later: 60 % on day 8, all on day 13.
 
 **Not in it:** it does not get harder, though real bread does, and sooner in the fridge. There is no bag: a scene says how damp the air is for all that is in it. One side of a slice is not drier than another. Mould is of one kind, green with a white edge; black and pink ones are left out. Toast and burning are not here. Spots after the first are only a look: what touches the bread gets the mould when the first has come there. Cooking and eating are for another time.
 
+## Damp wood and paper
+
+Two things happen to damp wood, and they are not the same. **Mould** is on its side, comes in weeks, and it stays as strong. **Rot** eats it through, and takes wood that is itself wet, and months. Only mould is built: wood and paper have `water: 0`, so nothing in them dries, shrinks or gets soft.
+
+| What | Number | Where it is from |
+|---|---|---|
+| When mould shows on wood | weeks = exp(-0.74 ln T - 12.72 ln RH + 61.5), for pine. That is 14 days at 20 °C if all is damp, and 54 at 90 % | [Hukka and Viitanen 1999](https://www.researchgate.net/publication/225738184_A_mathematical_model_of_mould_growth_on_wooden_material), read in a search summary and not in the paper |
+| Under how damp nothing comes | 80 % | [the same work](https://web.ornl.gov/sci/buildings/conf-archive/2007%20B10%20papers/162_Viitanen.pdf); others say 75 to 80 |
+| When it shows on paper | 20 days at 20 °C and 90 % | the middle of a range from a week to over 130 days, in all sorts of air ([new paper for food](https://www.sciencedirect.com/science/article/pii/S002364382400046X)). That the middle is at 90 % is a guess |
+
+**Held against what set no number:** another laboratory saw the first mould on pine and spruce between day 19 and day 52, at 22 °C and 75 to 95 % ([2022](https://www.mdpi.com/2076-3417/13/1/228)). Here it is day 24 for a middle one at 95 %. From 5 to 30 °C the day is within 36 % of the formula; the warmth goes by the rule that fruit has, and that is where the gap is from.
+
+**Guesses:** how fast it gets darker, how much one piece differs from another, its colour, and that it is the same mould on both. Cardboard is taken for paper.
+
+**Not in it:** wood that is wet. In the same work rot needs air of 95 % or more for months. Nor is paper that got wet, which moulds in a day or two ([wet books](https://pmc.ncbi.nlm.nih.gov/articles/PMC12383548/)). Paper does not burn here yet.
+
+`examples/damp/cellar.holo` has a crate, a board, a box and a book, to take and change.
+
 ## Order and size
 
 1. **An apple rots and dries out**, whole or cut. Looks: one brown patch that spreads, then darker and smaller.
 2. **It spreads by touch.** An apple that lies against a rotten one starts there. What touches what is already known, from heat. Built on 2026-12-31, for all fruit: see [fruit beside fruit](./fruit.md#fruit-beside-fruit).
 3. **Browning** of a cut face, in hours. No measured speed was found yet.
 4. **Rust**, when it has its number.
-5. **Wood, leaves and bread**, when a scene can say that something is wet.
+5. **Wood and leaves that rot through**, when a scene can say that something is wet.
 
 Only the first is built, in a file of its own (`rot.ts` of r3f-renderer).
 

@@ -142,5 +142,6 @@ describe('what the house AI is told', () => {
 it.each([['bowl', 9], ['strawberry', 2], ['orange', 2]])('the %s to take and change shows in full', (file, fruit) => {
   const { scene: read, code } = made(readFileSync(new URL(`../../../examples/fruit/${file}.holo`, import.meta.url), 'utf8'));
   expect(readScene(code)).toMatchObject({ missing: [] });
-  expect(JSON.stringify(read).match(/"rots":/g)).toHaveLength(fruit as number);
+  // The wooden table can mould too, and has no water in it.
+  expect(JSON.stringify(read).match(/"water":0\.\d/g)).toHaveLength(fruit as number);
 });

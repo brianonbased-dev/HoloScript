@@ -7,7 +7,7 @@ import { CRUST } from '../utils/crumb';
 import { bodyOf } from '../utils/sceneBodies';
 import { Heat, warmthOf } from '../utils/heat';
 import { getMaterialProps } from '../utils/materialUtils';
-import { gets, hurriedBy, ownOf, rotOn, showsRot, waitsAt, waitsCut, type Rots, type Rotting } from '../utils/rot';
+import { gets, hurriedBy, ownOf, rotOn, showsRot, type Rots, type Rotting } from '../utils/rot';
 
 const DAY = 86_400;
 interface Node { id?: string; props: Record<string, any>; children?: Node[] }
@@ -88,9 +88,18 @@ it('its mould is its own, and a cut one waits as a whole one does', () => {
   expect(gets(5, rots)).toBe(true);
   for (const kind of [0, 1, 2, 3, 4]) expect(gets(kind, rots)).toBe(false);
   for (const fruit of ['apple', 'strawberry', 'orange']) expect(gets(5, rotsOf(fruit))).toBe(false);
-  const own = ownOf('Roll', rots);
-  expect(waitsCut(own, rots)).toBeCloseTo(own.waits, 3);
-  expect(waitsAt(20, rots, own) * own.waits).toBeCloseTo(1, 9);
+  const CUT = 'cut { geometry: "box" scale: [0.02, 0.2, 0.2] position: [0.04, 0, 0] }';
+  const [whole, cut] = ['', CUT].map((more) => {
+    const { props } = nodeOf('bread', more);
+    const roll = new Mesh(new SphereGeometry(0.5, 32, 16), new MeshPhysicalMaterial());
+    roll.userData = { nodeId: 'Roll', body: bodyOf(props), warmth: warmthOf(props) };
+    const [root, heat] = [new Scene().add(roll), new Heat()];
+    let days = 0;
+    for (; days < 30 && heat.sound(roll) !== undefined === (days > 0) && (heat.sound(roll) ?? 1) === 1; days += 0.1) heat.update(root, 0.1, { temperature: 22, humidity: 90, clock: DAY, asked: true });
+    return days;
+  });
+  expect(whole).toBeGreaterThan(2);
+  expect(cut).toBeCloseTo(whole, 6);
 });
 it('the spots after the first go where it is, however long it is', () => {
   const surface = new MeshPhysicalMaterial();
