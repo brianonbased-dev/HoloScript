@@ -70,6 +70,9 @@ export interface Warmth {
   holds: number;
   /** Said to be of something, so it glows as that does. A flame has a colour of its own, and keeps it. */
   glows: boolean;
+  /** How hard it is to press in, in pascals, and kilos a cubic metre: a ball touches with more where it gives. */
+  stiff: number;
+  weighs: number;
   /** At how many °C it melts, the joules that melt a kilo, and what a cubic metre weighs before and after. */
   melts?: Turns & { density: number; solid: number; boils?: Turns & { holds: number } };
   /** For a liquid: the same, of its boiling. */
@@ -94,7 +97,7 @@ type Said = Partial<typeof PLAIN> & { burns?: Partial<Burns>; rots?: Rots; drink
 const isTurn = (one?: Partial<Turns>) => !!one && Number.isFinite(one.at) && Number.isFinite(one.takes) && one.takes! > 0;
 
 /** What says nothing of what it is made of takes heat as a plastic does. */
-const PLAIN = { conductivity: 0.2, specificHeat: 1500, density: 1050 };
+const PLAIN = { conductivity: 0.2, specificHeat: 1500, density: 1050, youngsModulus: 2e9 };
 const ROOM = 20;
 const ORDINARY = 50;
 const COLDEST = -273.15;
@@ -106,6 +109,8 @@ const FILM = 0.1;
 const TOUCH = 0.005;
 /** Between two dry things that touch there is still some air: watts a square metre, for each degree. */
 const JOINT = 2000;
+/** What lies between a ball and what it is on carries heat so well: air, or water where one of them is wet. Textbook figures. */
+const [AIR, WATER] = [0.026, 0.6];
 /** Still air takes this much from a warm side: watts a square metre, for each degree. */
 const STILL_AIR = 5;
 /**
@@ -171,6 +176,8 @@ export function warmthOf(props: Record<string, unknown>): Warmth {
     conductivity: between(made.conductivity, 0.001, 5000, PLAIN.conductivity),
     holds: solid * between(made.specificHeat, 1, 20_000, PLAIN.specificHeat),
     glows: !!props.madeOf,
+    stiff: between(made.youngsModulus, 1e3, 1e13, PLAIN.youngsModulus),
+    weighs: solid,
     // Water is no wetter for being wet, and nor is ice.
     ...(props.wet !== undefined && !made.boils && !made.melts?.boils && { soaked: props.wet === true ? 1 : between(props.wet, 0, 100, 0) / 100 }),
     ...(made.drinks && { drinks: { ...made.drinks, weighs: solid } }),
@@ -325,7 +332,7 @@ function touching(a: Warm, b: Warm): boolean {
   if (!a.box.intersectsBox(b.box)) return false;
   if (a.ball && b.ball) return a.turned.center.distanceTo(b.turned.center) <= a.ball + b.ball + TOUCH;
   const [one, other] = a.ball ? [a, b] : [b, a];
-  if (one.ball) return other.turned.clampPoint(one.turned.center, new Vector3()).distanceTo(one.turned.center) <= one.ball + TOUCH;
+  if (one.ball) return other.turned.clampPoint(one.turned.center, new Vector3()).distanceTo(one.turned.center) <= one.ball + TOUCH / 2; // the other is that much wider already
   return a.turned.intersectsOBB(b.turned);
 }
 
@@ -336,11 +343,34 @@ const own = (long: number) => Math.max(long - TOUCH, 0);
 function passes(a: Warm, b: Warm, most = Infinity): number {
   const over = a.box.clone().intersect(b.box).getSize(new Vector3()).toArray();
   const way = over.indexOf(Math.min(...over));
-  // A ball touches with next to nothing of itself.
-  const wide = Math.min(most, own(over[(way + 1) % 3]) * own(over[(way + 2) % 3]), ...[a, b].map(({ ball }) => (ball ? 2 * Math.PI * ball * TOUCH : Infinity)));
+  const wide = Math.min(most, own(over[(way + 1) % 3]) * own(over[(way + 2) % 3]));
   // From its middle to its side. What stays at a warmth has it at its side too, and a liquid stirs itself.
   const deep = [a, b].map(({ box, conductivity, stays, boils }) => (stays || boils ? 0 : own(box.getSize(new Vector3()).getComponent(way)) / 2 / conductivity));
-  return wide / (deep[0] + 1 / JOINT + deep[1]);
+  const flat = wide / (deep[0] + 1 / JOINT + deep[1]);
+  const round = 1 / [a, b].reduce((sum, { ball }) => sum + (ball && 1 / ball), 0);
+  if (round === Infinity) return flat;
+  // Water wets as much of a ball as is in it.
+  const sunk = a.boils || b.boils ? (2 * Math.PI * round * own(over[1])) / (deep[0] + 1 / JOINT + deep[1]) : 0;
+  return Math.max(sunk, Math.min(flat, passesRound(a, b, round)));
+}
+
+/**
+ * A ball rests on one spot, as wide as Hertz has it where the lighter of the two weighs on the other. The rest of its
+ * heat goes round that, through what fills the narrow gap. The 0.4 and the 3 are fitted to a ball worked out in 60,000
+ * pieces: right within 16 % from copper to rubber, and within 3 % for metals. Between two
+ * balls within 13 %, and 27 % for wood.
+ */
+function passesRound(a: Warm, b: Warm, round: number): number {
+  const warms = [a, b].filter(({ stays }) => !stays).reduce((sum, { conductivity }) => sum + 1 / conductivity, 0);
+  const weight = 9.81 * Math.min(a.whole * a.weighs, b.whole * b.weighs);
+  // Nothing rests on a spot of water.
+  const spot = a.boils || b.boils ? 0 : Math.cbrt(0.75 * weight * round * (0.91 / a.stiff + 0.91 / b.stiff));
+  const fills = isWet(a) || isWet(b) ? WATER : AIR;
+  const thin = fills * (1 / JOINT / round + 0.4 * warms);
+  // The gap goes on to the side of the smaller ball.
+  const far = Math.min(...[a, b].map(({ ball }) => ball || Infinity)) / round;
+  const beside = 2 * Math.PI * fills * round * ((1 + thin) * Math.log(1 + far / thin) - 1);
+  return beside + (warms && (4 * spot) / warms / (1 + (3 * beside * warms) / round));
 }
 
 /** The square metres of it that are in the flames over `fire`: all round what is no wider than they are, and else from below. */
@@ -801,7 +831,7 @@ export class Heat {
       const most = drinks && side ? (drinks.most * drinks.weighs * room) / side : FILM;
       const turn = turnOf(warmth);
       const before = one?.said === said && one.left < 1 ? one : { left: 1, drawn: 1, melting: room * (turn?.solid ?? 0) * (turn?.takes ?? 0) };
-      const radius = geometry.type === 'SphereGeometry' ? turned.halfSize.toArray() : [0, 1];
+      const radius = geometry.type === 'SphereGeometry' ? turned.halfSize.toArray().map((half) => half - TOUCH / 2) : [0, 1];
       const rot = warmth.rots && (one?.rot ?? this.whole(mesh, warmth));
       one = { ...one, ...warmth, rot, left: before.left, drawn: before.drawn, melting: before.melting, wet: 1, boiling, steams: false, hottest: one?.said === said ? one.hottest : COLDEST, whole, mesh, said, size, now, skin, takes: takes - skins, side, top, dried: 0, shut: 0, water: one?.said === said ? one.water : soaked, most, sizes, blown: STILL_AIR, damp: 1, box, turned, ball: Math.max(...radius) - Math.min(...radius) < 1e-3 ? radius[0] : 0 };
       this.things.set(mesh, one);

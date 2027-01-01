@@ -27,7 +27,7 @@ The pan gets hot and its wooden handle stays cool for a good while. The ice warm
 
 ## What happens
 
-1. **Touching.** Two things that touch even out. Copper passes heat on fast, wood hardly.
+1. **Touching.** Two things that touch even out. Copper passes heat on fast, wood hardly. A ball rests on one spot, so it gets far less than a cube does.
 2. **Air.** Everything goes slowly towards the temperature of the air.
 3. **Glow.** Steel shows a dull red from about 500 °C and brighter above, as real steel does. Only a thing with a `material` does. A flame has none, so it keeps the colour it was given, a blue one too, and still heats what it touches.
 4. **Melting.** Ice melts at 0 °C, gold at 1,064 °C and copper at 1,085 °C. A melting thing gets no warmer, however hot the stove, until all of it has melted. It shrinks on its foot and leaves a pool 3 mm deep; what does not fit on the thing under it has run off. What lies on it comes down with it. An animation that moves it or changes its size makes it no less melted. With `stays_at: true` a thing never melts, however hot it is.
