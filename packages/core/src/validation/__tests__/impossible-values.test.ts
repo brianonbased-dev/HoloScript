@@ -346,6 +346,22 @@ describe('what is only so or not so', () => {
   it.each(['0', '1', '40', '100'])('and humidity: %s is not', (value) => {
     expect(said(`composition "S" { environment { humidity: ${value} } }`)).toEqual([]);
   });
+  it.each([
+    ['0.3', 'is in percent, so that is almost no damp at all', 'Write wet: 30 if you mean 30 percent.'],
+    ['300', 'is from 0 to 100', 'Write wet: 100.'],
+    ['-5', 'is from 0 to 100', 'Write wet: 0.'],
+  ])('so is wet: %s of a thing', (value, odd, hint) => {
+    const [one, ...more] = said(`composition "S" { object "B" { material: "wood" wet: ${value} } }`);
+    expect(more).toEqual([]);
+    expect(one.message).toBe(`Property "wet" has value ${value} but ${odd} (HS1014).`);
+    expect(one.suggestion).toBe(hint);
+  });
+  it.each(['true', 'false', '0', '30', '100'])('and wet: %s is not', (value) => {
+    expect(said(`composition "S" { object "B" { material: "wood" wet: ${value} } }`)).toEqual([]);
+  });
+  it('nor wet: 0.5 of a sound, which is its share of echo', () => {
+    expect(said('composition "S" { object "Hall" { reverb_time: 2 wet: 0.5 } }')).toEqual([]);
+  });
   it('nor one of a sensor, which may count as it likes', () => {
     expect(said(hot('humidity: 0.5'))).toEqual([]);
   });

@@ -5,6 +5,7 @@
  *
  *   `temperature: 400`   how warm it is when the scene opens, in °C
  *   `stays_at: true`     it keeps that temperature, as a stove does
+ *   `wet: true`          it is soaked when the scene opens, or `wet: 30` for that percent of it
  *   `material: "steel"`  how fast heat goes through it, and how much it takes in
  *
  * Each thing drawn has one temperature all through, and so has each part. That is fair for metal,
@@ -19,6 +20,9 @@
  * drawn over it. Below that it dries up, by how damp the air is (damp.ts), and so does a pool of water. That
  * cools it. On what is cold enough the air leaves dew: its heat counts, and the water of it does not.
  *
+ * What is wet dries (damp.ts). Wood, paper and cloth have the water inside, and it comes out slowly: they get
+ * darker. On all else it is a film, which shines and is soon gone. Wood does not burn while it is soaked.
+ *
  * Wood gets black from 250 °C and burns from 350 °C: some goes from every side, it keeps itself hot, and
  * its flames heat what stands in them. Its side has a warmth of its own, apart from its middle: so it
  * catches in a minute, and one thick log that is cold inside goes out unless others beside it burn too.
@@ -31,7 +35,7 @@
  * puts it out, for how much air a fire gets is not worked out.
  */
 import { Box3, Color, CylinderGeometry, Group, Mesh, Quaternion, Vector3, type MeshPhysicalMaterial, type Object3D } from 'three';
-import { dampOn, driesWith } from './damp';
+import { dampOn, driesWith, leavesAt, WALLS, type Drinks } from './damp';
 import { DEW, lidOver, type Lid } from './lid';
 import { gasNear, passRot, type Fruit } from './neighbours';
 import { beginsAt, bruise, foldedAt, nameOf, ownOf, rotOn, showsRot, soundOf, waitsCut, type Rots, type Rotting } from './rot';
@@ -71,6 +75,9 @@ export interface Warmth {
   /** From how many °C it burns, the metres that go from every side in a second, and the watts a square metre then sends out. */
   burns?: Burns & { sends: number };
   rots?: Rots & { weighs: number };
+  /** How wet it begins, 0 to 1, where it is said, and how it takes water up. */
+  soaked?: number;
+  drinks?: Drinks & { weighs: number };
   /** The middle of what is first cut out of it, from its own middle. */
   cut?: number[];
 }
@@ -81,7 +88,7 @@ interface Burns {
 }
 
 /** As the compiler sends it, from its table of materials. */
-type Said = Partial<typeof PLAIN> & { burns?: Partial<Burns>; rots?: Rots; boils?: Partial<Turns>; melts?: Partial<Turns & typeof PLAIN> & { boils?: Partial<Turns> } };
+type Said = Partial<typeof PLAIN> & { burns?: Partial<Burns>; rots?: Rots; drinks?: Drinks; boils?: Partial<Turns>; melts?: Partial<Turns & typeof PLAIN> & { boils?: Partial<Turns> } };
 const isTurn = (one?: Partial<Turns>) => !!one && Number.isFinite(one.at) && Number.isFinite(one.takes) && one.takes! > 0;
 
 /** What says nothing of what it is made of takes heat as a plastic does. */
@@ -91,6 +98,8 @@ const ORDINARY = 50;
 const COLDEST = -273.15;
 /** How often heat is moved on, in seconds. The eye does not see it go faster. */
 const EVERY = 0.1;
+/** Kilograms of water that stay on a square metre of what takes none up: a tenth of a millimetre. A guess. */
+const FILM = 0.1;
 /** Closer than this they touch, in metres. */
 const TOUCH = 0.005;
 /** Between two dry things that touch there is still some air: watts a square metre, for each degree. */
@@ -126,6 +135,11 @@ const SHINES = 100;
 /** Wood begins to get black this far below where it burns. */
 const CHARS = 100;
 const BLACK = 0.02;
+/** Soaked sand sends back half the light that dry sand does. */
+const DARKER = 0.5;
+/** How rough water is, and less wet than this is not seen. */
+const SHINE = 0.08;
+const DRY = 0.02;
 /** Less steam than this share of it is not seen to leak. */
 const LEAKS = 0.02;
 /** Less melted than this is not yet drawn: a hundredth of what is left. */
@@ -155,6 +169,9 @@ export function warmthOf(props: Record<string, unknown>): Warmth {
     conductivity: between(made.conductivity, 0.001, 5000, PLAIN.conductivity),
     holds: solid * between(made.specificHeat, 1, 20_000, PLAIN.specificHeat),
     glows: !!props.madeOf,
+    // Water is no wetter for being wet, and nor is ice.
+    ...(props.wet !== undefined && !made.boils && !made.melts?.boils && { soaked: props.wet === true ? 1 : between(props.wet, 0, 100, 0) / 100 }),
+    ...(made.drinks && { drinks: { ...made.drinks, weighs: solid } }),
     ...(melts && {
       melts: {
         at: melts.at, takes: melts.takes, density: liquid, solid,
@@ -199,6 +216,14 @@ interface Warm extends Warmth {
   side: number;
   /** Of those, what looks up. That is where water dries. */
   top: number;
+  /** How wet it is, 0 to 1, and the kilograms of water on a square metre of its side when that is 1. */
+  water: number;
+  most: number;
+  /** How wide it is each way, in metres, and the watts a degree that the air takes by going past. */
+  sizes: number[];
+  blown: number;
+  /** How wet its side is next to a pool, 1 to 0. */
+  damp: number;
   /** The joules that dried it in this step, and how much of its top is shut in by a lid. */
   dried: number;
   shut: number;
@@ -223,6 +248,7 @@ interface Warm extends Warmth {
   /** The hottest its side has been, for how black it is. Then its own colour, and what it was given here. */
   hottest: number;
   hue?: Color;
+  rough?: number;
   /** How clear the scene has it, where it is fainter because it got thin. */
   clear?: Pick<MeshPhysicalMaterial, 'opacity' | 'transparent'>;
   charred?: Color;
@@ -278,7 +304,9 @@ interface Lidded {
   out: number;
 }
 const outside = (one: Warm) => (one.skin ?? one) as Warm;
-const isBurning = (one: Warm) => !!one.burns && one.left > 0 && outside(one).now >= one.burns.at;
+/** More water than the walls of wood hold stands free in it, and that has to boil off before it burns. */
+const isSoaked = ({ drinks, water }: Warm) => !!drinks && water * drinks.most > WALLS;
+const isBurning = (one: Warm) => !!one.burns && one.left > 0 && !isSoaked(one) && outside(one).now >= one.burns.at;
 const poseOf = ({ position, scale }: Object3D) => ({ position: position.clone(), scale: scale.clone() });
 /** What a thing itself does when it is hot enough: it melts, or as a liquid it boils. */
 const turnOf = ({ melts, boils }: Warmth) => melts ?? boils;
@@ -362,9 +390,9 @@ export class Heat {
     if (this.spare < EVERY && this.things.size) return;
     const time = this.spare * air.clock;
     this.spare = 0;
-    // Where nobody says a warmth or how damp it is, all of this rests: ice in a picture is to stay.
+    // Where nobody says a warmth, how damp it is or what is wet, all of this rests: ice in a picture is to stay.
     let any = !!air.asked;
-    root.traverse(({ userData }) => (any ||= typeof userData.warmth?.temperature === 'number'));
+    root.traverse(({ userData }) => (any ||= typeof userData.warmth?.temperature === 'number' || !!userData.warmth?.soaked));
     if (!any) return this.stop();
     const all = this.meet(root, air);
     const lidded = this.lidded(all);
@@ -373,7 +401,7 @@ export class Heat {
     const rimOf = (a: Warm, b: Warm) => lidded.find(({ lid, on }) => (lid === a && on === b.mesh) || (lid === b && on === a.mesh))?.rim;
     const touch = all.flatMap((a, i) => all.slice(i + 1).filter((b) => touching(a, b)).map((b) => ({ a, b, each: passes(a, b, rimOf(a, b)) })));
     // One step does for what only warms and cools. A side heats and cools too fast for that, and so does what boils water.
-    const steps = all.some((one) => one.skin || one.boils || isPool(one)) ? Math.min(Math.ceil(time / STEP), 100) : 1;
+    const steps = all.some((one) => one.skin || one.boils || one.water || isPool(one)) ? Math.min(Math.ceil(time / STEP), 100) : 1;
     const shines = all.flatMap((from) => shinesOn(from, all, touch, air));
     const fruit = all.filter(({ rot }) => rot);
     const send = fruit.filter(({ rot }) => rot!.gas) as Fruit[];
@@ -381,7 +409,9 @@ export class Heat {
     fruit.forEach(({ rot }, i) => (rot!.near = near[i]));
     for (const { a, b } of side) (passRot(a as Fruit, b as Fruit), passRot(b as Fruit, a as Fruit));
     this.winds = windsIn(root);
-    const gusts = this.winds.length ? all.flatMap((to) => blownOn(this.winds, to, all).map((gust) => ({ ...gust, to }))) : [];
+    const gusts = this.winds.length ? all.flatMap((to) => blownOn(this.winds, to, all).map((gust) => ({ ...gust, to, blown: BLOWN * Math.sqrt(gust.speed / Math.sqrt(to.side / 6)) * gust.share }))) : [];
+    for (const one of all) one.blown = STILL_AIR;
+    for (const { to, blown } of gusts) to.blown += blown;
     for (let i = 0; i < steps; i++) {
       for (const one of all) {
         one.dried = 0;
@@ -391,11 +421,10 @@ export class Heat {
       }
       const before = lidded.map(({ water }) => water.left);
       this.pass(all, touch, shines, time / steps, air);
-      for (const { to, wind, share, speed, kept } of gusts) {
+      for (const { to, wind, blown, kept } of gusts) {
         if (isBurning(to)) continue;
         // It has taken in air of the scene on its way, as much as it has slowed down.
         const now = air.temperature + (this.warmthFrom(wind.from, air.temperature) - air.temperature) * kept;
-        const blown = BLOWN * Math.sqrt(speed / Math.sqrt(to.side / 6)) * share;
         this.airs(to, now, blown, blown, time / steps, air);
       }
       lidded.forEach((one, k) => this.dew(one, (before[k] - one.water.left) * one.water.melting - one.water.dried, time / steps));
@@ -475,17 +504,21 @@ export class Heat {
     const out = outside(one);
     const all = each * one.side;
     const water = !!one.boils || isPool(one);
-    const damp = !one.stays && dampOn(out.now, isWet(one), carries, air);
+    const damp = (!one.stays || !!one.water) && dampOn(out.now, isWet(one) || !!one.water, carries, air);
     if (!damp) return this.even(out, { now: warmth, stays: true } as Warm, all * time);
-    const dries = damp.each * (water ? one.top * (1 - one.shut) : one.side);
+    if (one.water) one.damp = one.drinks ? leavesAt(out.now, one.water * one.drinks.most, one, one.drinks, air) : 1;
+    const dries = damp.each * (water ? one.top * (1 - one.shut) : one.side * (one.water ? one.damp : 1));
     // Both at once: as one air between the two, so that a thin film gets no colder than it would.
     const [both, before, stuck] = [all + dries, out.now, takesIn(out)];
     const goal = (all * warmth + dries * damp.now) / both;
     this.even(out, { now: goal, stays: true } as Warm, both * time);
     const much = (both * time) / out.takes;
-    const mean = stuck && goal > before ? before : goal + ((before - goal) * (1 - Math.exp(-much))) / (much || 1);
+    const mean = one.stays || (stuck && goal > before) ? before : goal + ((before - goal) * (1 - Math.exp(-much))) / (much || 1);
     const joules = dries * time * (mean - damp.now);
     if (water && joules > 0) this.dry(one, joules);
+    if (!one.water || joules <= 0) return;
+    const now = one.water - joules / driesWith(Math.min(out.now, 100)) / (one.most * one.side);
+    one.water = now < 0.001 ? 0 : now;
   }
 
   /** So many joules have dried some of it. */
@@ -509,6 +542,11 @@ export class Heat {
   side(mesh: Object3D): number | undefined {
     const one = this.things.get(mesh as Mesh);
     return one && outside(one).now;
+  }
+
+  /** How much water is in it or on it, next to the most it can have, 1 to 0. */
+  wet(mesh: Object3D): number | undefined {
+    return this.things.get(mesh as Mesh)?.water;
   }
 
   /** How much of it has not melted, 1 to 0. */
@@ -673,8 +711,8 @@ export class Heat {
       if (!one.visible && !melted) return;
       const own = one.userData.warmth as Warmth | undefined;
       const mesh = one as Mesh;
-      if (own && !mesh.isMesh) whole = { ...own, temperature: own.temperature ?? whole?.temperature ?? null, stays: own.stays || !!whole?.stays };
-      if (own && mesh.isMesh && mesh.geometry?.getAttribute('position')) all.push(this.take(mesh, own.temperature === null && whole ? { ...own, temperature: whole.temperature, stays: own.stays || whole.stays } : own, air));
+      if (own && !mesh.isMesh) whole = { ...own, temperature: own.temperature ?? whole?.temperature ?? null, stays: own.stays || !!whole?.stays, soaked: own.soaked ?? whole?.soaked };
+      if (own && mesh.isMesh && mesh.geometry?.getAttribute('position')) all.push(this.take(mesh, whole ? { ...own, ...(own.temperature === null && { temperature: whole.temperature, stays: own.stays || whole.stays }), soaked: own.soaked ?? whole.soaked } : own, air));
       for (const child of one.children) look(child, whole);
     };
     look(root);
@@ -725,11 +763,14 @@ export class Heat {
       const boiling = pool ? room * warmth.melts!.density * pool.takes : 0;
       const skins = warmth.burns && !warmth.stays ? Math.min(side * SKIN, room / 2) * warmth.holds : 0;
       const skin = skins ? { now: one?.said === said ? (one.skin?.now ?? now) : now, takes: skins } : undefined;
+      const { soaked = 0, drinks } = warmth;
+      const sizes = turned.halfSize.toArray().map((half) => 2 * half - TOUCH);
+      const most = drinks && side ? (drinks.most * drinks.weighs * room) / side : FILM;
       const turn = turnOf(warmth);
       const before = one?.said === said && one.left < 1 ? one : { left: 1, drawn: 1, melting: room * (turn?.solid ?? 0) * (turn?.takes ?? 0) };
       const radius = geometry.type === 'SphereGeometry' ? turned.halfSize.toArray() : [0, 1];
       const rot = warmth.rots && (one?.rot ?? this.whole(mesh, warmth));
-      one = { ...one, ...warmth, rot, left: before.left, drawn: before.drawn, melting: before.melting, wet: 1, boiling, steams: false, hottest: one?.said === said ? one.hottest : COLDEST, whole, mesh, said, size, now, skin, takes: takes - skins, side, top, dried: 0, shut: 0, box, turned, ball: Math.max(...radius) - Math.min(...radius) < 1e-3 ? radius[0] : 0 };
+      one = { ...one, ...warmth, rot, left: before.left, drawn: before.drawn, melting: before.melting, wet: 1, boiling, steams: false, hottest: one?.said === said ? one.hottest : COLDEST, whole, mesh, said, size, now, skin, takes: takes - skins, side, top, dried: 0, shut: 0, water: one?.said === said ? one.water : soaked, most, sizes, blown: STILL_AIR, damp: 1, box, turned, ball: Math.max(...radius) - Math.min(...radius) < 1e-3 ? radius[0] : 0 };
       this.things.set(mesh, one);
       this.warm(one, 0); // said to be warmer than it can be, it has begun to melt
     }
@@ -806,22 +847,27 @@ export class Heat {
     surface.userData.glows = true; // so it is drawn by itself (drawnTogether.ts)
   }
 
-  /** What was hot enough to char stays black when it has cooled. */
+  /** What was hot enough to char stays black when it has cooled, and what is wet is darker and shines. */
   private blacken(one: Warm): void {
     const { color, userData } = one.mesh.material as MeshPhysicalMaterial;
     one.hottest = Math.max(one.hottest, outside(one).now);
     const black = one.burns ? between((one.hottest - one.burns.at) / CHARS + 1, 0, 1, 0) : 0;
-    if (!black || !color) return;
-    if (!one.charred?.equals(color)) one.hue = color.clone();
-    color.copy((one.charred = one.hue!.clone().lerp(new Color(BLACK, BLACK, BLACK), black * 0.95)));
+    const surface = one.mesh.material as MeshPhysicalMaterial;
+    const wet = one.drinks ? Math.sqrt(one.water && one.damp) : Math.sqrt(one.water);
+    if ((!black && wet < DRY) || !color) return this.clean(one);
+    if (!one.charred?.equals(color)) [one.hue, one.rough] = [color.clone(), surface.roughness];
+    // Light goes round in wet pores, and less comes back. What is smooth has none.
+    const rough = one.rough ?? 1;
+    surface.roughness = rough + (SHINE - rough) * wet * (one.drinks ? 0.4 : 1) * (rough > SHINE ? 1 : 0);
+    color.copy((one.charred = one.hue!.clone().multiplyScalar(1 - DARKER * wet * (one.drinks ? 1 : rough)).lerp(new Color(BLACK, BLACK, BLACK), black * 0.95)));
     userData.glows = true; // drawn by itself too
   }
 
   private clean(one: Warm): void {
     if (!one.charred) return;
-    const { color, userData } = one.mesh.material as MeshPhysicalMaterial;
-    if (color && one.charred.equals(color)) color.copy(one.hue!);
-    delete userData.glows;
+    const surface = one.mesh.material as MeshPhysicalMaterial;
+    if (surface.color && one.charred.equals(surface.color)) Object.assign(surface, { roughness: one.rough }).color.copy(one.hue!);
+    if (!one.rot?.look) delete surface.userData.glows;
     one.charred = undefined;
   }
 
