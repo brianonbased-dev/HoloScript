@@ -1,9 +1,13 @@
 /**
  * Fail-closed anonymous surface for the public MCP HTTP server.
  *
- * A request with no real credential may only reach:
+ * A request with no credential may only reach:
  * - GET /health (rate-limited for anonymous callers)
  * - the six read-only public tools, via POST /mcp tools/call or POST /api/public/tool
+ * - POST /mcp initialize, ping, and tools/list
+ *
+ * A credential that was presented and failed validation is 401. It does not
+ * fall through to that anonymous allowlist.
  *
  * Open-dev-mode (`agentId: 'open-dev-mode'`) is not a credential. It is minted
  * when HOLOSCRIPT_API_KEY is unset outside production; production already
@@ -74,6 +78,39 @@ export function isRealCredential(
   auth: { active?: boolean; agentId?: string } | null | undefined
 ): boolean {
   return auth?.active === true && auth.agentId !== 'open-dev-mode';
+}
+
+function firstHeader(value: string | string[] | undefined): string {
+  if (typeof value === 'string') return value.trim();
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      if (typeof item === 'string' && item.trim()) return item.trim();
+    }
+  }
+  return '';
+}
+
+/**
+ * True when the caller sent a credential the authenticator will try:
+ * Authorization, x-api-key, x-mcp-api-key, or `apiKey` / `key` in the query.
+ * A missing credential is not the same as a credential that fails validation.
+ * Open-dev-mode is minted only when nothing was sent, so it is not "presented".
+ */
+export function requestPresentedCredential(req: {
+  headers: {
+    authorization?: string | string[];
+    'x-api-key'?: string | string[];
+    'x-mcp-api-key'?: string | string[];
+  };
+  url?: string;
+}): boolean {
+  if (firstHeader(req.headers.authorization)) return true;
+  if (firstHeader(req.headers['x-api-key'])) return true;
+  if (firstHeader(req.headers['x-mcp-api-key'])) return true;
+  const queryString = req.url?.split('?')[1] || '';
+  const params = new URLSearchParams(queryString);
+  const apiKey = (params.get('apiKey') || params.get('key') || '').trim();
+  return apiKey.length > 0;
 }
 
 /**
