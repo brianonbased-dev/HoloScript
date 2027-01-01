@@ -1,6 +1,6 @@
 # Wet: a thing that has water in it or on it
 
-Status: **steps 1 and 2 are built**, the rest is a plan. 2027-01-01. It has one new word, `wet`. Joseph said yes to it the same day: "add the word wet and build step 1". It waits for a clear from another AI family before it reaches main.
+Status: **steps 1 and 2 are built, and of step 5 the threads**, the rest is a plan. 2027-01-01. It has one new word, `wet`. Joseph said yes to it the same day: "add the word wet and build step 1". It waits for a clear from another AI family before it reaches main.
 
 A scene could say how damp the **air** is (`humidity`). It could not say that a **thing** is wet. Three things wait for that: wood that rots through, paper that moulds in a day, and rust.
 
@@ -89,7 +89,30 @@ So a wet sheet in a dry room dries before it moulds, and a wet pile does not. Th
 
 **Held against what set no number:** blocks in a laboratory lose 20 to 60 % in eight weeks, with the fungus put on them in warm soil. Ours loses about 9 % at that warmth. So it is slower than the laboratory, as wood that catches it by itself should be. How much slower is not known.
 
-**Not in step 2:** eaten wood is no lighter, no smaller and no weaker. In life it is weak long before it looks bad: 5 to 10 % gone takes 20 to 80 % of its strength ([Wood Handbook](https://www.woodweb.com/Resources/wood_eng_handbook/Ch04.pdf)). The threads of the fungus are not drawn, and it does not go from a wet beam to a dry one.
+**Not in step 2:** eaten wood is no lighter, no smaller and no weaker. In life it is weak long before it looks bad: 5 to 10 % gone takes 20 to 80 % of its strength ([Wood Handbook](https://www.woodweb.com/Resources/wood_eng_handbook/Ch04.pdf)).
+
+## The threads, as built
+
+`examples/damp/creeping.holo` shows it: a wet log, a dry one beside it and a dry one further off. No new word.
+
+White threads begin where the rot took hold and creep on over whatever that touches, stone as well. So they bring rot to wood that would never have got it. **That is the one new rule: a fungus can live in wood that is too dry for it to begin in.**
+
+| What | Number | Where it is from |
+|---|---|---|
+| Wood it lives on in | over 25 % water, which is air of 96 % and more | [the same laboratory](https://cris.vtt.fi/en/publications/the-critical-moisture-and-temperature-conditions-for-the-growth-o/) for the cellar fungus. To begin by itself it needs 30 % |
+| How fast it creeps | 4 mm in a day at 20 °C | 2.5 to 11.3 on a dish for [the cellar fungus](https://www.researchgate.net/publication/242077526_Molecular_Identity_of_Species_and_Isolates_of_the_Coniphora_Cellar_Fungi), 4 to 5 for [dry rot](http://download.e-bookshelf.de/download/0000/0104/53/L-G-0000010453-0002344189.pdf). That wood is at the slow end is a guess |
+| Warmth | best at 23 °C | the first of those. That it begins at 3 and stops at 32 is a guess: dry rot is told to live [from 3 to 26](https://en.wikipedia.org/wiki/Serpula_lacrymans), and the cellar fungus to be held back at 30 |
+| It dries out | in air under 96 %, unless what it is on is wet | the same laboratory |
+| It dies | at 60 °C | a guess |
+| The look | white wool at the edge, and cords behind it that go grey | [a page on dry rot](https://ib-rauch.de/Beratung/hausschw-en.html). Cords get up to 8 mm wide there; ours are 3 |
+
+All was read through search summaries.
+
+**Held against what was told before:** Gemini's piece on fungi says that a thread grows at its tip only and that the net joins up behind it. So the edge moves on and nothing grows in between. Nothing else in that piece has a number that is used here.
+
+**It does not carry water.** Some say that dry rot wets dry wood from far off. Others who know buildings say that it can hardly do so. So here a dry room stops it.
+
+**Not in it:** threads do not cross air, go through a wall or come back where they met a second fungus. They do not grow mushrooms. On a thing with more than one side they take the straight way through it, and not round the corner.
 
 ## What real life says so far
 
@@ -127,7 +150,7 @@ Each is a change of its own, with faults planted in it, and a picture for Joseph
 3. **What touches water drinks.** About 50.
 4. **Rust.** About 100. First `iron`, `steel` and `chrome` have to part: today they are one material, and chrome does not rust.
 
-5. **Grubs, and the threads of the fungus.** Asked for by Joseph. The deathwatch beetle lives only in wood that a fungus has softened, so it follows from step 2. It needs a plan of its own.
+5. **The threads of the fungus**: built. **Grubs** come next, asked for by Joseph: the deathwatch beetle lives only in wood that a fungus has softened.
 
 ## What Remains After This Plan
 

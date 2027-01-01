@@ -1,0 +1,13 @@
+// A fungus takes hold in the wet log and creeps on, to take and change. Its white threads go over the stone and into
+// the near log, which was never wet, and that goes brown and cracks from where they came in. The far log only gets
+// mould, until they come there too after some five months. Twelve days go by in ten seconds.
+composition "Creeping" {
+  environment { skybox: "studio" temperature: 22 humidity: 98 clock: 100000 }
+  camera "perspective" { position: [0.06, 0.68, 0.6] look_at: [0.06, 0.02, 0.02] }
+
+  template "Log" { geometry: "box" scale: [0.1, 0.07, 0.3] material: "wood" color: "#b58a57" }
+  object "Floor" { geometry: "box" scale: [1.6, 0.04, 1.2] position: [0, -0.02, 0] material: "stone" color: "#77736b" }
+  object "Wet log" using "Log" { position: [-0.14, 0.035, 0] wet: true }
+  object "Near log" using "Log" { position: [0.03, 0.035, 0] }
+  object "Far log" using "Log" { position: [0.33, 0.035, 0] }
+}

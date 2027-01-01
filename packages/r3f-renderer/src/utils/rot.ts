@@ -77,6 +77,8 @@ export interface Rotting extends Own {
   glue: number;
   /** The share of its weight that rot has eaten, where it goes through. */
   eaten?: number;
+  /** Where threads of the fungus came into it from something else, and how far they have got (threads.ts). */
+  reached?: { from: Vector3; far: number };
   /** How brown its open side is, 0 to 1. */
   brown?: number;
   /** The gas of other fruit round it, in millionths of the air. */
@@ -218,12 +220,15 @@ export function rotOn(one: Rotting, rots: Rots, time: number, degrees: number, a
   const left = one.waited < 1 ? (each ? Math.max(0, grows - (1 - one.waited) / each) : 0) : grows;
   one.waited = Math.min(1, one.waited + each * grows);
   one.spot += one.spreads * spreadAt(degrees, rots.between) * left * sooner;
-  // What eats wood through takes hold as mould does, and lives only where the walls of its cells are full of water.
-  if (one.eats && soak.water + heldAt(air.humidity ?? 0) > WALLS) one.eaten = Math.min(MOST_EATEN, (one.eaten ?? 0) + one.eats * eatsAt(degrees) * left);
+  // What eats wood through takes hold as mould does, and only where the walls of its cells are full of water. Threads
+  // that came in from elsewhere do not wait, and live in wood a little drier.
+  if (one.eats && soak.water + heldAt(air.humidity ?? 0) > (one.reached ? LIVES : WALLS)) one.eaten = Math.min(MOST_EATEN, (one.eaten ?? 0) + one.eats * eatsAt(degrees) * (one.reached ? time : left));
 }
 
 /** How many times as soon mould comes where water stands on it: wet paper has it after two or three days. */
 const STANDS = 2.1;
+/** The water, for each of its own weight, that wood has to hold for a fungus to live on in it. */
+const LIVES = 0.25;
 /** Brown rot leaves what makes wood brown, and that is a third of it. */
 export const MOST_EATEN = 0.65;
 /** How fast brown rot eats at that warmth, next to 20 °C: by the slope for each degree that was measured on pine. It lives to 40 °C. */
@@ -289,6 +294,8 @@ interface Told {
   rotPattern: IUniform<number>;
   /** How much of it rot has eaten, 0 to 1 for the most it can. */
   rotEaten: IUniform<number>;
+  /** From where, and how far round that. */
+  rotReach: IUniform<Vector4>;
   /** How brown its open side is, less than 0 when none shows. Then each bruise: where, how wide, and how brown. */
   rotBrown: IUniform<number>;
   rotHurt: IUniform<Vector4[]>;
@@ -301,7 +308,7 @@ interface Look {
 
 const NUMBERS = /* glsl */ `
 uniform vec3 rotFrom; uniform vec3 rotWide; uniform vec3 rotDown; uniform vec3 rotAbout;
-uniform float rotAcross; uniform float rotSpot; uniform float rotSoft; uniform float rotDry; uniform float rotFolds; uniform float rotMould; uniform float rotPattern; uniform float rotEaten;
+uniform float rotAcross; uniform float rotSpot; uniform float rotSoft; uniform float rotDry; uniform float rotFolds; uniform float rotMould; uniform float rotPattern; uniform float rotEaten; uniform vec4 rotReach;
 uniform float rotBrown; uniform vec4 rotHurt[4]; uniform vec4 rotHurts;
 varying vec3 vRotAt; varying float vFlesh;
 `;
@@ -335,7 +342,7 @@ float rotFold(vec3 p) {
   return 0.62 * rotPuff(rotNoise(q * vec3(9.0, 1.8, 9.0) + 20.0)) + 0.38 * rotPuff(rotNoise(q * vec3(18.0, 3.4, 18.0) + 24.0));
 }
 /** How far it is eaten there, in patches. It is seen when a tenth of its weight is gone, and all of it is brown at a half. */
-float rotGone() { return clamp(2.2 * rotEaten - 0.45 * rotNoise(vRotAt * 14.0), 0.0, 1.0); }
+float rotGone() { return clamp(2.2 * rotEaten - 0.45 * rotNoise(vRotAt * 14.0), 0.0, 1.0) * smoothstep(0.0, 0.05, rotReach.w - distance(vRotAt, rotReach.xyz)); }
 float rotNear = -1.0;
 float rotOff() {
   if (rotNear >= 0.0) return rotNear;
@@ -447,7 +454,7 @@ export function showsRot(surface: MeshPhysicalMaterial, { from, wide, mould, pat
   const none = () => ({ value: 0 });
   const told: Told = {
     rotFrom: { value: from.clone().multiply(wide) }, rotWide: { value: wide.clone() }, rotDown: { value: new Vector3(0, -1, 0) }, rotAbout: { value: about },
-    rotAcross: { value: across }, rotSpot: none(), rotSoft: none(), rotDry: none(), rotFolds: none(), rotMould: { value: mould }, rotPattern: { value: pattern }, rotEaten: none(),
+    rotAcross: { value: across }, rotSpot: none(), rotSoft: none(), rotDry: none(), rotFolds: none(), rotMould: { value: mould }, rotPattern: { value: pattern }, rotEaten: none(), rotReach: { value: new Vector4(0, 0, 0, 1e6) },
     rotBrown: { value: -1 }, rotHurt: { value: Array.from({ length: MOST_BRUISES }, () => new Vector4(0, 0, 0, 0)) }, rotHurts: { value: new Vector4(0, 0, 0, 0) },
   };
   const key = `rot ${surface.customProgramCacheKey()}`;

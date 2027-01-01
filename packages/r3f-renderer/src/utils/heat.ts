@@ -40,6 +40,7 @@ import { DEW, lidOver, type Lid } from './lid';
 import { gasNear, passRot, type Fruit } from './neighbours';
 import { beginsAt, bruise, foldedAt, MOST_EATEN, nameOf, ownOf, rotOn, showsRot, soundOf, waitsCut, type Rots, type Rotting } from './rot';
 import { FLAME, highOf, Puffs, STEAM } from './steam';
+import { Threads } from './threads';
 import { airAt, blownOn, windsIn, type Wind } from './wind';
 import { OBB } from 'three/examples/jsm/math/OBB.js';
 import { drawnBodies, placed, unseenGround, volumeOf } from './sceneBodies';
@@ -372,6 +373,7 @@ function shinesOn(from: Warm, all: Warm[], touch: { a: Warm; b: Warm }[], air: A
 export class Heat {
   /** What has melted. Goes beside the scene, which is never added to. */
   readonly group = new Group();
+  private threads = new Threads();
   private things = new Map<Mesh, Warm>();
   private spare = 0;
   private winds: Wind[] = [];
@@ -429,6 +431,7 @@ export class Heat {
       }
       lidded.forEach((one, k) => this.dew(one, (before[k] - one.water.left) * one.water.melting - one.water.dried, time / steps));
     }
+    this.threads.grow(all, touch, time, (air.humidity ?? 0) / 100, this.group);
     for (const one of all) {
       this.melt(one, root, all);
       this.dryUp(one);
@@ -559,6 +562,11 @@ export class Heat {
     return this.things.get(mesh as Mesh)?.rot?.eaten;
   }
 
+  /** How far the threads of a fungus have got on it, in metres. */
+  threadsOn(mesh: Object3D): number | undefined {
+    return this.threads.far(mesh as Mesh);
+  }
+
   /** How much of it is not rotten, 1 to 0. */
   sound(mesh: Object3D): number | undefined {
     const one = this.things.get(mesh as Mesh);
@@ -587,6 +595,7 @@ export class Heat {
     this.lids.clear();
     this.steam.over([], this.group);
     this.flames.over([], this.group);
+    this.threads.stop();
   }
 
   /** What leaves one comes to the other, however long the step is, and they never pass each other. */
@@ -812,6 +821,8 @@ export class Heat {
     told.rotSpot.value = rot.spot;
     told.rotFolds.value = folds;
     told.rotEaten.value = (rot.eaten ?? 0) / MOST_EATEN;
+    // Where the fungus came from elsewhere it eats only what it has reached.
+    if (rot.reached) told.rotReach.value.set(...rot.reached.from.clone().multiply(rot.wide).toArray(), rot.reached.far);
     told.rotBrown.value = rot.brown ?? -1;
     rot.bruises?.forEach(({ at, wide, brown }, i) => {
       told.rotHurt.value[i].set(at.x * rot.wide.x, at.y * rot.wide.y, at.z * rot.wide.z, wide);
