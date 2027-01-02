@@ -4,6 +4,7 @@
  * Compiles a parsed .hs pipeline AST into a runnable Node.js ESM module.
  */
 
+import { notCarried, notRead, type PipelineCarries } from '../parser/PipelineRefusals';
 import {
   MAPPING_RUNTIME_JS,
   MAPPING_RUNTIME_PYTHON,
@@ -68,29 +69,26 @@ function json(value: unknown): string {
   return JSON.stringify(value, null, 2);
 }
 
-function unsupportedPipelineStep(
-  kind: 'source' | 'sink',
-  type: string | undefined,
-  name: string
-): string {
-  const typeLabel = type || 'unknown';
-  return `[PipelineNodeCompiler] Unsupported pipeline ${kind} type "${typeLabel}" (step: ${name}). PipelineNodeCompiler does not yet emit code for this type.`;
-}
+/** `assertCarried` stops these first. Nothing is ever written for a step without code. */
+const notDone = (step: string, type: string | undefined, name: string) =>
+  `There is no code for ${step} "${name}" of type "${type ?? 'unknown'}"`;
 
-function unsupportedNodeThrow(
-  kind: 'source' | 'sink',
-  type: string | undefined,
-  name: string
-): string {
-  return `(() => { throw new Error(${json(unsupportedPipelineStep(kind, type, name))}); })()`;
-}
+const NODE_CARRIES: PipelineCarries = {
+  target: 'Node',
+  sources: ['rest', 'stream', 'filesystem', 'list'],
+  transforms: ['field_mapping', 'http'],
+  sinks: ['stdout', 'filesystem', 'rest', 'webhook'],
+};
+const PYTHON_CARRIES: PipelineCarries = {
+  ...NODE_CARRIES,
+  target: 'Python',
+  transforms: ['field_mapping'],
+};
 
-function unsupportedPythonRaise(
-  kind: 'source' | 'sink',
-  type: string | undefined,
-  name: string
-): string {
-  return `raise NotImplementedError(${json(unsupportedPipelineStep(kind, type, name))})`;
+/** Throws if the program would leave out a step of the pipeline and still say it is completed. */
+function assertCarried(pipeline: Pipeline, carries: PipelineCarries): void {
+  const refusals = notCarried(pipeline, carries);
+  if (refusals.length > 0) throw new Error(refusals.join('\n'));
 }
 
 function emitSource(source: PipelineSource): string {
@@ -103,7 +101,7 @@ function emitSource(source: PipelineSource): string {
     case 'list':
       return json(source.items || []);
     default:
-      return unsupportedNodeThrow('source', source.type, source.name);
+      throw new Error(notDone('source', source.type, source.name));
   }
 }
 
@@ -149,15 +147,7 @@ function emitTransform(t: PipelineTransform): string {
     return `data = await Promise.all(data.map(async (item) => ({ ...item, _http: await fetchJSON(request, ${json(t.url || '')}, { method: ${json(t.method || 'GET')} }${howJs({ seconds: seconds(t.timeout) })}) })));`;
   }
 
-  if (t.type === 'mcp') {
-    return `// MCP transform (${t.name}) is a runtime integration point; preserving pass-through for now.`;
-  }
-
-  if (t.type === 'llm') {
-    return `// LLM transform (${t.name}) is a runtime integration point; preserving pass-through for now.`;
-  }
-
-  return `// transform ${t.name} (no-op)`;
+  throw new Error(notDone('transform', t.type, t.name));
 }
 
 function emitFilter(f: PipelineFilter): string {
@@ -178,10 +168,8 @@ function emitSink(sink: PipelineSink, pipeline: Pipeline): string {
     case 'rest':
     case 'webhook':
       return `await postJSON(request, ${json(sink.endpoint || '')}, data, { method: ${json(sink.method || 'POST')} }${howJs({ retry: onError(sink, pipeline)?.retry })});`;
-    case 'mcp':
-      return `console.warn(${json(`[${sink.name}] mcp sink requires host integration: ${sink.server || ''}/${sink.tool || ''}`)});`;
     default:
-      return `${unsupportedNodeThrow('sink', sink.type, sink.name)};`;
+      throw new Error(notDone('sink', sink.type, sink.name));
   }
 }
 
@@ -195,7 +183,7 @@ function emitPythonSource(source: PipelineSource): string {
     case 'list':
       return `datasets[${json(source.name)}] = json.loads(${json(JSON.stringify(source.items || []))})`;
     default:
-      return unsupportedPythonRaise('source', source.type, source.name);
+      throw new Error(notDone('source', source.type, source.name));
   }
 }
 
@@ -227,19 +215,7 @@ function emitPythonTransform(t: PipelineTransform): string {
     return emitPythonFieldMappingTransform(t);
   }
 
-  if (t.type === 'http') {
-    return `# HTTP transform (${t.name}) is a runtime integration point; preserving pass-through for now.`;
-  }
-
-  if (t.type === 'mcp') {
-    return `# MCP transform (${t.name}) is a runtime integration point; preserving pass-through for now.`;
-  }
-
-  if (t.type === 'llm') {
-    return `# LLM transform (${t.name}) is a runtime integration point; preserving pass-through for now.`;
-  }
-
-  return `# transform ${t.name} (no-op)`;
+  throw new Error(notDone('transform', t.type, t.name));
 }
 
 function emitPythonFilter(f: PipelineFilter): string {
@@ -265,10 +241,8 @@ function emitPythonSinkOf(sink: PipelineSink, pipeline: Pipeline, records: strin
     case 'rest':
     case 'webhook':
       return `await post_json(${json(sink.endpoint || '')}, ${records}, method=${json(sink.method || 'POST')}, ends=ends${howPython(onError(sink, pipeline)?.retry)})`;
-    case 'mcp':
-      return `print(${json(`[${sink.name}] mcp sink requires host integration: ${sink.server || ''}/${sink.tool || ''}`)})`;
     default:
-      return unsupportedPythonRaise('sink', sink.type, sink.name);
+      throw new Error(notDone('sink', sink.type, sink.name));
   }
 }
 
@@ -365,6 +339,7 @@ export function compilePipelineToNode(
   pipeline: Pipeline,
   options: PipelineNodeCompilerOptions = {}
 ): string {
+  assertCarried(pipeline, NODE_CARRIES);
   const moduleName = options.moduleName || `${pipeline.name}.index.mjs`;
   const io = pipelineIo(pipeline);
   const times = timesOf(pipeline.schedule);
@@ -598,6 +573,7 @@ export function compilePipelineToPython(
   pipeline: Pipeline,
   options: PipelinePythonCompilerOptions = {}
 ): string {
+  assertCarried(pipeline, PYTHON_CARRIES);
   const moduleName = options.moduleName || `${pipeline.name}.py`;
 
   const sourceBlocks = pipeline.sources.map((s) => emitPythonSource(s)).join('\n    ');
@@ -624,7 +600,10 @@ export function compilePipelineToPython(
  * this emitter does not call MCP servers yet, but a file must get the same verdict
  * from both compilers, and the check is in place before MCP stages are wired.
  */
-function parsePipelineForCompile(source: string): { pipeline?: Pipeline; errors: string[] } {
+function parsePipelineForCompile(
+  source: string,
+  carries: PipelineCarries
+): { pipeline?: Pipeline; errors: string[] } {
   const parsed = parsePipeline(source);
   if (!parsed.success || !parsed.pipeline) {
     return { errors: parsed.errors.map((e) => e.message) };
@@ -633,6 +612,8 @@ function parsePipelineForCompile(source: string): { pipeline?: Pipeline; errors:
   if (refusals.length > 0) {
     return { errors: refusals.map((e) => e.message) };
   }
+  const leftOut = [...notRead(source), ...notCarried(parsed.pipeline, carries)];
+  if (leftOut.length > 0) return { errors: leftOut };
   return { pipeline: parsed.pipeline, errors: [] };
 }
 
@@ -640,7 +621,7 @@ export function compilePipelineSourceToNode(
   source: string,
   options: PipelineNodeCompilerOptions = {}
 ): { success: boolean; code?: string; errors?: string[] } {
-  const { pipeline, errors } = parsePipelineForCompile(source);
+  const { pipeline, errors } = parsePipelineForCompile(source, NODE_CARRIES);
   if (!pipeline) {
     return { success: false, errors };
   }
@@ -655,7 +636,7 @@ export function compilePipelineSourceToPython(
   source: string,
   options: PipelinePythonCompilerOptions = {}
 ): { success: boolean; code?: string; errors?: string[] } {
-  const { pipeline, errors } = parsePipelineForCompile(source);
+  const { pipeline, errors } = parsePipelineForCompile(source, PYTHON_CARRIES);
   if (!pipeline) {
     return { success: false, errors };
   }

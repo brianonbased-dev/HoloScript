@@ -109,6 +109,23 @@ all other blocks are optional. Blocks may appear in any order — the compiler
 canonicalises them as `sources → merges → transforms → filters → validates →
 branches → sinks`.
 
+### A step the program would leave out
+
+A pipeline compiles only if its program would do every step. Otherwise the error names the step, and nothing
+is made. So "completed" never stands for a step that was passed over. Refused are:
+
+- a step with a name that no pipeline knows, such as `lock Files { … }`, and one that cannot be read;
+- a step of a type the compiler has no code for;
+- a `merge` with `dedup`, or with a `strategy` other than `"concat"`. No compiler has code for these yet.
+
+`holoscript run` and `holoscript compile --target node` have code for the sources `rest`, `stream`,
+`filesystem` and `list`, for field mappings and `http` transforms, and for the sinks `stdout`, `filesystem`,
+`rest` and `webhook`. The Python target has the same without `http` transforms. The other types below need
+the compiler in `packages/core/src/parser/PipelineCompiler.ts`.
+
+A block without a name, such as `receipt { … }`, and a setting that is not read, such as `owner: "me"`, are
+taken as notes. The check gives a warning for them.
+
 ---
 
 ### `source` — Pull records into the pipeline
