@@ -6,9 +6,12 @@
  *
  * No AI is asked, nothing is sent, and the same words about the same scene give the same answer.
  */
-type Node = { type?: unknown; id?: unknown; children?: unknown; props?: Record<string, unknown> };
-/** `path` is its name after the names of what it is part of: "Lamp 2/Flame". */
-export type Thing = { path: string; name: string; heads: string[]; words: string[]; number: number; at: number[]; reach: number; look: string; colour: string; own: string };
+type Node = { type?: unknown; id?: unknown; children?: unknown; props?: Record<string, unknown>; askFirst?: unknown; askFirstSaid?: unknown; animations?: unknown };
+/**
+ * `path` is its name after the names of what it is part of: "Lamp 2/Flame". `asks` is every kind of change to it
+ * that gets a question first, when the scene says `ask_first` (core's SceneAskFirst.ts).
+ */
+export type Thing = { path: string; name: string; heads: string[]; words: string[]; number: number; at: number[]; reach: number; look: string; colour: string; own: string; asks?: string[]; said?: string[]; plays?: string };
 /** What was tapped or changed last, and all it was picked from when that was a guess. */
 export type Just = { paths: string[]; all?: string[] };
 export type Which =
@@ -21,14 +24,14 @@ export type Which =
 
 const set = (text: string) => new Set(text.split(' '));
 const COLOURS = 'red 220 40 40, orange 255 140 30, yellow 245 215 50, green 60 160 70, blue 50 110 230, purple 140 60 190, pink 250 150 190, brown 125 80 45, black 20 20 20, white 248 248 248, gray 128 128 128'.split(', ').map((one) => one.split(' '));
-const COLOUR = new Set(COLOURS.map(([name]) => name));
+export const COLOUR = new Set(COLOURS.map(([name]) => name));
 /** Other words for the same thing, or for the kind of thing it is. The first is what the rest may be called too. */
 const SAME = ['lamp light lantern', 'flame fire', 'cup mug', 'sofa couch settee', 'rug carpet', 'car automobile vehicle', 'truck vehicle', 'bike bicycle', 'sphere ball orb', 'ball sphere orb', 'box cube block crate', 'cube box block', 'ground floor grass', 'floor ground', 'path road', 'dog puppy animal pet', 'cat kitten animal pet', 'horse animal', 'bird animal', 'cow animal', 'rose flower', 'tulip flower', 'daisy flower', 'sunflower flower', 'lily flower', 'oak tree', 'pine tree', 'palm tree', 'person man woman figure', 'pond water', 'picture painting', 'torus ring donut'].map((one) => one.split(' '));
 const NEW = /^(?!.*\b(?:hole|dent|crack|mark|notch|slot|scar|scratch|name|initials)s? (?:in|on|into|onto|through|across)\b)(?:.*\b(?:add|create|draw|plant|spawn|insert|another|more|new)\b|(?:please )?(?:put|make|build|place|hang|give me|i want|i need)(?: me)? (?:an?|some|two|three|four|five|six|ten) (?!(?:the|them|these|those|my)\b|.*\b(?:bigger|smaller|taller|shorter|brighter|darker)\b))/;
 /** Changes that lose nothing: how a thing looks, moves, stands and is lit. Any other word may lose something, so it is asked about. */
-const SAFE = /^(?:(?:can|could|would|you|i|i'd|want|like|to|now|just|then|also|let's) |(?:let|have) (?:\w+ ){1,3}?)*(?:make|turn|change|paint|colou?r|dye|tint|recolou?r|move|put|place|bring|push|pull|slide|drag|shift|nudge|raise|lift|lower|hang|stand|lay|lean|set|stack|line|cent(?:er|re)|align|rotate|spin|twist|tilt|flip|swing|sway|bounce|float|fly|jump|roll|wobble|shake|animate|start|stop|scale|resize|increase|decrease|reduce|double|halve|straighten|soften|warm|cool|round|smooth|stretch|squash|shrink|grow|enlarge|widen|lengthen|shorten|hide|show|light|dim|brighten|darken|lighten|glow|polish|switch|point|aim|face|copy|duplicate|clone|repeat|name|rename|call|give)\b|\btoo \w+$|\b(?:should|needs?|be)\b(?! \w+(?:ed|en)\b)|\b(?:bigg|small|larg|tall|short|long|wid|narrow|thick|thinn|high|low|bright|dark|light|fast|slow|round|smooth|clos|near|warm|cool)er\b/;
+export const SAFE = /^(?:(?:can|could|would|you|i|i'd|want|like|to|now|just|then|also|let's) |(?:let|have) (?:\w+ ){1,3}?)*(?:make|turn|change|paint|colou?r|dye|tint|recolou?r|move|put|place|bring|push|pull|slide|drag|shift|nudge|raise|lift|lower|hang|stand|lay|lean|set|stack|line|cent(?:er|re)|align|rotate|spin|twist|tilt|flip|swing|sway|bounce|float|fly|jump|roll|wobble|shake|animate|start|stop|scale|resize|increase|decrease|reduce|double|halve|straighten|soften|warm|cool|round|smooth|stretch|squash|shrink|grow|enlarge|widen|lengthen|shorten|hide|show|light|dim|brighten|darken|lighten|glow|polish|switch|point|aim|face|copy|duplicate|clone|repeat|name|rename|call|give)\b|\btoo \w+$|\b(?:should|needs?|be)\b(?! \w+(?:ed|en)\b)|\b(?:bigg|small|larg|tall|short|long|wid|narrow|thick|thinn|high|low|bright|dark|light|fast|slow|round|smooth|clos|near|warm|cool)er\b/;
 /** What loses something though its first word is a safe one. */
-const LOSES = /\b(?:permanent(?:ly)?|forever|for good|broken|apart|disappear|vanish|on fire|change .+ to an? \w+$|(?:turn|make|change|put|split) .+ into (?:an?|two|pieces|bits)|change .+ for|(?:give|put|turn) .+ away|start .+ (?:over|again))\b/;
+export const LOSES = /\b(?:permanent(?:ly)?|forever|for good|broken|apart|disappear|vanish|on fire|change .+ to an? \w+$|(?:turn|make|change|put|split) .+ into (?:an?|two|pieces|bits)|change .+ for|(?:give|put|turn) .+ away|start .+ (?:over|again))\b/;
 /** What comes before the thing that is saved over: "save this over", "use this instead of". */
 const ONTO = /\b(?:(?:save|write|copy|paste|paint) (?:[^,]+ )?over|(?:use|put|have|let) [^,]+ (?:instead|in place|the place) of) (?=(?:the|my|this|that|our|all|one)\b|\p{L}+'s )/u;
 /** Of the scene as a whole, and not of one thing in it. */
@@ -46,7 +49,7 @@ const HAS = new RegExp(`\\b(?:${[...TELLS].join('|')})$`);
 /** Said on its own, it is of what was just changed: "bigger", "a bit more". */
 const MORE = /^(?:a |even |much |now |bit |little |too |please |more |less |again |\w+er )*(?:more|less|again|\w+er)(?: please)?$/;
 
-const one = (word: string) => (/(?:ss|us|is)$/.test(word) || word.length < 4 ? word : word.replace(/ies$/, 'y').replace(/(ch|sh|x|ss)es$/, '$1').replace(/ves$/, 'f').replace(/s$/, ''));
+export const one = (word: string) => (/(?:ss|us|is)$/.test(word) || word.length < 4 ? word : word.replace(/ies$/, 'y').replace(/(ch|sh|x|ss)es$/, '$1').replace(/ves$/, 'f').replace(/s$/, ''));
 const wordsOf = (text: string) => text.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/([a-z])(\d)/gi, '$1 $2').toLowerCase().replace(/colour/g, 'color').replace(/\bgrey\b/g, 'gray').match(/[\p{L}]+|\d+/gu) ?? [];
 const lastThe = (words: string[]) => words.reduce((at, word, i) => (THE.has(word) ? i : at), -1);
 const alike = (word: string) => [word, ...SAME.filter(([first]) => first === word).flat()];
@@ -59,6 +62,12 @@ function colourOf(value: unknown): string {
   return COLOURS.reduce((best, next) => (far(next) < far(best) ? next : best))[0];
 }
 const three = (value: unknown, or: number): number[] => (Array.isArray(value) ? value : [value, value, value]).map((n) => (typeof n === 'number' ? n : or));
+
+/** What the scene, or one thing in it, says itself about asking first. */
+export function saidBy(node: unknown): string[] {
+  const said = (node as Node | null)?.askFirstSaid;
+  return Array.isArray(said) ? said.map(String) : [];
+}
 
 /** Everything in the first world with a name, parts too. */
 export function thingsIn(scene: unknown, code = ''): Thing[] {
@@ -73,6 +82,7 @@ export function thingsIn(scene: unknown, code = ''): Thing[] {
     let [path, twins] = [owner + name, 1];
     while (name && things.some((thing) => thing.path === path)) path = `${owner}${name}#${++twins}`;
     const thing: Thing = { path, name, heads: [], words: [], number: 0, at, reach: 0, look: '', colour, own: JSON.stringify([type, props, (node as { whenThen?: unknown }).whenThen, (node as { remembers?: unknown }).remembers]) };
+    if (Array.isArray(node.askFirst)) [thing.asks, thing.said, thing.plays] = [node.askFirst.map(String), saidBy(node), JSON.stringify(node.animations ?? [])];
     if (name && owner !== null && type !== 'Camera') things.push(thing);
     const parts = (Array.isArray(node.children) ? (node.children as Node[]) : []).filter((child) => child && child.type !== 'World');
     const seen = parts.map((child) => visit(child, name ? `${path}/` : owner, at));

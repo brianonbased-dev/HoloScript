@@ -17,6 +17,7 @@
  * @package @holoscript/core/compiler
  */
 
+import { lostAskFirst } from './lostAskFirst';
 import { lostCuts } from './lostCuts';
 import type { HoloComposition } from '../parser/HoloCompositionTypes';
 import {
@@ -525,7 +526,7 @@ export class ExportManager {
       const result = opts.useCircuitBreaker
         ? await this.exportWithCircuitBreaker(target, composition, opts, startTime)
         : await this.exportDirect(target, composition, opts, startTime);
-      return result.success ? { ...result, warnings: [...result.warnings, ...lostCuts(composition, target)] } : result;
+      return result.success ? { ...result, warnings: [...result.warnings, ...lostCuts(composition, target), ...lostAskFirst(composition, target)] } : result;
     } catch (error) {
       const result: ExportResult = {
         target,

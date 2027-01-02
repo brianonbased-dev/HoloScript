@@ -606,7 +606,9 @@ export type {
 export { registerBuiltinDialects } from './registerBuiltinDialects';
 
 // What a target that cannot make holes leaves out
+export { lostAskFirst } from './lostAskFirst';
 export { lostCuts } from './lostCuts';
+export { ASK_FIRST_KINDS, kindsThatAsk, needsAsking, readAskFirst, type AskFirstKind } from './SceneAskFirst';
 
 // Unreal PCG graph compiler
 export {

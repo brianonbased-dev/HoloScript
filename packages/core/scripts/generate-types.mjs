@@ -6473,6 +6473,12 @@ export const DialectRegistry: {
 export declare function registerBuiltinDialects(): void;
 /** What a target that cannot make holes leaves out, in a sentence. */
 export declare function lostCuts(composition: any, target: string): string[];
+export declare function lostAskFirst(composition: any, target: string): string[];
+export type AskFirstKind = 'look' | 'size' | 'place' | 'contents' | 'remove';
+export declare const ASK_FIRST_KINDS: readonly AskFirstKind[];
+export declare function readAskFirst(said: unknown): { kinds: AskFirstKind[]; unknown: unknown[] };
+export declare function kindsThatAsk(...said: unknown[]): AskFirstKind[];
+export declare function needsAsking(kind: string, asks?: readonly string[]): boolean;
 export declare function absorbFMU(input: any): any;
 export declare function streamWorldTiles(composition: any, options?: any): any;
 export class USDPhysicsCompiler extends CompilerBase { constructor(options?: any); compile(ast: any, token: CompilerToken): any; }

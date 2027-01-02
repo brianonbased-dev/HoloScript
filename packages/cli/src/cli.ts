@@ -2122,11 +2122,11 @@ async function main(): Promise<void> {
         const isHsplus = filePath.endsWith('.hsplus');
         let ast: any;
 
-        if (isHolo && /\bcut\b/.test(content)) {
+        if (isHolo && /\b(?:cut|ask_first)\b/.test(content)) {
           const { parseHolo } = await import('@holoscript/core');
-          const { lostCuts } = await import('@holoscript/core/compiler/index');
+          const { lostAskFirst, lostCuts } = await import('@holoscript/core/compiler/index');
           const { ast: scene } = parseHolo(content);
-          for (const lost of scene ? lostCuts(scene, target) : [])
+          for (const lost of scene ? [...lostCuts(scene, target), ...lostAskFirst(scene, target)] : [])
             process.stderr.write(`\x1b[33m⚠ ${lost}\x1b[0m\n`);
         }
 

@@ -157,6 +157,7 @@ import {
 } from './composition/tokens';
 import { HoloLexer } from './composition/lexer';
 import type { EmbeddedSource } from './composition/tokens';
+import { bothAskFirst } from '../compiler/SceneAskFirst';
 import { findUnknownTraits, UNKNOWN_TRAIT_CODE } from '../validation/KnownTraits';
 import {
   checkImpossibleValues,
@@ -732,10 +733,15 @@ export class HoloCompositionParser {
       this.advance();
       composition.startWay = this.expectString();
     } else if (this.peek(1).type === 'COLON' && (this.isPropertyName() || this.check('METADATA_BLOCK'))) {
+      const at = this.currentLocation();
       const key = this.advance().value;
       this.advance(); // consume ':'
       const value = !this.check('RBRACE') && !this.isAtEnd() ? this.parseValue() : null;
-      if (key === 'metadata' && value && typeof value === 'object' && !Array.isArray(value)) {
+      if (key === 'ask_first') {
+        // Which changes are asked about first (compiler/SceneAskFirst.ts). Said twice, both hold.
+        composition.askFirst = bothAskFirst(composition.askFirst, value) as HoloValue;
+        composition.askFirstAt ??= { loc: at };
+      } else if (key === 'metadata' && value && typeof value === 'object' && !Array.isArray(value)) {
         composition.metadata = { ...(composition.metadata ?? {}), ...value };
       }
     } else if (

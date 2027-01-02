@@ -12,6 +12,7 @@
 
 import type { HSPlusDirective, VRTraitName } from '../types';
 import type { AssetMaturity } from '../traits/DraftTrait';
+import type { AskFirstKind } from './SceneAskFirst';
 import type { SceneControlsSaid } from './SceneControlWords';
 import type { SceneWay } from './SceneWays';
 import type { ScenePlaceWord } from './ScenePlaces';
@@ -74,6 +75,10 @@ export interface SceneIRNode {
   controls?: SceneControlsSaid;
   /** What that block says that was not followed. Absent when none. */
   controlsLeftOut?: string[];
+  /** Every kind of change to it that is asked about first (SceneAskFirst.ts). Absent when the scene never says so. */
+  askFirst?: AskFirstKind[];
+  /** What the scene, or this thing, says about that itself. Absent when it says nothing. */
+  askFirstSaid?: AskFirstKind[];
 }
 
 /**
