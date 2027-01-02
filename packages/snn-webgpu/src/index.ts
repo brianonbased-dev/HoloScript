@@ -172,3 +172,25 @@ export type {
   QecValidationReport,
   QecThroughputReport,
 } from './qec/qec-decoder.js';
+
+// NIR-to-package execution route ("One neuron, one answer", SNN plan step 3)
+export {
+  ONE_NEURON_TOLERANCE_CONTRACT,
+  PACKAGE_REFRACTORY_PERIOD_MS,
+  extractNIRLIFConfig,
+  toSNNNetworkConfig,
+  runNIROnCPU,
+  runNIROnWebGPU,
+  compareLIFOutputs,
+  runLegacyNIRToWGSLMath,
+} from './nir-runner.js';
+export type {
+  OneNeuronToleranceContract,
+  NIRNodeLike,
+  NIREdgeLike,
+  NIRGraphLike,
+  ExtractedNIRLIFConfig,
+  NIRRunOptions,
+  NIRSimulationResult,
+  LIFEquivalenceResult,
+} from './nir-runner.js';
