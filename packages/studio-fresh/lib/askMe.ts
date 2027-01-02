@@ -12,7 +12,9 @@
 import { labels, list, type Offer, type Plan } from './askFirst';
 import type { Team } from './helpers';
 import type { Store } from './keepWorkspace';
-import { thingsIn, type Thing } from './whichOne';
+import { LOOK, PLACE, SIZE, kindsOf } from './kindOfChange';
+import { plainLine } from './whatChanged';
+import { COLOUR, one as single, thingsIn, type Thing } from './whichOne';
 
 export const ASK_ME_KEY = 'studio-fresh.ask-me';
 /** 'no' was said to the question, or switched off: it is not offered again. '' is never answered. */
@@ -38,22 +40,37 @@ export function keepAskMe(store: Store, answer: 'yes' | 'no'): boolean {
 }
 
 type Made = { code: string; scene: unknown };
-const within = (path: string, one: string) => path === one || path.startsWith(`${one}/`);
+/**
+ * A thing with what it is a part of, and the world behind a door it is in. Its `path` is told from every other:
+ * a name may have a "/" in it, or be "the world B", so neither is read out of the path.
+ */
+type Placed = Thing & { owner?: Placed; world?: string };
+/** A yes to a thing is a yes to its parts. */
+const within = (thing: Placed | undefined, paths: readonly string[]): boolean => Boolean(thing && (paths.includes(thing.path) || within(thing.owner, paths)));
 
 type Place = { type?: string; id?: unknown; children?: Place[] };
-const WORLD = 'the world ';
+/** What the path of a world, and of all that is in it, begins with. No path in the first world does. */
+const WORLD = '\n';
+function placed(things: Thing[], itself?: Placed): Placed[] {
+  const all: Placed[] = things.map((thing) => ({ ...thing, path: itself ? `${itself.path}/${thing.path}` : thing.path, world: itself?.world }));
+  for (const thing of all) {
+    // Two alike in one place are "Cup" and "Cup#2" (whichOne.ts).
+    thing.owner = all.find(({ path }) => thing.path === `${path}/${thing.name}` || thing.path.startsWith(`${path}/${thing.name}#`)) ?? itself;
+  }
+  return all;
+}
 /** Everything in the scene, the worlds behind its doors too. askFirst.ts looks at the first world only. */
-function everything({ scene, code }: Made): Thing[] {
+function everything({ scene, code }: Made): Placed[] {
   const worlds = ((scene as Place | null)?.children ?? []).filter((one) => one?.type === 'World');
-  return [...thingsIn(scene, code), ...worlds.flatMap((world) => {
-    const [name, inside] = [`${WORLD}${String(world.id)}`, thingsIn(world, code)];
-    const itself: Thing = { path: name, name, heads: [], words: [], number: 0, at: [], reach: 0, look: '', colour: '', own: JSON.stringify(inside.map(({ own }) => own)) };
-    return [itself, ...inside.map((thing) => ({ ...thing, path: `${name}/${thing.path}`, name: `${thing.name} (in ${String(world.id)})` }))];
+  return [...placed(thingsIn(scene, code)), ...worlds.flatMap((world) => {
+    const [id, inside] = [String(world.id), thingsIn(world, code)];
+    const itself: Placed = { path: `${WORLD}${JSON.stringify(id)}`, name: `the world ${id}`, world: id, heads: [], words: [], number: 0, at: [], reach: 0, look: '', colour: '', own: JSON.stringify(inside.map(({ own }) => own)) };
+    return [itself, ...placed(inside, itself)];
   })];
 }
 
 /** What was in the one scene and is not in the other. A thing stands for its parts, and a new name is not a loss. */
-export function takenAway(was: Made, is: Made): Thing[] {
+export function takenAway(was: Made, is: Made): Placed[] {
   const [before, after] = [everything(was), everything(is)];
   const renamed = after.filter(({ path }) => !before.some((one) => one.path === path)).map(({ own }) => own);
   const gone = before.filter(({ path, own }) => {
@@ -62,19 +79,64 @@ export function takenAway(was: Made, is: Made): Thing[] {
     if (now >= 0) renamed.splice(now, 1);
     return now < 0;
   });
-  return gone.filter(({ path }) => !gone.some((one) => path.startsWith(`${one.path}/`)));
+  const paths = gone.map(({ path }) => path);
+  return gone.filter(({ owner }) => !within(owner, paths));
+}
+
+/** What each that goes is called: "Flame of Lamp 2 (in B)". Every world is named, however many go. */
+function called(things: Placed[]): string {
+  const isWorld = ({ world, owner }: Placed) => world !== undefined && !owner;
+  const names = things.map((thing) => {
+    if (isWorld(thing)) return plainLine(thing.name, 50);
+    // By its own name and not by what it is a part of, and told by colour from those beside it only.
+    const beside = things.filter((one) => one.world === thing.world && !isWorld(one));
+    const name = labels(beside.map((one) => ({ ...one, path: '' }))).at(beside.indexOf(thing))!;
+    const part = thing.owner && !isWorld(thing.owner) ? ` of ${plainLine(thing.owner.name, 40)}` : '';
+    const where = thing.world === undefined ? '' : ` (in ${plainLine(thing.world, 40)})`;
+    return `${name.startsWith('the world ') ? `the thing “${name}”` : name}${part}${where}`;
+  });
+  if (names.length <= 3) return list(names);
+  const first = names.filter((_, i) => isWorld(things.at(i)!));
+  const shown = [...first, ...names.filter((_, i) => !isWorld(things.at(i)!))].slice(0, Math.max(3, first.length));
+  return shown.length < names.length ? `${shown.join(', ')} and ${names.length - shown.length} more` : shown.join(', ').replace(/, ([^,]*)$/, ' and $1');
 }
 
 const TOLD = 'You told Studio to ask first. Nothing is changed yet.';
 
-/** A request that also does something else does not say which things it takes away: the AI's answer does. */
-const onlyTakes = ({ kinds }: Plan) => kinds.length === 1 && kinds[0] === 'remove';
+const BEGINS = new Set('the my that this those these all both every each remove delete erase of'.split(' '));
+const tells = (word: string) => COLOUR.has(word) || /^\d+$/.test(word) || [SIZE, LOOK, PLACE].some((kind) => kind.test(word));
+/** The words without what only tells a thing from others, before its name: "the big red cup" is "the cup". */
+function plainly(words: string, things: Thing[]): string {
+  const names = new Set(['one', ...things.flatMap(({ heads }) => heads)]);
+  const all = words.toLowerCase().split(/\s+/);
+  const bare = all.map((word) => word.replace(/[^\p{L}\d-]/gu, ''));
+  const kept: string[] = [];
+  for (let i = 0; i < all.length; i++) {
+    kept.push(all.at(i)!);
+    const takeAway = i > 0 && bare.at(i - 1) === 'take' && bare.at(i) === 'away';
+    if (!takeAway && !BEGINS.has(bare.at(i)!)) continue;
+    const name = bare.findIndex((word, at) => at > i && !tells(word));
+    if (name > i && names.has(single(bare.at(name)!))) i = name - 1;
+  }
+  return kept.join(' ');
+}
+
+/**
+ * A request that also does something else does not say which things it takes away: the AI's answer does. "Take
+ * away the big cup" does nothing else. That is only said of things Studio found, as a yes is for those.
+ */
+function onlyTakes({ kinds, paths, words, after, had }: Plan): boolean {
+  const only = (all: string[]) => all.length === 1 && all[0] === 'remove';
+  if (only(kinds)) return true;
+  const told = paths.length > 0 && kinds.includes('remove') && kinds.every((kind) => ['remove', 'look', 'size', 'place'].includes(kind));
+  return told && only(kindsOf(plainly(words, thingsIn(had.scene, had.code)), after));
+}
 
 /** A question before a request to take something away. One that is asked already is enough. */
 export function askMe(plan: Plan, picked?: Offer): Plan {
   if (picked || plan.stop || !onlyTakes(plan)) return plan;
-  const whole = thingsIn(plan.had.scene, plan.had.code).filter(({ path }) => plan.paths.includes(path));
-  const say = whole.length ? `Take away ${list(labels(whole))}?` : 'Go ahead? This may take things away.';
+  const whole = everything(plan.had).filter(({ path }) => plan.paths.includes(path));
+  const say = whole.length ? `Take away ${called(whole)}?` : 'Go ahead? This may take things away.';
   const yes: Offer = { id: 0, label: 'Yes, go ahead', words: plan.words, had: plan.had, paths: plan.paths.length ? plan.paths : null, after: plan.after, kinds: plan.kinds };
   return { ...plan, stop: true, say: `${`${plan.say} ${say}`.trim()} ${TOLD}`, offers: [yes] };
 }
@@ -92,9 +154,9 @@ export function yesSoFar(plan: Plan, picked?: Offer): string[] {
  */
 export function takesMore(plan: Plan, made: Made, picked?: Offer): { say: string; offers: Offer[] } | null {
   const yes = yesSoFar(plan, picked);
-  const more = takenAway(plan.had, made).filter(({ path }) => !yes.some((one) => within(path, one)));
+  const more = takenAway(plan.had, made).filter((thing) => !within(thing, yes));
   if (!more.length) return null;
-  const names = list(labels(more));
+  const names = called(more);
   const gone = more.map(({ path }) => path);
   return {
     say: `The AI's answer takes away ${names}. ${TOLD}`,
