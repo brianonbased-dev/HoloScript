@@ -89,7 +89,7 @@ So a wet sheet in a dry room dries before it moulds, and a wet pile does not. Th
 
 **Held against what set no number:** blocks in a laboratory lose 20 to 60 % in eight weeks, with the fungus put on them in warm soil. Ours loses about 9 % at that warmth. So it is slower than the laboratory, as wood that catches it by itself should be. How much slower is not known.
 
-**Not in step 2:** eaten wood is no weaker. What it weighs and how its corners go is under [Lighter, and uneven](#lighter-and-uneven). In life it is weak long before it looks bad: 5 to 10 % gone takes 20 to 80 % of its strength ([Wood Handbook](https://www.woodweb.com/Resources/wood_eng_handbook/Ch04.pdf)).
+**Not in step 2:** how weak it gets is under [It breaks](#it-breaks), and what it weighs and how its corners go is under [Lighter, and uneven](#lighter-and-uneven). In life it is weak long before it looks bad: 5 to 10 % gone takes 20 to 80 % of its strength ([Wood Handbook](https://www.woodweb.com/Resources/wood_eng_handbook/Ch04.pdf)).
 
 ## The threads, as built
 
@@ -159,6 +159,25 @@ Brown rot was drawn as neat blocks, all alike. Real wood has no such tiles. Now 
 **It weighs less**, by the share that is eaten: a beam of 3.75 kg with a fifth gone weighs 3 kg, if `@physics` lets it fall. A weight that the scene says stays as it says.
 
 **Not in it:** the water in wet wood weighs nothing yet; the wood does not get thinner as a whole; where the fungus has reached only one end, the weight still goes by the whole beam.
+
+### It breaks
+
+A beam that rot is in breaks where it bears more than is left of its strength. That is the sum in any textbook: how hard it is bent there by its own weight and by all that lies on it, between what it stands on and where it stands out past that, over how thick and wide it is.
+
+| What | How much | From |
+| --- | --- | --- |
+| Sound pine | 107 MPa at 12 % of water, 76 at 18 %, 49 from 23 % on | [a US road agency's wood tables](https://www.fhwa.dot.gov/publications/research/safety/04097/sec140.cfm) |
+| Strength against weight | 1 to 18 % eaten takes 5 to 70 % of the strength. Ours leaves e^(-6.7 x eaten), which gives 6 and 70 % | [brown rot on Douglas fir, told in a later test](https://research.fs.usda.gov/treesearch/5698) |
+| Early on | 30 % of the strength gone at 5 % of the weight, with nothing to see. Ours: 28 % | [ten years in the ground, treated pine](https://pmc.ncbi.nlm.nih.gov/articles/PMC7465449/) |
+| Late | 90 % gone at 54 %, 96 % at 66 %. Ours: 97 and 99 % | [beech, by another kind of rot](https://pmc.ncbi.nlm.nih.gov/articles/PMC10056366/) |
+
+The first two were read in search results only, for both pages are out of reach from where this was built. They still need reading at their source. The last two were found by Gemini (Google), in ring 11 of its map "Below the visible". Late in the rot ours is weaker than that beech. Pine eaten that far by brown rot was not found measured.
+
+**On paper:** `examples/damp/rotten-beam.holo` has a beam of 2 m, 8 cm high and 10 wide, on posts 1.8 m apart, with a stone of 39 kg on it. That breaks when about half of it is eaten. The run does too, within two hundredths. The dry one beside it holds.
+
+**How it comes down:** its two parts turn over the edges they stand on until they meet what is below. What stood out past its post goes down at its far end. The broken ends are ragged by about a centimetre, for rotten wood breaks short. That is a guess.
+
+**Not in it:** sound wood never breaks, whatever lies on it; what the scene holds in place, without `@physics`, does not break; a stone that falls on it counts as one that lies there, and who walks on it weighs nothing; wood that bears a load for years breaks under less; it breaks once, does not sag before, and its parts do not slide off their posts; a `cut` makes it no weaker, and a broken end with a deep cut in it is filled in; between more than two posts each stretch counts as a beam of its own, so it breaks a little early; the tunnels do not show in the broken ends.
 
 ## What real life says so far
 
