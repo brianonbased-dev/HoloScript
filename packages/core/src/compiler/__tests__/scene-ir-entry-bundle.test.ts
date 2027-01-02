@@ -13,8 +13,9 @@ import { describe, expect, it } from 'vitest';
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const here = path.dirname(new URL(import.meta.url).pathname);
+const here = path.dirname(fileURLToPath(import.meta.url));
 const coreRoot = path.resolve(here, '../../..');
 const coreSrc = path.join(coreRoot, 'src');
 const ENTRY = path.join(coreSrc, 'compiler/SceneIREntry.ts');
@@ -72,7 +73,7 @@ async function bundle() {
 }
 
 function packageOf(file: string): string | null {
-  const m = file.match(/node_modules\/(?:\.pnpm\/[^/]+\/node_modules\/)?((?:@[^/]+\/)?[^/]+)\//);
+  const m = file.split(path.sep).join('/').match(/node_modules\/(?:\.pnpm\/[^/]+\/node_modules\/)?((?:@[^/]+\/)?[^/]+)\//);
   return m ? m[1] : null;
 }
 

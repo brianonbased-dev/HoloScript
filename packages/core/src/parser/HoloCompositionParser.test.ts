@@ -1328,6 +1328,35 @@ describe('HoloCompositionParser', () => {
       const result = parseHolo(source);
       expect(result.errors.length).toBeGreaterThan(0);
     });
+    // task_1791571249671_lhzu: inside composition { } a part whose reader threw was dropped
+    // with everything after it, while the parse reported success and no errors. The
+    // root-less path already kept the message; the composition body now does too.
+    it('tells of a part whose reader throws instead of dropping it silently', () => {
+      const deep = 8000;
+      const result = parseHolo(`composition "T" {
+        object "o" { v: ${'['.repeat(deep)}${']'.repeat(deep)} }
+        object "after" { geometry: "cube" }
+      }`);
+      expect(result.success).toBe(false);
+      expect(result.errors.length).toBeGreaterThan(0);
+    });
+
+    it('a transition from a number is an error on its own line, and what follows is kept', () => {
+      const result = parseHolo(`composition "T" {
+  object "before" { geometry: "cube" }
+  state_machine "door" {
+    state "closed" {
+      transitions: [ { target: "open" from: 1 } ]
+    }
+  }
+  object "after" { geometry: "sphere" }
+}`);
+      expect(result.success).toBe(false);
+      expect(result.errors).toHaveLength(1);
+      expect(result.errors[0].loc?.line).toBe(5);
+      expect(result.errors[0].message).toContain('from: "closed"');
+      expect((result.ast?.objects ?? []).map((o) => o.name)).toEqual(['before', 'after']);
+    });
   });
 
   describe('Event handler blocks (regression: task_1780212452397_ma1z)', () => {
