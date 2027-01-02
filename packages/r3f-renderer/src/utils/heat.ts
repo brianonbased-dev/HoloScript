@@ -42,6 +42,7 @@ import { beginsAt, bruise, foldedAt, MOST_EATEN, nameOf, ownOf, rotOn, showsRot,
 import { FLAME, highOf, Puffs, STEAM } from './steam';
 import { Beetles } from './beetles';
 import { Threads, threadLook } from './threads';
+import { wears, wornOf } from './worn';
 import { airAt, blownOn, windsIn, type Wind } from './wind';
 import { OBB } from 'three/examples/jsm/math/OBB.js';
 import { drawnBodies, placed, unseenGround, volumeOf } from './sceneBodies';
@@ -885,8 +886,14 @@ export class Heat {
     const slack = rot ? Math.max(0, 1 - 2 * rot.glue) : 0;
     if (!rot || !surface.color || (!rot.spot && !folds && !slack && !rot.eaten && !rot.bruises && rot.brown === undefined)) return;
     // The scene can give it another surface at any time.
-    if (!surface.customProgramCacheKey().startsWith('rot ')) rot.look = showsRot(surface, rot, 2 * roundOf(whole), mesh.geometry.boundingBox!.getSize(new Vector3()).multiply(rot.wide).divideScalar(2));
+    if (!surface.customProgramCacheKey().startsWith('rot ')) rot.look = showsRot(surface, rot, 2 * roundOf(whole), mesh.geometry.boundingBox!.getSize(new Vector3()).multiply(rot.wide).divideScalar(2), mesh);
     const { told } = rot.look!;
+    if (rot.eaten && rot.eaten > 0.05) {
+      wears(mesh.geometry, rot.wide);
+      told.wornBy.value = Math.min(1, (rot.eaten - 0.05) / 0.5);
+    }
+    // For its weight (falling.ts), in steps of a fiftieth.
+    if (rot.eaten) mesh.userData.eaten = Math.round(rot.eaten * 50) / 50;
     const dry = rots!.water && Math.min(rot.dried / (0.4 * rots!.water), 1);
     // One beside it can have given it another rot since.
     told.rotFrom.value.copy(rot.from).multiply(rot.wide);
@@ -914,6 +921,8 @@ export class Heat {
       delete surface.userData.glows;
     }
     one.rot = undefined;
+    wornOf(one.mesh.geometry).wornBy.value = 0;
+    delete one.mesh.userData.eaten;
   }
 
   private show(one: Warm): void {

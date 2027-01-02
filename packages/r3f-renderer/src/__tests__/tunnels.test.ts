@@ -154,8 +154,8 @@ it('the beam shows more of them year by year, and none of its beetles comes out 
   for (let i = 0; i < holes.count; i++) {
     holes.getMatrixAt(i, at);
     place.setFromMatrixPosition(at).sub(mesh.position);
-    // On one of its four outer sides, top or ends, and there where the piece was not taken out.
-    expect(Math.max(Math.abs(place.x) - 0.1, Math.abs(place.y) - 0.045, Math.abs(place.z) - 0.05)).toBeGreaterThan(0);
+    // On one of its four outer sides, top or ends, and there where the piece was not taken out. Where a corner has crumbled they are as much further in.
+    expect(Math.max(Math.abs(place.x) - 0.1, Math.abs(place.y) - 0.045, Math.abs(place.z) - 0.05)).toBeGreaterThan(-0.008);
     expect(place.x > -0.01 && place.y > 0 && place.z > 0).toBe(false);
   }
 });

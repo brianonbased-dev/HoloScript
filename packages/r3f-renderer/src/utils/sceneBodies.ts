@@ -11,6 +11,7 @@
  * they bump into is what is on the screen.
  */
 import { Box3, Matrix4, Mesh, Vector3, type BufferGeometry, type Object3D, type TorusGeometry } from 'three';
+import { plainOf } from './worn';
 import { readSceneMotion } from '@holoscript/core/compiler/scene-render-helpers';
 
 export interface SceneBody {
@@ -168,7 +169,8 @@ function ringOf(position: BufferGeometry['attributes'][string], round: number): 
 }
 
 /** The corners of each solid part of a shape, placed by `matrix`. A hollow box has one part a wall, and a cut thing its own. */
-export function cornersOf(geometry: BufferGeometry, matrix: Matrix4, parts: boolean, rings = false): number[][] {
+export function cornersOf(drawn: BufferGeometry, matrix: Matrix4, parts: boolean, rings = false): number[][] {
+  const geometry = plainOf(drawn);
   const position = geometry.getAttribute('position');
   const round = rings && geometry.type === 'TorusGeometry' ? (geometry as TorusGeometry).parameters.tubularSegments : 0;
   const each = parts && geometry.type === 'BufferGeometry' && position.count % 24 === 0 && position.count <= 24 * 6 ? 24 : position.count;

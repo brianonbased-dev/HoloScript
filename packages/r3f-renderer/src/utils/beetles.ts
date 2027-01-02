@@ -8,6 +8,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { heldAt } from './damp';
 import { drawnFrom, nameOf } from './rot';
 import type { Ground } from './threads';
+import { nowAt, plainOf } from './worn';
 import { Tunnels, sidesOf, tunnelTo, wallsOf, type Tunnel } from './tunnels';
 
 const YEAR = 365 * 86_400;
@@ -58,7 +59,8 @@ function beetle(): BufferGeometry {
 
 /** Places all over it, as many where there is more of it, and the same each time. */
 function holesIn(mesh: Mesh, all: readonly Ground[], name: string): Hole[] {
-  const { geometry, matrixWorld } = mesh;
+  const { matrixWorld } = mesh;
+  const geometry = plainOf(mesh.geometry);
   const draw = drawnFrom(`${name}/beetles`);
   const at = geometry.getAttribute('position');
   const corner = (i: number) => geometry.index?.getX(i) ?? i;
@@ -84,8 +86,8 @@ function holesIn(mesh: Mesh, all: readonly Ground[], name: string): Hole[] {
 
 /** Where it is in the world, and which way is out. */
 function seen(mesh: Mesh, { at, tip }: Hole): [Vector3, Vector3] {
-  const place = mesh.localToWorld(at.clone());
-  return [place, mesh.localToWorld(tip.clone()).sub(place).normalize()];
+  const place = mesh.localToWorld(nowAt(mesh.geometry, at));
+  return [place, mesh.localToWorld(nowAt(mesh.geometry, tip, at)).sub(place).normalize()];
 }
 const UP = new Vector3(0, 1, 0);
 const AHEAD = new Vector3(0, 0, 1);
@@ -138,7 +140,7 @@ export class Beetles {
       const at = hole.at.clone().multiply(wide);
       hole.tunnel = tunnelTo(at, hole.tip.clone().multiply(wide).sub(at).normalize(), walls, cuts, wide, drawnFrom(`${nameOf(mesh)}/tunnel ${i}`));
     });
-    nest.inside = new Tunnels(cuts, wide, nest.holes.length, group);
+    nest.inside = new Tunnels(mesh, cuts, wide, nest.holes.length, group);
   }
 
   /** They go round slowly on the side they came out of, by the time of who looks on. */

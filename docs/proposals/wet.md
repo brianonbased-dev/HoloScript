@@ -85,11 +85,11 @@ So a wet sheet in a dry room dries before it moulds, and a wet pile does not. Th
 | The most | 65 %, for it leaves what makes wood brown | [a paper on poles](https://woodpreservation.ca/wp-content/uploads/2025/04/morris-2.pdf) |
 | How long it waits | as long as the mould, about a week in wet wood | a guess |
 | What air puts in wood | 9 % at 50 % humidity, 20 % at 90 % | the formula of the Wood Handbook, at 20 °C |
-| The look | dark brown, cracked along and across into blocks | [a handbook](https://research.fs.usda.gov/download/treesearch/42499.pdf). How big the blocks are is a guess |
+| The look | dark brown, cracked along the rings, across them and across the grain. No two pieces are as big and no crack is straight | [a handbook](https://research.fs.usda.gov/download/treesearch/42499.pdf). How big the pieces are is a guess |
 
 **Held against what set no number:** blocks in a laboratory lose 20 to 60 % in eight weeks, with the fungus put on them in warm soil. Ours loses about 9 % at that warmth. So it is slower than the laboratory, as wood that catches it by itself should be. How much slower is not known.
 
-**Not in step 2:** eaten wood is no lighter, no smaller and no weaker. In life it is weak long before it looks bad: 5 to 10 % gone takes 20 to 80 % of its strength ([Wood Handbook](https://www.woodweb.com/Resources/wood_eng_handbook/Ch04.pdf)).
+**Not in step 2:** eaten wood is no weaker. What it weighs and how its corners go is under [Lighter, and uneven](#lighter-and-uneven). In life it is weak long before it looks bad: 5 to 10 % gone takes 20 to 80 % of its strength ([Wood Handbook](https://www.woodweb.com/Resources/wood_eng_handbook/Ch04.pdf)).
 
 ## The threads, as built
 
@@ -148,7 +148,17 @@ All was read through search summaries. By Delesse's rule of 1847 a cut shows as 
 
 At most 96 pieces of tunnel show on one thing, the widest. Only wood with straight or outward-round sides gets them all: in a ring or a bell they would not know where the outside is.
 
-**Not in it:** what they eat makes the wood no lighter and no weaker; beetles that lay eggs for the next ones, tap, fly or go to other wood; seasons, for they come out in spring. Other beetles, ants and termites eat sound wood too, and are not here.
+**Not in it:** what the grubs eat makes the wood no lighter and no weaker; beetles that lay eggs for the next ones, tap, fly or go to other wood; seasons, for they come out in spring. Other beetles, ants and termites eat sound wood too, and are not here.
+
+### Lighter, and uneven
+
+Brown rot was drawn as neat blocks, all alike. Real wood has no such tiles. Now it cracks by the tree it was sawn from: along its year rings, from the middle of the tree outwards, and across the grain. Each crack wanders, and opens at its own time and width.
+
+**Corners crumble.** A corner is open on two sides, so the fungus takes it first, unevenly and by up to a centimetre. It begins once a twentieth of the weight is gone, and goes on with what is eaten. How deep and how ragged are guesses. Threads, tunnels and holes go along with it. What bumps into the wood still meets its whole shape.
+
+**It weighs less**, by the share that is eaten: a beam of 3.75 kg with a fifth gone weighs 3 kg, if `@physics` lets it fall. A weight that the scene says stays as it says.
+
+**Not in it:** the water in wet wood weighs nothing yet; the wood does not get thinner as a whole; where the fungus has reached only one end, the weight still goes by the whole beam.
 
 ## What real life says so far
 

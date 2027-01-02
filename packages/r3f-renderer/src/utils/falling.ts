@@ -63,7 +63,7 @@ interface Thing {
   /** When either changes, the scene moved, reshaped or reset the thing: it starts again from there. */
   key: string;
   where: number[];
-  /** How much of it, and of each part, has not melted (heat.ts). */
+  /** How much of it, and of each part, has not melted, and how much rot has eaten (heat.ts). */
   left: string;
   /** Some of it has melted, and it stands on that. */
   wet?: boolean;
@@ -301,7 +301,7 @@ export class Falling {
       const home = holder ? holder.matrixWorld.clone().invert() : new Matrix4();
       const where = all.flatMap((each) => (each !== mesh && movesItself(each) ? [] : home.clone().multiply(each.matrixWorld).elements));
       const key = [...all.map(({ geometry }) => geometry.uuid), falls, one.mass, one.friction, one.bounce, one.density].join();
-      const left = all.map(({ userData }) => userData.left ?? 1).join();
+      const left = all.flatMap(({ userData }) => [userData.left ?? 1, userData.eaten ?? 0]).join();
       const had = this.things.get(mesh);
       // It got smaller where it is, and goes on from there.
       const melted = had?.key === key && had.left !== left;
@@ -363,7 +363,7 @@ export class Falling {
     const shapes = shapesOf(one, one.mesh.matrixWorld);
     const all = cornersOf(one.mesh.geometry, one.mesh.matrixWorld, false)[0];
     if (holder && (one.whole ? one.says === undefined : one.density !== null)) {
-      const kilos = [one.mesh, ...(one.parts ?? [])].map((mesh) => ((mesh.userData.body as SceneBody).density ?? 0) * volumeOf(mesh));
+      const kilos = [one.mesh, ...(one.parts ?? [])].map((mesh) => ((mesh.userData.body as SceneBody).density ?? 0) * volumeOf(mesh) * (1 - (mesh.userData.eaten ?? 0)));
       one.mass = MathUtils.clamp(kilos.reduce((sum, each) => sum + each), 0, 100_000) || one.mass;
     }
     const wet = !!one.mesh.userData.warmth?.melts && one.mesh.userData.left < 1;
