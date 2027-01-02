@@ -56,10 +56,7 @@ railway up --service llm-service
 ### Deploy All Services
 
 ```bash
-# Via GitHub Actions (recommended)
-# Push to main branch or:
-# Actions → Deploy to Railway → Run workflow → Select "all"
-
+# The GitHub Actions deploy workflow is archived and no longer runs
 # Via Railway CLI (manual)
 railway up --service studio && \
 railway up --service marketplace-web && \
@@ -343,15 +340,17 @@ git push origin hotfix/fix-studio-crash
 # 5. Create PR and merge to main
 gh pr create --title "Hotfix: Studio crash" --body "Fixes #123"
 
-# 6. Auto-deploys via GitHub Actions
-# Or manually: railway up --service studio
+# 6. Deploy (the GitHub Actions deploy workflow is archived; see the deploy note in docs/ops/RUNBOOK.md)
+railway up --service studio
 ```
 
 ### Feature Deployment
 
 ```bash
 # 1. Feature branch → main (via PR)
-# 2. GitHub Actions auto-deploys
+# 2. Deploy (merging does not do this through GitHub Actions any more)
+railway up --service studio
+
 # 3. Monitor logs for errors
 railway logs --service studio --tail
 
@@ -425,7 +424,7 @@ railway up --service studio
 
 - [Full Deployment Plan](FRONTEND_DEPLOYMENT_PLAN.md) - Comprehensive guide
 - [Environment Variables](.env.example) - Configuration template
-- [GitHub Actions](.github/workflows/deploy-railway.yml) - CI/CD workflow
+- [Deploy note](../ops/RUNBOOK.md) - What deploys, and how
 - [Railway Dashboard](https://railway.app/project/holoscript) - Service management
 - [GitHub Pages](https://www.holoscript.net) - Live documentation
 

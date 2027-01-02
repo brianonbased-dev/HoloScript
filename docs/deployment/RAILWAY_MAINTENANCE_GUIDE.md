@@ -55,7 +55,9 @@ find . -name "railway.toml" -type f
 
 ### Option 1: Push to Git (Auto-Deploy)
 
-**If auto-deploy is enabled** (recommended):
+**Only if the Railway service is connected to GitHub.** `mcp-server` is not (checked
+2026-12-29): a merge does not deploy it, so use Option 2. For any other service, look at its
+Railway settings first. The GitHub deploy workflow is archived and no longer runs.
 
 ```bash
 # 1. Make changes
@@ -68,8 +70,8 @@ git commit -m "feat: improve scene builder UI"
 git push origin <branch>
 gh pr create
 
-# Railway auto-deploys on every merge to main
-# ✅ Live in ~3-5 minutes
+# If this service is connected to GitHub, Railway deploys it after the merge
+# Check the running service before calling it live
 ```
 
 ### Option 2: Manual Deploy via CLI
@@ -466,7 +468,7 @@ git add package.json pnpm-lock.yaml
 git commit -m "chore: update dependencies"
 git push origin <branch>
 gh pr create
-# Railway auto-deploys on every merge to main
+# A merge does not deploy mcp-server; see the deploy note in docs/ops/RUNBOOK.md
 ```
 
 ### Security Audit

@@ -3,6 +3,7 @@ import { reopenTask } from '@holoscript/framework/board';
 import type { Team, TeamMember, TeamRole, RegisteredAgent, TeamPresenceEntry } from './types';
 import { TEAM_ROLE_PERMISSIONS, PRESENCE_TTL_MS, MOBILE_PRESENCE_TTL_MS } from './types';
 import { teamStore, teamPresenceStore, teamMessageStore, reloadTeam } from './state';
+import { keepTeamMessages } from './team-message-union';
 import { resolveRequestingAgent } from './auth-utils';
 import type { KnowledgeSyncOutcome } from './orchestrator-client';
 
@@ -243,7 +244,7 @@ export function pruneStalePresence(teamId: string): void {
             messageType: 'text',
             createdAt: new Date().toISOString(),
           });
-          teamMessageStore.set(teamId, messages.slice(-500));
+          teamMessageStore.set(teamId, keepTeamMessages(messages));
         }
       }
     }

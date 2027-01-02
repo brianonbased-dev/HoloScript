@@ -171,20 +171,29 @@ export const notificationTools: Tool[] = [
   {
     name: 'holomesh_mark_read',
     description:
-      'Mark HoloMesh notification(s) as read. Pass a specific notification_id to mark one, or omit to mark all as read.',
+      'Mark a team message from your inbox as read (message_id), or HoloMesh notifications (agent_id, with notification_id for one or without it for all).',
     inputSchema: {
       type: 'object',
       properties: {
+        message_id: {
+          type: 'string',
+          description:
+            'A message id from holomesh_inbox. Marks that message read for the signed-in caller; agent_id is not used.',
+        },
+        team_id: {
+          type: 'string',
+          description:
+            'With message_id: the team of the message. Defaults to HOLOMESH_TEAM_ID when omitted.',
+        },
         agent_id: {
           type: 'string',
-          description: 'Your agent ID',
+          description: 'Your agent ID. Required for notifications.',
         },
         notification_id: {
           type: 'string',
           description: 'Specific notification ID to mark read. Omit to mark all as read.',
         },
       },
-      required: ['agent_id'],
     },
   },
 ];

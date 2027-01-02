@@ -12,7 +12,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { handleMessagingTool, getInbox, _resetMessageStore } from '../messaging';
 import { teamStore, teamMessageStore, persistTeamDurable } from '../state';
-import { mergeTeamMessagesById } from '../team-message-merge';
+import { mergeTeamMessagesById, persistTeamMessages } from '../team-message-merge';
 import type { TeamMessage } from '../types';
 
 vi.mock('../state', () => {
@@ -285,6 +285,24 @@ describe('MCP messaging durable team-store delivery', () => {
     expect(merged.map((msg) => msg.id)).toEqual(['msg_http', 'msg_shared', 'msg_new']);
     expect(merged.find((msg) => msg.id === 'msg_shared')?.content).toBe('durable wins');
     expect(merged.find((msg) => msg.id === 'msg_http')?.content).toBe('http-only');
+  });
+
+  it('a server without a database keeps mail that newer posts push past the limit', async () => {
+    const row = (id: string, n: number, to?: string): TeamMessage => ({
+      id,
+      teamId: TEAM,
+      fromAgentId: ALICE.id,
+      fromAgentName: ALICE.name,
+      content: id,
+      messageType: to ? 'dm' : 'text',
+      createdAt: new Date(Date.UTC(2027, 0, 1) + n).toISOString(),
+      ...(to ? { toAgentId: to } : {}),
+    });
+    const posts = Array.from({ length: 510 }, (_, n) => row(`post-${n}`, n + 1));
+    await persistTeamMessages(TEAM, [row('mail', 0, BOB.id), ...posts]);
+    const saved = (teamStore.get(TEAM) as TeamWithMessages).messages || [];
+    expect(saved).toHaveLength(501);
+    expect(saved[0].id).toBe('mail');
   });
 
   it('refuses send from a guest even when they are a team member', async () => {
