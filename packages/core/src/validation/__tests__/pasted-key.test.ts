@@ -1,11 +1,11 @@
 /**
- * HS1016: a program that holds a real key is refused (src/validation/PastedKeyCheck.ts).
+ * HS1016: a program that holds a real key is refused (src/validation/CustodyCheck.ts).
  * Every key here is made up and put together as the test runs, so this file holds none.
  */
 import { describe, expect, it } from 'vitest';
 import { parseHolo } from '../../parser/HoloCompositionParser';
 import { validateCanonicalSource } from '../CanonicalSourceValidator';
-import { findPastedKeys } from '../PastedKeyCheck';
+import { findPastedKeys } from '../CustodyCheck';
 
 const body = (length: number) => 'q7Rt2Wm9Zk4Lx8Vb3Nc6'.repeat(8).slice(0, length);
 const caps = (length: number) => body(length).toUpperCase();

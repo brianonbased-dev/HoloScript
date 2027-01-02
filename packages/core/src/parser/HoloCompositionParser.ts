@@ -186,8 +186,13 @@ import {
 } from '../validation/ImpossibleValueCheck';
 import { VAULT_CODE, checkVaults } from '../validation/VaultCheck';
 import { BORROW_CODE, REVOKE_CODE, checkBorrows, checkRevokes } from '../validation/BorrowCheck';
-import { PASTED_KEY_CODE, findPastedKeys } from '../validation/PastedKeyCheck';
-import { CUSTODY_CODE, checkCustody, custodyPosition } from '../validation/CustodyCheck';
+import {
+  CUSTODY_CODE,
+  PASTED_KEY_CODE,
+  checkCustody,
+  custodyPosition,
+  findPastedKeys,
+} from '../validation/CustodyCheck';
 // W1-T2: Expression rules extracted to composition/ subdirectory.
 // Thin delegates in the parser class call through to these pure functions,
 // maintaining the original public API while keeping the rule logic modular.
