@@ -239,7 +239,10 @@ if (ext === '.json') {
     pass('json', file);
   } catch (strictErr) {
     if (jsoncAllowed) {
-      const r = ts.parseConfigFileTextToJson(file, source);
+      // The bare name, never the path. TypeScript tidies the name it stamps on a parse
+      // error (backslashes, ./) and throws unless that equals the name it was given, so
+      // every Windows path to a broken file crashed the gate here with exit 1.
+      const r = ts.parseConfigFileTextToJson(base, source);
       if (!r.error) pass('jsonc', file);
       const msg = ts.flattenDiagnosticMessageText(r.error.messageText, ' ');
       fail('jsonc', [msg]);
