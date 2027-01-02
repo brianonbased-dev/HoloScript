@@ -1,0 +1,7 @@
+[
+  {
+    "agent": "some-other-agent",
+    "public_key": "7ZB0AwESyG+Wshm/A66603d4iFXHpFR0ZAZkq/1SnGM=",
+    "note": "TEST-ONLY KEY A, attributed here to a different agent so the issuer-mismatch path can be tested. Never trust."
+  }
+]

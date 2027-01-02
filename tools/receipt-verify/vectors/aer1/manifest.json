@@ -1,0 +1,1152 @@
+{
+  "suite": "AER-1 read-mode vectors for verify.mjs --aer1",
+  "published_source": {
+    "corpus": "AER-1 conformance corpus",
+    "kit_version": "1.6.1",
+    "draft": "draft-zambo-aer1-26",
+    "base_url": "https://zambo.dev/aer1/corpus/v1.6.1/",
+    "index_digest_algorithm": "SHA-256 of UTF-8 concatenation of path + NUL + lowercase SHA-256 of exact file bytes + LF, for evaluated vector files sorted by ASCII relative path. Excludes index, runners and license.",
+    "license": "MIT, Copyright (c) 2026 Brennan Zambo (published/LICENSE)",
+    "subset": "receipt-level files only: test-vectors/valid, test-vectors/invalid, id-binding-vectors.json, unicode-vectors.json"
+  },
+  "vectors": [
+    {
+      "name": "aer1-pub-valid-bound-04",
+      "origin": "published",
+      "corpus_path": "base/test-vectors/valid/bound-04.json",
+      "corpus_sha256": "51499b6a7633af52657881ee228ba7dadd77d58fb53dd2924c5f9fe3f05da3e4",
+      "file": "published/valid/bound-04.json",
+      "args": [
+        "--aer1"
+      ],
+      "expect": {
+        "verdict": "VALID",
+        "label": "integrity only, outcome unproven",
+        "claimed_level": "integrity-only",
+        "aer1.structural": "pass",
+        "aer1.id_verdict": "unverified"
+      }
+    },
+    {
+      "name": "aer1-pub-valid-deep-nesting",
+      "origin": "published",
+      "corpus_path": "base/test-vectors/valid/deep-nesting.json",
+      "corpus_sha256": "d9772a27bd002e2a5184779d9627bbb9c6a00e68589927d16728a3b612236f0f",
+      "file": "published/valid/deep-nesting.json",
+      "args": [
+        "--aer1"
+      ],
+      "expect": {
+        "verdict": "VALID",
+        "label": "integrity only, outcome unproven",
+        "claimed_level": "integrity-only",
+        "aer1.structural": "pass",
+        "aer1.id_verdict": "unverified"
+      }
+    },
+    {
+      "name": "aer1-pub-valid-edge-numbers",
+      "origin": "published",
+      "corpus_path": "base/test-vectors/valid/edge-numbers.json",
+      "corpus_sha256": "87ce27f933fbaecf8fd14945a578fc60ed2d3e234f3fa67c82b028d565cdc2c5",
+      "file": "published/valid/edge-numbers.json",
+      "args": [
+        "--aer1"
+      ],
+      "expect": {
+        "verdict": "VALID",
+        "label": "integrity only, outcome unproven",
+        "claimed_level": "integrity-only",
+        "aer1.structural": "pass",
+        "aer1.id_verdict": "unverified"
+      }
+    },
+    {
+      "name": "aer1-pub-valid-empty-members",
+      "origin": "published",
+      "corpus_path": "base/test-vectors/valid/empty-members.json",
+      "corpus_sha256": "c67c8d8ec2f6c6d03f1bec8e47b3a424d564a4a66fd6aaab8737a0ffe237fee0",
+      "file": "published/valid/empty-members.json",
+      "args": [
+        "--aer1"
+      ],
+      "expect": {
+        "verdict": "VALID",
+        "label": "integrity only, outcome unproven",
+        "claimed_level": "integrity-only",
+        "aer1.structural": "pass",
+        "aer1.id_verdict": "unverified"
+      }
+    },
+    {
+      "name": "aer1-pub-valid-feb29-leap",
+      "origin": "published",
+      "corpus_path": "base/test-vectors/valid/feb29-leap.json",
+      "corpus_sha256": "b2df61da76e75d12cf2ccdcaa496d05deaccca0b62fea78cab64f3b260d6ab2e",
+      "file": "published/valid/feb29-leap.json",
+      "args": [
+        "--aer1"
+      ],
+      "expect": {
+        "verdict": "VALID",
+        "label": "integrity only, outcome unproven",
+        "claimed_level": "integrity-only",
+        "aer1.structural": "pass (legacy notice)",
+        "aer1.id_verdict": "unverified"
+      }
+    },
+    {
+      "name": "aer1-pub-valid-fraction-one-digit",
+      "origin": "published",
+      "corpus_path": "base/test-vectors/valid/fraction-one-digit.json",
+      "corpus_sha256": "8e70a6d38a03dba4e15437cb8183fc35479d58bbe738a35d1d9ec94153e91c67",
+      "file": "published/valid/fraction-one-digit.json",
+      "args": [
+        "--aer1"
+      ],
+      "expect": {
+        "verdict": "VALID",
+        "label": "integrity only, outcome unproven",
+        "claimed_level": "integrity-only",
+        "aer1.structural": "pass (legacy notice)",
+        "aer1.id_verdict": "unverified"
+      }
+    },
+    {
+      "name": "aer1-pub-valid-input-hash-multikey-20",
+      "origin": "published",
+      "corpus_path": "base/test-vectors/valid/input-hash-multikey-20.json",
+      "corpus_sha256": "e84a32e44534cbf8ec53d0dcfb123a6dfc4b62d30bd02cdee9fa334116c8ae99",
+      "file": "published/valid/input-hash-multikey-20.json",
+      "args": [
+        "--aer1"
+      ],
+      "expect": {
+        "verdict": "VALID",
+        "label": "integrity only, outcome unproven",
+        "claimed_level": "integrity-only",
+        "aer1.structural": "pass",
+        "aer1.id_verdict": "unverified"
+      }
+    },
+    {
+      "name": "aer1-pub-valid-large-payload",
+      "origin": "published",
+      "corpus_path": "base/test-vectors/valid/large-payload.json",
+      "corpus_sha256": "a29d4872db7fb18fd80df6498b3b9025f34809deed33bbe3107c18d48a442b71",
+      "file": "published/valid/large-payload.json",
+      "args": [
+        "--aer1"
+      ],
+      "expect": {
+        "verdict": "VALID",
+        "label": "integrity only, outcome unproven",
+        "claimed_level": "integrity-only",
+        "aer1.structural": "pass",
+        "aer1.id_verdict": "unverified"
+      }
+    },
+    {
+      "name": "aer1-pub-valid-legacy-02",
+      "origin": "published",
+      "corpus_path": "base/test-vectors/valid/legacy-02.json",
+      "corpus_sha256": "7b2ab6a1fa7166a9bea9a6d86d75fb57c1bbf1b5bd14159ef609dbc7b80d8230",
+      "file": "published/valid/legacy-02.json",
+      "args": [
+        "--aer1"
+      ],
+      "expect": {
+        "verdict": "VALID",
+        "label": "integrity only, outcome unproven",
+        "claimed_level": "integrity-only",
+        "aer1.structural": "pass (legacy notice)",
+        "aer1.id_verdict": "unverified"
+      }
+    },
+    {
+      "name": "aer1-pub-valid-legacy-03",
+      "origin": "published",
+      "corpus_path": "base/test-vectors/valid/legacy-03.json",
+      "corpus_sha256": "39d7781fc5054424b7f070cab225dcd010dd84a0de9a265238b7bb95163b40f9",
+      "file": "published/valid/legacy-03.json",
+      "args": [
+        "--aer1"
+      ],
+      "expect": {
+        "verdict": "VALID",
+        "label": "integrity only, outcome unproven",
+        "claimed_level": "integrity-only",
+        "aer1.structural": "pass (legacy notice)",
+        "aer1.id_verdict": "unverified",
+        "not_proven_includes": [
+          "that id, tool name/version/scope, created_at and provenance_class belong to the output"
+        ]
+      }
+    },
+    {
+      "name": "aer1-pub-valid-legacy-real-2",
+      "origin": "published",
+      "corpus_path": "base/test-vectors/valid/legacy-real-2.json",
+      "corpus_sha256": "b80604ba15697f2281ead8926335e0491c255aecc21c0bb8aca7553576242fc4",
+      "file": "published/valid/legacy-real-2.json",
+      "args": [
+        "--aer1"
+      ],
+      "expect": {
+        "verdict": "VALID",
+        "label": "integrity only, outcome unproven",
+        "claimed_level": "integrity-only",
+        "aer1.structural": "pass (legacy notice)",
+        "aer1.id_verdict": "unverified"
+      }
+    },
+    {
+      "name": "aer1-pub-valid-maximum-offset-timestamp",
+      "origin": "published",
+      "corpus_path": "base/test-vectors/valid/maximum-offset-timestamp.json",
+      "corpus_sha256": "93ffb643a799ac7b7f699c1b21b33ae9d4020939447f1107619832379cd6fb1e",
+      "file": "published/valid/maximum-offset-timestamp.json",
+      "args": [
+        "--aer1"
+      ],
+      "expect": {
+        "verdict": "VALID",
+        "label": "integrity only, outcome unproven",
+        "claimed_level": "integrity-only",
+        "aer1.structural": "pass",
+        "aer1.id_verdict": "unverified"
+      }
+    },
+    {
+      "name": "aer1-pub-valid-metadata-hash-non-ascii-tool",
+      "origin": "published",
+      "corpus_path": "base/test-vectors/valid/metadata-hash-non-ascii-tool.json",
+      "corpus_sha256": "3ca5bb484e04c11e699b17ab1fe06c110c844ebc207824180f6682822ed609d5",
+      "file": "published/valid/metadata-hash-non-ascii-tool.json",
+      "args": [
+        "--aer1"
+      ],
+      "expect": {
+        "verdict": "VALID",
+        "label": "integrity only, outcome unproven",
+        "claimed_level": "integrity-only",
+        "aer1.structural": "pass",
+        "aer1.id_verdict": "unverified"
+      }
+    },
+    {
+      "name": "aer1-pub-valid-optional-members-18",
+      "origin": "published",
+      "corpus_path": "base/test-vectors/valid/optional-members-18.json",
+      "corpus_sha256": "77d2e2fb09f18f38728f8a53643e0ff4e65da5ffe79f60bf296c8145287bb08f",
+      "file": "published/valid/optional-members-18.json",
+      "args": [
+        "--aer1"
+      ],
+      "expect": {
+        "verdict": "VALID",
+        "label": "integrity only, outcome unproven",
+        "claimed_level": "integrity-only",
+        "aer1.structural": "pass",
+        "aer1.id_verdict": "unverified",
+        "not_proven_includes": [
+          "anything stated in negative_record",
+          "anything stated in execution_context",
+          "the readback outcome (mismatch flag)",
+          "that the recorded inputs were the ones executed"
+        ]
+      }
+    },
+    {
+      "name": "aer1-pub-valid-real-04",
+      "origin": "published",
+      "corpus_path": "base/test-vectors/valid/real-04.json",
+      "corpus_sha256": "45c6af65806ad125d9ac33da9e13c737d89e1f2efde5c662cd7baa2db3ab51f8",
+      "file": "published/valid/real-04.json",
+      "args": [
+        "--aer1"
+      ],
+      "expect": {
+        "verdict": "VALID",
+        "label": "integrity only, outcome unproven",
+        "claimed_level": "integrity-only",
+        "aer1.structural": "pass",
+        "aer1.id_verdict": "unverified"
+      }
+    },
+    {
+      "name": "aer1-pub-valid-real-1-bare",
+      "origin": "published",
+      "corpus_path": "base/test-vectors/valid/real-1-bare.json",
+      "corpus_sha256": "5b1999cd2f1083735658b022e468712f80b3126238dd69ee20e8b3f0e1016263",
+      "file": "published/valid/real-1-bare.json",
+      "args": [
+        "--aer1"
+      ],
+      "expect": {
+        "verdict": "VALID",
+        "label": "integrity only, outcome unproven",
+        "claimed_level": "integrity-only",
+        "aer1.structural": "pass (legacy notice)",
+        "aer1.id_verdict": "unverified"
+      }
+    },
+    {
+      "name": "aer1-pub-valid-receipt-01",
+      "origin": "published",
+      "corpus_path": "base/test-vectors/valid/receipt-01.json",
+      "corpus_sha256": "f6f2b532a70c1969a0e70a8342ad5a9fefa5810f163b930560b4bfffb9a24931",
+      "file": "published/valid/receipt-01.json",
+      "args": [
+        "--aer1"
+      ],
+      "expect": {
+        "verdict": "VALID",
+        "label": "integrity only, outcome unproven",
+        "claimed_level": "integrity-only",
+        "aer1.structural": "pass (legacy notice)",
+        "aer1.id_verdict": "unverified"
+      }
+    },
+    {
+      "name": "aer1-pub-valid-receipt-02",
+      "origin": "published",
+      "corpus_path": "base/test-vectors/valid/receipt-02.json",
+      "corpus_sha256": "cd7fbaf943d691fb25761b14bec6cd26b9a8c001c4f5fc98ee86a5fd4e8178c7",
+      "file": "published/valid/receipt-02.json",
+      "args": [
+        "--aer1"
+      ],
+      "expect": {
+        "verdict": "VALID",
+        "label": "integrity only, outcome unproven",
+        "claimed_level": "integrity-only",
+        "aer1.structural": "pass (legacy notice)",
+        "aer1.id_verdict": "unverified",
+        "aer1.anchors.outcome": "not checked"
+      }
+    },
+    {
+      "name": "aer1-pub-valid-receipt-03-live",
+      "origin": "published",
+      "corpus_path": "base/test-vectors/valid/receipt-03-live.json",
+      "corpus_sha256": "c28e45d6d5ee4e532a1f2191e72fe2bccb70fe9d3ee746f54958f2e3e363dd6f",
+      "file": "published/valid/receipt-03-live.json",
+      "args": [
+        "--aer1"
+      ],
+      "expect": {
+        "verdict": "VALID",
+        "label": "integrity only, outcome unproven",
+        "claimed_level": "integrity-only",
+        "aer1.structural": "pass (legacy notice)",
+        "aer1.id_verdict": "unverified"
+      }
+    },
+    {
+      "name": "aer1-pub-valid-typographic-unicode",
+      "origin": "published",
+      "corpus_path": "base/test-vectors/valid/typographic-unicode.json",
+      "corpus_sha256": "83f0d580582db20a4ae42616f0348351e016fbd8be3cf2f989cfd45fa4ac9163",
+      "file": "published/valid/typographic-unicode.json",
+      "args": [
+        "--aer1"
+      ],
+      "expect": {
+        "verdict": "VALID",
+        "label": "integrity only, outcome unproven",
+        "claimed_level": "integrity-only",
+        "aer1.structural": "pass",
+        "aer1.id_verdict": "unverified"
+      }
+    },
+    {
+      "name": "aer1-pub-valid-uuid-v1-core",
+      "origin": "published",
+      "corpus_path": "base/test-vectors/valid/uuid-v1-core.json",
+      "corpus_sha256": "c058e7f22b4cbe5fdb1d5353e33fcaed26680f9e307348e3acfa8b681fc79c99",
+      "file": "published/valid/uuid-v1-core.json",
+      "args": [
+        "--aer1"
+      ],
+      "expect": {
+        "verdict": "VALID",
+        "label": "integrity only, outcome unproven",
+        "claimed_level": "integrity-only",
+        "aer1.structural": "pass",
+        "aer1.id_verdict": "unverified"
+      }
+    },
+    {
+      "name": "aer1-pub-invalid-ax-base64-unpadded",
+      "origin": "published",
+      "corpus_path": "base/test-vectors/invalid/ax-base64-unpadded.json",
+      "corpus_sha256": "90d117c203b80b138777e516ccfcbd2477a76c797f038aa713ab1de59bcb0725",
+      "file": "published/invalid/ax-base64-unpadded.json",
+      "args": [
+        "--aer1"
+      ],
+      "expect": {
+        "verdict_in": [
+          "INVALID_AER1",
+          "REJECTED_AER1"
+        ],
+        "supported_level": "nothing"
+      }
+    },
+    {
+      "name": "aer1-pub-invalid-ax-feb29-1900",
+      "origin": "published",
+      "corpus_path": "base/test-vectors/invalid/ax-feb29-1900.json",
+      "corpus_sha256": "b4023db4366e78183be18e8a5265b4614cfc2b0cd0cefe8c5bb1bdb9ccd58793",
+      "file": "published/invalid/ax-feb29-1900.json",
+      "args": [
+        "--aer1"
+      ],
+      "expect": {
+        "verdict_in": [
+          "INVALID_AER1",
+          "REJECTED_AER1"
+        ],
+        "supported_level": "nothing"
+      }
+    },
+    {
+      "name": "aer1-pub-invalid-ax-feb29-non-leap",
+      "origin": "published",
+      "corpus_path": "base/test-vectors/invalid/ax-feb29-non-leap.json",
+      "corpus_sha256": "3d773f1a9f0ef21b452e36bb6152d33371c696ebd34cda2f7c807362840101ff",
+      "file": "published/invalid/ax-feb29-non-leap.json",
+      "args": [
+        "--aer1"
+      ],
+      "expect": {
+        "verdict_in": [
+          "INVALID_AER1",
+          "REJECTED_AER1"
+        ],
+        "supported_level": "nothing"
+      }
+    },
+    {
+      "name": "aer1-pub-invalid-ax-tool-empty-scope",
+      "origin": "published",
+      "corpus_path": "base/test-vectors/invalid/ax-tool-empty-scope.json",
+      "corpus_sha256": "cc76d333b02e982ab5db0d9a2a1115a640c8122c334d79bd86242d87cfd97775",
+      "file": "published/invalid/ax-tool-empty-scope.json",
+      "args": [
+        "--aer1"
+      ],
+      "expect": {
+        "verdict_in": [
+          "INVALID_AER1",
+          "REJECTED_AER1"
+        ],
+        "supported_level": "nothing"
+      }
+    },
+    {
+      "name": "aer1-pub-invalid-bad-created-at",
+      "origin": "published",
+      "corpus_path": "base/test-vectors/invalid/bad-created-at.json",
+      "corpus_sha256": "dccbd735cb36b69dde71bdd7b1c2389e7fd237ce3b2f29a56b0580c2fe2c6b6e",
+      "file": "published/invalid/bad-created-at.json",
+      "args": [
+        "--aer1"
+      ],
+      "expect": {
+        "verdict_in": [
+          "INVALID_AER1",
+          "REJECTED_AER1"
+        ],
+        "supported_level": "nothing"
+      }
+    },
+    {
+      "name": "aer1-pub-invalid-bad-id",
+      "origin": "published",
+      "corpus_path": "base/test-vectors/invalid/bad-id.json",
+      "corpus_sha256": "a9f8523eeaccfffa2014e3186c3f58a4fe84fffd4b5d84b99d5293c741e3f923",
+      "file": "published/invalid/bad-id.json",
+      "args": [
+        "--aer1"
+      ],
+      "expect": {
+        "verdict_in": [
+          "INVALID_AER1",
+          "REJECTED_AER1"
+        ],
+        "supported_level": "nothing"
+      }
+    },
+    {
+      "name": "aer1-pub-invalid-bad-offset-range",
+      "origin": "published",
+      "corpus_path": "base/test-vectors/invalid/bad-offset-range.json",
+      "corpus_sha256": "9b95fd0759f4ed860c600bdf5f6f51c91759c75b2fc43f91dc47ed2bcc834e27",
+      "file": "published/invalid/bad-offset-range.json",
+      "args": [
+        "--aer1"
+      ],
+      "expect": {
+        "verdict_in": [
+          "INVALID_AER1",
+          "REJECTED_AER1"
+        ],
+        "supported_level": "nothing"
+      }
+    },
+    {
+      "name": "aer1-pub-invalid-bad-provenance",
+      "origin": "published",
+      "corpus_path": "base/test-vectors/invalid/bad-provenance.json",
+      "corpus_sha256": "77ddc01eec7b7113070f6d11886e8e670c7a17787550902996aca4ee59d51430",
+      "file": "published/invalid/bad-provenance.json",
+      "args": [
+        "--aer1"
+      ],
+      "expect": {
+        "verdict_in": [
+          "INVALID_AER1",
+          "REJECTED_AER1"
+        ],
+        "supported_level": "nothing"
+      }
+    },
+    {
+      "name": "aer1-pub-invalid-bad-verification-status",
+      "origin": "published",
+      "corpus_path": "base/test-vectors/invalid/bad-verification-status.json",
+      "corpus_sha256": "d966fd2201144c75022843260067fbe5c6204fca74c95939135c3522f973ef3b",
+      "file": "published/invalid/bad-verification-status.json",
+      "args": [
+        "--aer1"
+      ],
+      "expect": {
+        "verdict_in": [
+          "INVALID_AER1",
+          "REJECTED_AER1"
+        ],
+        "supported_level": "nothing"
+      }
+    },
+    {
+      "name": "aer1-pub-invalid-base64-pad-bit",
+      "origin": "published",
+      "corpus_path": "base/test-vectors/invalid/base64-pad-bit.json",
+      "corpus_sha256": "320d5c77ba934f10cf58f781bb1cd64fca81c7318573dd0ac7b0037fe1dca223",
+      "file": "published/invalid/base64-pad-bit.json",
+      "args": [
+        "--aer1"
+      ],
+      "expect": {
+        "verdict_in": [
+          "INVALID_AER1",
+          "REJECTED_AER1"
+        ],
+        "supported_level": "nothing"
+      }
+    },
+    {
+      "name": "aer1-pub-invalid-base64-unpadded",
+      "origin": "published",
+      "corpus_path": "base/test-vectors/invalid/base64-unpadded.json",
+      "corpus_sha256": "540be27e771e0250d912081ae6836a15b625ccd3851b970a8b46ebb8a3f9576b",
+      "file": "published/invalid/base64-unpadded.json",
+      "args": [
+        "--aer1"
+      ],
+      "expect": {
+        "verdict_in": [
+          "INVALID_AER1",
+          "REJECTED_AER1"
+        ],
+        "supported_level": "nothing"
+      }
+    },
+    {
+      "name": "aer1-pub-invalid-bytes-not-base64",
+      "origin": "published",
+      "corpus_path": "base/test-vectors/invalid/bytes-not-base64.json",
+      "corpus_sha256": "d6ec1b14646d8d9ec517c15601e3b2ff304d2d5e9ff071e2813c2d0ee8d06921",
+      "file": "published/invalid/bytes-not-base64.json",
+      "args": [
+        "--aer1"
+      ],
+      "expect": {
+        "verdict_in": [
+          "INVALID_AER1",
+          "REJECTED_AER1"
+        ],
+        "supported_level": "nothing"
+      }
+    },
+    {
+      "name": "aer1-pub-invalid-duplicate-member-name",
+      "origin": "published",
+      "corpus_path": "base/test-vectors/invalid/duplicate-member-name.json",
+      "corpus_sha256": "998db2c1ac01ef86ac71d2b5c0a61d9b43adbe174c7bf71d068c8af2ab714702",
+      "file": "published/invalid/duplicate-member-name.json",
+      "args": [
+        "--aer1"
+      ],
+      "expect": {
+        "verdict_in": [
+          "INVALID_AER1",
+          "REJECTED_AER1"
+        ],
+        "supported_level": "nothing",
+        "verdict": "REJECTED_AER1"
+      }
+    },
+    {
+      "name": "aer1-pub-invalid-feb29-1900",
+      "origin": "published",
+      "corpus_path": "base/test-vectors/invalid/feb29-1900.json",
+      "corpus_sha256": "fda0c98071b6b368ee22ae2e49ffc1fc8206177505accf5aebb8b8565aa44fe2",
+      "file": "published/invalid/feb29-1900.json",
+      "args": [
+        "--aer1"
+      ],
+      "expect": {
+        "verdict_in": [
+          "INVALID_AER1",
+          "REJECTED_AER1"
+        ],
+        "supported_level": "nothing"
+      }
+    },
+    {
+      "name": "aer1-pub-invalid-feb29-non-leap",
+      "origin": "published",
+      "corpus_path": "base/test-vectors/invalid/feb29-non-leap.json",
+      "corpus_sha256": "7583c4a1963f9e722b377701c511a8e65cae5b5b7c36777f23147aecb809add4",
+      "file": "published/invalid/feb29-non-leap.json",
+      "args": [
+        "--aer1"
+      ],
+      "expect": {
+        "verdict_in": [
+          "INVALID_AER1",
+          "REJECTED_AER1"
+        ],
+        "supported_level": "nothing"
+      }
+    },
+    {
+      "name": "aer1-pub-invalid-hash-bad-format",
+      "origin": "published",
+      "corpus_path": "base/test-vectors/invalid/hash-bad-format.json",
+      "corpus_sha256": "36d6537681da8b38dc7fac2df360938e30f1b9c7a2e6e3156ddf8caa831279fd",
+      "file": "published/invalid/hash-bad-format.json",
+      "args": [
+        "--aer1"
+      ],
+      "expect": {
+        "verdict_in": [
+          "INVALID_AER1",
+          "REJECTED_AER1"
+        ],
+        "supported_level": "nothing"
+      }
+    },
+    {
+      "name": "aer1-pub-invalid-hash-mismatch",
+      "origin": "published",
+      "corpus_path": "base/test-vectors/invalid/hash-mismatch.json",
+      "corpus_sha256": "6037f4dd7abe55c8fcf88224e7fe02ef0ea7eccbde462d4f16263dc8557f9228",
+      "file": "published/invalid/hash-mismatch.json",
+      "args": [
+        "--aer1"
+      ],
+      "expect": {
+        "verdict_in": [
+          "INVALID_AER1",
+          "REJECTED_AER1"
+        ],
+        "supported_level": "nothing",
+        "verdict": "INVALID_AER1"
+      }
+    },
+    {
+      "name": "aer1-pub-invalid-id-trailing-newline",
+      "origin": "published",
+      "corpus_path": "base/test-vectors/invalid/id-trailing-newline.json",
+      "corpus_sha256": "c762e701a43dde808a8c636bc5cca65a9dd13413f788c732cb3c323e82c9a57f",
+      "file": "published/invalid/id-trailing-newline.json",
+      "args": [
+        "--aer1"
+      ],
+      "expect": {
+        "verdict_in": [
+          "INVALID_AER1",
+          "REJECTED_AER1"
+        ],
+        "supported_level": "nothing"
+      }
+    },
+    {
+      "name": "aer1-pub-invalid-impossible-date",
+      "origin": "published",
+      "corpus_path": "base/test-vectors/invalid/impossible-date.json",
+      "corpus_sha256": "13543933b5073c6d0a52df0621c73ae8189eeae9bc5cc31bb57b5c3134f47749",
+      "file": "published/invalid/impossible-date.json",
+      "args": [
+        "--aer1"
+      ],
+      "expect": {
+        "verdict_in": [
+          "INVALID_AER1",
+          "REJECTED_AER1"
+        ],
+        "supported_level": "nothing"
+      }
+    },
+    {
+      "name": "aer1-pub-invalid-input-hash-key-order-20",
+      "origin": "published",
+      "corpus_path": "base/test-vectors/invalid/input-hash-key-order-20.json",
+      "corpus_sha256": "d1f0809e01a7f6d79100400083c13c935fece85695492f7a52373c6c381e9b54",
+      "file": "published/invalid/input-hash-key-order-20.json",
+      "args": [
+        "--aer1"
+      ],
+      "expect": {
+        "verdict_in": [
+          "INVALID_AER1",
+          "REJECTED_AER1"
+        ],
+        "supported_level": "nothing"
+      }
+    },
+    {
+      "name": "aer1-pub-invalid-input-hash-mismatch",
+      "origin": "published",
+      "corpus_path": "base/test-vectors/invalid/input-hash-mismatch.json",
+      "corpus_sha256": "5c745d87db58d21ab577759eb83976988b59aa17830fb10eec2709e5603281a6",
+      "file": "published/invalid/input-hash-mismatch.json",
+      "args": [
+        "--aer1"
+      ],
+      "expect": {
+        "verdict_in": [
+          "INVALID_AER1",
+          "REJECTED_AER1"
+        ],
+        "supported_level": "nothing"
+      }
+    },
+    {
+      "name": "aer1-pub-invalid-leap-second-created-at",
+      "origin": "published",
+      "corpus_path": "base/test-vectors/invalid/leap-second-created-at.json",
+      "corpus_sha256": "7de2f86121d25c098199f361a29ba29db733418a49738c4b072fbf0cb53b912f",
+      "file": "published/invalid/leap-second-created-at.json",
+      "args": [
+        "--aer1"
+      ],
+      "expect": {
+        "verdict_in": [
+          "INVALID_AER1",
+          "REJECTED_AER1"
+        ],
+        "supported_level": "nothing"
+      }
+    },
+    {
+      "name": "aer1-pub-invalid-lowercase-timestamp",
+      "origin": "published",
+      "corpus_path": "base/test-vectors/invalid/lowercase-timestamp.json",
+      "corpus_sha256": "9badda72f3de29a1b1f88024a3404ff3ee8f85706d09574ccc47232b614ad09a",
+      "file": "published/invalid/lowercase-timestamp.json",
+      "args": [
+        "--aer1"
+      ],
+      "expect": {
+        "verdict_in": [
+          "INVALID_AER1",
+          "REJECTED_AER1"
+        ],
+        "supported_level": "nothing"
+      }
+    },
+    {
+      "name": "aer1-pub-invalid-missing-output-hash",
+      "origin": "published",
+      "corpus_path": "base/test-vectors/invalid/missing-output-hash.json",
+      "corpus_sha256": "cea9fc18f725b7a55f627f9347cd6da1b634892588bb163af7fbb49712c200d3",
+      "file": "published/invalid/missing-output-hash.json",
+      "args": [
+        "--aer1"
+      ],
+      "expect": {
+        "verdict_in": [
+          "INVALID_AER1",
+          "REJECTED_AER1"
+        ],
+        "supported_level": "nothing"
+      }
+    },
+    {
+      "name": "aer1-pub-invalid-nil-uuid",
+      "origin": "published",
+      "corpus_path": "base/test-vectors/invalid/nil-uuid.json",
+      "corpus_sha256": "3fd21b593d8094c9e51a584aea7a088993f00cb5b22528818dfb26b6e6c7264b",
+      "file": "published/invalid/nil-uuid.json",
+      "args": [
+        "--aer1"
+      ],
+      "expect": {
+        "verdict_in": [
+          "INVALID_AER1",
+          "REJECTED_AER1"
+        ],
+        "supported_level": "nothing"
+      }
+    },
+    {
+      "name": "aer1-pub-invalid-non-utf8-bytes",
+      "origin": "published",
+      "corpus_path": "base/test-vectors/invalid/non-utf8-bytes.json",
+      "corpus_sha256": "de44cf86810753d96eacbc20b07693f27759661921da1f3d6233fbbed31d57dd",
+      "file": "published/invalid/non-utf8-bytes.json",
+      "args": [
+        "--aer1"
+      ],
+      "expect": {
+        "verdict_in": [
+          "INVALID_AER1",
+          "REJECTED_AER1"
+        ],
+        "supported_level": "nothing"
+      }
+    },
+    {
+      "name": "aer1-pub-invalid-payload-is-array",
+      "origin": "published",
+      "corpus_path": "base/test-vectors/invalid/payload-is-array.json",
+      "corpus_sha256": "47473c911b3811352ea32ed9b29dac7a9b6a735661281854d106d481315ffa50",
+      "file": "published/invalid/payload-is-array.json",
+      "args": [
+        "--aer1"
+      ],
+      "expect": {
+        "verdict_in": [
+          "INVALID_AER1",
+          "REJECTED_AER1"
+        ],
+        "supported_level": "nothing"
+      }
+    },
+    {
+      "name": "aer1-pub-invalid-payload-omits-issuer-claims",
+      "origin": "published",
+      "corpus_path": "base/test-vectors/invalid/payload-omits-issuer-claims.json",
+      "corpus_sha256": "5eefdff72210b2c047908cd7079966b56bea7d47e8786bbebef43afd0f3400d5",
+      "file": "published/invalid/payload-omits-issuer-claims.json",
+      "args": [
+        "--aer1"
+      ],
+      "expect": {
+        "verdict_in": [
+          "INVALID_AER1",
+          "REJECTED_AER1"
+        ],
+        "supported_level": "nothing"
+      }
+    },
+    {
+      "name": "aer1-pub-invalid-provenance-control-char",
+      "origin": "published",
+      "corpus_path": "base/test-vectors/invalid/provenance-control-char.json",
+      "corpus_sha256": "fd4a9610ae1a9ee7deada0de63b4f7a2e70d6dc01f3f0b74111ee7c771f4c782",
+      "file": "published/invalid/provenance-control-char.json",
+      "args": [
+        "--aer1"
+      ],
+      "expect": {
+        "verdict_in": [
+          "INVALID_AER1",
+          "REJECTED_AER1"
+        ],
+        "supported_level": "nothing"
+      }
+    },
+    {
+      "name": "aer1-pub-invalid-provenance-trailing-newline",
+      "origin": "published",
+      "corpus_path": "base/test-vectors/invalid/provenance-trailing-newline.json",
+      "corpus_sha256": "476a2bcc998e9dd9d7a43760bcb3b9851d6afed77f4e6b2baf6da76a2b6d1ba3",
+      "file": "published/invalid/provenance-trailing-newline.json",
+      "args": [
+        "--aer1"
+      ],
+      "expect": {
+        "verdict_in": [
+          "INVALID_AER1",
+          "REJECTED_AER1"
+        ],
+        "supported_level": "nothing"
+      }
+    },
+    {
+      "name": "aer1-pub-invalid-tampered-provenance",
+      "origin": "published",
+      "corpus_path": "base/test-vectors/invalid/tampered-provenance.json",
+      "corpus_sha256": "60fe34e381b33b58150479dcd990943d86c26e9c05aec39f7bd0567f982772cd",
+      "file": "published/invalid/tampered-provenance.json",
+      "args": [
+        "--aer1"
+      ],
+      "expect": {
+        "verdict_in": [
+          "INVALID_AER1",
+          "REJECTED_AER1"
+        ],
+        "supported_level": "nothing"
+      }
+    },
+    {
+      "name": "aer1-pub-invalid-timestamp-no-timezone",
+      "origin": "published",
+      "corpus_path": "base/test-vectors/invalid/timestamp-no-timezone.json",
+      "corpus_sha256": "221deb13a3c237c54c13af5139ae507dd6edc108937e7da29393f1d44431f0d4",
+      "file": "published/invalid/timestamp-no-timezone.json",
+      "args": [
+        "--aer1"
+      ],
+      "expect": {
+        "verdict_in": [
+          "INVALID_AER1",
+          "REJECTED_AER1"
+        ],
+        "supported_level": "nothing"
+      }
+    },
+    {
+      "name": "aer1-pub-invalid-tool-empty-name",
+      "origin": "published",
+      "corpus_path": "base/test-vectors/invalid/tool-empty-name.json",
+      "corpus_sha256": "0ec508c84e748a29ebfe022e0cf1f86c05e6338345a06219534226b40c0b23ab",
+      "file": "published/invalid/tool-empty-name.json",
+      "args": [
+        "--aer1"
+      ],
+      "expect": {
+        "verdict_in": [
+          "INVALID_AER1",
+          "REJECTED_AER1"
+        ],
+        "supported_level": "nothing"
+      }
+    },
+    {
+      "name": "aer1-pub-invalid-tool-not-object",
+      "origin": "published",
+      "corpus_path": "base/test-vectors/invalid/tool-not-object.json",
+      "corpus_sha256": "48d7101c5bea3da303322ed93c4dd693d3d6ccf5f9011a1cc80d896bd31d88a3",
+      "file": "published/invalid/tool-not-object.json",
+      "args": [
+        "--aer1"
+      ],
+      "expect": {
+        "verdict_in": [
+          "INVALID_AER1",
+          "REJECTED_AER1"
+        ],
+        "supported_level": "nothing"
+      }
+    },
+    {
+      "name": "aer1-pub-invalid-uppercase-id",
+      "origin": "published",
+      "corpus_path": "base/test-vectors/invalid/uppercase-id.json",
+      "corpus_sha256": "08d0d98a613c864682bb692a3743319fbfb1eb53dd257c8916ae97e8ec8a99e3",
+      "file": "published/invalid/uppercase-id.json",
+      "args": [
+        "--aer1"
+      ],
+      "expect": {
+        "verdict_in": [
+          "INVALID_AER1",
+          "REJECTED_AER1"
+        ],
+        "supported_level": "nothing"
+      }
+    },
+    {
+      "name": "aer1-pub-invalid-version-downgrade",
+      "origin": "published",
+      "corpus_path": "base/test-vectors/invalid/version-downgrade.json",
+      "corpus_sha256": "228160b1c6fa8985df13a11342fae58844dc05bd34a3017f344c8d08deb1d3b9",
+      "file": "published/invalid/version-downgrade.json",
+      "args": [
+        "--aer1"
+      ],
+      "expect": {
+        "verdict_in": [
+          "INVALID_AER1",
+          "REJECTED_AER1"
+        ],
+        "supported_level": "nothing"
+      }
+    },
+    {
+      "name": "aer1-pub-id-id-alone-unverified",
+      "origin": "published (extracted from id-binding-vectors.json)",
+      "file": "published/id-binding/id-alone-unverified.json",
+      "args": [
+        "--aer1"
+      ],
+      "expect": {
+        "aer1.id_verdict": "unverified",
+        "verdict": "VALID"
+      }
+    },
+    {
+      "name": "aer1-pub-id-id-expected-match",
+      "origin": "published (extracted from id-binding-vectors.json)",
+      "file": "published/id-binding/id-expected-match.json",
+      "args": [
+        "--aer1",
+        "--expect-id",
+        "130da435-e157-498e-af90-605866a86a27"
+      ],
+      "expect": {
+        "aer1.id_verdict": "matched",
+        "verdict": "VALID"
+      }
+    },
+    {
+      "name": "aer1-pub-id-id-expected-mismatch",
+      "origin": "published (extracted from id-binding-vectors.json)",
+      "file": "published/id-binding/id-expected-mismatch.json",
+      "args": [
+        "--aer1",
+        "--expect-id",
+        "130da435-e157-498e-af90-605866a86a27"
+      ],
+      "expect": {
+        "aer1.id_verdict": "mismatched",
+        "verdict_in": [
+          "INVALID_AER1",
+          "REJECTED_AER1"
+        ]
+      }
+    },
+    {
+      "name": "aer1-pub-id-id-resolution-agreement",
+      "origin": "published (extracted from id-binding-vectors.json)",
+      "file": "published/id-binding/id-resolution-agreement.json",
+      "args": [
+        "--aer1",
+        "--aer1-resolved",
+        "published/id-binding/id-resolution-agreement.resolved.json"
+      ],
+      "expect": {
+        "aer1.id_verdict": "resolved",
+        "verdict": "VALID"
+      }
+    },
+    {
+      "name": "aer1-pub-id-id-resolution-disagreement",
+      "origin": "published (extracted from id-binding-vectors.json)",
+      "file": "published/id-binding/id-resolution-disagreement.json",
+      "args": [
+        "--aer1",
+        "--aer1-resolved",
+        "published/id-binding/id-resolution-disagreement.resolved.json"
+      ],
+      "expect": {
+        "aer1.id_verdict": "mismatched",
+        "verdict_in": [
+          "INVALID_AER1",
+          "REJECTED_AER1"
+        ]
+      }
+    },
+    {
+      "name": "aer1-pub-id-id-absent",
+      "origin": "published (extracted from id-binding-vectors.json)",
+      "file": "published/id-binding/id-absent.json",
+      "args": [
+        "--aer1"
+      ],
+      "expect": {
+        "aer1.id_verdict": "absent",
+        "verdict_in": [
+          "INVALID_AER1",
+          "REJECTED_AER1"
+        ]
+      }
+    },
+    {
+      "name": "aer1-ours-logged-by-agent-valid",
+      "origin": "ours (hand-built, HoloScript)",
+      "note": "Valid 0.4 LOGGED BY AGENT receipt: integrity passes, and the reading says the action itself is unproven.",
+      "file": "ours/logged-by-agent-valid.json",
+      "args": [
+        "--aer1"
+      ],
+      "expect": {
+        "verdict": "VALID",
+        "label": "integrity only, outcome unproven",
+        "aer1.structural": "pass",
+        "not_proven_includes": [
+          "that the action happened at all",
+          "who issued the receipt"
+        ]
+      }
+    },
+    {
+      "name": "aer1-ours-metadata-tampered-created-at",
+      "origin": "ours (hand-built, HoloScript)",
+      "note": "created_at edited after issuance; metadata_hash (Section 3.1) catches it.",
+      "file": "ours/metadata-tampered-created-at.json",
+      "args": [
+        "--aer1"
+      ],
+      "expect": {
+        "verdict": "INVALID_AER1",
+        "aer1.structural": "verification failed"
+      }
+    },
+    {
+      "name": "aer1-ours-metadata-tampered-tool-version",
+      "origin": "ours (hand-built, HoloScript)",
+      "note": "tool.version edited after issuance.",
+      "file": "ours/metadata-tampered-tool-version.json",
+      "args": [
+        "--aer1"
+      ],
+      "expect": {
+        "verdict": "INVALID_AER1"
+      }
+    },
+    {
+      "name": "aer1-ours-workflow-not-implemented",
+      "origin": "ours (hand-built, HoloScript)",
+      "note": "Workflow receipts are out of scope for this reader: reported as rejected/not implemented, never as a pass.",
+      "file": "ours/workflow-not-implemented.json",
+      "args": [
+        "--aer1"
+      ],
+      "expect": {
+        "verdict": "REJECTED_AER1",
+        "aer1.structural": "rejected: workflow receipts (Section 8) are not implemented by this verifier"
+      }
+    },
+    {
+      "name": "aer1-ours-timeline-not-implemented",
+      "origin": "ours (hand-built, HoloScript)",
+      "note": "Job timelines (Section 7) are out of scope.",
+      "file": "ours/timeline-not-implemented.json",
+      "args": [
+        "--aer1"
+      ],
+      "expect": {
+        "verdict": "REJECTED_AER1"
+      }
+    }
+  ]
+}

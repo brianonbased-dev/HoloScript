@@ -1,0 +1,15 @@
+{
+  "id": "5d1f6a3e-2b7c-4c1e-9a0b-3e8f7d6c5b4a",
+  "receipt_schema_version": "0.4",
+  "created_at": "2026-12-01T16:00:00.000Z",
+  "tool": {
+    "name": "journal_append",
+    "version": "9.9.9",
+    "scope": "public"
+  },
+  "provenance_class": "LOGGED BY AGENT",
+  "canonical_bytes": "eyJpbnB1dHMiOnsiZW50cnkiOiJkZXBsb3kgZmluaXNoZWQifSwiaXNzdWVyX2NsYWltcyI6eyJwcm92ZW5hbmNlX2NsYXNzIjoiTE9HR0VEIEJZIEFHRU5UIn0sIm91dHB1dHMiOiJyZXBvcnQgcmVjZWl2ZWQiLCJyZWNlaXB0X3NjaGVtYV92ZXJzaW9uIjoiMC40IiwidG9vbCI6ImpvdXJuYWxfYXBwZW5kIn0=",
+  "output_hash": "sha256:948f557f4144ffff1564ae9ae90f6bba12be1a3a98a4e823b2263b0f896c2633",
+  "verification_status": "verified",
+  "metadata_hash": "sha256:10691562ec5d37d8857db275ae521922d1bf9358168063d8b0f4178f3040042b"
+}
