@@ -6,16 +6,14 @@
 
 import { notCarried, notRead, type PipelineCarries } from '../parser/PipelineRefusals';
 import {
-  MAPPING_RUNTIME_JS,
-  MAPPING_RUNTIME_PYTHON,
-  mappingTerms,
-} from '../parser/PipelineMapping';
-import {
   CONDITION_RUNTIME_JS,
   CONDITION_RUNTIME_PYTHON,
+  MAPPING_RUNTIME_JS,
+  MAPPING_RUNTIME_PYTHON,
   ROUTE_RUNTIME_JS,
   holdsJs,
   holdsPython,
+  mappingTerms,
   routingJs,
   routingPython,
   sinkRecordsJs,

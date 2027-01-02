@@ -79,7 +79,14 @@ it('keeps the local door light enough to work on alone', () => {
     .map((file) => `engine/workers/${file}`);
   expect(workers).toEqual(['engine/workers/embedding-worker.ts', 'engine/workers/parse-worker.ts']);
   const { files, megabytes, packages: reached, atRunTime } = weigh(['local.ts', ...workers]);
-  expect(reached).toEqual(['absorb-service', 'agent-protocol', 'core', 'holoembed', 'snn-webgpu']);
+  expect(reached).toEqual([
+    'absorb-service',
+    'agent-protocol',
+    'core',
+    'holoembed',
+    'meaning',
+    'snn-webgpu',
+  ]);
   expect(files).toBeLessThanOrEqual(250);
   expect(megabytes).toBeLessThan(5);
   // What only a running program can name: npm's language grammars, and the compiled .hs checker.

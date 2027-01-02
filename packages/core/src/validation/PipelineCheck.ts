@@ -8,7 +8,7 @@
  */
 
 import { endOfText, parsePipeline } from '../parser/PipelineParser';
-import { readMapping } from '../parser/PipelineMapping';
+import { readMapping } from '../parser/PipelineConditions';
 import { lostAfter } from '../parser/lostAfterNumber';
 
 export interface PipelineFinding {

@@ -10,10 +10,14 @@ import { checkLikeness, LIKENESS_CODE, type ConsentRules } from './LikenessCheck
 import { ASK_FIRST_CODE, checkAskFirst } from './AskFirstCheck';
 import { WAY_CODE, checkWays } from './WayCheck';
 import { VAULT_CODE, checkVaults } from './VaultCheck';
-import { BORROW_CODE, checkBorrows } from './BorrowCheck';
-import { REVOKE_CODE, checkRevokes } from './RevokeCheck';
-import { PASTED_KEY_CODE, findPastedKeys } from './PastedKeyCheck';
-import { CUSTODY_CODE, checkCustody, custodyPosition } from './CustodyCheck';
+import { BORROW_CODE, REVOKE_CODE, checkBorrows, checkRevokes } from './BorrowCheck';
+import {
+  CUSTODY_CODE,
+  PASTED_KEY_CODE,
+  checkCustody,
+  custodyPosition,
+  findPastedKeys,
+} from './CustodyCheck';
 import { findUnknownTraits, isKnownTrait, UNKNOWN_TRAIT_CODE } from './KnownTraits';
 import {
   checkImpossibleValues,

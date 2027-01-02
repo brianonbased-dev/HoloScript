@@ -12,6 +12,8 @@
 // =============================================================================
 
 import type { ProvenanceContext } from '../types/base';
+import type * as amounts from '@holoscript/meaning/amounts';
+import type { Amount } from '@holoscript/meaning/amounts';
 
 export interface SourceLocation {
   line: number;
@@ -74,6 +76,16 @@ export interface HoloBindValue {
 
 export interface HoloObject {
   [key: string]: HoloValue;
+}
+
+/** What was written for a setting that is an amount: `mass: 520 lb ± 5 source "weigh tape"`. */
+export interface AmountNote {
+  /** As the author wrote it. Absent on a line of an `amounts` group, whose value holds it. */
+  amount?: Amount;
+  /** What it came to in the setting's own unit. Absent when it is kept as written. */
+  readAs?: { value: number; unit: string; lo?: number; hi?: number };
+  /** Where the number starts. */
+  loc: SourceLocation;
 }
 
 export interface HoloPosition {
@@ -225,6 +237,8 @@ export interface HoloEnvironmentProperty extends HoloNode {
   type: 'EnvironmentProperty';
   key: string;
   value: HoloValue | HoloParticleSystem | HoloLighting;
+  /** The amounts written here, by the name of their setting. Absent when there are none. */
+  amounts?: Record<string, AmountNote>;
 }
 
 export interface HoloParticleSystem extends HoloNode {
@@ -820,6 +834,8 @@ export interface HoloTemplateProperty extends HoloNode {
   type: 'TemplateProperty';
   key: string;
   value: HoloValue;
+  /** The amounts written here, by the name of their setting. Absent when there are none. */
+  amounts?: Record<string, AmountNote>;
 }
 
 // =============================================================================
@@ -892,6 +908,8 @@ export interface HoloObjectTrait extends HoloNode {
   type: 'ObjectTrait';
   name: string;
   config: Record<string, HoloValue>;
+  /** The amounts written here, by the name of their setting. Absent when there are none. */
+  amounts?: Record<string, AmountNote>;
   params?: Record<string, HoloValue>;
   /** Positional arguments for traits (e.g. @trait(arg1, arg2)) */
   args?: HoloValue[];
@@ -942,6 +960,8 @@ export interface HoloObjectProperty extends HoloNode {
   type: 'ObjectProperty';
   key: string;
   value: HoloValue;
+  /** The amounts written here, by the name of their setting. Absent when there are none. */
+  amounts?: Record<string, AmountNote>;
 }
 
 // =============================================================================
@@ -1062,7 +1082,7 @@ export interface HoloBorrowStatement extends HoloNode {
 
 /**
  * `revoke key` gives a borrowed key back before its block ends. `revoke "vault:NAME"` takes that key back
- * from every loan of it. validation/RevokeCheck.ts (HS1019) says what it has to mean.
+ * from every loan of it. validation/BorrowCheck.ts (HS1019) says what it has to mean.
  */
 export interface HoloRevokeStatement extends HoloNode {
   type: 'RevokeStatement';
@@ -1706,6 +1726,12 @@ export interface HoloTalentEffect extends HoloNode {
 // PARSER OPTIONS
 // =============================================================================
 
+/** The table of units, and what reads by it: the module `@holoscript/meaning/amounts`. */
+export type AmountReader = Pick<
+  typeof amounts,
+  'AMOUNT_SETTINGS' | 'readAmount' | 'readAmountFor' | 'signForWord' | 'unitOfSign'
+>;
+
 export interface HoloParserOptions {
   /** Include source locations in AST nodes */
   locations?: boolean;
@@ -1735,6 +1761,13 @@ export interface HoloParserOptions {
    * layer's `unknownTraits`.
    */
   unknownTraits?: 'warning' | 'error';
+  /**
+   * Reads a number with its unit, how far off it may be, and where it came from: `mass: 520 lb`, and
+   * a thing's own `amounts { }`. What stands after a number and is not read is an error then, in every
+   * group of settings. Off by default; for `.holo` text only. Give it `@holoscript/meaning/amounts`: the
+   * parser does not load the table of units itself, so whoever leaves this off does not carry it.
+   */
+  readAmounts?: AmountReader;
 }
 
 /**

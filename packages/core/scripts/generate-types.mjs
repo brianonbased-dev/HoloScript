@@ -724,6 +724,8 @@ export interface HoloObjectTrait extends ASTNode {
   type: 'Trait';
   name: string;
   config?: any;
+  /** The amounts written in it, by the name of their setting. */
+  amounts?: Record<string, any>;
   args?: any[];
   platformConstraint?: PlatformConstraint;
 }
