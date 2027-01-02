@@ -24,7 +24,7 @@ composition "BuildScreen" {
   }
 
   object "Root" {
-    @hook { name: "useBuild", import: "../lib/useBuild", returns: "status, message, code, scene, view, signin, home, build, change, offers, pick, tapped, openScene, openStarter, openBeach, visit, walk, standing, startWalking, stopWalking, controls, setControl, back, saved, keptMessage, askingStartOver, openSaved, askStartOver, dontStartOver, startOver, single, canStartOver, helpers, addHelper, removeHelper, showCard, copyCard, startIdea, dropIdea, leaveIdea, lookAt, stopLooking, sayYes, sayNo, goBack" }
+    @hook { name: "useBuild", import: "../lib/useBuild", returns: "status, message, code, scene, view, signin, home, build, change, offers, pick, asksMe, askNext, setAskMe, tapped, openScene, openStarter, openBeach, visit, walk, standing, startWalking, stopWalking, controls, setControl, back, saved, keptMessage, askingStartOver, openSaved, askStartOver, dontStartOver, startOver, single, canStartOver, helpers, addHelper, removeHelper, showCard, copyCard, startIdea, dropIdea, leaveIdea, lookAt, stopLooking, sayYes, sayNo, goBack" }
     @layout { flex: "column", gap: "16px" }
     @theme { className: "fresh-root" }
 
@@ -232,6 +232,25 @@ composition "BuildScreen" {
         }
       }
     }
+    // After going back to before something was taken away, and only until it is answered once (lib/askMe.ts).
+    object "AskNext" {
+      @when { state: "askNext", eq: "yes" }
+      @theme { className: "fresh-ask", attributes: "{\"role\":\"group\",\"aria-labelledby\":\"ask-next\",\"data-ask-next\":\"\"}" }
+      object "AskNextText" {
+        @text { variant: "body", content: "That brought back something a change had taken away. Ask you first next time?" }
+        @theme { id: "ask-next", className: "fresh-ask-text" }
+      }
+      object "AskNextNo" {
+        @button { content: "No", type: "button" }
+        @event { on: "click", handler: "setAskMe('no')" }
+        @theme { className: "fresh-small" }
+      }
+      object "AskNextYes" {
+        @button { content: "Yes, ask me first", type: "button" }
+        @event { on: "click", handler: "setAskMe('yes')" }
+        @theme { className: "fresh-button" }
+      }
+    }
     object "SignInLink" {
       @when { state: "signin", eq: "yes" }
       @link { href: "/signin", content: "Sign in" }
@@ -309,6 +328,28 @@ composition "BuildScreen" {
       @button { content: "Change", type: "button" }
       @event { on: "click", handler: "change(changeText)" }
       @theme { className: "fresh-button" }
+    }
+    // The visitor's own switch. It adds a question and never takes away one a scene asks for (lib/askMe.ts).
+    object "AskMeBox" {
+      @when { state: "view", eq: "scene" }
+      @theme { className: "fresh-share" }
+      object "AskMeOn" {
+        @when { state: "asksMe", eq: "off" }
+        @button { content: "Ask me before anything is taken away", type: "button" }
+        @event { on: "click", handler: "setAskMe('yes')" }
+        @theme { className: "fresh-small" }
+      }
+      object "AskMeIsOn" {
+        @when { state: "asksMe", eq: "on" }
+        @text { variant: "body", content: "Studio asks you before a change takes anything away. Kept in this browser only." }
+        @theme { className: "fresh-note" }
+      }
+      object "AskMeOff" {
+        @when { state: "asksMe", eq: "on" }
+        @button { content: "Stop asking me", type: "button" }
+        @event { on: "click", handler: "setAskMe('no')" }
+        @theme { className: "fresh-small" }
+      }
     }
     object "ShareBox" {
       @when { state: "view", eq: "scene" }
@@ -479,7 +520,7 @@ composition "BuildScreen" {
         @theme { className: "fresh-note" }
       }
       object "OnlyYou" {
-        @text { variant: "body", content: "Only you can: say yes to an idea, go back, start over, share, delete, sign in, and add or remove a helper. This is a house rule for helpers, not a lock: a helper using your own browser could still press these buttons, and the list below would say it was you." }
+        @text { variant: "body", content: "Only you can: say yes to an idea, go back, start over, share, delete, sign in, add or remove a helper, and answer when Studio asks first or switch that on or off. This is a house rule for helpers, not a lock: a helper using your own browser could still press these buttons, and the list below would say it was you." }
         @theme { className: "fresh-note" }
       }
       object "HelperRow" {

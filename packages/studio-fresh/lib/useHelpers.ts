@@ -13,6 +13,7 @@ import {
   TEAM_KEY, addHelper, cardFor, forgetTeam, leaveIdea, markOf, readTeam, refuseIdea, removeHelper,
   type Change, type Helper, type NewChange, type NoSaid, type Team,
 } from './helpers';
+import { bringsBack } from './askMe';
 import { browserStore } from './keepWorkspace';
 import { MSG_IDEA_IN, MSG_OPEN_ERROR, MSG_WENT_BACK, openOutcomeOf, noteIn, type BuildOutcome } from './useBuild';
 import { whatChanged } from './whatChanged';
@@ -71,9 +72,11 @@ type Around = {
   scene: unknown;
   showMade: (made: BuildOutcome, change: NewChange, sure?: boolean) => boolean;
   setMessage: (message: string) => void;
+  /** Gone back to before something was taken away. */
+  broughtBack: () => void;
 };
 
-export function useHelpers({ code, scene, showMade, setMessage }: Around) {
+export function useHelpers({ code, scene, showMade, setMessage, broughtBack }: Around) {
   const [team, setTeam] = useState<Team>(NOBODY);
   const [helperMessage, setHelperMessage] = useState('');
   const [cardId, setCardId] = useState(0);
@@ -201,13 +204,16 @@ export function useHelpers({ code, scene, showMade, setMessage }: Around) {
   }, [setMessage, refresh]);
 
   const goBack = useCallback((id: number) => {
-    const change = readTeam(browserStore()).changes.find((one) => one.id === id);
+    const was = readTeam(browserStore());
+    const change = was.changes.find((one) => one.id === id);
     if (!change?.before) return refresh();
-    const { code, scene, note } = change.before;
-    showMade({ status: 'built', message: MSG_WENT_BACK + note, code, scene }, { who: 'You', what: `Went back to before: ${change.what}` }, true);
+    const back = bringsBack(was, id, { code, scene });
+    const { note, ...before } = change.before;
+    const went = showMade({ status: 'built', message: MSG_WENT_BACK + note, ...before }, { who: 'You', what: `Went back to before: ${change.what}` }, true);
+    if (went && back) broughtBack();
     document.getElementById('scene-now')?.scrollIntoView({ block: 'start' });
     refresh();
-  }, [showMade, refresh]);
+  }, [code, scene, showMade, broughtBack, refresh]);
 
   const forget = useCallback(() => {
     forgetTeam(browserStore());
