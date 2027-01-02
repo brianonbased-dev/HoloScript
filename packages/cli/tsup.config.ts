@@ -1,6 +1,7 @@
-import { defineConfig } from 'tsup';
+import { defineConfig, type Options } from 'tsup';
+import renderer from '../r3f-renderer/tsup.config';
 
-export default defineConfig({
+const cli = defineConfig({
   entry: {
     index: 'src/index.ts',
     cli: 'src/cli.ts',
@@ -37,3 +38,24 @@ export default defineConfig({
     /^@holoscript\/platform\//,
   ],
 });
+
+const OUTSIDE = /^(?:@holoscript\/(?:core|wasm)|hls\.js|@mediapipe)(?:\/|$)/;
+/** `holoscript ask` in one file, with the 3D window in it. What the command line has anyway stays outside. */
+const ask = defineConfig({
+  entry: { ask: 'ask-bundle.ts' },
+  format: ['esm'],
+  platform: 'node',
+  treeshake: true,
+  minify: true,
+  loader: { '.wgsl': 'text' },
+  noExternal: [new RegExp(`^(?!${OUTSIDE.source.slice(1)})`)],
+  // The last two are for video and for cameras, and nothing here gets to them.
+  external: [OUTSIDE],
+  define: { 'process.env.NODE_ENV': '"production"' },
+  esbuildOptions(options, context) {
+    (renderer as Options).esbuildOptions?.(options, context);
+    options.jsx = 'automatic';
+  },
+});
+
+export default [cli, ask];
