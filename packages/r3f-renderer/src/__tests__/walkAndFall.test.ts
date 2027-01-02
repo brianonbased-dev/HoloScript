@@ -128,6 +128,18 @@ describe('falling', () => {
     expect(at(it)[1]).toBeLessThan(half + 0.01);
   });
 
+  // Half of 9.81 times the time squared, whatever the ball and however fast the screen.
+  it.each([30, 60, 120, 144])('falls as far as a real thing does, at %i frames a second', (rate) => {
+    const [small, big] = [thing('sphere', [0, 10, 0], [0.1, 0.1, 0.1], FALLS), thing('sphere', [5, 10, 0], [1, 1, 1], { rigidBody: { type: 'dynamic', mass: 40 } })];
+    const [root, falling] = [world(sand(), small, big), new Falling()];
+    for (let frame = 1; frame <= rate; frame++) {
+      falling.update(root, 1 / rate);
+      const time = frame / rate;
+      if (time !== 0.5 && time !== 1) continue;
+      for (const ball of [small, big]) expect(at(ball)[1]).toBeCloseTo(10 - (9.81 * time * time) / 2, 2);
+    }
+  });
+
   it('lands on a flat plane, from very high too', () => {
     const nut = thing('sphere', [0, 40, 0], [0.1, 0.1, 0.1], FALLS);
     after(6, world(thing('plane', [0, 0, 0], [20, 20, 1], {}, FLAT), nut));
