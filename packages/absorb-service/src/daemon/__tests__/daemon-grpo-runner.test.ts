@@ -10,6 +10,7 @@
  * Source: idea-run-13 — Wire GRPORewardOrchestrator into absorb-service daemon
  */
 
+import { readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
 import { runDaemonGRPOPass } from '../daemon-grpo-runner';
 import type { DaemonGRPOConfig, DaemonGRPOResult } from '../daemon-grpo-runner';
@@ -103,5 +104,29 @@ describe('runDaemonGRPOPass', () => {
     expect(Array.isArray(result.compositeRewards)).toBe(true);
     expect(Array.isArray(result.functionResults)).toBe(true);
     expect(typeof result.totalDurationMs).toBe('number');
+  });
+});
+
+describe('what an install of this package must bring', () => {
+  const { dependencies } = JSON.parse(
+    readFileSync(new URL('../../../package.json', import.meta.url), 'utf-8')
+  ) as { dependencies: Record<string, string> };
+
+  // Scoring starts these as programs, so no import shows that they are used.
+  // Without them good code scores near zero and no error is given.
+  it.each([
+    'vitest',
+    '@vitest/coverage-v8',
+    'typescript',
+    'eslint',
+    '@typescript-eslint/parser',
+    '@typescript-eslint/eslint-plugin',
+  ])('%s, which scoring runs', (name) => {
+    expect(dependencies).toHaveProperty([name]);
+  });
+
+  // npm 9 and 10 crash on vitest alone: "Cannot read properties of null (reading 'edgesOut')".
+  it.each(['vite', '@vitest/mocker'])('%s, or npm 9 and 10 cannot install it', (name) => {
+    expect(dependencies).toHaveProperty([name]);
   });
 });
