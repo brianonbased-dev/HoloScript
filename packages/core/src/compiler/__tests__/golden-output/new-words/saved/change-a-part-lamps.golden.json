@@ -1,0 +1,566 @@
+{
+  "scene": "change-a-part-lamps",
+  "words": [
+    "object \"Flame\""
+  ],
+  "read": {
+    "mistakes": [],
+    "warnings": []
+  },
+  "checked": {
+    "passes": true,
+    "mistakes": [],
+    "warnings": []
+  },
+  "written": {
+    "type": "Composition",
+    "name": "Three Lamps",
+    "templates": [
+      {
+        "type": "Template",
+        "name": "Lamp",
+        "properties": [],
+        "actions": [],
+        "traits": [],
+        "directives": [],
+        "children": [
+          {
+            "type": "Object",
+            "name": "Post",
+            "properties": [
+              {
+                "type": "ObjectProperty",
+                "key": "geometry",
+                "value": "cylinder"
+              },
+              {
+                "type": "ObjectProperty",
+                "key": "radius",
+                "value": 0.08
+              },
+              {
+                "type": "ObjectProperty",
+                "key": "height",
+                "value": 2
+              },
+              {
+                "type": "ObjectProperty",
+                "key": "position",
+                "value": [
+                  0,
+                  1,
+                  0
+                ]
+              },
+              {
+                "type": "ObjectProperty",
+                "key": "color",
+                "value": "#3a3f4b"
+              }
+            ],
+            "traits": [],
+            "directives": []
+          },
+          {
+            "type": "Object",
+            "name": "Flame",
+            "properties": [
+              {
+                "type": "ObjectProperty",
+                "key": "geometry",
+                "value": "cone"
+              },
+              {
+                "type": "ObjectProperty",
+                "key": "radius",
+                "value": 0.22
+              },
+              {
+                "type": "ObjectProperty",
+                "key": "height",
+                "value": 0.7
+              },
+              {
+                "type": "ObjectProperty",
+                "key": "position",
+                "value": [
+                  0,
+                  2.35,
+                  0
+                ]
+              },
+              {
+                "type": "ObjectProperty",
+                "key": "material",
+                "value": {
+                  "color": "#ff8a1e",
+                  "emissive": "#ff8a1e",
+                  "emissiveIntensity": 0.8
+                }
+              }
+            ],
+            "traits": [],
+            "directives": []
+          }
+        ]
+      }
+    ],
+    "objects": [
+      {
+        "type": "Object",
+        "name": "Left",
+        "template": "Lamp",
+        "properties": [
+          {
+            "type": "ObjectProperty",
+            "key": "position",
+            "value": [
+              -2,
+              0,
+              0
+            ]
+          }
+        ],
+        "traits": [],
+        "directives": []
+      },
+      {
+        "type": "Object",
+        "name": "Middle",
+        "template": "Lamp",
+        "properties": [
+          {
+            "type": "ObjectProperty",
+            "key": "position",
+            "value": [
+              0,
+              0,
+              0
+            ]
+          }
+        ],
+        "traits": [],
+        "directives": [],
+        "children": [
+          {
+            "type": "Object",
+            "name": "Flame",
+            "properties": [
+              {
+                "type": "ObjectProperty",
+                "key": "material",
+                "value": {
+                  "color": "#2f7bff",
+                  "emissive": "#2f7bff"
+                }
+              }
+            ],
+            "traits": [],
+            "directives": []
+          }
+        ]
+      },
+      {
+        "type": "Object",
+        "name": "Right",
+        "template": "Lamp",
+        "properties": [
+          {
+            "type": "ObjectProperty",
+            "key": "position",
+            "value": [
+              2,
+              0,
+              0
+            ]
+          }
+        ],
+        "traits": [],
+        "directives": []
+      }
+    ],
+    "spatialGroups": [],
+    "lights": [],
+    "imports": [],
+    "timelines": [],
+    "audio": [],
+    "zones": [],
+    "transitions": [],
+    "conditionals": [],
+    "iterators": [],
+    "npcs": [],
+    "quests": [],
+    "abilities": [],
+    "dialogues": [],
+    "stateMachines": [],
+    "achievements": [],
+    "talentTrees": [],
+    "shapes": [],
+    "spawnGroups": [],
+    "waypointSets": [],
+    "constraints": [],
+    "terrains": [],
+    "domainBlocks": [],
+    "norms": [],
+    "metanorms": [],
+    "spawnPoints": [],
+    "triggers": [],
+    "lootTables": [],
+    "worldChunks": [],
+    "worldLayers": [],
+    "dungeonInstances": [],
+    "worldShards": [],
+    "movementPaths": [],
+    "reactionTriggers": [],
+    "policyPacks": []
+  },
+  "drawn": {
+    "type": "group",
+    "props": {},
+    "id": "Three Lamps",
+    "children": [
+      {
+        "type": "ambientLight",
+        "props": {
+          "intensity": 0.4,
+          "color": "#ffffff"
+        },
+        "children": [],
+        "traits": {},
+        "directives": []
+      },
+      {
+        "type": "directionalLight",
+        "props": {
+          "intensity": 1,
+          "position": [
+            5,
+            10,
+            5
+          ],
+          "castShadow": true,
+          "shadow-mapSize": [
+            2048,
+            2048
+          ],
+          "color": "#ffffff"
+        },
+        "children": [],
+        "traits": {},
+        "directives": []
+      },
+      {
+        "type": "mesh",
+        "props": {
+          "position": [
+            -2,
+            0,
+            0
+          ],
+          "hsType": "cube",
+          "holds": true,
+          "args": [
+            1,
+            1,
+            1
+          ]
+        },
+        "id": "Left",
+        "children": [
+          {
+            "type": "mesh",
+            "props": {
+              "size": 0.16,
+              "height": 2,
+              "position": [
+                0,
+                1,
+                0
+              ],
+              "color": "#3a3f4b",
+              "hsType": "cylinder",
+              "args": [
+                0.08,
+                0.08,
+                0.16,
+                32
+              ]
+            },
+            "id": "Post",
+            "children": [],
+            "traits": {},
+            "directives": []
+          },
+          {
+            "type": "mesh",
+            "props": {
+              "size": 0.44,
+              "height": 0.7,
+              "position": [
+                0,
+                2.35,
+                0
+              ],
+              "materialProps": {
+                "color": "#ff8a1e",
+                "emissive": "#ff8a1e",
+                "emissiveIntensity": 0.8
+              },
+              "hsType": "cone",
+              "args": [
+                0.22,
+                0,
+                0.44,
+                4
+              ]
+            },
+            "id": "Flame",
+            "children": [],
+            "traits": {},
+            "directives": []
+          }
+        ],
+        "traits": {},
+        "directives": []
+      },
+      {
+        "type": "mesh",
+        "props": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "hsType": "cube",
+          "holds": true,
+          "args": [
+            1,
+            1,
+            1
+          ]
+        },
+        "id": "Middle",
+        "children": [
+          {
+            "type": "mesh",
+            "props": {
+              "size": 0.16,
+              "height": 2,
+              "position": [
+                0,
+                1,
+                0
+              ],
+              "color": "#3a3f4b",
+              "hsType": "cylinder",
+              "args": [
+                0.08,
+                0.08,
+                0.16,
+                32
+              ]
+            },
+            "id": "Post",
+            "children": [],
+            "traits": {},
+            "directives": []
+          },
+          {
+            "type": "mesh",
+            "props": {
+              "size": 0.44,
+              "height": 0.7,
+              "position": [
+                0,
+                2.35,
+                0
+              ],
+              "materialProps": {
+                "color": "#2f7bff",
+                "emissive": "#2f7bff",
+                "emissiveIntensity": 0.8
+              },
+              "hsType": "cone",
+              "args": [
+                0.22,
+                0,
+                0.44,
+                4
+              ]
+            },
+            "id": "Flame",
+            "children": [],
+            "traits": {},
+            "directives": []
+          }
+        ],
+        "traits": {},
+        "directives": []
+      },
+      {
+        "type": "mesh",
+        "props": {
+          "position": [
+            2,
+            0,
+            0
+          ],
+          "hsType": "cube",
+          "holds": true,
+          "args": [
+            1,
+            1,
+            1
+          ]
+        },
+        "id": "Right",
+        "children": [
+          {
+            "type": "mesh",
+            "props": {
+              "size": 0.16,
+              "height": 2,
+              "position": [
+                0,
+                1,
+                0
+              ],
+              "color": "#3a3f4b",
+              "hsType": "cylinder",
+              "args": [
+                0.08,
+                0.08,
+                0.16,
+                32
+              ]
+            },
+            "id": "Post",
+            "children": [],
+            "traits": {},
+            "directives": []
+          },
+          {
+            "type": "mesh",
+            "props": {
+              "size": 0.44,
+              "height": 0.7,
+              "position": [
+                0,
+                2.35,
+                0
+              ],
+              "materialProps": {
+                "color": "#ff8a1e",
+                "emissive": "#ff8a1e",
+                "emissiveIntensity": 0.8
+              },
+              "hsType": "cone",
+              "args": [
+                0.22,
+                0,
+                0.44,
+                4
+              ]
+            },
+            "id": "Flame",
+            "children": [],
+            "traits": {},
+            "directives": []
+          }
+        ],
+        "traits": {},
+        "directives": []
+      }
+    ],
+    "traits": {},
+    "directives": []
+  },
+  "exports": {
+    "unity": {
+      "becomes": "different with the word",
+      "warnings": [],
+      "onlyWithTheWord": [
+        "            FlameMat.color = new Color(0.184f, 0.482f, 1.000f);",
+        "            FlameMat.SetColor(\"_EmissionColor\", new Color(0.184f, 0.482f, 1.000f));"
+      ],
+      "onlyWithoutIt": [
+        "            FlameMat.color = new Color(1.000f, 0.541f, 0.118f);",
+        "            FlameMat.SetColor(\"_EmissionColor\", new Color(1.000f, 0.541f, 0.118f));"
+      ]
+    },
+    "godot": {
+      "becomes": "different with the word",
+      "warnings": [],
+      "onlyWithTheWord": [
+        "\tFlame_mat.albedo_color = Color.html(\"#2f7bff\")",
+        "\tFlame_mat.emission = Color.html(\"#2f7bff\")"
+      ],
+      "onlyWithoutIt": [
+        "\tFlame_mat.albedo_color = Color.html(\"#ff8a1e\")",
+        "\tFlame_mat.emission = Color.html(\"#ff8a1e\")"
+      ]
+    },
+    "usd": {
+      "becomes": "different with the word",
+      "warnings": [],
+      "onlyWithTheWord": [
+        "            color3f[] primvars:displayColor = [(0.0284, 0.1981, 1)]"
+      ],
+      "onlyWithoutIt": [
+        "            color3f[] primvars:displayColor = [(1, 0.2542, 0.013)]"
+      ]
+    },
+    "usdz": {
+      "becomes": "the same with and without the word",
+      "warnings": []
+    },
+    "urdf": {
+      "becomes": "the same with and without the word",
+      "warnings": []
+    },
+    "sdf": {
+      "becomes": "the same with and without the word",
+      "warnings": []
+    },
+    "mjcf": {
+      "becomes": "the same with and without the word",
+      "warnings": []
+    },
+    "webgpu": {
+      "becomes": "different with the word",
+      "warnings": [],
+      "onlyWithTheWord": [
+        "const FlameMat = createBuffer(device, new Float32Array([0.1843,0.4824,1,1.0, 0.5,0,0.8,0, 0.1843,0.4824,1,0]), GPUBufferUsage.UNIFORM);",
+        "holoGraphObjects.push({ id: \"Flame\", name: \"Flame\", geometry: \"cone\", traits: [] ... (463 characters, sha256 65ee95463a6f2624)",
+        "const holoSceneManifest = {\"version\":\"holo-scene-manifest-v1\",\"source\":\"Three La ... (1364 characters, sha256 0be8cf3417ece550)"
+      ],
+      "onlyWithoutIt": [
+        "holoGraphObjects.push({ id: \"Flame\", name: \"Flame\", geometry: \"cone\", traits: [] ... (463 characters, sha256 243e8cb7ddc2c99e)",
+        "const FlameMat = createBuffer(device, new Float32Array([1,0.5412,0.1176,1.0, 0.5,0,0.8,0, 1,0.5412,0.1176,0]), GPUBufferUsage.UNIFORM);",
+        "const holoSceneManifest = {\"version\":\"holo-scene-manifest-v1\",\"source\":\"Three La ... (1364 characters, sha256 42f958071bea6f13)"
+      ]
+    },
+    "visionos": {
+      "becomes": "different with the word",
+      "warnings": [],
+      "onlyWithTheWord": [
+        "            FlameMaterial.baseColor = .init(tint: .init(red: 0.184, green: 0.482, blue: 1.000, alpha: 1.0))",
+        "            FlameMaterial.emissiveColor = .init(color: .init(red: 0.184, green: 0.482, blue: 1.000, alpha: 1.0))"
+      ],
+      "onlyWithoutIt": [
+        "            FlameMaterial.baseColor = .init(tint: .init(red: 1.000, green: 0.541, blue: 0.118, alpha: 1.0))",
+        "            FlameMaterial.emissiveColor = .init(color: .init(red: 1.000, green: 0.541, blue: 0.118, alpha: 1.0))"
+      ]
+    },
+    "openxr": {
+      "becomes": "different with the word",
+      "warnings": [],
+      "onlyWithTheWord": [
+        "            glm::vec4 Flame_color = glm::vec4(0.184f, 0.482f, 1.000f, 1.0f);"
+      ],
+      "onlyWithoutIt": [
+        "            glm::vec4 Flame_color = glm::vec4(1.000f, 0.541f, 0.118f, 1.0f);"
+      ]
+    }
+  }
+}

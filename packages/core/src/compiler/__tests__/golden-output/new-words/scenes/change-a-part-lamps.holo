@@ -1,0 +1,14 @@
+// Say a part again, and it is changed (docs/proposals/change-a-part.md). No new word.
+// Three lamps from one template; only the middle flame is blue, and no lamp has a flame too many.
+composition "Three Lamps" {
+  template "Lamp" {
+    object "Post" { geometry: "cylinder" radius: 0.08 height: 2 position: [0, 1, 0] color: "#3a3f4b" }
+    object "Flame" { geometry: "cone" radius: 0.22 height: 0.7 position: [0, 2.35, 0] material: { color: "#ff8a1e" emissive: "#ff8a1e" emissiveIntensity: 0.8 } }
+  }
+  object "Left" using "Lamp" { position: [-2, 0, 0] }
+  object "Middle" using "Lamp" {
+    position: [0, 0, 0]
+    object "Flame" { material: { color: "#2f7bff" emissive: "#2f7bff" } } //~
+  }
+  object "Right" using "Lamp" { position: [2, 0, 0] }
+}

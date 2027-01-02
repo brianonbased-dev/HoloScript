@@ -1,0 +1,24 @@
+// repeat with a template: a herd of three cows whose trunk is changed where the herd is said, so every
+// copy is brown (the fault of 2026-12-30: the change was lost, or drawn as one more part). One more cow
+// is typed out and changed alone. A bell is added to each cow of the herd, so it gets the cow's number.
+composition "Herd" {
+  template "Cow" {
+    object "Trunk" {
+      geometry: "capsule" color: "#ffffff"
+      object "Spot" { geometry: "sphere" scale: 0.2 position: [0, 0.3, 0] color: "#000000" }
+    }
+    object "Head" { geometry: "sphere" scale: 0.4 position: [0.7, 0.3, 0] color: "#ffffff" }
+  }
+  repeat 3 { //~
+    move: [2, 0, 0] //~
+    object "Cow" using "Cow" {
+      position: [0, 0, 0]
+      object "Trunk" { color: "#aa7744" }
+      object "Bell" { geometry: "sphere" scale: 0.1 position: [0.7, 0, 0] color: "#ffd166" }
+    }
+  } //~
+  object "Bessie" using "Cow" {
+    position: [0, 0, 3]
+    object "Trunk" { object "Spot" { color: "#cc2222" } }
+  }
+}

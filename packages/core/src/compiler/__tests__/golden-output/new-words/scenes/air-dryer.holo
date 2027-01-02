@@ -1,0 +1,11 @@
+// Moving air (docs/proposals/air.md). No new word: @wind was in the language, and now carries heat.
+// A dryer that blows air of 60 degrees over a cube of ice.
+composition "Dryer" {
+  environment { skybox: "day" temperature: 20 humidity: 50 clock: 60 }
+  object "Table" { geometry: "box" scale: [2, 0.1, 1] position: [0, 0.05, 0] material: "wood" }
+  object "Dryer" {
+    geometry: "cylinder" radius: 0.04 height: 0.2 position: [-0.5, 0.13, 0] temperature: 60 stays_at: true
+    @wind(direction: [1, 0, 0], strength: 8, radius: 0.8, falloff: "linear") //~
+  }
+  object "Ice" { geometry: "box" scale: [0.03, 0.03, 0.03] position: [0, 0.115, 0] material: "ice" temperature: -5 }
+}
