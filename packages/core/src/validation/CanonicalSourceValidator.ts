@@ -12,8 +12,13 @@ import { ASK_FIRST_CODE, checkAskFirst } from './AskFirstCheck';
 import { WAY_CODE, checkWays } from './WayCheck';
 import { VAULT_CODE, checkVaults } from './VaultCheck';
 import { BORROW_CODE, REVOKE_CODE, checkBorrows, checkRevokes } from './BorrowCheck';
-import { PASTED_KEY_CODE, findPastedKeys } from './PastedKeyCheck';
-import { CUSTODY_CODE, checkCustody, custodyPosition } from './CustodyCheck';
+import {
+  CUSTODY_CODE,
+  PASTED_KEY_CODE,
+  checkCustody,
+  custodyPosition,
+  findPastedKeys,
+} from './CustodyCheck';
 import { checkPictureLimits, listAmounts } from './SceneAmounts';
 import { findUnknownTraits, isKnownTrait, UNKNOWN_TRAIT_CODE } from './KnownTraits';
 import {
