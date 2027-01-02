@@ -21,10 +21,10 @@
  */
 import { useEffect, useState } from 'react';
 import { Canvas } from '@react-three/fiber';
-import { OrbitControls, Environment, ContactShadows } from '@react-three/drei';
+import { OrbitControls, ContactShadows } from '@react-three/drei';
 import { ACESFilmicToneMapping, SRGBColorSpace, Vector3 } from 'three';
 import { useScenePipeline } from '../hooks/useScenePipeline';
-import { R3FNodeRenderer } from './R3FNodeRenderer';
+import { R3FNodeRenderer, SceneLighting } from './R3FNodeRenderer';
 
 const SCENE_URL = '/scenes/lotus-pond.holo';
 
@@ -109,7 +109,7 @@ export function LotusCompiledCanvas({
       />
       <directionalLight position={[-6, 8, -4]} intensity={0.9} color="#b8d4f0" />
       <directionalLight position={[0, -4, 6]} intensity={0.35} color="#7a4fb5" />
-      <Environment preset="dawn" />
+      <SceneLighting preset="dawn" />
       <ContactShadows
         position={[0, -0.01, 0]}
         opacity={0.55}

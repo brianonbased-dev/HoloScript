@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { DOC_LINKS } from '../docLinks';
 
 /**
  * Public homepage evidence strip (idea-run-6 / F.004). Loads
@@ -38,7 +39,7 @@ type CommitTile = {
   note?: string;
 };
 
-type LiveEvidenceDoc = {
+export type LiveEvidenceDoc = {
   generatedAt: string;
   tiles: {
     fleet: FleetTile & { note?: string | null };
@@ -46,6 +47,31 @@ type LiveEvidenceDoc = {
     commit: CommitTile;
   };
 };
+
+/** The fleet figures say "last 24 h", so a reading older than this no longer describes today. */
+export const LIVE_EVIDENCE_MAX_AGE_MS = 24 * 3_600_000;
+
+/**
+ * Whether the strip has anything true to show right now.
+ *
+ * The strip used to draw whatever it was given: a reading 225 days old under the words
+ * "last 24 h", zeros for figures nobody had measured, "manifest unreachable", or "Loading" for
+ * as long as the file took. A visitor read that as an empty or broken site. It is shown only
+ * when the reading is from the last day and all three fleet figures are above zero; otherwise
+ * the page goes without it. (A zero here has meant "the ledger file was missing", not "none".)
+ */
+export function hasLiveNumbers(doc: LiveEvidenceDoc | null | undefined, nowMs: number): boolean {
+  if (!doc || typeof doc.generatedAt !== 'string') return false;
+  const readAt = Date.parse(doc.generatedAt);
+  if (!Number.isFinite(readAt)) return false;
+  // A reading dated ahead of the visitor's clock gets the same day of slack, no more.
+  if (Math.abs(nowMs - readAt) > LIVE_EVIDENCE_MAX_AGE_MS) return false;
+  const fleet = doc.tiles?.fleet;
+  if (!fleet) return false;
+  return [fleet.agentsLast24h, fleet.spendUsd24h, fleet.commitsLast24h].every(
+    (figure) => typeof figure === 'number' && Number.isFinite(figure) && figure > 0,
+  );
+}
 
 function fmtUsd(n: number) {
   if (typeof n !== 'number' || Number.isNaN(n)) return '$0';
@@ -55,7 +81,6 @@ function fmtUsd(n: number) {
 
 export function LiveEvidenceStrip() {
   const [data, setData] = useState<LiveEvidenceDoc | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
   const manifestUrl = DEFAULT_MANIFEST;
@@ -68,9 +93,8 @@ export function LiveEvidenceStrip() {
       }
       const json = (await res.json()) as LiveEvidenceDoc;
       setData(json);
-      setLoadError(null);
-    } catch (e) {
-      setLoadError((e as Error).message || String(e));
+    } catch {
+      // A failed read shows nothing new. The last good reading stays up while it is still fresh.
     } finally {
       setLoading(false);
     }
@@ -102,22 +126,13 @@ export function LiveEvidenceStrip() {
   const anchor = data?.tiles?.anchor;
   const commit = data?.tiles?.commit;
 
-  if (loading) {
-    return (
-      <div className="w-full border-b border-cyan-500/15 bg-black/40 text-[11px] text-gray-500 py-2 px-6 text-center font-mono">
-        Loading live evidence…
-      </div>
-    );
-  }
+  // Nothing true to show (still loading, file missing, reading old, or a zero among the figures):
+  // no strip at all, rather than "Loading", "unreachable" or a row of zeros.
+  if (loading || !hasLiveNumbers(data, Date.now())) return null;
 
   return (
     <section className="w-full bg-black/35 border-b border-cyan-500/20 text-[#e0e6ee] py-3" aria-label="Live evidence">
-      {loadError ? (
-        <div className="max-w-6xl mx-auto px-4 text-amber-400/90 text-xs font-mono text-center">
-          live-evidence manifest unreachable: {loadError}
-        </div>
-      ) : (
-        <>
+      <>
           <div className="max-w-6xl mx-auto px-4 grid grid-cols-1 md:grid-cols-3 gap-4 md:gap-6 text-sm">
             <div className="min-w-0">
               <div className="text-[10px] uppercase tracking-widest text-gray-500 font-semibold mb-1">Fleet, last 24 h</div>
@@ -192,17 +207,16 @@ export function LiveEvidenceStrip() {
             <span className="font-mono">Refreshed {ageLabel}</span>
             {isStale && <span className="text-amber-400/90">Data older than 12 h; manifest may refresh on cron (see repo script).</span>}
             <span>
-              <a className="hover:text-cyan-300" href="https://holoscript.net/docs/provenance">
+              <a className="hover:text-cyan-300" href={DOC_LINKS.provenance}>
                 /provenance
               </a>
               <span className="mx-1.5">·</span>
-              <a className="hover:text-cyan-300" href="https://holoscript.net/docs/papers/status">
+              <a className="hover:text-cyan-300" href={DOC_LINKS.papersStatus}>
                 /papers/status
               </a>
             </span>
           </div>
-        </>
-      )}
+      </>
     </section>
   );
 }
