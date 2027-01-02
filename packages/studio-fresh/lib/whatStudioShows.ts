@@ -39,7 +39,7 @@ const SCENE_SHADOWS = new Set(['true', 'false', 'pcf', 'pcf_soft', 'soft']);
  */
 export const MATERIALS = [
   'metal', 'chrome', 'gold', 'copper', 'glass', 'plastic', 'fabric', 'leather', 'stone', 'marble', 'cotton',
-  'steel', 'wood', 'rubber', 'ice', 'clay', 'foam', 'water',
+  'steel', 'wood', 'rubber', 'ice', 'clay', 'foam', 'water', 'apple',
 ];
 /** Words in a sky's name the renderer has a sky for (r3f-renderer skies.ts). A colour works too. */
 export const SKIES = [
@@ -124,6 +124,7 @@ const OWN_MATERIAL = new Set([
 ]);
 
 type Place = 'own_material' | 'repeat' | 'cut' | 'root' | 'portal' | 'object' | 'text' | 'group' | 'light' | 'material' | 'environment' | 'camera' | 'fog';
+const ASKS_FIRST = new Set<Place>(['root', 'object', 'text', 'group', 'light']);
 /** The settings each kind of block may hold. */
 const SETTINGS: ReadonlyMap<Place, ReadonlySet<string>> = new Map<Place, ReadonlySet<string>>([
   ['root', new Set<string>()],
@@ -236,8 +237,8 @@ function tokensOf(code: string): Token[] {
 /** The AI's own notes of what it left out: `// can't show: rain, music` (asked for in studioGuide). */
 const LEFT_OUT = /^\s*can(?:'|’)?(?:no)?t show\s*:\s*(.+)$/i;
 
-/** What a scene's text asks for that the window will not show. Empty when it shows all of it. `goes` when parts of it make each other go. */
-export function notShown(code: string, goes = false): string[] {
+/** What a scene's text asks for that the window will not show. Empty when it shows all of it. `goes` when parts of it make each other go, `watched` when what must stay true in it is watched. */
+export function notShown(code: string, goes = false, watched = false): string[] {
   const found = new Set<string>();
   const all = tokensOf(code);
   for (const { kind, text } of all) {
@@ -325,6 +326,8 @@ export function notShown(code: string, goes = false): string[] {
       if (!isLamp(word)) missing(word || key, 'the kind');
       return;
     }
+    // What is asked about before it is changed (askFirst.ts): the page does as it says, and there is nothing to see.
+    if (key === 'ask_first' && ASKS_FIRST.has(place)) return;
     if (NOTES.has(key) || (key === 'start_way' && place === 'root')) return;
     if (!SETTINGS.get(place)?.has(key)) {
       missing(key, 'the setting');
@@ -482,6 +485,13 @@ export function notShown(code: string, goes = false): string[] {
       else if (place === 'root' && ((kind === 'controls' && !header.length) || (kind === 'way' && header[0]?.kind === 'text'))) {
         at--;
         bracket();
+      } else if (watched && place === 'root' && kind === 'on_wrong') {
+        at--;
+        bracket();
+      } else if (watched && place === 'root' && kind === 'sim_contract' && !header.length) {
+        at--;
+        // Only what must stay true is watched, not what comes before or after.
+        for (const { kind: is, text } of bracket()) if (is === 'word' && (text === 'precondition' || text === 'receipt')) missing(text, 'the word');
       } else if (kind === 'portal' && place === 'root') inside('portal');
       else if (kind === 'camera' && place === 'root' && (!header[0] || header[0].text === 'perspective')) inside('camera');
       else if (kind === 'cut' && place === 'object') inside('cut');
@@ -632,6 +642,7 @@ export function studioGuide(): string {
     '  animation "open" { property: "rotation.y" from: 0 to: 90 duration: 1 }',
     '- wheels that turn each other: geometry: "gear" teeth: 60 height: 0.002 drives: "Next wheel". Their speeds come from their teeth. What is written inside a wheel turns with it. A pendulum or a hammer has to let them go, so leave drives out unless you are shown a clock.',
     '- visible: false to hide a thing until something shows it',
+    '- only if asked, what people are asked about before it is changed: ask_first: ["look", "size", "place"] on an object, or once in the scene for all of it, with any of those, or ask_first: "any". Removing things, and what is in or on them, is always asked about then',
     '- a door people walk through to another world: portal "ToForest" { position: [2, 1.2, -3] rotation: [0, 0, 0] destination: "Forest" label: "To the forest" }',
     '  The world behind it is a second composition "Forest" { ... } after the end of this one, with its own ground, sky and things, and a portal back whose destination is the name of the first composition. A door is 2.4 high, so on the ground its position is 1.2 up. People come out on its +z side. Only make another world when asked for one.',
     '- what a thing does when clicked or pointed at, inside that object:',

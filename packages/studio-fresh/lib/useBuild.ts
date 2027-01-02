@@ -39,7 +39,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { KEPT_KEY, browserStore, forgetKept, isSceneData, keep, openKept, peekKept, settled, type Workspace } from './keepWorkspace';
 import { chooseControl, controlChoices } from './controls';
 import { record, type NewChange } from './helpers';
-import { afterwards, planFor, type Last, type Offer } from './askFirst';
+import { afterwards, planFor, unasked, type Last, type Offer } from './askFirst';
+import { CHANGED, askMe, keepAskMe, readAskMe, takesMore, yesSoFar, type AskMe } from './askMe';
 import { useHelpers } from './useHelpers';
 import { plainLine } from './whatChanged';
 import { thingsIn } from './whichOne';
@@ -62,6 +63,9 @@ export const MSG_OTHER_WINDOW = 'Your scene was changed in another window. This 
 export const MSG_IDEA_IN = 'The idea is in your scene.';
 export const MSG_WENT_BACK = "You're back to the scene from before that change.";
 export const MSG_NO_ROOM = "This browser has no room to keep the scene you have now, so nothing was changed.";
+export const MSG_ASK_ME_ON = 'Studio will ask you before a change takes anything away.';
+export const MSG_ASK_ME_OFF = "Studio won't ask before a change takes something away, unless the scene says to.";
+export const MSG_ASK_ME_NOT_KEPT = "This browser couldn't save that, so nothing was switched.";
 export const MSG_EMPTY = 'Type what you want to see first.';
 export const MSG_BUILDING = 'Building your scene…';
 export const MSG_BUILT = 'Your scene is ready.';
@@ -181,7 +185,28 @@ export function useBuild() {
   const [offers, setOffers] = useState<Offer[]>([]);
   const [tapped, setTapped] = useState('');
 
+  // The visitor's own "ask me first" (askMe.ts), and whether they are being asked if they want it.
+  const [asksMe, setAsksMe] = useState<AskMe>('');
+  const [askNext, setAskNext] = useState('');
+  useEffect(() => {
+    const look = () => setAsksMe(readAskMe(browserStore()));
+    look();
+    // Another window of this browser may switch it.
+    addEventListener('storage', look);
+    return () => removeEventListener('storage', look);
+  }, []);
+  const setAskMe = useCallback((answer: 'yes' | 'no') => {
+    const done = keepAskMe(browserStore(), answer);
+    setAskNext('');
+    setAsksMe(readAskMe(browserStore()));
+    setMessage(!done ? MSG_ASK_ME_NOT_KEPT : answer === 'yes' ? MSG_ASK_ME_ON : MSG_ASK_ME_OFF);
+  }, []);
+  const broughtBack = useCallback(() => {
+    if (!readAskMe(browserStore())) setAskNext('yes');
+  }, []);
+
   const show = useCallback((outcome: BuildOutcome) => {
+    setAskNext('');
     setOffers([]);
     setTapped('');
     setCode(outcome.code);
@@ -299,7 +324,7 @@ export function useBuild() {
     return () => removeEventListener('storage', other);
   }, [show, openStarter]);
 
-  const helpers = useHelpers({ code, scene, showMade, setMessage });
+  const helpers = useHelpers({ code, scene, showMade, setMessage, broughtBack });
 
   const askStartOver = useCallback(() => setStartingOver(true), []);
   const dontStartOver = useCallback(() => setStartingOver(false), []);
@@ -354,7 +379,11 @@ export function useBuild() {
         setMessage(MSG_CHANGE_EMPTY);
         return;
       }
-      const plan = planFor(had, asked, last.current, picked);
+      // Read now, so that a switch made in another window counts. The scene's own questions come first.
+      const mine = readAskMe(browserStore()) === 'yes';
+      const planned = planFor(had, asked, last.current, picked);
+      const plan = mine ? askMe(planned, picked) : planned;
+      setAskNext('');
       const { words } = plan;
       setOffers(plan.stop ? plan.offers : []);
       if (plan.stop) {
@@ -373,9 +402,15 @@ export function useBuild() {
         const body = (await res.json().catch(() => ({}))) as { code?: unknown; scene?: unknown; missing?: unknown; message?: unknown };
         if (ticket !== latest.current) return;
         const outcome = changeOutcomeOf(res.ok, res.status, body, had.code, had.scene);
-        if (outcome.scene === had.scene) show(outcome);
+        // What the scene asks about first is not changed until it is answered, by the AI either.
+        const question = outcome.scene === had.scene ? null : (unasked(plan, outcome) ?? (mine ? takesMore(plan, outcome, picked) : null));
+        if (question) {
+          show({ status: 'built', message: question.say, code: had.code, scene: had.scene });
+          // A yes already given still counts after the next question.
+          setOffers(question.offers.map((one) => ({ ...one, takes: one.takes ?? yesSoFar(plan, picked) })));
+        } else if (outcome.scene === had.scene) show(outcome);
         else {
-          showMade(outcome, { who: 'You', what: `Changed: ${words}` });
+          showMade(outcome, { who: 'You', what: CHANGED + words });
           const { fresh, say } = afterwards(plan, outcome);
           last.current = { scene: outcome.scene, words, had: plan.had, paths: plan.paths.length ? plan.paths : fresh, all: plan.all };
           setMessage(outcome.message + plan.say + say);
@@ -455,6 +490,7 @@ export function useBuild() {
     single, canStartOver, helpers: helpers.shown, addHelper: helpers.add, removeHelper: helpers.remove, showCard: helpers.showCard,
     startIdea: helpers.startIdea, dropIdea: helpers.dropIdea, leaveIdea: helpers.leave, lookAt: helpers.look, stopLooking: helpers.stopLooking,
     sayYes: helpers.sayYes, sayNo: helpers.sayNo, goBack: helpers.goBack, copyCard: helpers.copyCard,
+    asksMe: asksMe === 'yes' ? 'on' : 'off', askNext, setAskMe,
     back, saved, keptMessage, askingStartOver, openSaved, askStartOver, dontStartOver, startOver,
   };
 }

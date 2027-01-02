@@ -125,6 +125,7 @@ export function changeRequest(current: string, words: string, about: readonly st
     ...(after ? [`The change before this one, already made, was: ${after}`] : []),
     ...(named ? [`Change only this: ${named}. Nothing else in the scene may look different.`] : []),
     ...(named && /\busing\b/.test(current) ? ['Objects made from one template share it, so leave the template as it is. To change a part of one object, write that part again inside that object, with its name and only what is different. Size and color do not pass from an object to its parts: to make all of it bigger or another color, change each part.'] : []),
+    ...(/^[^/\n]*\bask_first\s*:/m.test(current) ? ['Leave every ask_first line as it is, unless the change is about asking first.'] : []),
     `Change: ${words}`,
   ].join('\n');
 }

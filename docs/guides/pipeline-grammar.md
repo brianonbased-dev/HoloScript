@@ -183,7 +183,7 @@ A pipeline compiles to:
 
 | Target           | Output                                     |
 | ---------------- | ------------------------------------------ |
-| `node`           | ES module with node-cron scheduler         |
+| `node`           | ES module that keeps its own time          |
 | `python`         | async Python script with APScheduler       |
 | `lambda`         | AWS Lambda handler + CloudWatch Event rule |
 | `cloudflare`     | Cloudflare Worker with Cron Trigger        |

@@ -10,6 +10,7 @@
  */
 
 import { readCondition, readMapping, unreadCondition } from './PipelineConditions';
+import { readSchedule } from './PipelineSchedule';
 
 // =============================================================================
 // TYPES
@@ -785,6 +786,12 @@ function parsePipelineContent(
 
   // Parse top-level pipeline properties
   const schedule = typeof props.schedule === 'string' ? props.schedule : undefined;
+  const times = props.schedule === undefined ? undefined : readSchedule(props.schedule);
+  if (times && 'error' in times)
+    errors.push({
+      message: times.error,
+      line: firstLine + lineOf(content, content.search(/\bschedule\s*:/)) - 1,
+    });
   const timeout =
     typeof props.timeout === 'string' ? parseDuration(props.timeout as string) : undefined;
 

@@ -6,6 +6,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { parseHolo, parseHoloStrict, tokenizeHoloSource } from './HoloCompositionParser';
 import { generateHoloSource } from './HoloCompositionGenerator';
+import { factory as holoFactory } from './HoloCompositionFactory';
 import { HoloScriptValidator } from '../HoloScriptValidator';
 import { compileToWASM } from '../compiler/WASMCompiler';
 import { getConfabulationValidator } from '../compiler/identity/ConfabulationValidator';
@@ -585,6 +586,21 @@ describe('HoloCompositionParser', () => {
       expect(petals?.instanceMetadata?.traits[0].config.state_source).toBe('lotus.api.bloom_state');
       expect(generateHoloSource(result.ast!)).toContain('instanced_object "Petals"');
     });
+  });
+
+  describe('Text written out and read back', () => {
+    it.each(['say "stop"', 'C:\\new', '\\d+', 'a\\\\b', '\\"', 'ends in \\', 'one\ntwo\tthree'])(
+      'keeps %j as it is',
+      (text) => {
+        const object = holoFactory.node('o', [holoFactory.trait('note', { text })]);
+        const source = generateHoloSource(
+          holoFactory.composition('t', [], [holoFactory.spatialGroup('g', [object])])
+        );
+        const result = parseHolo(source);
+        expect(result.errors).toEqual([]);
+        expect(result.ast?.spatialGroups[0].objects[0].traits[0].config.text).toBe(text);
+      }
+    );
   });
 
   describe('Spatial Groups', () => {

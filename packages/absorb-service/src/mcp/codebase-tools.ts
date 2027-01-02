@@ -15,8 +15,12 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 import { execFileSync } from 'child_process';
-import { atomicWritePartsSync, fsyncDirectoryBestEffort, readFileParts } from './file-parts';
-import { readGraphEnvelope } from './graph-envelope';
+import {
+  atomicWritePartsSync,
+  fsyncDirectoryBestEffort,
+  readFileParts,
+  readGraphEnvelope,
+} from './file-parts';
 import { createHash } from 'crypto';
 import { createRequire } from 'module';
 import { Worker } from 'worker_threads';
@@ -46,6 +50,7 @@ import {
   isOutsideGit,
   listPlainFolder,
   namesSkippedWhenTracked,
+  readPackageDomains,
   UPLOAD_FOLDER_PREFIX,
 } from '../engine/project-files';
 import {
@@ -76,7 +81,10 @@ import { CodebaseSceneCompiler } from '../engine/visualization/CodebaseSceneComp
 import { GitChangeDetector } from '../engine/GitChangeDetector';
 import { GraphRAGEngine } from '../engine/GraphRAGEngine';
 import { BrainCoordNodeMapper } from '../engine/BrainCoordNodeMapper';
-import { readPackageDomains } from '../engine/package-domains';
+import { isTooBig } from '../engine/documents';
+import { PythonUses, type Uses } from '../engine/functions';
+import { ScriptUses } from '../engine/script-uses';
+import { readProjectLines } from '../engine/code-lines';
 import type { ScanResult, SecretRedaction } from '../engine/types';
 import { detectLanguage, getSupportedLanguages } from '../engine/adapters';
 import { auditHoloAbsorbManifest, buildHoloAbsorbManifest } from '../holoabsorb/index';
@@ -2580,7 +2588,6 @@ const COVERAGE_NON_ABSORBABLE_EXT = new Set([
   'xz',
   'rar',
   '7z',
-  'pdf',
   'glb',
   'gltf',
   'fbx',
@@ -2633,8 +2640,10 @@ interface GraphRootAuthorityPin {
  * 4: files no parser covers carry their text in passages (engine/text-chunks.ts).
  * 5: code files carry their distinct words, so search finds them by what is inside.
  * 6: Amazon secret keys, and any name ending in "secret", are masked too.
+ * 7: Word and PDF files carry their text (engine/documents.ts).
+ * 8: their headings are marked, so a section knows its title.
  */
-export const GRAPH_EXTRACTOR_VERSION = 6;
+export const GRAPH_EXTRACTOR_VERSION = 8;
 
 /** The last cache refused for an older extractor, so status can say why it found none. */
 let lastOutdatedGraphCache: { cacheFile: string; found: number; required: number } | null = null;
@@ -3458,7 +3467,7 @@ function listGitAbsorbableFiles(
           exclusions.total += 1;
           continue;
         }
-        if (stat.size > policy.maxFileSize) {
+        if (isTooBig(line, stat.size, policy.maxFileSize)) {
           exclusions.maxFileSize += 1;
           exclusions.total += 1;
           continue;
@@ -4232,7 +4241,7 @@ function hashWorktreePaths(
     if (!resolvedFile) continue;
     try {
       const stat = fs.statSync(resolvedFile);
-      if (!stat.isFile() || stat.size > policy.maxFileSize) continue;
+      if (!stat.isFile() || isTooBig(filePath, stat.size, policy.maxFileSize)) continue;
       const hash = createHash('sha256').update(fs.readFileSync(resolvedFile)).digest('hex');
       entries.set(filePath, hash);
     } catch {
@@ -6364,7 +6373,7 @@ export const codebaseTools: Tool[] = [
   {
     name: 'holo_impact_analysis',
     description:
-      'Analyze the impact of changing files or symbols. File traversal is cooperatively bounded and returns explicit completeness/truncation metadata. Given a symbol name, returns all files containing callers of that symbol.',
+      'Analyze the impact of changing files or symbols. File traversal is cooperatively bounded and returns explicit completeness/truncation metadata. Given a symbol name, returns the files that use it, directly or through others (affectedFiles), and the tests most likely to run it, the surest first (runFirst). No runFirst means that no test stands out.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -6382,12 +6391,16 @@ export const codebaseTools: Tool[] = [
           type: 'string',
           description: 'Owner class/struct for the changed symbol',
         },
+        symbolFile: {
+          type: 'string',
+          description: 'File that defines the changed symbol, when several share its name (Python)',
+        },
         maxAffectedFiles: {
           type: 'number',
           minimum: 1,
           maximum: 20000,
           description:
-            'Maximum changed/affected files retained for file impact analysis (default: 10000).',
+            'Maximum changed/affected files retained for file impact analysis (default: 10000), or listed for a symbol (default: 200).',
         },
         maxDepth: {
           type: 'number',
@@ -10886,7 +10899,37 @@ async function handleQuery(args: Record<string, unknown>): Promise<unknown> {
   }
 }
 
+/** The languages whose uses are read from the code itself; for others the call graph answers. */
+const READ_FOR_USES = new Set(['python', 'typescript', 'javascript']);
+const usesOf = new WeakMap<CodebaseGraph, Promise<Uses[]>>();
+/** Read from the files at the first question, and kept as long as the graph is. */
+function usesIn(graph: CodebaseGraph, rootDir: string): Promise<Uses[]> {
+  const before = usesOf.get(graph);
+  if (before) return before;
+  const read = (file: string): Promise<readonly string[]> => readProjectLines(rootDir, file);
+  const uses = Promise.all([PythonUses.read(graph, read), ScriptUses.read(graph, read)]).then(
+    (all) => all.flatMap((one) => one ?? [])
+  );
+  usesOf.set(graph, uses);
+  return uses;
+}
+
+const isTest = (file: string): boolean =>
+  /(?:^|[\\/])(?:tests?|__tests__|specs?)[\\/]|[._](?:test|spec)\.\w+$|(?:^|[\\/])test_[^\\/]*$/i.test(
+    file
+  );
+
+/** When not all fit, tests go before other files: they are what to run after the change. */
+function mostUseful(files: ReadonlySet<string>, most: number): string[] {
+  const all = [...files];
+  if (all.length <= most) return all;
+  const kept = new Set([...all.filter(isTest), ...all].slice(0, most));
+  return all.filter((file) => kept.has(file));
+}
+
 const IMPACT_DEFAULT_MAX_AFFECTED_FILES = 10_000;
+/** A symbol used everywhere: the count says so, and thousands of names add nothing. */
+const IMPACT_DEFAULT_SYMBOL_FILES = 200;
 const IMPACT_DEFAULT_MAX_DEPTH = 64;
 const IMPACT_DEFAULT_DEADLINE_MS = 20_000;
 const IMPACT_MAX_CHANGED_FILES = 1_000;
@@ -10923,6 +10966,7 @@ async function handleImpact(args: Record<string, unknown>): Promise<unknown> {
   const changedFiles = args.changedFiles as unknown[] | undefined;
   const changedSymbol = args.changedSymbol as string | undefined;
   const symbolOwner = args.symbolOwner as string | undefined;
+  const symbolFile = args.symbolFile as string | undefined;
 
   if (changedFiles && changedFiles.length > 0) {
     if (changedFiles.length > IMPACT_MAX_CHANGED_FILES) {
@@ -11006,12 +11050,52 @@ async function handleImpact(args: Record<string, unknown>): Promise<unknown> {
   }
 
   if (changedSymbol) {
-    const affected: Set<string> = graph.getSymbolImpact(changedSymbol, symbolOwner);
+    const uses = graphState.rootDir ? await usesIn(graph, graphState.rootDir) : [];
+    const read = uses
+      .map((one) => ({ one, parts: one.find(changedSymbol, symbolOwner, symbolFile) }))
+      .filter(({ parts }) => parts.length > 0);
+    const defined = graph
+      .findSymbolsByName(changedSymbol)
+      .filter((one) => symbolOwner === undefined || one.owner === symbolOwner);
+    const affected = new Set<string>(read.flatMap(({ one, parts }) => one.filesUsing(parts)));
+    if (read.length === 0 || defined.some((one) => !READ_FOR_USES.has(one.language)))
+      for (const file of graph.getSymbolImpact(changedSymbol, symbolOwner)) affected.add(file);
+    const shown = boundedImpactInteger(
+      args.maxAffectedFiles,
+      IMPACT_DEFAULT_SYMBOL_FILES,
+      1,
+      IMPACT_DEFAULT_MAX_AFFECTED_FILES
+    );
+    const tests = new Set([...affected].filter(isTest));
+    const runFirst = read.flatMap(({ one, parts }) => one.likely(parts, tests)).slice(0, shown);
+    const tooMany = defined.some((one) => /^(?:java|type)script$/.test(one.language))
+      ? ScriptUses.tooMany(graph)
+      : undefined;
+    const known = read.length > 0 || defined.length > 0;
+    const places =
+      symbolOwner === undefined && defined.length > 1
+        ? read.flatMap(({ one, parts }) => one.places(parts))
+        : [];
     return {
       changedSymbol: symbolOwner ? `${symbolOwner}.${changedSymbol}` : changedSymbol,
-      affectedFiles: Array.from(affected),
+      affectedFiles: mostUseful(affected, shown),
       affectedCount: affected.size,
+      ...(affected.size > shown && { notShown: affected.size - shown }),
+      // The rest reach it only behind conditions, or through names that may mean something else.
+      ...(runFirst.length > 0 && runFirst.length < tests.size && { runFirst }),
       blastRadius: `${affected.size} files affected by changes to ${changedSymbol}`,
+      ...(places.length > 1 && {
+        alsoNamed: places.slice(0, 5),
+        hint: 'Several things have this name, and all are counted. Pass symbolOwner or symbolFile to mean one.',
+      }),
+      ...(affected.size === 0 && {
+        hint: known
+          ? 'No use of it was found. That is not proof that nothing breaks: a use through a name made while the program runs is not seen.'
+          : 'This project defines nothing by that name, so this is not a "nothing breaks".',
+      }),
+      ...(tooMany && {
+        notice: `This project has ${tooMany} JavaScript and TypeScript files, too many to read in full, so this answer comes from the calls that were indexed and misses many uses. For a full answer, absorb only the package that defines ${changedSymbol}, or pass changedFiles.`,
+      }),
       ...(cacheNote && { cacheNote }),
     };
   }

@@ -1,0 +1,511 @@
+{
+  "scene": "heat-breakfast",
+  "words": [
+    "temperature",
+    "stays_at",
+    "clock"
+  ],
+  "read": {
+    "mistakes": [],
+    "warnings": []
+  },
+  "checked": {
+    "passes": true,
+    "mistakes": [],
+    "warnings": []
+  },
+  "written": {
+    "type": "Composition",
+    "name": "Breakfast",
+    "templates": [],
+    "objects": [
+      {
+        "type": "Object",
+        "name": "Stove",
+        "properties": [
+          {
+            "type": "ObjectProperty",
+            "key": "geometry",
+            "value": "box"
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "scale",
+            "value": [
+              0.6,
+              0.1,
+              0.6
+            ]
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "position",
+            "value": [
+              0,
+              0.05,
+              0
+            ]
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "material",
+            "value": "steel"
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "temperature",
+            "value": 400
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "stays_at",
+            "value": true
+          }
+        ],
+        "traits": [],
+        "directives": []
+      },
+      {
+        "type": "Object",
+        "name": "Pan",
+        "properties": [
+          {
+            "type": "ObjectProperty",
+            "key": "geometry",
+            "value": "cylinder"
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "radius",
+            "value": 0.15
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "height",
+            "value": 0.02
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "material",
+            "value": "steel"
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "on_top_of",
+            "value": "Stove"
+          }
+        ],
+        "traits": [],
+        "directives": []
+      },
+      {
+        "type": "Object",
+        "name": "Ice",
+        "properties": [
+          {
+            "type": "ObjectProperty",
+            "key": "geometry",
+            "value": "box"
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "scale",
+            "value": [
+              0.03,
+              0.03,
+              0.03
+            ]
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "material",
+            "value": "ice"
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "on_top_of",
+            "value": "Pan"
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "temperature",
+            "value": -5
+          }
+        ],
+        "traits": [],
+        "directives": []
+      },
+      {
+        "type": "Object",
+        "name": "Cup",
+        "properties": [
+          {
+            "type": "ObjectProperty",
+            "key": "geometry",
+            "value": "cylinder"
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "radius",
+            "value": 0.04
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "height",
+            "value": 0.09
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "position",
+            "value": [
+              1,
+              0.045,
+              0
+            ]
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "material",
+            "value": "glass"
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "temperature",
+            "value": 90
+          }
+        ],
+        "traits": [],
+        "directives": []
+      }
+    ],
+    "spatialGroups": [],
+    "lights": [],
+    "imports": [],
+    "timelines": [],
+    "audio": [],
+    "zones": [],
+    "transitions": [],
+    "conditionals": [],
+    "iterators": [],
+    "npcs": [],
+    "quests": [],
+    "abilities": [],
+    "dialogues": [],
+    "stateMachines": [],
+    "achievements": [],
+    "talentTrees": [],
+    "shapes": [],
+    "spawnGroups": [],
+    "waypointSets": [],
+    "constraints": [],
+    "terrains": [],
+    "domainBlocks": [],
+    "norms": [],
+    "metanorms": [],
+    "spawnPoints": [],
+    "triggers": [],
+    "lootTables": [],
+    "worldChunks": [],
+    "worldLayers": [],
+    "dungeonInstances": [],
+    "worldShards": [],
+    "movementPaths": [],
+    "reactionTriggers": [],
+    "policyPacks": [],
+    "environment": {
+      "type": "Environment",
+      "properties": [
+        {
+          "type": "EnvironmentProperty",
+          "key": "skybox",
+          "value": "day"
+        },
+        {
+          "type": "EnvironmentProperty",
+          "key": "temperature",
+          "value": 25
+        },
+        {
+          "type": "EnvironmentProperty",
+          "key": "clock",
+          "value": 60
+        }
+      ]
+    }
+  },
+  "drawn": {
+    "type": "group",
+    "props": {},
+    "id": "Breakfast",
+    "children": [
+      {
+        "type": "ambientLight",
+        "props": {
+          "intensity": 0.4,
+          "color": "#ffffff"
+        },
+        "children": [],
+        "traits": {},
+        "directives": []
+      },
+      {
+        "type": "directionalLight",
+        "props": {
+          "intensity": 1,
+          "position": [
+            5,
+            10,
+            5
+          ],
+          "castShadow": true,
+          "shadow-mapSize": [
+            2048,
+            2048
+          ],
+          "color": "#ffffff"
+        },
+        "children": [],
+        "traits": {},
+        "directives": []
+      },
+      {
+        "type": "Environment",
+        "props": {
+          "background": true,
+          "preset": "day",
+          "temperature": 25,
+          "clock": 60
+        },
+        "children": [],
+        "traits": {},
+        "directives": []
+      },
+      {
+        "type": "mesh",
+        "props": {
+          "scale": [
+            0.6,
+            0.1,
+            0.6
+          ],
+          "position": [
+            0,
+            0.05,
+            0
+          ],
+          "madeOf": {
+            "name": "steel",
+            "density": 7850,
+            "restitution": 0.6,
+            "friction": 0.6,
+            "youngsModulus": 200000000000,
+            "conductivity": 50,
+            "specificHeat": 490
+          },
+          "materialProps": {
+            "roughness": 0.28,
+            "metalness": 1
+          },
+          "temperature": 400,
+          "stays_at": true,
+          "hsType": "box",
+          "args": [
+            1,
+            1,
+            1
+          ]
+        },
+        "id": "Stove",
+        "children": [],
+        "traits": {},
+        "directives": []
+      },
+      {
+        "type": "mesh",
+        "props": {
+          "size": 0.3,
+          "height": 0.02,
+          "madeOf": {
+            "name": "steel",
+            "density": 7850,
+            "restitution": 0.6,
+            "friction": 0.6,
+            "youngsModulus": 200000000000,
+            "conductivity": 50,
+            "specificHeat": 490
+          },
+          "materialProps": {
+            "roughness": 0.28,
+            "metalness": 1
+          },
+          "on_top_of": "Stove",
+          "hsType": "cylinder",
+          "args": [
+            0.15,
+            0.15,
+            0.3,
+            32
+          ],
+          "position": [
+            0,
+            0.11,
+            0
+          ]
+        },
+        "id": "Pan",
+        "children": [],
+        "traits": {},
+        "directives": []
+      },
+      {
+        "type": "mesh",
+        "props": {
+          "scale": [
+            0.03,
+            0.03,
+            0.03
+          ],
+          "madeOf": {
+            "name": "ice",
+            "density": 917,
+            "restitution": 0.12,
+            "friction": 0.05,
+            "youngsModulus": 9000000000,
+            "conductivity": 2.2,
+            "specificHeat": 2050,
+            "melts": {
+              "at": 0,
+              "takes": 334000,
+              "density": 1000,
+              "specificHeat": 4186,
+              "boils": {
+                "at": 100,
+                "takes": 2256000
+              }
+            }
+          },
+          "materialProps": {
+            "roughness": 0.1,
+            "metalness": 0,
+            "color": "#d6eaf8",
+            "transmission": 0.8,
+            "ior": 1.31,
+            "transparent": true
+          },
+          "on_top_of": "Pan",
+          "temperature": -5,
+          "hsType": "box",
+          "args": [
+            1,
+            1,
+            1
+          ],
+          "position": [
+            0,
+            0.135,
+            0
+          ]
+        },
+        "id": "Ice",
+        "children": [],
+        "traits": {},
+        "directives": []
+      },
+      {
+        "type": "mesh",
+        "props": {
+          "size": 0.08,
+          "height": 0.09,
+          "position": [
+            1,
+            0.045,
+            0
+          ],
+          "madeOf": {
+            "name": "glass",
+            "density": 2500,
+            "restitution": 0.55,
+            "friction": 0.4,
+            "youngsModulus": 70000000000,
+            "conductivity": 1,
+            "specificHeat": 840
+          },
+          "materialProps": {
+            "roughness": 0,
+            "metalness": 0,
+            "transmission": 0.95,
+            "ior": 1.5,
+            "thickness": 0.5,
+            "transparent": true
+          },
+          "temperature": 90,
+          "hsType": "cylinder",
+          "args": [
+            0.04,
+            0.04,
+            0.08,
+            32
+          ]
+        },
+        "id": "Cup",
+        "children": [],
+        "traits": {},
+        "directives": []
+      }
+    ],
+    "traits": {},
+    "directives": []
+  },
+  "exports": {
+    "unity": {
+      "becomes": "the same with and without the word",
+      "warnings": []
+    },
+    "godot": {
+      "becomes": "the same with and without the word",
+      "warnings": []
+    },
+    "usd": {
+      "becomes": "the same with and without the word",
+      "warnings": []
+    },
+    "usdz": {
+      "becomes": "the same with and without the word",
+      "warnings": []
+    },
+    "urdf": {
+      "becomes": "the same with and without the word",
+      "warnings": []
+    },
+    "sdf": {
+      "becomes": "the same with and without the word",
+      "warnings": []
+    },
+    "mjcf": {
+      "becomes": "the same with and without the word",
+      "warnings": []
+    },
+    "webgpu": {
+      "becomes": "different with the word",
+      "warnings": [],
+      "onlyWithTheWord": [
+        "holoGraphObjects.push({ id: \"Stove\", name: \"Stove\", geometry: \"box\", traits: [], ... (501 characters, sha256 9d17ddc5f86bb969)",
+        "holoGraphObjects.push({ id: \"Ice\", name: \"Ice\", geometry: \"box\", traits: [], pro ... (473 characters, sha256 93fe92bc5261dca2)",
+        "holoGraphObjects.push({ id: \"Cup\", name: \"Cup\", geometry: \"cylinder\", traits: [] ... (492 characters, sha256 bc82100510a6710d)"
+      ],
+      "onlyWithoutIt": [
+        "holoGraphObjects.push({ id: \"Stove\", name: \"Stove\", geometry: \"box\", traits: [], ... (467 characters, sha256 4ccdde71694d6b64)",
+        "holoGraphObjects.push({ id: \"Ice\", name: \"Ice\", geometry: \"box\", traits: [], pro ... (456 characters, sha256 967908a78d8ca15c)",
+        "holoGraphObjects.push({ id: \"Cup\", name: \"Cup\", geometry: \"cylinder\", traits: [] ... (475 characters, sha256 4a6f373caf03bcbb)"
+      ]
+    },
+    "visionos": {
+      "becomes": "the same with and without the word",
+      "warnings": []
+    },
+    "openxr": {
+      "becomes": "the same with and without the word",
+      "warnings": []
+    }
+  }
+}

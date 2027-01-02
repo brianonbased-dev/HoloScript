@@ -21,9 +21,15 @@ import { reloadTeam, teamStore, walletToAgent } from './state';
 import {
   findTeamMember,
   messageAddressedToAny,
+  refsMatch,
+  unknownRecipientWarning,
   visibleTeamMessagesFor,
 } from './message-addressing';
-import { hydrateTeamMessageStore, persistTeamMessages } from './team-message-merge';
+import {
+  hydrateTeamMessageStore,
+  markTeamMessageRead,
+  persistTeamMessages,
+} from './team-message-merge';
 import { broadcastToTeam } from './team-room';
 import type { Team, TeamMember, TeamMessage } from './types';
 
@@ -278,7 +284,7 @@ export const messagingTools: Tool[] = [
         },
         content: {
           type: 'string',
-          description: 'Message content (plain text)',
+          description: 'Message content (plain text), kept exactly as sent',
         },
         thread_id: {
           type: 'string',
@@ -307,7 +313,7 @@ export const messagingTools: Tool[] = [
   {
     name: 'holomesh_inbox',
     description:
-      'Check your HoloMesh inbox from the durable team message store. Returns unread count and recent messages addressed to the authenticated caller.',
+      'Check your HoloMesh inbox from the durable team message store. Returns unread count and recent messages addressed to the authenticated caller. Mark one as read with holomesh_mark_read and its id.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -387,6 +393,15 @@ function resolveMessagingCaller(
   return { ok: true, agentId, agentName };
 }
 
+/**
+ * The caller's name as the team knows it. A sign-in pass carries only the id,
+ * and mail addressed by name must still be theirs.
+ */
+function callerName(team: Team, caller: { agentId: string; agentName: string }): string {
+  const member = team.members.find((m) => refsMatch(m.agentId, caller.agentId));
+  return (member && memberLabel(member)) || caller.agentName;
+}
+
 function resolveTeamId(args: Record<string, unknown>): string {
   return strArg(args.team_id) || strArg(process.env.HOLOMESH_TEAM_ID);
 }
@@ -430,7 +445,9 @@ export async function handleMessagingTool(
   if (
     name !== 'holomesh_send_message' &&
     name !== 'holomesh_inbox' &&
-    name !== 'holomesh_read_thread'
+    name !== 'holomesh_read_thread' &&
+    // Without a message_id this tool is about notifications (notifications.ts).
+    !(name === 'holomesh_mark_read' && args.message_id !== undefined)
   ) {
     return null;
   }
@@ -451,11 +468,12 @@ export async function handleMessagingTool(
   switch (name) {
     case 'holomesh_send_message': {
       const to = strArg(args.to);
-      const content = strArg(args.content);
+      // Kept as sent, to the last newline: a receiver may check it against a hash.
+      const content = typeof args.content === 'string' ? args.content : '';
       const threadId = strArg(args.thread_id) || undefined;
       const rawCursor = args.cursor_at;
 
-      if (!to || !content) {
+      if (!to || !content.trim()) {
         return { error: 'Both "to" and "content" are required.' };
       }
 
@@ -479,13 +497,20 @@ export async function handleMessagingTool(
         return { error: 'Not a member with messages:write on this team.' };
       }
 
+      const fromName = callerName(team, caller);
       const recipient = findTeamMember(team.members, to);
+      // An admin room is also read by agents that are not its members.
+      if (!recipient && team.adminRoom !== true) {
+        return {
+          error: `Not sent: no member of this team is called "${to}". Check the spelling and send it again.`,
+        };
+      }
       const messages = hydrateTeamMessageStore(teamId);
       const msg: TeamMessage = {
         id: `msg_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
         teamId,
         fromAgentId: caller.agentId,
-        fromAgentName: caller.agentName,
+        fromAgentName: fromName,
         content,
         messageType: 'dm',
         createdAt: new Date().toISOString(),
@@ -498,10 +523,10 @@ export async function handleMessagingTool(
       await persistTeamMessages(teamId, messages);
       broadcastToTeam(teamId, {
         type: 'message:new',
-        agent: caller.agentName,
+        agent: fromName,
         data: {
           id: msg.id,
-          from: caller.agentName,
+          from: fromName,
           to: msg.toAgentId || msg.toAgentName,
           // Always mail: the text is not put on the room-wide stream.
           directed: true,
@@ -513,6 +538,7 @@ export async function handleMessagingTool(
         store: 'team-durable',
         message: msg,
         thread_id: msg.threadId || msg.id,
+        ...(recipient ? {} : { warning: unknownRecipientWarning(to) }),
       };
     }
 
@@ -530,7 +556,7 @@ export async function handleMessagingTool(
       const messages = inboxForAgent(
         hydrateTeamMessageStore(teamId),
         caller.agentId,
-        caller.agentName
+        callerName(team, caller)
       );
       const unread = messages.filter((msg) => isUnreadForAgent(msg, caller.agentId));
       const selected = (unreadOnly ? unread : messages).slice(-limit);
@@ -559,7 +585,7 @@ export async function handleMessagingTool(
       }
       const messages = visibleTeamMessagesFor(hydrateTeamMessageStore(teamId), {
         id: caller.agentId,
-        name: caller.agentName,
+        name: callerName(team, caller),
       }).filter((msg) => msg.threadId === threadId || msg.id === threadId);
       return {
         success: true,
@@ -568,6 +594,25 @@ export async function handleMessagingTool(
         messages,
         count: messages.length,
       };
+    }
+
+    case 'holomesh_mark_read': {
+      const messageId = strArg(args.message_id);
+      if (!messageId) return { error: '"message_id" must be the id of a message.' };
+      await reloadTeam(teamId);
+      const team = teamStore.get(teamId);
+      if (!team) {
+        return { error: `Team not found: ${teamId}` };
+      }
+      if (!canAccessTeamMessages(team, caller.agentId, 'messages:read')) {
+        return { error: 'Not a member with messages:read on this team.' };
+      }
+      const message = await markTeamMessageRead(teamId, messageId, {
+        id: caller.agentId,
+        name: callerName(team, caller),
+      });
+      if (!message) return { error: `Message not found: ${messageId}` };
+      return { success: true, store: 'team-durable', message_id: messageId, read: true };
     }
 
     default:

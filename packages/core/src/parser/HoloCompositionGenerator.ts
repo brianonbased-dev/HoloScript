@@ -140,6 +140,7 @@ function emitValue(val: HoloValue): string {
   return `{ ${props.join(', ')} }`;
 }
 
+/** The reader drops one backslash and keeps what follows it, so both characters get one of their own. */
 function escapeString(s: string): string {
   return s.replace(/[\\"]/g, '\\$&');
 }

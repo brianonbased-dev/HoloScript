@@ -177,6 +177,7 @@ import {
   checkAmounts,
 } from '../validation/AmountCheck';
 import type { EmbeddedSource } from './composition/tokens';
+import { bothAskFirst } from '../compiler/SceneAskFirst';
 import { findUnknownTraits, UNKNOWN_TRAIT_CODE } from '../validation/KnownTraits';
 import {
   checkImpossibleValues,
@@ -792,10 +793,15 @@ export class HoloCompositionParser {
       this.advance();
       composition.startWay = this.expectString();
     } else if (this.peek(1).type === 'COLON' && (this.isPropertyName() || this.check('METADATA_BLOCK'))) {
+      const at = this.currentLocation();
       const key = this.advance().value;
       this.advance(); // consume ':'
       const value = !this.check('RBRACE') && !this.isAtEnd() ? this.parseValue('composition') : null;
-      if (key === 'metadata' && value && typeof value === 'object' && !Array.isArray(value)) {
+      if (key === 'ask_first') {
+        // Which changes are asked about first (compiler/SceneAskFirst.ts). Said twice, both hold.
+        composition.askFirst = bothAskFirst(composition.askFirst, value) as HoloValue;
+        composition.askFirstAt ??= { loc: at };
+      } else if (key === 'metadata' && value && typeof value === 'object' && !Array.isArray(value)) {
         composition.metadata = { ...(composition.metadata ?? {}), ...value };
       }
     } else if (
@@ -1035,6 +1041,8 @@ export class HoloCompositionParser {
       }
     } else if (this.isLooseOnHandlerStart()) {
       this.parseLooseHandler(composition);
+    } else if (this.check('IDENTIFIER') && this.current().value === 'on_wrong' && ['LPAREN', 'LBRACE'].includes(this.peek(1).type)) {
+      this.parseOnWrong(composition);
     } else if (this.check('COLON')) {
       // Stray colon at composition level (e.g. from @anchored_to: "value")
       this.advance(); // skip colon
@@ -7985,6 +7993,21 @@ export class HoloCompositionParser {
       else this.advance();
     }
     this.skipBlock();
+  }
+
+  /** `on_wrong(failed) { noticed(failed) }`: what is done when an `invariant` of the scene stops being so. */
+  private parseOnWrong(composition: HoloComposition): void {
+    const start = this.currentLocation();
+    this.advance();
+    const { handler, problem } = this.tryRead(() => {
+      const parameters = this.check('LPAREN') ? this.parseParameterList() : [];
+      const body = this.parseBody();
+      return { handler: { type: 'EventHandler' as const, event: 'on_wrong', parameters, body, loc: { start, end: this.currentLocation() } } };
+    });
+    if (handler) (composition.eventHandlers ??= []).push(handler);
+    else this.error(`This on_wrong cannot be read: ${problem}`);
+    if (this.check('LPAREN')) this.skipParens();
+    if (this.check('LBRACE')) this.skipBlock();
   }
 
   private isLooseDomainBlockStart(): boolean {

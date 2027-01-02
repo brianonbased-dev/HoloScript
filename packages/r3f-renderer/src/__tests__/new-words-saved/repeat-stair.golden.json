@@ -1,0 +1,195 @@
+{
+  "scene": "repeat-stair",
+  "shown": [
+    {
+      "name": "Step 1",
+      "shape": "BoxGeometry",
+      "corners": 24,
+      "faces": 12,
+      "cubicMetres": 0.04,
+      "middle": [
+        1,
+        0,
+        0.5
+      ],
+      "size": [
+        1,
+        0.1,
+        0.4
+      ],
+      "colour": "#b08050",
+      "seen": true
+    },
+    {
+      "name": "Step 2",
+      "shape": "BoxGeometry",
+      "corners": 24,
+      "faces": 12,
+      "cubicMetres": 0.04,
+      "middle": [
+        0.5,
+        0.2,
+        -1
+      ],
+      "size": [
+        0.4,
+        0.1,
+        1
+      ],
+      "colour": "#b08050",
+      "seen": true
+    },
+    {
+      "name": "Step 3",
+      "shape": "BoxGeometry",
+      "corners": 24,
+      "faces": 12,
+      "cubicMetres": 0.04,
+      "middle": [
+        -1,
+        0.4,
+        -0.5
+      ],
+      "size": [
+        1,
+        0.1,
+        0.4
+      ],
+      "colour": "#b08050",
+      "seen": true
+    },
+    {
+      "name": "Step 4",
+      "shape": "BoxGeometry",
+      "corners": 24,
+      "faces": 12,
+      "cubicMetres": 0.04,
+      "middle": [
+        -0.5,
+        0.6,
+        1
+      ],
+      "size": [
+        0.4,
+        0.1,
+        1
+      ],
+      "colour": "#b08050",
+      "seen": true
+    },
+    {
+      "name": "Tile 1 1",
+      "shape": "BoxGeometry",
+      "corners": 24,
+      "faces": 12,
+      "cubicMetres": 0.0405,
+      "middle": [
+        3,
+        0,
+        0
+      ],
+      "size": [
+        0.9,
+        0.05,
+        0.9
+      ],
+      "colour": "#808890",
+      "seen": true
+    },
+    {
+      "name": "Tile 2 1",
+      "shape": "BoxGeometry",
+      "corners": 24,
+      "faces": 12,
+      "cubicMetres": 0.0405,
+      "middle": [
+        4,
+        0,
+        0
+      ],
+      "size": [
+        0.9,
+        0.05,
+        0.9
+      ],
+      "colour": "#808890",
+      "seen": true
+    },
+    {
+      "name": "Tile 3 1",
+      "shape": "BoxGeometry",
+      "corners": 24,
+      "faces": 12,
+      "cubicMetres": 0.0405,
+      "middle": [
+        5,
+        0,
+        0
+      ],
+      "size": [
+        0.9,
+        0.05,
+        0.9
+      ],
+      "colour": "#808890",
+      "seen": true
+    },
+    {
+      "name": "Tile 1 2",
+      "shape": "BoxGeometry",
+      "corners": 24,
+      "faces": 12,
+      "cubicMetres": 0.0405,
+      "middle": [
+        3,
+        0,
+        1
+      ],
+      "size": [
+        0.9,
+        0.05,
+        0.9
+      ],
+      "colour": "#808890",
+      "seen": true
+    },
+    {
+      "name": "Tile 2 2",
+      "shape": "BoxGeometry",
+      "corners": 24,
+      "faces": 12,
+      "cubicMetres": 0.0405,
+      "middle": [
+        4,
+        0,
+        1
+      ],
+      "size": [
+        0.9,
+        0.05,
+        0.9
+      ],
+      "colour": "#808890",
+      "seen": true
+    },
+    {
+      "name": "Tile 3 2",
+      "shape": "BoxGeometry",
+      "corners": 24,
+      "faces": 12,
+      "cubicMetres": 0.0405,
+      "middle": [
+        5,
+        0,
+        1
+      ],
+      "size": [
+        0.9,
+        0.05,
+        0.9
+      ],
+      "colour": "#808890",
+      "seen": true
+    }
+  ]
+}

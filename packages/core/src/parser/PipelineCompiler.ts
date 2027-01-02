@@ -2,7 +2,7 @@
  * HoloScript Pipeline Compiler — Node.js Target
  *
  * Compiles a Pipeline AST into a runnable Node.js ES module.
- * The generated module uses node-cron for scheduling and native fetch for HTTP.
+ * The generated module keeps time by itself (PipelineSchedule.ts) and uses native fetch for HTTP.
  *
  * @module PipelineCompiler
  */
@@ -17,6 +17,7 @@ import {
   sinkRecordsJs,
 } from './PipelineConditions';
 import { parsePipeline } from './PipelineParser';
+import { TIMER_IMPORTS_JS, TIMER_RUNTIME_JS, timerJs, timesOf } from './PipelineSchedule';
 import { howJs, onError, requestsJs, seconds, sinkJs } from './PipelineRequests';
 import type {
   FieldMapping,
@@ -27,6 +28,7 @@ import type {
   PipelineSink,
   PipelineValidate,
 } from './PipelineParser';
+import { notCarried, notRead, type PipelineCarries } from './PipelineRefusals';
 import {
   CONFIGURED_MCP_SERVER_FORM,
   DEFAULT_PIPELINE_MCP_SERVER,
@@ -167,6 +169,14 @@ function hasMcpStage(pipeline: Pipeline): boolean {
     pipeline.sinks.some((s) => s.type === 'mcp')
   );
 }
+
+const CARRIES: PipelineCarries = {
+  target: 'Node',
+  // A source of type stdout gives no records, and is there for tests.
+  sources: ['rest', 'webhook', 'filesystem', 'database', 'mcp', 'list', 'stdout', 'stream'],
+  transforms: ['field_mapping', 'mcp', 'llm', 'http'],
+  sinks: ['rest', 'webhook', 'filesystem', 'database', 'mcp', 'stdout', 'holo'],
+};
 
 function genSource(source: PipelineSource): string {
   const lines: string[] = [];
@@ -720,6 +730,8 @@ function compilePipeline(pipeline: Pipeline): string {
     lines.push(`import { dirname, join } from 'node:path';`);
     lines.push(``);
   }
+  const times = timesOf(pipeline.schedule);
+  if (times) lines.push(TIMER_IMPORTS_JS, ``);
 
   lines.push(MAPPING_RUNTIME_JS.trim());
   lines.push(``);
@@ -806,11 +818,10 @@ function compilePipeline(pipeline: Pipeline): string {
   lines.push(``);
 
   // Scheduler
-  if (pipeline.schedule) {
-    lines.push(`// Schedule: ${pipeline.schedule}`);
-    lines.push(`import { schedule } from 'node-cron';`);
-    lines.push(`schedule('${pipeline.schedule}', () => run().catch(console.error));`);
-    lines.push(`console.log('[${pipeline.name}] scheduled: ${pipeline.schedule}');`);
+  if (pipeline.schedule && times) {
+    lines.push(TIMER_RUNTIME_JS.trim(), ``);
+    lines.push(timerJs(pipeline.name, pipeline.schedule, times, 'run'));
+    lines.push(`await timer.command(process.argv.slice(2));`);
   } else {
     lines.push(`// No schedule — run once`);
     lines.push(`run().catch(console.error);`);
@@ -854,6 +865,10 @@ export function compilePipelineSourceToNode(
       errors: refusals.map((e) => e.message),
     };
   }
+
+  // Refuse what the program would leave out (PipelineRefusals.ts).
+  const leftOut = [...notRead(source), ...notCarried(parseResult.pipeline, CARRIES)];
+  if (leftOut.length > 0) return { success: false, errors: leftOut };
 
   const code = compilePipeline(parseResult.pipeline);
   return { success: true, code };

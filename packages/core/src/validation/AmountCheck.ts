@@ -11,29 +11,29 @@ import type {
 } from '../parser/HoloCompositionTypes';
 
 /** Something stands after a number and would be lost. */
-export const AFTER_NUMBER_CODE = 'HS1020' as const;
+export const AFTER_NUMBER_CODE = 'HS1040' as const;
 /** The word after a number is not a unit sign: `520 pounds`. */
-export const NOT_A_UNIT_CODE = 'HS1021' as const;
+export const NOT_A_UNIT_CODE = 'HS1041' as const;
 /** A unit of another kind than the setting's: `mass: 5 m`. */
-export const WRONG_KIND_CODE = 'HS1022' as const;
+export const WRONG_KIND_CODE = 'HS1042' as const;
 /** A range where one number is needed: `mass: 4 to 6 kg`. */
-export const RANGE_CODE = 'HS1023' as const;
+export const RANGE_CODE = 'HS1043' as const;
 /** How far off it may be, or a range, that is not written right: `45 in ± 1 cm`. */
-export const ILL_FORMED_CODE = 'HS1024' as const;
+export const ILL_FORMED_CODE = 'HS1044' as const;
 /** A number, or one of its limits, that no real thing could have: `temperature: -500 °F`. */
-export const IMPOSSIBLE_AMOUNT_CODE = 'HS1025' as const;
+export const IMPOSSIBLE_AMOUNT_CODE = 'HS1045' as const;
 /** A number too large, too small or too long to hold. */
-export const SIZE_CODE = 'HS1026' as const;
+export const SIZE_CODE = 'HS1046' as const;
 /** A setting, a line of `amounts`, or the group itself, written twice. */
-export const TWICE_CODE = 'HS1027' as const;
+export const TWICE_CODE = 'HS1047' as const;
 /** `amounts` that is not a group, or a line in it that is not a name and a number. */
-export const GROUP_CODE = 'HS1028' as const;
+export const GROUP_CODE = 'HS1048' as const;
 /** An amount of another kind than the same line in the template. */
-export const OTHER_KIND_CODE = 'HS1029' as const;
+export const OTHER_KIND_CODE = 'HS1049' as const;
 /** An amount after the end of the composition, where nothing is read. */
-export const NOT_READ_CODE = 'HS1030' as const;
+export const NOT_READ_CODE = 'HS1050' as const;
 /** The words after an amount that say where it came from, written wrong, or written as a `source:` line. */
-export const SOURCE_CODE = 'HS1031' as const;
+export const SOURCE_CODE = 'HS1051' as const;
 
 export const REFUSAL_CODES: Record<AmountRefusalKind, string> = {
   'not-a-number': AFTER_NUMBER_CODE,

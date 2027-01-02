@@ -12,6 +12,7 @@
 import { Tool } from '@modelcontextprotocol/sdk/types.js';
 import type { SearchResult } from '../engine/EmbeddingIndex';
 import { matchingLines } from '../engine/code-lines';
+import { asksTwo } from '../engine/HybridRetrieval';
 import {
   type FittingFunction,
   missingWords,
@@ -20,8 +21,8 @@ import {
   unknownName,
 } from '../engine/house-search';
 import type { ProjectWords } from '../engine/is-it-here';
-import type { Place } from '../engine/telling-lines';
-import { languageModelFolder, placesByMeaning } from '../engine/meaning';
+import { areTexts, type Place } from '../engine/telling-lines';
+import { closeness, languageModelFolder, placesByMeaning } from '../engine/meaning';
 import type { TextChunk } from '../engine/types';
 import type { HybridSearchOptions, SymbolSearchIndex } from '../engine/SearchIndex';
 import type { GraphRAGEngine } from '../engine/GraphRAGEngine';
@@ -393,14 +394,20 @@ async function handleSemanticSearch(args: Record<string, unknown>): Promise<unkn
       ...(byPlaces.functions?.length && { functions: functionList(byPlaces.functions) }),
       count: results.length,
       ...(weak > 0 && { weakResultsHeldBack: weak }),
-      ...(await sayWhatIsMissing(
-        own.rootDir,
-        query,
-        results.length,
-        weak,
-        byPlaces.unknown,
-        index === own.index ? project : undefined
-      )),
+      ...withSecondQuestion(
+        byPlaces.asksTwo,
+        await sayWhatIsMissing(
+          own.rootDir,
+          query,
+          results.length,
+          weak,
+          byPlaces.unknown,
+          byPlaces.doubtful,
+          byPlaces.certain,
+          index === own.index ? project : undefined,
+          index === own.index ? (own.engine?.graph?.unreadDocuments?.() ?? []) : []
+        )
+      ),
       filters: hasFilters ? filters : undefined,
     };
   } catch (err: unknown) {
@@ -411,6 +418,17 @@ async function handleSemanticSearch(args: Record<string, unknown>): Promise<unkn
   }
 }
 
+/** One reply has room for about three sections, so each of two things is found best on its own. */
+function withSecondQuestion<T extends { hint?: string }>(asksTwo: boolean | undefined, said: T): T {
+  if (!asksTwo) return said;
+  const advice =
+    'This asks for two things: if one is not answered here, ask for it in a full question of its own.';
+  return { ...said, hint: said.hint ? `${said.hint} ${advice}` : advice };
+}
+
+/** Enough names to go and look, without filling a short reply. */
+const UNREAD_SHOWN = 3;
+
 /** Tells "it is not here" from "I did not find it": an empty list alone reads as the first. */
 async function sayWhatIsMissing(
   rootDir: string | null,
@@ -418,7 +436,12 @@ async function sayWhatIsMissing(
   found: number,
   weak: number,
   unknown: string | undefined,
-  project: ProjectWords | undefined
+  /** Whether what is shown may be about something else; unknown for code. */
+  doubtful: boolean | undefined,
+  /** What a language model says of it, when one is set up. */
+  certain: boolean | undefined,
+  project: ProjectWords | undefined,
+  unread: string[]
 ): Promise<{ verdict?: 'not here' | 'not found'; hint?: string }> {
   const { names, words } =
     unknown || !project || !rootDir
@@ -429,13 +452,27 @@ async function sayWhatIsMissing(
   if (found > 0) {
     if (names.length > 0)
       return { hint: `${nowhere('uses the name', names)} Check that these are about it.` };
+    if (words.length > 0) {
+      // One everyday word may well be missing; two say that it is about something else.
+      const isLikelyIt = certain ?? (doubtful === false && words.length === 1);
+      const doubt = isLikelyIt ? '' : ' What is shown may not answer that.';
+      return { hint: `${nowhere('holds the word', words)}${doubt}` };
+    }
+    if (doubtful)
+      return { hint: 'What is shown holds little of the question, and may not answer it.' };
     const rest = "Try the project's own words, or pass includeWeak: true to see the rest.";
     return weak > 0 ? { hint: rest } : {};
   }
   const closest = 'Pass includeWeak: true to see what comes closest.';
-  if (names.length > 0)
-    return { verdict: 'not here', hint: `${nowhere('uses the name', names)} ${closest}` };
-  const why = words.length > 0 ? ` ${nowhere('holds the word', words)}` : '';
+  const shown = unread.slice(0, UNREAD_SHOWN).join(', ');
+  const rest = unread.length > UNREAD_SHOWN ? ` and ${unread.length - UNREAD_SHOWN} more` : '';
+  const closed =
+    unread.length > 0 ? ` No text could be read from ${shown}${rest}: it may be in there.` : '';
+  if (names.length > 0) {
+    const verdict = unread.length > 0 ? 'not found' : 'not here';
+    return { verdict, hint: `${nowhere('uses the name', names)}${closed} ${closest}` };
+  }
+  const why = (words.length > 0 ? ` ${nowhere('holds the word', words)}` : '') + closed;
   return {
     verdict: 'not found',
     hint: `This is not a no: it may be here in other words.${why} ${closest}`,
@@ -457,6 +494,12 @@ async function searchByPlaces(
   held?: number;
   unknown?: string;
   functions?: FittingFunction[];
+  /** Shown, but it holds little of the question. */
+  doubtful?: boolean;
+  /** Whether a language model finds it so close that missing words do not matter. */
+  certain?: boolean;
+  /** A question to a text that asks for two things. */
+  asksTwo?: boolean;
 }> {
   const folder = languageModelFolder();
   // One or two words are a name to look up, not a question.
@@ -478,20 +521,41 @@ async function searchByPlaces(
     of: (file: string, lines: readonly string[]) => functionsIn(graph, file, lines),
     onFound: (found: FittingFunction[]) => void (functions = found),
   };
-  const more = [includeWeak, project, count, whole, fitting] as const;
+  let doubtful = areTexts(files) ? false : undefined;
+  const isText = doubtful === false;
+  const unused = (err: unknown): string => {
+    const why = err instanceof Error ? err.message : String(err);
+    return `Not used, so results come from the search without a model: ${why}`;
+  };
+  const close = folder
+    ? (asked: string, sections: { file: string; lines: string[] }[]) =>
+        closeness(
+          folder,
+          asked,
+          sections.map(({ file, lines }) => ({ file, text: lines.join('\n') }))
+        ).catch((err: unknown) => void (problem = unused(err)))
+    : undefined;
+  let certain: boolean | undefined;
+  const onDoubt = (isDoubtful: boolean, isCertain?: boolean): void => {
+    doubtful = isDoubtful;
+    certain = isCertain;
+  };
+  const more = [includeWeak, project, count, whole, fitting, onDoubt, close] as const;
   let places = await placesByHouse(rootDir, files, query, topK, ...more);
-  // A model finds something close to every question, so whether it is here at all stays with
-  // the house, unless there is too little text to tell "not here" from "in other words".
+  // In code a model finds something close to every question, so whether it is here at all stays
+  // with the house, unless there is too little text to tell "not here" from "in other words".
   const here = places.length > 0 || includeWeak;
-  if (folder && (here || (await tooLittleToJudge(rootDir, files)))) {
+  // In a text the model has had its say already.
+  if (folder && !isText && (here || (await tooLittleToJudge(rootDir, files)))) {
     try {
       places = await placesByMeaning(folder, rootDir, files, query, topK);
     } catch (err: unknown) {
-      const why = err instanceof Error ? err.message : String(err);
-      problem = `Not used, so results come from the search without a model: ${why}`;
+      problem = unused(err);
     }
   }
-  if (places.length === 0) return includeWeak ? { problem } : { results: [], problem, held };
+  const two = { asksTwo: isText && asksTwo(query) };
+  if (places.length === 0)
+    return includeWeak ? { problem, ...two } : { results: [], problem, held, ...two };
   const shown = new Map<string, SearchResult>();
   for (const { file, line, text, value } of places) {
     const hit = shown.get(file);
@@ -505,7 +569,7 @@ async function searchByPlaces(
       score: Math.round(value * 10_000) / 10_000,
     });
   }
-  return { results: [...shown.values()], problem, functions };
+  return { results: [...shown.values()], problem, functions, doubtful, certain, ...two };
 }
 
 /** How many files, found by words, are read for places. */

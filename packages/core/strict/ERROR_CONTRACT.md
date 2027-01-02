@@ -74,18 +74,19 @@ minor release; renaming or removing one is a major release.
 | `HS1017` | error | A `vault` without a name, tier, owner or list of pointers, with anything else in it, with a key already listed, or where nothing reads it; or a `@needs_key` for a key no vault in the program serves. `owner` is not checked and proves nothing. The message never repeats a value. Core only (`src/validation/VaultCheck.ts`) | `vault "House" { serves: ["my-real-key"] }` |
 | `HS1018` | error | A `borrow` without a name, a pointer, the operations it is for or a time limit of 1 minute to 1 hour; for a key no `@needs_key` asks for; whose key goes anywhere but straight to those operations, or is named outside its block; or where nothing reads it, such as a `.hsplus` file. The message never repeats a value. Core only (`src/validation/BorrowCheck.ts`) | `borrow key from "vault:A" for ask until "5m" { state.copy = key }` |
 | `HS1019` | error | A `revoke` that names no key borrowed around it and no pointer; of a key no `@needs_key` asks for; followed, in the same steps, by a use of the key; or where nothing reads it, such as a `.hsplus` file. The message never repeats a value. Core only (`src/validation/BorrowCheck.ts`) | `revoke key` then `ask(key)` |
-| `HS1020` | error | Something stands after a number in a scene and would be lost. This row and those to `HS1031` are for a scene that is read with amounts on (`readAmounts`), and come from `src/validation/AmountCheck.ts` | `width: 5 stone` |
-| `HS1021` | error | The word after an amount is not the sign of a unit, or a number is written as a text | `mass: 520 pounds` |
-| `HS1022` | error | A unit of another kind than the setting takes | `mass: 5 m` |
-| `HS1023` | error | A range where one number is needed | `mass: 4 to 6 kg` |
-| `HS1024` | error | A range, or how far off a number may be, that is not written right | `width: 45 in ± 1 cm` |
-| `HS1025` | error | A number, or a limit of it, that no real thing could have | `temperature: -500 °F` |
-| `HS1026` | error | A number too large, too small or too long to hold | `mass: 1e400 kg` |
-| `HS1027` | error | A setting written twice when one of them is an amount, a name twice in `amounts`, or two `amounts` on one thing | `mass: 3 then mass: 5 lb` |
-| `HS1028` | error | `amounts` that is not a group, or a line in it that is not a name, a colon and a number | `amounts { flour 500 g }` |
-| `HS1029` | error | A line of `amounts` of another kind than the same line in the template | `water: 300 mL over water: 325 g` |
-| `HS1030` | error | A number with a unit after the end of the composition, where nothing is read | `} mass: 5 lb` |
-| `HS1031` | error | Where an amount came from, written with a colon, empty, or over several lines; or a `source:` line that names no model file on a thing with an amount | `mass: 5 lb source: "scale"` |
+| `HS1020` | error | An `ask_first` that names a kind of change there is none of. The kinds are look, size, place, contents, remove, or any. Core's canonical validator only (`src/validation/AskFirstCheck.ts`) | `ask_first: ["paint"]` |
+| `HS1040` | error | Something stands after a number in a scene and would be lost. This row and those to `HS1051` are for a scene that is read with amounts on (`readAmounts`), and come from `src/validation/AmountCheck.ts` | `width: 5 stone` |
+| `HS1041` | error | The word after an amount is not the sign of a unit, or a number is written as a text | `mass: 520 pounds` |
+| `HS1042` | error | A unit of another kind than the setting takes | `mass: 5 m` |
+| `HS1043` | error | A range where one number is needed | `mass: 4 to 6 kg` |
+| `HS1044` | error | A range, or how far off a number may be, that is not written right | `width: 45 in ± 1 cm` |
+| `HS1045` | error | A number, or a limit of it, that no real thing could have | `temperature: -500 °F` |
+| `HS1046` | error | A number too large, too small or too long to hold | `mass: 1e400 kg` |
+| `HS1047` | error | A setting written twice when one of them is an amount, a name twice in `amounts`, or two `amounts` on one thing | `mass: 3 then mass: 5 lb` |
+| `HS1048` | error | `amounts` that is not a group, or a line in it that is not a name, a colon and a number | `amounts { flour 500 g }` |
+| `HS1049` | error | A line of `amounts` of another kind than the same line in the template | `water: 300 mL over water: 325 g` |
+| `HS1050` | error | A number with a unit after the end of the composition, where nothing is read | `} mass: 5 lb` |
+| `HS1051` | error | Where an amount came from, written with a colon, empty, or over several lines; or a `source:` line that names no model file on a thing with an amount | `mass: 5 lb source: "scale"` |
 
 `HS1003` works from a deliberately short denylist of tokens that cannot begin a
 top-level item in any reading of the grammar. A token missing from that list is

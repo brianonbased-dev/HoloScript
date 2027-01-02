@@ -1,0 +1,483 @@
+{
+  "scene": "air-dryer",
+  "words": [
+    "@wind"
+  ],
+  "read": {
+    "mistakes": [],
+    "warnings": []
+  },
+  "checked": {
+    "passes": true,
+    "mistakes": [],
+    "warnings": []
+  },
+  "written": {
+    "type": "Composition",
+    "name": "Dryer",
+    "templates": [],
+    "objects": [
+      {
+        "type": "Object",
+        "name": "Table",
+        "properties": [
+          {
+            "type": "ObjectProperty",
+            "key": "geometry",
+            "value": "box"
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "scale",
+            "value": [
+              2,
+              0.1,
+              1
+            ]
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "position",
+            "value": [
+              0,
+              0.05,
+              0
+            ]
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "material",
+            "value": "wood"
+          }
+        ],
+        "traits": [],
+        "directives": []
+      },
+      {
+        "type": "Object",
+        "name": "Dryer",
+        "properties": [
+          {
+            "type": "ObjectProperty",
+            "key": "geometry",
+            "value": "cylinder"
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "radius",
+            "value": 0.04
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "height",
+            "value": 0.2
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "position",
+            "value": [
+              -0.5,
+              0.13,
+              0
+            ]
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "temperature",
+            "value": 60
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "stays_at",
+            "value": true
+          }
+        ],
+        "traits": [
+          {
+            "type": "ObjectTrait",
+            "name": "wind",
+            "config": {
+              "direction": [
+                1,
+                0,
+                0
+              ],
+              "strength": 8,
+              "radius": 0.8,
+              "falloff": "linear"
+            }
+          }
+        ],
+        "directives": [
+          {
+            "type": "trait",
+            "name": "wind",
+            "config": {
+              "direction": [
+                1,
+                0,
+                0
+              ],
+              "strength": 8,
+              "radius": 0.8,
+              "falloff": "linear"
+            }
+          }
+        ]
+      },
+      {
+        "type": "Object",
+        "name": "Ice",
+        "properties": [
+          {
+            "type": "ObjectProperty",
+            "key": "geometry",
+            "value": "box"
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "scale",
+            "value": [
+              0.03,
+              0.03,
+              0.03
+            ]
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "position",
+            "value": [
+              0,
+              0.115,
+              0
+            ]
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "material",
+            "value": "ice"
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "temperature",
+            "value": -5
+          }
+        ],
+        "traits": [],
+        "directives": []
+      }
+    ],
+    "spatialGroups": [],
+    "lights": [],
+    "imports": [],
+    "timelines": [],
+    "audio": [],
+    "zones": [],
+    "transitions": [],
+    "conditionals": [],
+    "iterators": [],
+    "npcs": [],
+    "quests": [],
+    "abilities": [],
+    "dialogues": [],
+    "stateMachines": [],
+    "achievements": [],
+    "talentTrees": [],
+    "shapes": [],
+    "spawnGroups": [],
+    "waypointSets": [],
+    "constraints": [],
+    "terrains": [],
+    "domainBlocks": [],
+    "norms": [],
+    "metanorms": [],
+    "spawnPoints": [],
+    "triggers": [],
+    "lootTables": [],
+    "worldChunks": [],
+    "worldLayers": [],
+    "dungeonInstances": [],
+    "worldShards": [],
+    "movementPaths": [],
+    "reactionTriggers": [],
+    "policyPacks": [],
+    "environment": {
+      "type": "Environment",
+      "properties": [
+        {
+          "type": "EnvironmentProperty",
+          "key": "skybox",
+          "value": "day"
+        },
+        {
+          "type": "EnvironmentProperty",
+          "key": "temperature",
+          "value": 20
+        },
+        {
+          "type": "EnvironmentProperty",
+          "key": "humidity",
+          "value": 50
+        },
+        {
+          "type": "EnvironmentProperty",
+          "key": "clock",
+          "value": 60
+        }
+      ]
+    }
+  },
+  "drawn": {
+    "type": "group",
+    "props": {},
+    "id": "Dryer",
+    "children": [
+      {
+        "type": "ambientLight",
+        "props": {
+          "intensity": 0.4,
+          "color": "#ffffff"
+        },
+        "children": [],
+        "traits": {},
+        "directives": []
+      },
+      {
+        "type": "directionalLight",
+        "props": {
+          "intensity": 1,
+          "position": [
+            5,
+            10,
+            5
+          ],
+          "castShadow": true,
+          "shadow-mapSize": [
+            2048,
+            2048
+          ],
+          "color": "#ffffff"
+        },
+        "children": [],
+        "traits": {},
+        "directives": []
+      },
+      {
+        "type": "Environment",
+        "props": {
+          "background": true,
+          "preset": "day",
+          "temperature": 20,
+          "humidity": 50,
+          "clock": 60
+        },
+        "children": [],
+        "traits": {},
+        "directives": []
+      },
+      {
+        "type": "mesh",
+        "props": {
+          "scale": [
+            2,
+            0.1,
+            1
+          ],
+          "position": [
+            0,
+            0.05,
+            0
+          ],
+          "madeOf": {
+            "name": "wood",
+            "density": 750,
+            "restitution": 0.5,
+            "friction": 0.5,
+            "youngsModulus": 11000000000,
+            "conductivity": 0.15,
+            "specificHeat": 1700,
+            "burns": {
+              "at": 350,
+              "eats": 0.000011,
+              "gives": 12500000
+            }
+          },
+          "materialProps": {
+            "roughness": 0.8,
+            "metalness": 0
+          },
+          "hsType": "box",
+          "args": [
+            1,
+            1,
+            1
+          ]
+        },
+        "id": "Table",
+        "children": [],
+        "traits": {},
+        "directives": []
+      },
+      {
+        "type": "mesh",
+        "props": {
+          "size": 0.08,
+          "height": 0.2,
+          "position": [
+            -0.5,
+            0.13,
+            0
+          ],
+          "temperature": 60,
+          "stays_at": true,
+          "wind": {
+            "direction": [
+              1,
+              0,
+              0
+            ],
+            "strength": 8,
+            "radius": 0.8,
+            "falloff": "linear"
+          },
+          "materialProps": {
+            "roughness": 0.3
+          },
+          "hsType": "cylinder",
+          "args": [
+            0.04,
+            0.04,
+            0.08,
+            32
+          ]
+        },
+        "id": "Dryer",
+        "children": [],
+        "traits": {},
+        "directives": []
+      },
+      {
+        "type": "mesh",
+        "props": {
+          "scale": [
+            0.03,
+            0.03,
+            0.03
+          ],
+          "position": [
+            0,
+            0.115,
+            0
+          ],
+          "madeOf": {
+            "name": "ice",
+            "density": 917,
+            "restitution": 0.12,
+            "friction": 0.05,
+            "youngsModulus": 9000000000,
+            "conductivity": 2.2,
+            "specificHeat": 2050,
+            "melts": {
+              "at": 0,
+              "takes": 334000,
+              "density": 1000,
+              "specificHeat": 4186,
+              "boils": {
+                "at": 100,
+                "takes": 2256000
+              }
+            }
+          },
+          "materialProps": {
+            "roughness": 0.1,
+            "metalness": 0,
+            "color": "#d6eaf8",
+            "transmission": 0.8,
+            "ior": 1.31,
+            "transparent": true
+          },
+          "temperature": -5,
+          "hsType": "box",
+          "args": [
+            1,
+            1,
+            1
+          ]
+        },
+        "id": "Ice",
+        "children": [],
+        "traits": {},
+        "directives": []
+      }
+    ],
+    "traits": {},
+    "directives": []
+  },
+  "exports": {
+    "unity": {
+      "becomes": "different with the word",
+      "warnings": [],
+      "onlyWithTheWord": [
+        "            var DryerWind = DryerGO.AddComponent<WindZone>();",
+        "            DryerWind.windMain = 8f;"
+      ],
+      "onlyWithoutIt": []
+    },
+    "godot": {
+      "becomes": "different with the word",
+      "warnings": [],
+      "onlyWithTheWord": [
+        "\t# @wind — use GPUParticles3D attractor or custom force"
+      ],
+      "onlyWithoutIt": []
+    },
+    "usd": {
+      "becomes": "different with the word",
+      "warnings": [],
+      "onlyWithTheWord": [
+        "        string[] holoscript:traits = [\"wind\"]"
+      ],
+      "onlyWithoutIt": []
+    },
+    "usdz": {
+      "becomes": "the same with and without the word",
+      "warnings": []
+    },
+    "urdf": {
+      "becomes": "the same with and without the word",
+      "warnings": []
+    },
+    "sdf": {
+      "becomes": "the same with and without the word",
+      "warnings": []
+    },
+    "mjcf": {
+      "becomes": "the same with and without the word",
+      "warnings": []
+    },
+    "webgpu": {
+      "becomes": "different with the word",
+      "warnings": [],
+      "onlyWithTheWord": [
+        "holoGraphObjects.push({ id: \"Dryer\", name: \"Dryer\", geometry: \"cylinder\", traits ... (499 characters, sha256 7816958799e196df)",
+        "const holoSceneManifest = {\"version\":\"holo-scene-manifest-v1\",\"source\":\"Dryer\",\" ... (524 characters, sha256 ada7788dddb9ae13)"
+      ],
+      "onlyWithoutIt": [
+        "holoGraphObjects.push({ id: \"Dryer\", name: \"Dryer\", geometry: \"cylinder\", traits ... (493 characters, sha256 37e261e712251e4b)",
+        "const holoSceneManifest = {\"version\":\"holo-scene-manifest-v1\",\"source\":\"Dryer\",\" ... (518 characters, sha256 40810af7cbcfb405)"
+      ]
+    },
+    "visionos": {
+      "becomes": "different with the word",
+      "warnings": [],
+      "onlyWithTheWord": [
+        "            // @wind — no mapping defined: {\"direction\":[1,0,0],\"strength\":8,\"radius\":0.8,\"falloff\":\"linear\"}"
+      ],
+      "onlyWithoutIt": []
+    },
+    "openxr": {
+      "becomes": "the same with and without the word",
+      "warnings": []
+    }
+  }
+}

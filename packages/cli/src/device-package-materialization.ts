@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
-import { AndroidCompiler, HoloCompositionParser } from '@holoscript/core';
-import { DialectRegistry } from '@holoscript/core/compiler/index';
+import { AndroidCompiler, HoloCompositionParser, type HoloComposition } from '@holoscript/core';
+import { DialectRegistry, UnsupportedConstructError } from '@holoscript/core/compiler/index';
 
+import { findDroppedParts } from './dropped-parts';
 import {
   createDeviceReleasePlan,
   type DeviceProfileId,
@@ -61,6 +62,10 @@ export interface DevicePackageMaterializationReceipt {
     readonly outputSha256: string;
   };
   readonly files: readonly DevicePackageFileReceipt[];
+  /** Plain properties of the source that have no effect on the built program. */
+  readonly notCarried: readonly string[];
+  /** The file has no endpoint, so the program does nothing but answer `/health`. */
+  readonly onlyHealth: boolean;
   readonly gates: readonly {
     readonly id: string;
     readonly status: 'passed' | 'required';
@@ -75,6 +80,10 @@ export interface DevicePackageMaterialization {
 
 interface MultiFileCompiler {
   compile(composition: unknown, agentToken: string): unknown;
+  checkCoverage(composition: unknown): {
+    readonly notCarried: readonly string[];
+    readonly onlyHealth: boolean;
+  };
 }
 
 interface AndroidFileCompiler {
@@ -312,6 +321,8 @@ export function materializeDevicePackage(
   let compilerName: DevicePackageMaterializationReceipt['compiler']['name'];
   let compiledFiles: Record<string, string>;
   let platformFiles: Record<string, string>;
+  let notCarried: readonly string[] = [];
+  let onlyHealth = false;
 
   if (plan.profile.operatingSystem === 'android') {
     compilerName = 'AndroidCompiler';
@@ -324,6 +335,13 @@ export function materializeDevicePackage(
       minSdk: 26,
       targetSdk: 34,
     }) as unknown as AndroidFileCompiler;
+    const coverage = findDroppedParts(parsed.ast as HoloComposition, (composition) =>
+      compiler.compileToFiles(composition, '')
+    );
+    if (coverage.unsupported.length > 0) {
+      throw new UnsupportedConstructError('Android', coverage.unsupported);
+    }
+    notCarried = coverage.notCarried;
     compiledFiles = Object.fromEntries(
       Object.entries(compiler.compileToFiles(parsed.ast, '')).sort(([left], [right]) =>
         left.localeCompare(right)
@@ -347,8 +365,11 @@ export function materializeDevicePackage(
       includeDocker: true,
       nodeVersion: '20',
       typescript: true,
+      // This program gets installed, so a part it can't carry out has to stop the build.
+      refuseUnsupported: true,
     }) as unknown as MultiFileCompiler;
     const compiledOutput = compiler.compile(parsed.ast, '');
+    ({ notCarried, onlyHealth } = compiler.checkCoverage(parsed.ast));
     if (
       !compiledOutput ||
       typeof compiledOutput !== 'object' ||
@@ -409,6 +430,8 @@ export function materializeDevicePackage(
       outputSha256: compilerOutputSha256,
     },
     files: fileReceipts,
+    notCarried,
+    onlyHealth,
     gates: materializationGates(),
   };
   const receipt: DevicePackageMaterializationReceipt = {

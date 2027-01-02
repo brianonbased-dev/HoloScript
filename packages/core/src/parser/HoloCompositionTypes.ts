@@ -169,6 +169,9 @@ export interface HoloComposition extends HoloNode {
   ways?: HoloWay[];
   /** `start_way: "Baker"`: the Way people arrive in. The first one, without it. */
   startWay?: string;
+  /** Which changes to anything in the scene are asked about first, as it is written (compiler/SceneAskFirst.ts). */
+  askFirst?: HoloValue;
+  askFirstAt?: { loc: { line: number; column: number } };
   // Domain-specific blocks (v4.1 — March 2026)
   domainBlocks?: HoloDomainBlock[];
   // Norm lifecycle blocks (v4.5 — March 2026, CRSEC model)

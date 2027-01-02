@@ -20,8 +20,9 @@ import {
   type SceneChanges,
   type SceneMoment,
   type SceneStates,
+  type SceneStateValues,
 } from '@holoscript/core/compiler/scene-render-helpers';
-import { act } from '../utils/behavior';
+import { act, Watch } from '../utils/behavior';
 import { Bell } from '../utils/bell';
 import { Works } from '../utils/works';
 
@@ -43,7 +44,8 @@ const thingAt = (node: R3FNode, key: string) => key.split('.').reduce<R3FNode>((
 function useSceneState(node: R3FNode): { drawn: SceneStates; now: SceneStates; bell: Bell; does(key: string, name: string): void } {
   const life = useMemo(() => {
     const bell = new Bell();
-    return { node, now: {} as SceneStates, last: Promise.resolve(), bell, works: new Works(undefined, (across) => bell.ring(across)) };
+    const watch = node.behavior?.watch ? new Watch(node.behavior) : undefined;
+    return { node, now: {} as SceneStates, last: Promise.resolve(), bell, works: new Works(undefined, (across) => bell.ring(across)), watch, seen: undefined as SceneStateValues | undefined };
   }, [node]);
   useEffect(() => () => life.bell.close(), [life]);
   const drawnIn = useThree((state) => state.scene);
@@ -60,6 +62,13 @@ function useSceneState(node: R3FNode): { drawn: SceneStates; now: SceneStates; b
           for (const { on, does: name } of thingAt(node, key).whenThen ?? []) if (fell && on === 'beat' && name) does(key, name);
         }
       );
+    const own = () => life.now[''] ?? firstState(node, '');
+    if (life.watch && (life.now[''] !== life.seen || !life.seen)) {
+      const state = (life.seen = own());
+      life.last = life.last
+        .then(() => life.watch!.look(state, own, (after) => void (life.now = { ...life.now, '': after })))
+        .catch((stopped) => console.error('on_wrong stopped, so nothing changed.', stopped));
+    }
     const next = nearerStates(node, drawn, life.now, seconds);
     if (next !== drawn) setSeen({ life, drawn: next });
   });

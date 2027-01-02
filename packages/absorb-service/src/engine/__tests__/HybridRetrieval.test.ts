@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { fuseHybridScore, HybridLexicalIndex, scoreLexicalMatch } from '../HybridRetrieval';
+import {
+  fuseHybridScore,
+  HybridLexicalIndex,
+  scoreLexicalMatch,
+  wordRoots,
+} from '../HybridRetrieval';
 import type { ExternalSymbolDefinition } from '../types';
 
 function symbol(overrides: Partial<ExternalSymbolDefinition> = {}): ExternalSymbolDefinition {
@@ -82,4 +87,13 @@ describe('HoloAbsorb hybrid retrieval scoring', () => {
     expect(scores.get(0)?.score).toBeLessThanOrEqual(1);
     expect(scores.get(1)?.score).toBeLessThanOrEqual(1);
   });
+});
+
+it('reads words of every script, with or without their accents', () => {
+  expect(wordRoots('Kündigungsfrist')).toEqual(['kundigungsfrist']);
+  expect(wordRoots('soufflé')).toEqual(wordRoots('souffle'));
+  expect(wordRoots('łazienka')).toEqual(['lazienka']);
+  expect(wordRoots('срок аренды')).toEqual(['срок', 'аренды']);
+  // No spaces between words: pairs of signs.
+  expect(wordRoots('家賃は')).toEqual(['家賃', '賃は']);
 });

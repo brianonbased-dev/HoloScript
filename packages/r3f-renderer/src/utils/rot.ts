@@ -1,0 +1,262 @@
+/**
+ * How fruit rots and dries out. It shares with melting that a count is kept of how much is left. What moves
+ * each count is its own (docs/proposals/decay.md):
+ *
+ *   warmth     how long the fruit waits before it rots, and how fast its spot then spreads
+ *   humidity   how fast water goes out through the skin. It does nothing to the rot
+ *
+ * No two are alike. What each has of its own is drawn from its name and never from chance, so a bowl is the
+ * same whenever it is opened, and one more apple changes no other.
+ */
+import { Vector3, type IUniform, type Mesh, type MeshPhysicalMaterial, type Object3D } from 'three';
+import { fullAt } from './damp';
+
+/**
+ * As the compiler sends it, from its table of materials (core's material-registry.ts). A pair is a middle one,
+ * and how many times more or less two in three stay within.
+ */
+export interface Rots {
+  waits: readonly [number, number];
+  spreads: readonly [number, number];
+  between: readonly [number, number, number];
+  freezes: number;
+  skin: readonly [number, number];
+  water: number;
+  wrinkles: readonly [number, number];
+}
+
+/** What one has of its own. */
+export interface Own {
+  waits: number;
+  spreads: number;
+  /** Through each square metre. */
+  skin: number;
+  wrinkles: number;
+  /** Which way its spot is from its middle, if it has no cut. */
+  way: Vector3;
+  /** Which rot it gets, and it is only a look: 0 is firm and brown, 1 blue mould, 2 grey mould. */
+  mould: number;
+  /** Where in the pattern its folds and patches are cut from, so that no two have the same. */
+  pattern: number;
+}
+
+export interface Rotting extends Own {
+  /** How much of its waiting is over, 0 to 1. A cut one does not wait. */
+  waited: number;
+  /** How far the rot has gone from where it began, in metres. */
+  spot: number;
+  /** The share of its first weight that has dried out of it. */
+  dried: number;
+}
+
+/** Numbers from 0 to 1 that are always the same for the same name. */
+export function drawnFrom(name: string): () => number {
+  let at = 2166136261;
+  for (let i = 0; i < name.length; i++) at = Math.imul(at ^ name.charCodeAt(i), 16777619);
+  return () => {
+    at = (at + 0x6d2b79f5) | 0;
+    let n = Math.imul(at ^ (at >>> 15), 1 | at);
+    n = (n + Math.imul(n ^ (n >>> 7), 61 | n)) ^ n;
+    return ((n ^ (n >>> 14)) >>> 0) / 2 ** 32;
+  };
+}
+
+export function ownOf(name: string, { waits, spreads, skin, wrinkles }: Rots): Own {
+  // Each thing is drawn from a name of its own, so that one more thing to draw changes none of the others.
+  const share = (what: string) => drawnFrom(`${name}/${what}`)();
+  // Most are near the middle one, and few are far from it. None is further than two in a hundred are.
+  const from = (what: string, [middle, apart]: readonly [number, number]) =>
+    middle * apart ** Math.min(Math.max(Math.sqrt(-2 * Math.log(1 - share(what))) * Math.cos(2 * Math.PI * share(`${what} 2`)), -2.3), 2.3);
+  // Rot gets in at the stem, at the other end, or anywhere. How often each is a guess.
+  const [end, up, round, kind] = [share('end'), share('up'), share('round') * 2 * Math.PI, share('mould')];
+  const height = end < 0.35 ? 0.9 + 0.1 * up : end < 0.6 ? -0.9 - 0.1 * up : up * 1.8 - 0.9;
+  const out = Math.sqrt(1 - height * height);
+  return {
+    waits: from('waits', waits), spreads: from('spreads', spreads), skin: from('skin', skin), wrinkles: from('wrinkles', wrinkles),
+    way: new Vector3(out * Math.cos(round), height, out * Math.sin(round)),
+    mould: kind < 0.63 ? 0 : kind < 0.91 ? 1 : 2, // of a hundred apples lost in store: 62, 27 and 9
+    pattern: share('pattern') * 50,
+  };
+}
+
+/** How fast its spot spreads when it is that warm, next to its fastest. */
+export function spreadAt(degrees: number, [none, best, stops]: Rots['between']): number {
+  if (degrees <= none || degrees >= stops) return 0;
+  return degrees < best ? ((degrees - none) / (best - none)) ** 2 : (stops - degrees) / (stops - best);
+}
+
+/** The share of its waiting that is over in a second at that warmth. */
+export const waitsAt = (degrees: number, { between, freezes }: Rots, own: Own) =>
+  degrees <= freezes || degrees >= between[2] ? 0 : 2 ** ((degrees - 20) / 10) / own.waits;
+
+/**
+ * Move on by `time` seconds in which it is that warm. `skin` is how many square metres it has for each kilogram.
+ * However it is cut into steps, the same comes out.
+ */
+export function rotOn(one: Rotting, rots: Rots, time: number, degrees: number, air: { temperature: number; humidity?: number }, skin: number): void {
+  const each = waitsAt(degrees, rots, one);
+  const left = one.waited < 1 ? (each ? Math.max(0, time - (1 - one.waited) / each) : 0) : time;
+  one.waited = Math.min(1, one.waited + each * time);
+  one.spot += one.spreads * spreadAt(degrees, rots.between) * left;
+  if (air.humidity === undefined) return;
+  // It takes no water in: skin lets next to none through that way.
+  const pascals = Math.max(0, fullAt(Math.min(degrees, 100)) - (air.humidity / 100) * fullAt(Math.min(air.temperature, 100)));
+  // Skin lets twice as much through for each 20 °C warmer.
+  const goes = one.skin * skin * 2 ** ((degrees - 20) / 20) * pascals;
+  one.dried = rots.water - (rots.water - one.dried) * Math.exp((-goes * time) / rots.water);
+}
+
+/** Of a ball that wide, how much is further than `spot` from a place on its skin. */
+export function soundOf(radius: number, spot: number): number {
+  const far = Math.min(Math.max(spot / (2 * radius), 0), 1);
+  return 1 - 4 * far ** 3 + 3 * far ** 4;
+}
+
+/** Where the rot begins, from the middle of the thing's own numbers: on the skin its own way, or in its cut. */
+export function beginsAt({ geometry, scale }: Mesh, way: Vector3, cut?: readonly number[]): Vector3 {
+  const at = geometry.getAttribute('position');
+  if (!geometry.boundingBox) geometry.computeBoundingBox();
+  const [middle, one, best] = [geometry.boundingBox!.getCenter(new Vector3()), new Vector3(), new Vector3()];
+  const aim = cut && new Vector3().fromArray(cut).divide(scale);
+  let most = -Infinity;
+  for (let i = 0; i < at.count; i++) {
+    one.fromBufferAttribute(at, i);
+    const near = aim ? -one.clone().sub(aim).multiply(scale).length() : one.clone().sub(middle).normalize().dot(way);
+    if (near > most) (best.copy(one), (most = near));
+  }
+  return best;
+}
+
+interface Told {
+  rotFrom: IUniform<Vector3>;
+  rotWide: IUniform<Vector3>;
+  rotDown: IUniform<Vector3>;
+  rotAcross: IUniform<number>;
+  /** How far the spot goes, how soft it is, how dry, and how folded. The last three from 0 to 1. */
+  rotSpot: IUniform<number>;
+  rotSoft: IUniform<number>;
+  rotDry: IUniform<number>;
+  rotFolds: IUniform<number>;
+  rotMould: IUniform<number>;
+  rotPattern: IUniform<number>;
+}
+interface Look {
+  told: Told;
+  before: Pick<MeshPhysicalMaterial, 'onBeforeCompile' | 'customProgramCacheKey'>;
+}
+
+const NUMBERS = /* glsl */ `
+uniform vec3 rotFrom; uniform vec3 rotWide; uniform vec3 rotDown;
+uniform float rotAcross; uniform float rotSpot; uniform float rotSoft; uniform float rotDry; uniform float rotFolds; uniform float rotMould; uniform float rotPattern;
+varying vec3 vRotAt;
+`;
+/** Soft, it sags onto what it stands on and gets wider there. Over the oldest of the rot it sinks in. */
+const SAGS = /* glsl */ `
+#include <begin_vertex>
+{
+  vRotAt = position * rotWide;
+  float high = 0.5 * rotAcross - dot(vRotAt, rotDown);
+  vec3 to = vRotAt + rotDown * high * 0.22 * rotSoft;
+  to += (vRotAt - rotDown * dot(vRotAt, rotDown)) * 0.1 * rotSoft * (1.0 - min(1.0, high / rotAcross));
+  to *= 1.0 - 0.07 * rotSoft * smoothstep(0.0, 0.5 * rotAcross, rotSpot - distance(vRotAt, rotFrom)) * (1.0 - smoothstep(0.0, 0.35 * rotAcross, distance(vRotAt, rotFrom)));
+  transformed = to / rotWide;
+}
+`;
+const HEAD = /* glsl */ `
+${NUMBERS}
+float rotDice(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float rotNoise(vec3 p) {
+  p += rotPattern * vec3(1.0, 1.37, 0.73);
+  vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(rotDice(i), rotDice(i + vec3(1, 0, 0)), f.x), mix(rotDice(i + vec3(0, 1, 0)), rotDice(i + vec3(1, 1, 0)), f.x), f.y),
+    mix(mix(rotDice(i + vec3(0, 0, 1)), rotDice(i + vec3(1, 0, 1)), f.x), mix(rotDice(i + vec3(0, 1, 1)), rotDice(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}
+// Rounded folds with narrow creases between them, from the top down, as skin goes when it is slack.
+float rotPuff(float n) { n = min(1.0, abs(2.0 * n - 1.0) * 1.5); return 1.0 - n * n; }
+float rotFold(vec3 p) {
+  vec3 q = p / max(rotAcross, 1e-6);
+  q.xz += 0.12 * rotNoise(q * 4.0 + 9.0);
+  return 0.62 * rotPuff(rotNoise(q * vec3(9.0, 1.8, 9.0) + 20.0)) + 0.38 * rotPuff(rotNoise(q * vec3(18.0, 3.4, 18.0) + 24.0));
+}
+float rotOff() { return distance(vRotAt, rotFrom) + (rotNoise(vRotAt / rotAcross * 6.0) - 0.5) * 0.14 * rotAcross * min(1.0, rotSpot / (0.1 * rotAcross)); }
+float rotBad() { return rotSpot > 0.0 ? smoothstep(-0.01 * rotAcross, 0.012 * rotAcross, rotSpot - rotOff()) : 0.0; }
+float rotFur() {
+  if (rotMould < 0.5) return 0.0;
+  float old = smoothstep(0.1, 0.45, (rotSpot - rotOff()) / rotAcross);
+  return old * smoothstep(0.5, 0.62, rotNoise(vRotAt / rotAcross * 7.0 + 54.0) + 0.12 * rotNoise(vRotAt / rotAcross * 60.0) + 0.1 * old);
+}
+`;
+const COLOUR = /* glsl */ `
+#include <color_fragment>
+{
+  float bad = rotBad(), old = clamp((rotSpot - rotOff()) / (0.5 * rotAcross), 0.0, 1.0), fold = rotFold(vRotAt);
+  // Old skin goes dull, and darker down in the folds.
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.036, 0.01), 0.35 * rotFolds);
+  // Lighter where it is new, darker where it is old. A firm rot has rings.
+  vec3 fresh = rotMould < 0.5 ? vec3(0.36, 0.176, 0.058) : rotMould < 1.5 ? vec3(0.50, 0.27, 0.096) : vec3(0.38, 0.21, 0.10);
+  vec3 aged = rotMould < 0.5 ? vec3(0.109, 0.036, 0.01) : rotMould < 1.5 ? vec3(0.25, 0.096, 0.026) : vec3(0.176, 0.084, 0.036);
+  vec3 brown = mix(fresh, aged, old);
+  if (rotMould < 0.5) brown *= 1.0 - 0.3 * smoothstep(0.0, 0.15, old) * (1.0 - smoothstep(0.3, 0.8, old)) * (0.5 + 0.5 * cos(rotOff() / rotAcross * 60.0));
+  brown = mix(brown, vec3(0.035, 0.013, 0.006), 0.8 * rotDry * old);
+  diffuseColor.rgb = mix(diffuseColor.rgb, brown, bad * 0.96);
+  // Mould comes white, and turns blue-green or grey.
+  float speck = 0.75 + 0.5 * rotNoise(vRotAt / rotAcross * 90.0);
+  vec3 fur = mix(vec3(0.72, 0.72, 0.64), rotMould < 1.5 ? vec3(0.17, 0.28, 0.23) : vec3(0.27, 0.24, 0.19), smoothstep(0.35, 0.8, old));
+  diffuseColor.rgb = mix(diffuseColor.rgb, fur * speck, rotFur() * 0.92);
+  diffuseColor.rgb *= 1.0 - 0.5 * rotFolds * (1.0 - fold);
+}
+`;
+const DULL = /* glsl */ `
+#include <roughnessmap_fragment>
+roughnessFactor = mix(roughnessFactor, 0.85, max(min(1.0, 3.0 * rotFolds), max(rotBad() * (rotMould < 0.5 ? 0.9 : 0.4), rotFur())));
+`;
+const BUMPS = /* glsl */ `
+#include <normal_fragment_maps>
+{
+  float high = rotAcross * (0.055 * rotFolds * rotFold(vRotAt) + 0.02 * rotFur() * (0.6 + 0.4 * rotNoise(vRotAt / rotAcross * 90.0)) - 0.012 * rotBad());
+  vec3 dx = dFdx(vViewPosition), dy = dFdy(vViewPosition), r1 = cross(dy, normal), r2 = cross(normal, dx);
+  float det = dot(dx, r1);
+  normal = normalize(abs(det) * normal + sign(det) * (dFdx(high) * r1 + dFdy(high) * r2));
+}
+`;
+/** The wet shine that is on a fresh one goes too. */
+const SHINE = /* glsl */ `
+#include <lights_physical_fragment>
+#ifdef USE_CLEARCOAT
+  material.clearcoat *= 1.0 - max(min(1.0, 2.0 * rotFolds), rotBad());
+#endif
+`;
+
+/** Its surface shows how it goes, from now on by the numbers that come back. Every one is drawn by the same program. */
+export function showsRot(surface: MeshPhysicalMaterial, { from, wide, mould, pattern }: Pick<Own, 'mould' | 'pattern'> & { from: Vector3; wide: Vector3 }, across: number): Look {
+  const { onBeforeCompile, customProgramCacheKey } = surface;
+  const none = () => ({ value: 0 });
+  const told: Told = {
+    rotFrom: { value: from.clone().multiply(wide) }, rotWide: { value: wide.clone() }, rotDown: { value: new Vector3(0, -1, 0) },
+    rotAcross: { value: across }, rotSpot: none(), rotSoft: none(), rotDry: none(), rotFolds: none(), rotMould: { value: mould }, rotPattern: { value: pattern },
+  };
+  surface.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, told);
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${NUMBERS}`).replace('#include <begin_vertex>', SAGS);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\n${HEAD}`)
+      .replace('#include <color_fragment>', COLOUR)
+      .replace('#include <roughnessmap_fragment>', DULL)
+      .replace('#include <normal_fragment_maps>', BUMPS)
+      .replace('#include <lights_physical_fragment>', SHINE);
+  };
+  surface.customProgramCacheKey = () => 'rot';
+  surface.userData.glows = true; // so it is drawn by itself (drawnTogether.ts)
+  surface.needsUpdate = true;
+  return { told, before: { onBeforeCompile, customProgramCacheKey } };
+}
+
+/** How folded its skin is, 0 to 1. The first folds show when as much is gone as it says, and they go on getting deeper. */
+export const foldedAt = ({ dried, wrinkles }: Pick<Rotting, 'dried' | 'wrinkles'>) => Math.min(Math.max((dried - 0.7 * wrinkles) / 0.3, 0), 1) ** 0.8;
+
+/** Its name with those of all it is in, so that the same apple is found again. */
+export function nameOf(mesh: Object3D): string {
+  const names: string[] = [];
+  for (let at: Object3D | null = mesh; at; at = at.parent) if (typeof at.userData.nodeId === 'string') names.push(at.userData.nodeId);
+  return names.join(' in ');
+}

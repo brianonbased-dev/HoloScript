@@ -26,9 +26,9 @@ const MSG = {
   endpoint: 'This tape needs your reader address. HoloScript does not ship one.',
   label: "Don't write a label for this tape.",
   source:
-    'This tape is a bridge (wrapped-BTC pool data from your reader address), not a native Bitcoin price.',
+    'This tape is a bridge (wrapped-BTC or WETH pool data from your reader address), not spot.',
   denied:
-    'Kalshi and Coinbase cannot be used as a source for this tape. Point it at your reader address.',
+    'Kalshi, Coinbase, Deribit and OKX cannot be used as a source for this tape. Point it at your reader address.',
   readOnly:
     'This tape is read-only. It cannot trade, place an order, bet, swap, or add or pull liquidity.',
   value: 'Show tape values only with @tape_price or @tape_performance.',
@@ -69,7 +69,7 @@ const comp = (body: string) => `composition "Desk" {${body}
 
 /** The §5 desk under R8: the readout is the compiler-owned @tape_price. */
 const OWNED_READOUT = `
-  object "readout" { @tape_price { tape: "btc_tape" field: "pool_median" } }
+  object "readout" { @tape_price { tape: "btc_tape" field: "reader_value" } }
   object "twap" { @tape_price { tape: "btc_tape" field: "twap_15m" } }`;
 
 // ---------------------------------------------------------------------------------------------
@@ -112,9 +112,9 @@ describe('§3 honest labels and output stamp', () => {
     }
   });
 
-  it('R3.2 positive: compiled tape stamps pool_median measured and twap_15m derived (Q3)', () => {
+  it('R3.2 positive: compiled tape stamps reader_value derived and twap_15m derived (Q3)', () => {
     const { h } = bothCompile(comp(tape()));
-    expect(h).toContain('&quot;pool_median&quot;:&quot;measured&quot;');
+    expect(h).toContain('&quot;reader_value&quot;:&quot;derived&quot;');
     expect(h).toContain('&quot;twap_15m&quot;:&quot;derived&quot;');
   });
 
@@ -246,7 +246,7 @@ describe('§4/§6 endpoint: user-supplied reader URL only, no default (Q1)', () 
 });
 
 // ---------------------------------------------------------------------------------------------
-describe('§4/§6 deny-list: Kalshi and Coinbase hosts (Lawyer #6)', () => {
+describe('§4/§6 deny-list: denied venue hosts (Lawyer #6)', () => {
   const cases: Array<[string, string]> = [
     ['rpc', 'https://api.exchange.coinbase.com'],
     ['reader_url', 'https://api.exchange.coinbase.com/products/BTC-USD/ticker'],
@@ -330,16 +330,16 @@ describe('§4/§6 read-only: no trading or liquidity verbs (Lawyer #4)', () => {
 });
 
 // ---------------------------------------------------------------------------------------------
-describe('Q4: BTC only in v1', () => {
-  it('R-Q4a negative: asset "ETH" is a compile error', () => {
+describe('closed BTC/ETH map', () => {
+  it('R-Q4a positive: asset "ETH" compiles as WETH', () => {
     const src = comp(`
   object "t" { @house_tape { asset: "ETH" reader_url: { ref: "user.harbor_reader" } source: "bridge" pool: "${POOL}" } }`);
-    bothThrow(src, /BTC only/);
+    expect(bothCompile(src).h).toContain('WETH pool price');
   });
   it('R-Q4b negative: a missing asset is a compile error', () => {
     const src = comp(`
   object "t" { @house_tape { reader_url: { ref: "user.harbor_reader" } source: "bridge" pool: "${POOL}" } }`);
-    bothThrow(src, /BTC only/);
+    bothThrow(src, /must be BTC or ETH/);
   });
 });
 

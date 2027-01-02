@@ -165,6 +165,9 @@ describe('private team messages', () => {
 
   it('sending one announces it to the room without its text', async () => {
     const announced = vi.spyOn(room, 'broadcastToTeam').mockImplementation(() => undefined);
+    // Only an admin room takes mail for someone who is no member.
+    const team = JSON.parse(database.rows.get(TEAM)!);
+    database.rows.set(TEAM, JSON.stringify({ ...team, adminRoom: true }));
     await withTeamDatabase(database, async () => {
       await reloadTeam(TEAM);
       for (const to of [bob.name, 'someone-outside']) {

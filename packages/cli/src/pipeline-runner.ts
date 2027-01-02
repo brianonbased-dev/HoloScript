@@ -150,7 +150,13 @@ export async function executePipelineSource(
 
   const compiler = (await import('@holoscript/core/compiler/index')) as unknown as {
     compilePipelineToNode(pipeline: PipelineLike, options: { moduleName: string }): string;
+    compilePipelineSourceToNode(source: string): { success: boolean; errors?: string[] };
   };
+  // A step that is not read is not in `pipeline`. Only the source can tell of it.
+  const whole = compiler.compilePipelineSourceToNode(content);
+  if (!whole.success) {
+    throw new Error(`Pipeline compile failed: ${whole.errors?.join('; ')}`);
+  }
   const code = compiler.compilePipelineToNode(pipeline, {
     // Both fields appear in generated comments in the general compiler. The
     // deterministic path validates the authored pipeline name above and uses

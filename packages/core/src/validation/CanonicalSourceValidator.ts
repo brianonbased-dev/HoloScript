@@ -7,6 +7,7 @@ import {
 import { numberBehind } from '../parser/lostAfterNumber';
 import { checkPipeline, isDataPipeline } from './PipelineCheck';
 import { checkLikeness, LIKENESS_CODE, type ConsentRules } from './LikenessCheck';
+import { ASK_FIRST_CODE, checkAskFirst } from './AskFirstCheck';
 import { WAY_CODE, checkWays } from './WayCheck';
 import { VAULT_CODE, checkVaults } from './VaultCheck';
 import { BORROW_CODE, REVOKE_CODE, checkBorrows, checkRevokes } from './BorrowCheck';
@@ -325,6 +326,18 @@ function impossibleValueDiagnostics(
   });
 }
 
+/** HS1020 diagnostics, each at the `ask_first` that names a kind of change there is none of. */
+function askFirstDiagnostics(ast: unknown): CanonicalDiagnostic[] {
+  return checkAskFirst(ast).map(({ message, hint, loc }) => ({
+    severity: 'error' as const,
+    code: ASK_FIRST_CODE,
+    message,
+    line: loc?.line,
+    column: loc?.column,
+    suggestion: hint,
+  }));
+}
+
 /** HS1015 diagnostics, each at the setting that is not a pointer, then HS1017 at its vault, HS1018 at its loan, HS1019. */
 function custodyDiagnostics(source: string, ast: unknown): CanonicalDiagnostic[] {
   const vaults = checkVaults(ast, source).map(({ hint, ...finding }) => ({
@@ -406,6 +419,7 @@ function validateHolo(
         column: loc?.column,
         suggestion: hint,
       })),
+      ...askFirstDiagnostics(result.ast),
     ];
     const warnings = [
       ...normalizeDiagnosticList(result.warnings, 'warning'),
@@ -459,6 +473,7 @@ function validateHsplus(
       ...normalizeDiagnosticList(result.errors, 'error'),
       ...impossibleValueDiagnostics(parserSource, result.ast, 'error'),
       ...custodyDiagnostics(parserSource, result.ast),
+      ...askFirstDiagnostics(result.ast?.root),
     ];
     const known = [...(knownTraits ?? []), ...hsplusDeclaredTraits(parserSource)];
     const reconciled = reconcileHsp001(

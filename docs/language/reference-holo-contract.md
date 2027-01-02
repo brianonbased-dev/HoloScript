@@ -72,6 +72,34 @@ Invariant clause fields are identical to precondition clause fields.
 
 ---
 
+### `on_wrong`: when an invariant stops being true
+
+In Studio, a scene that imports a `.hsplus` file can be told when one of its invariants has just stopped
+being true:
+
+```
+import { noticed } from "./bell.hsplus"
+composition "Minute bell" {
+  sim_contract { invariant "strikes the minute" { struck_right(state.beats, state.blows) } }
+  on_wrong(failed) { noticed(failed) }
+}
+```
+
+- `failed` is the name of the invariant. `noticed` is an action of the `.hsplus` file:
+  `action noticed(failed) { state.said = failed }`.
+- It happens once each time an invariant goes from true to not true, and not again while it stays wrong. An
+  invariant that is already wrong when the scene opens counts as having just stopped.
+- An invariant is yes or no, made from the scene's own `state`, numbers, and the rules of the `.hs` files. A
+  rule that waits for a moment it can judge says true until then, so a thing that stays broken is told of again
+  at the next moment that can be judged.
+- The invariants are looked at once per picture drawn, after everything that moved in it. A page left in the
+  background draws none, so what went wrong and right again meanwhile is not told.
+- A name that is not there, or a line that cannot be followed, refuses the scene and says which.
+- Without `on_wrong`, or without a `.hsplus` file, Studio still says it cannot show the contract. It checks no
+  `precondition` and no `receipt`. Things with a `state { }` of their own are not looked at.
+
+---
+
 ## Receipt
 
 The proof artifact produced on successful completion. Declares field names and

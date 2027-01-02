@@ -1,0 +1,21 @@
+// For docs/proposals/first-visit-workspace.md: first_visit
+// First visit: a scene says what a new person meets when they arrive, before any request or sign-in.
+composition "Starter room" {
+  first_visit { //~
+    says: "This is your starter workspace. Say what to change in it, or describe something new." //~
+    sign_in: "to change" //~
+    keeps: "this device" //~
+  } //~
+
+  object "Table" {
+    geometry: "box"
+    scale: [1.2, 0.8, 0.8]
+    color: "#b08050"
+  }
+  object "Ball" {
+    geometry: "sphere"
+    scale: 0.2
+    color: "red"
+    on_top_of: "Table"
+  }
+}

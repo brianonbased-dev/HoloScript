@@ -162,27 +162,27 @@ describe('a setting that has a unit of its own', () => {
   });
 
   it.each([
-    ['mass: 520 pounds', 'HS1021', /lb/],
-    ['mass: 5 KG', 'HS1021', /kg/],
-    ['temperature: 212 fahrenheit', 'HS1021', /°F/],
-    ['@physics(mass: 5 pounds)', 'HS1021', /lb/],
-    ['mass: "520 lb"', 'HS1021', /quote marks/],
-    ['mass: 5 m', 'HS1022', /kg/],
-    ['temperature: 5 kg', 'HS1022', /°C/],
-    ['mass: 15 min', 'HS1022', /kg/],
-    ['mass: 4 to 6 kg', 'HS1023', /amounts/],
-    ['mass: 45 lb ± 1 kg', 'HS1024', /./],
-    ['mass: 5 kg ± 10', 'HS1025', /./],
-    ['temperature: -500 °F', 'HS1025', /-273.15/],
-    ['mass: 1e400 kg', 'HS1026', /./],
-    ['mass: 1e-999999999 kg', 'HS1026', /./],
-    ['mass: 520 lb source: "weigh tape"', 'HS1031', /source "\.\.\."/],
-    ['mass: 520 lb source ""', 'HS1031', /source "/],
-    ['mass: 520 lb source `tape`', 'HS1031', /source "/],
-    ['mass: 5 lb\n source: "weigh tape"', 'HS1031', /no colon/],
-    ['mass: 3\n mass: 5 lb', 'HS1027', /Keep one/],
-    ['mass: 5 lb\n mass: 3', 'HS1027', /Keep one/],
-    ['@physics(mass: 3, mass: 5 lb)', 'HS1027', /Keep one/],
+    ['mass: 520 pounds', 'HS1041', /lb/],
+    ['mass: 5 KG', 'HS1041', /kg/],
+    ['temperature: 212 fahrenheit', 'HS1041', /°F/],
+    ['@physics(mass: 5 pounds)', 'HS1041', /lb/],
+    ['mass: "520 lb"', 'HS1041', /quote marks/],
+    ['mass: 5 m', 'HS1042', /kg/],
+    ['temperature: 5 kg', 'HS1042', /°C/],
+    ['mass: 15 min', 'HS1042', /kg/],
+    ['mass: 4 to 6 kg', 'HS1043', /amounts/],
+    ['mass: 45 lb ± 1 kg', 'HS1044', /./],
+    ['mass: 5 kg ± 10', 'HS1045', /./],
+    ['temperature: -500 °F', 'HS1045', /-273.15/],
+    ['mass: 1e400 kg', 'HS1046', /./],
+    ['mass: 1e-999999999 kg', 'HS1046', /./],
+    ['mass: 520 lb source: "weigh tape"', 'HS1051', /source "\.\.\."/],
+    ['mass: 520 lb source ""', 'HS1051', /source "/],
+    ['mass: 520 lb source `tape`', 'HS1051', /source "/],
+    ['mass: 5 lb\n source: "weigh tape"', 'HS1051', /no colon/],
+    ['mass: 3\n mass: 5 lb', 'HS1047', /Keep one/],
+    ['mass: 5 lb\n mass: 3', 'HS1047', /Keep one/],
+    ['@physics(mass: 3, mass: 5 lb)', 'HS1047', /Keep one/],
   ])('refuses %s', (inside, code, hint) => {
     const errors = told(thing(inside));
     expect(errors.map((error) => error.code)).toEqual([code]);
@@ -193,7 +193,7 @@ describe('a setting that has a unit of its own', () => {
   });
 
   it('refuses a weight below nothing in a template too', () => {
-    expect(codes(scene('template "T" { mass: -5 lb }'))).toEqual(['HS1025']);
+    expect(codes(scene('template "T" { mass: -5 lb }'))).toEqual(['HS1045']);
     const whole = parseHolo(thing('mass: -5 lb'), { tolerant: true, readAmounts: amounts });
     expect(whole.errors!.map(({ code }) => code)).toEqual(['HS1014']);
   });
@@ -202,7 +202,7 @@ describe('a setting that has a unit of its own', () => {
     expect(told(thing('mass: 5 lb\n source: "cow.glb"'))).toEqual([]);
     expect(told(thing('source: "weigh tape"'))).toEqual([]);
     expect(told(thing('amounts { a: 5 }\n source: "weigh tape"'))).toEqual([]);
-    expect(codes(thing('amounts { a: 5 g }\n source: "weigh tape"'))).toEqual(['HS1031']);
+    expect(codes(thing('amounts { a: 5 g }\n source: "weigh tape"'))).toEqual(['HS1051']);
   });
 });
 
@@ -247,24 +247,24 @@ describe('the amounts of a thing', () => {
   });
 
   it.each([
-    ['amounts { flour: 500 grams }', 'HS1021'],
-    ['amounts { gear: 24 teeth }', 'HS1020'],
-    ['amounts { a: 45 in ± 1 cm }', 'HS1024'],
-    ['amounts { a: 6 to 4 kg }', 'HS1024'],
-    ['amounts { a: 5 kg ± 0 }', 'HS1024'],
-    ['amounts { a: 5 g, a: 6 g }', 'HS1027'],
-    ['amounts { a: 5 g }\n amounts { b: 5 g }', 'HS1027'],
-    ['amounts { flour 500 g }', 'HS1028'],
-    ['amounts { flour: { type: "Amount", written: "9 kg" } }', 'HS1028'],
-    ['amounts { note: "by hand" }', 'HS1028'],
-    ['amounts { ok: true }', 'HS1028'],
-    ['amounts { a: [5, 3] }', 'HS1028'],
-    ['amounts { type: 5 }', 'HS1028'],
-    ['amounts { "bread flour": 3 }', 'HS1028'],
-    ['amounts: 5', 'HS1028'],
-    ['amounts', 'HS1028'],
-    ['amounts "x" { a: 1 }', 'HS1028'],
-    ['amounts { a: 5 g source: "scale" }', 'HS1031'],
+    ['amounts { flour: 500 grams }', 'HS1041'],
+    ['amounts { gear: 24 teeth }', 'HS1040'],
+    ['amounts { a: 45 in ± 1 cm }', 'HS1044'],
+    ['amounts { a: 6 to 4 kg }', 'HS1044'],
+    ['amounts { a: 5 kg ± 0 }', 'HS1044'],
+    ['amounts { a: 5 g, a: 6 g }', 'HS1047'],
+    ['amounts { a: 5 g }\n amounts { b: 5 g }', 'HS1047'],
+    ['amounts { flour 500 g }', 'HS1048'],
+    ['amounts { flour: { type: "Amount", written: "9 kg" } }', 'HS1048'],
+    ['amounts { note: "by hand" }', 'HS1048'],
+    ['amounts { ok: true }', 'HS1048'],
+    ['amounts { a: [5, 3] }', 'HS1048'],
+    ['amounts { type: 5 }', 'HS1048'],
+    ['amounts { "bread flour": 3 }', 'HS1048'],
+    ['amounts: 5', 'HS1048'],
+    ['amounts', 'HS1048'],
+    ['amounts "x" { a: 1 }', 'HS1048'],
+    ['amounts { a: 5 g source: "scale" }', 'HS1051'],
   ])('refuses %s', (inside, code) => expect(codes(thing(inside))).toEqual([code]));
 
   it('are the same kind of number as in the template', () => {
@@ -273,11 +273,11 @@ describe('the amounts of a thing', () => {
         `template "T" { amounts { water: 325 g } object "P" { amounts { a: 5 m } } }\n object "A" using "T" { ${inside} }`
       );
     expect(told(made('amounts { water: 0.7 lb }'))).toEqual([]);
-    expect(codes(made('amounts { water: 300 }'))).toEqual(['HS1029']);
+    expect(codes(made('amounts { water: 300 }'))).toEqual(['HS1049']);
     expect(told(made('amounts { water: 300 mL }'))[0].message).toBe(
       '"water" is a volume here and a mass in the template "T", which says 325 g'
     );
-    expect(codes(made('object "P" { amounts { a: 5 g } }'))).toEqual(['HS1029']);
+    expect(codes(made('object "P" { amounts { a: 5 g } }'))).toEqual(['HS1049']);
     expect(told(made('object "P" { amounts { a: 5 ft } }'))).toEqual([]);
   });
 });
@@ -306,9 +306,9 @@ describe('what stands after a number', () => {
   it.each(PLACES)('is refused in %s', (_, at) => {
     expect(told(at('5'))).toEqual([]);
     const errors = told(at('5 stone'));
-    expect(errors.map(({ code }) => code)).toEqual(['HS1020']);
+    expect(errors.map(({ code }) => code)).toEqual(['HS1040']);
     expect(errors[0].message).toContain('"5 stone" is not a number: "stone" would be lost');
-    expect(told(at('5 stone'), { tolerant: false })[0]).toMatchObject({ code: 'HS1020' });
+    expect(told(at('5 stone'), { tolerant: false })[0]).toMatchObject({ code: 'HS1040' });
   });
 
   it.each([
@@ -345,7 +345,7 @@ describe('what stands after a number', () => {
   ])('%s', (inside) => expect(told(thing(inside))).toHaveLength(1));
 
   it('takes no next setting in a list', () =>
-    expect(codes(thing('position: [1 x: 2, 3]'))[0]).toBe('HS1020'));
+    expect(codes(thing('position: [1 x: 2, 3]'))[0]).toBe('HS1040'));
 
   it('leaves the time limit of a pipeline alone', () => {
     const errors = told(scene('pipeline "P" { timeout: 15m }\n object "A" { timeout: 15m }'));
@@ -408,7 +408,7 @@ describe('what stands after a number', () => {
       '"5 cm"'
     );
     const after = told(`${thing('')}\n}\nobject "B" { mass: 5 lb }`);
-    expect(after.filter(({ code }) => code === 'HS1030')).toHaveLength(1);
+    expect(after.filter(({ code }) => code === 'HS1050')).toHaveLength(1);
     expect(after[0].message).toBe('"5 lb" is not read: the composition ends before it');
   });
 });
