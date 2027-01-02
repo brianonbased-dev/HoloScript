@@ -7,6 +7,7 @@
  * The scene that is given is not changed, and one that uses no template comes back as it is.
  */
 import type { AmountNote, HoloDomainBlock, HoloObjectDecl, HoloTemplate, HoloValue } from '../parser/HoloCompositionTypes';
+import { bothAskFirst } from './SceneAskFirst';
 import { handlersWithTemplate } from './SceneReactions';
 
 type Block = Record<string, unknown>;
@@ -75,6 +76,7 @@ export function fillTemplates<T>(composition: T): T {
     const lines = list(template.properties).find(({ key }) => key === 'amounts');
     const settle = (key: string, own: unknown) => {
       const base = given.get(key);
+      if (key === 'ask_first') return bothAskFirst(base, own) as HoloValue; // it only ever adds
       const named = key === 'material' && typeof base === 'string' && isBlock(own);
       return over(named ? (materials.get(base) ?? { preset: base }) : base, own) as HoloValue;
     };

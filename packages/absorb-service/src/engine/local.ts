@@ -201,8 +201,8 @@ export type { HoloDistillStudentProviderOptions } from './providers/HoloDistillS
 export { TraitCommunityDetector } from './TraitCommunityDetector';
 export type { TraitCommunityOptions } from './TraitCommunityDetector';
 export { BrainCoordNodeMapper } from './BrainCoordNodeMapper';
-export { readPackageDomains } from './package-domains';
-export type { PackageDomains } from './package-domains';
+export { readPackageDomains } from './project-files';
+export type { PackageDomains } from './project-files';
 export type {
   DomainBrainCoord,
   NodeBrainCoord,
@@ -229,7 +229,7 @@ export type {
   VisualGraphCitation,
   VisualGraphFocus,
 } from './visualization/GraphSelectionManager';
-export { makeSymbolObjectId, sanitizeHoloId } from './SymbolObjectId';
+export { makeSymbolObjectId, sanitizeHoloId } from './types';
 export { GraphRAGVisualizer } from './visualization/GraphRAGVisualizer';
 export type { RAGSearchResult, ImpactNode } from './visualization/GraphRAGVisualizer';
 export { GraphTooltipGenerator } from './visualization/GraphTooltipGenerator';

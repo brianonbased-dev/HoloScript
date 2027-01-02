@@ -557,6 +557,8 @@ export type {
 // v6 Service compilers (v5.2 experimental)
 export { NodeServiceCompiler } from './NodeServiceCompiler';
 export type { NodeServiceCompilerOptions } from './NodeServiceCompiler';
+export { UnsupportedConstructError } from './NodeServiceRefusals';
+export type { NodeServiceCoverage, UnsupportedConstruct } from './NodeServiceRefusals';
 export { SDKCompiler } from './SDKCompiler';
 export type { SDKCompilerLanguage, SDKCompilerOptions } from './SDKCompiler';
 
@@ -606,7 +608,9 @@ export type {
 export { registerBuiltinDialects } from './registerBuiltinDialects';
 
 // What a target that cannot make holes leaves out
+export { lostAskFirst } from './lostAskFirst';
 export { lostCuts } from './lostCuts';
+export { ASK_FIRST_KINDS, kindsThatAsk, needsAsking, readAskFirst, type AskFirstKind } from './SceneAskFirst';
 
 // Unreal PCG graph compiler
 export {
@@ -785,9 +789,4 @@ export {
   targetTier,
   describeTargetLimits,
 } from './target-tiers';
-export type {
-  TargetTier,
-  TargetTierEntry,
-  TargetRuntimeProof,
-  TierAuditIO,
-} from './target-tiers';
+export type { TargetTier, TargetTierEntry, TargetRuntimeProof, TierAuditIO } from './target-tiers';

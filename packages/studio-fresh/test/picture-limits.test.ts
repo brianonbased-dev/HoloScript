@@ -1,5 +1,5 @@
 /**
- * `holoscript validate` warns (HS1032) where the window can not use a number as it is. Core names the
+ * `holoscript validate` warns (HS1052) where the window can not use a number as it is. Core names the
  * least and the most; these are the functions that hold a number to them.
  */
 import { describe, expect, it } from 'vitest';

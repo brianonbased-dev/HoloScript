@@ -17,6 +17,8 @@ export interface PipelineFinding {
   line: number;
   column: number;
   suggestion?: string;
+  /** Only what a setting says is lost, and not a step or a part of one. */
+  setting?: true;
 }
 
 const STAGES = ['source', 'merge', 'transform', 'filter', 'validate', 'branch', 'sink'];
@@ -279,6 +281,7 @@ export function checkPipeline(source: string): PipelineFinding[] {
       const property = match(inline ? QUOTED_PROPERTY : PROPERTY, at);
       if (property) {
         const [head, key] = property;
+        const first = found.length;
         const after = at + head.length;
         const known = !READS[kind] || takes(kind, key) !== undefined;
         if (!known) unread(at, key, Object.keys(READS[kind]), kind);
@@ -295,6 +298,7 @@ export function checkPipeline(source: string): PipelineFinding[] {
           if (!known && at >= 0) found.length = before;
         }
         if (at < 0) return -1;
+        for (const one of found.slice(first)) one.setting = true;
         continue;
       }
       const block = match(BLOCK, at);
@@ -321,7 +325,15 @@ export function checkPipeline(source: string): PipelineFinding[] {
         `Write ${word} ${plain} {`
       );
     } else if (!stage && !SETTINGS[kind]?.includes(word)) {
-      unread(at, word, [...(kind === 'pipeline' ? STAGES : []), ...(SETTINGS[kind] ?? [])], kind);
+      const known = [...(kind === 'pipeline' ? STAGES : []), ...(SETTINGS[kind] ?? [])];
+      // With a name it is meant as a step, and the program would run without it.
+      if (name && !known.some((one) => nearly(word, one)))
+        say(
+          at,
+          `"${word}" is not a step a ${kind} knows, so nothing would do it`,
+          known.length ? `It takes ${known.join(', ')}.` : undefined
+        );
+      else unread(at, word, known, kind);
       return afterBracket(open);
     }
     const end = body(open, word);

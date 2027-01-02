@@ -1,0 +1,21 @@
+// For docs/proposals/ask-first.md: ask_first
+// Ask first: a scene, or one thing in it, says which changes need a question before anything is changed.
+// Whoever makes the change keeps to it: Studio, the house AI, an agent, a tool, a running program.
+composition "Kitchen" {
+  ask_first: ["remove"] //~
+
+  object "Cup" {
+    geometry: "cylinder"
+    color: "white"
+  }
+  object "Vase" {
+    geometry: "cylinder"
+    color: "blue"
+    ask_first: "any" //~
+  }
+  object "Jug" {
+    geometry: "cylinder"
+    color: "green"
+    ask_first: ["contents", "size"] //~
+  }
+}

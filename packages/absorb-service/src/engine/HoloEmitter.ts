@@ -13,7 +13,7 @@ import type { ExternalSymbolDefinition, ImportEdge } from './types';
 import type { LayoutNode, LayoutEdge } from './layouts/ForceDirectedLayout';
 import { forceDirectedLayout } from './layouts/ForceDirectedLayout';
 import { layeredLayout } from './layouts/LayeredLayout';
-import { makeSymbolObjectId, sanitizeHoloId } from './SymbolObjectId';
+import { makeSymbolObjectId, sanitizeHoloId } from './types';
 
 // =============================================================================
 // TYPES

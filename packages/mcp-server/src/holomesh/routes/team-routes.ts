@@ -34,6 +34,7 @@ import {
 } from '../auth-utils';
 import { broadcastToRoom } from '../team-room';
 import { visibleTeamMessagesFor } from '../message-addressing';
+import { keepTeamMessages } from '../team-message-union';
 import { extractAndVerifySigning, getAttestationRegistry } from '../identity/signing-middleware';
 import {
   advanceNegotiation,
@@ -1625,7 +1626,7 @@ export async function handleTeamRoutes(
     };
     const messages = teamMessageStore.get(teamId) || [];
     messages.push(message);
-    teamMessageStore.set(teamId, messages.slice(-500));
+    teamMessageStore.set(teamId, keepTeamMessages(messages));
     await persistTeamDurable(teamId);
     broadcastToRoom(teamId, { type: 'team:message', agent: caller.name, data: message });
     json(res, 201, { success: true, message });
@@ -2180,7 +2181,7 @@ export async function handleTeamRoutes(
         messageType: 'text',
         createdAt: new Date().toISOString(),
       });
-      teamMessageStore.set(teamId, messages.slice(-500));
+      teamMessageStore.set(teamId, keepTeamMessages(messages));
       await persistTeamDurable(teamId);
 
       broadcastToRoom(teamId, {
@@ -2355,7 +2356,7 @@ export async function handleTeamRoutes(
       messageType: 'text',
       createdAt: new Date().toISOString(),
     });
-    teamMessageStore.set(teamId, messages.slice(-500));
+    teamMessageStore.set(teamId, keepTeamMessages(messages));
     await persistTeamDurable(teamId);
 
     broadcastToRoom(teamId, {

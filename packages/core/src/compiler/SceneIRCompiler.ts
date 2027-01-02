@@ -6,6 +6,7 @@ import { bindState, type SceneBehavior, type SceneStateValues } from './SceneSta
 import { drawsNothing, onlyHolds, saysItsLook } from './SceneShapes';
 import { animatedWord, canAnimate, readSceneAnimations, type SceneAnimation } from './SceneAnimation';
 import { readMemories, readSceneReactions, settleSceneReactions, type SceneLookValue, type SceneMoment, type SceneReaction } from './SceneReactions';
+import { bothAskFirst, settleAskFirst, type AskFirstKind } from './SceneAskFirst';
 import { settleScenePlaces, type ScenePlaceWord } from './ScenePlaces';
 import { readCuts } from './CutShape';
 import { settleWorks } from './SceneWorks';
@@ -105,6 +106,8 @@ const sceneIRNodePool = new ASTNodePool<R3FNode>(
     delete node.behavior;
     delete node.ways;
     delete node.startWay;
+    delete node.askFirst;
+    delete node.askFirstSaid;
     delete node.waysLeftOut;
     delete node.controls;
     delete node.controlsLeftOut;
@@ -196,6 +199,10 @@ export interface R3FNode {
   controls?: SceneControlsSaid;
   /** What that block says that was not followed. Absent when none. */
   controlsLeftOut?: string[];
+  /** Every kind of change to it that is asked about first (SceneAskFirst.ts). Absent when the scene never says so. */
+  askFirst?: AskFirstKind[];
+  /** What the scene, or this thing, says about that itself. Absent when it says nothing. */
+  askFirstSaid?: AskFirstKind[];
 }
 
 /**
@@ -2554,6 +2561,7 @@ export class SceneIRCompiler {
       }
     }
 
+    settleAskFirst(root);
     return root;
   }
 
@@ -3272,6 +3280,7 @@ export class SceneIRCompiler {
     settleWorks(root);
     if (isWorldMode(composition.environment)) settleWorldMode(root);
     settleScenePlaces(root);
+    settleAskFirst(root, composition.askFirst);
     settleSceneCamera(root);
     return root;
   }
@@ -3697,6 +3706,8 @@ export class SceneIRCompiler {
         } else if (key === 'collisionShape' || key === 'collision_shape') {
           // Explicit collision proxy shape override
           props.collisionShape = value;
+        } else if (key === 'ask_first') {
+          props.ask_first = bothAskFirst(props.ask_first, value); // said twice, both hold
         } else {
           props[key] = this.resolveValue(value);
         }
@@ -4424,6 +4435,7 @@ export class SceneIRCompiler {
           prop.key === 'animAmplitude'
         )
           props[prop.key] = this.resolveValue(prop.value);
+        else if (prop.key === 'ask_first') props.ask_first = bothAskFirst(props.ask_first, prop.value);
         else if (prop.key === 'stagger') {
           const n = Number(prop.value);
           if (Number.isFinite(n)) {

@@ -1,0 +1,1113 @@
+{
+  "scene": "repeat-herd",
+  "words": [
+    "repeat"
+  ],
+  "read": {
+    "mistakes": [],
+    "warnings": []
+  },
+  "checked": {
+    "passes": true,
+    "mistakes": [],
+    "warnings": []
+  },
+  "written": {
+    "type": "Composition",
+    "name": "Herd",
+    "templates": [
+      {
+        "type": "Template",
+        "name": "Cow",
+        "properties": [],
+        "actions": [],
+        "traits": [],
+        "directives": [],
+        "children": [
+          {
+            "type": "Object",
+            "name": "Trunk",
+            "properties": [
+              {
+                "type": "ObjectProperty",
+                "key": "geometry",
+                "value": "capsule"
+              },
+              {
+                "type": "ObjectProperty",
+                "key": "color",
+                "value": "#ffffff"
+              }
+            ],
+            "traits": [],
+            "directives": [],
+            "children": [
+              {
+                "type": "Object",
+                "name": "Spot",
+                "properties": [
+                  {
+                    "type": "ObjectProperty",
+                    "key": "geometry",
+                    "value": "sphere"
+                  },
+                  {
+                    "type": "ObjectProperty",
+                    "key": "scale",
+                    "value": 0.2
+                  },
+                  {
+                    "type": "ObjectProperty",
+                    "key": "position",
+                    "value": [
+                      0,
+                      0.3,
+                      0
+                    ]
+                  },
+                  {
+                    "type": "ObjectProperty",
+                    "key": "color",
+                    "value": "#000000"
+                  }
+                ],
+                "traits": [],
+                "directives": []
+              }
+            ]
+          },
+          {
+            "type": "Object",
+            "name": "Head",
+            "properties": [
+              {
+                "type": "ObjectProperty",
+                "key": "geometry",
+                "value": "sphere"
+              },
+              {
+                "type": "ObjectProperty",
+                "key": "scale",
+                "value": 0.4
+              },
+              {
+                "type": "ObjectProperty",
+                "key": "position",
+                "value": [
+                  0.7,
+                  0.3,
+                  0
+                ]
+              },
+              {
+                "type": "ObjectProperty",
+                "key": "color",
+                "value": "#ffffff"
+              }
+            ],
+            "traits": [],
+            "directives": []
+          }
+        ]
+      }
+    ],
+    "objects": [
+      {
+        "type": "Object",
+        "name": "Cow 1",
+        "template": "Cow",
+        "properties": [
+          {
+            "type": "ObjectProperty",
+            "key": "position",
+            "value": [
+              0,
+              0,
+              0
+            ]
+          }
+        ],
+        "traits": [],
+        "directives": [],
+        "children": [
+          {
+            "type": "Object",
+            "name": "Trunk",
+            "properties": [
+              {
+                "type": "ObjectProperty",
+                "key": "color",
+                "value": "#aa7744"
+              }
+            ],
+            "traits": [],
+            "directives": []
+          },
+          {
+            "type": "Object",
+            "name": "Bell 1",
+            "properties": [
+              {
+                "type": "ObjectProperty",
+                "key": "geometry",
+                "value": "sphere"
+              },
+              {
+                "type": "ObjectProperty",
+                "key": "scale",
+                "value": 0.1
+              },
+              {
+                "type": "ObjectProperty",
+                "key": "position",
+                "value": [
+                  0.7,
+                  0,
+                  0
+                ]
+              },
+              {
+                "type": "ObjectProperty",
+                "key": "color",
+                "value": "#ffd166"
+              }
+            ],
+            "traits": [],
+            "directives": []
+          }
+        ]
+      },
+      {
+        "type": "Object",
+        "name": "Cow 2",
+        "template": "Cow",
+        "properties": [
+          {
+            "type": "ObjectProperty",
+            "key": "position",
+            "value": [
+              2,
+              0,
+              0
+            ]
+          }
+        ],
+        "traits": [],
+        "directives": [],
+        "children": [
+          {
+            "type": "Object",
+            "name": "Trunk",
+            "properties": [
+              {
+                "type": "ObjectProperty",
+                "key": "color",
+                "value": "#aa7744"
+              }
+            ],
+            "traits": [],
+            "directives": []
+          },
+          {
+            "type": "Object",
+            "name": "Bell 2",
+            "properties": [
+              {
+                "type": "ObjectProperty",
+                "key": "geometry",
+                "value": "sphere"
+              },
+              {
+                "type": "ObjectProperty",
+                "key": "scale",
+                "value": 0.1
+              },
+              {
+                "type": "ObjectProperty",
+                "key": "position",
+                "value": [
+                  0.7,
+                  0,
+                  0
+                ]
+              },
+              {
+                "type": "ObjectProperty",
+                "key": "color",
+                "value": "#ffd166"
+              }
+            ],
+            "traits": [],
+            "directives": []
+          }
+        ]
+      },
+      {
+        "type": "Object",
+        "name": "Cow 3",
+        "template": "Cow",
+        "properties": [
+          {
+            "type": "ObjectProperty",
+            "key": "position",
+            "value": [
+              4,
+              0,
+              0
+            ]
+          }
+        ],
+        "traits": [],
+        "directives": [],
+        "children": [
+          {
+            "type": "Object",
+            "name": "Trunk",
+            "properties": [
+              {
+                "type": "ObjectProperty",
+                "key": "color",
+                "value": "#aa7744"
+              }
+            ],
+            "traits": [],
+            "directives": []
+          },
+          {
+            "type": "Object",
+            "name": "Bell 3",
+            "properties": [
+              {
+                "type": "ObjectProperty",
+                "key": "geometry",
+                "value": "sphere"
+              },
+              {
+                "type": "ObjectProperty",
+                "key": "scale",
+                "value": 0.1
+              },
+              {
+                "type": "ObjectProperty",
+                "key": "position",
+                "value": [
+                  0.7,
+                  0,
+                  0
+                ]
+              },
+              {
+                "type": "ObjectProperty",
+                "key": "color",
+                "value": "#ffd166"
+              }
+            ],
+            "traits": [],
+            "directives": []
+          }
+        ]
+      },
+      {
+        "type": "Object",
+        "name": "Bessie",
+        "template": "Cow",
+        "properties": [
+          {
+            "type": "ObjectProperty",
+            "key": "position",
+            "value": [
+              0,
+              0,
+              3
+            ]
+          }
+        ],
+        "traits": [],
+        "directives": [],
+        "children": [
+          {
+            "type": "Object",
+            "name": "Trunk",
+            "properties": [],
+            "traits": [],
+            "directives": [],
+            "children": [
+              {
+                "type": "Object",
+                "name": "Spot",
+                "properties": [
+                  {
+                    "type": "ObjectProperty",
+                    "key": "color",
+                    "value": "#cc2222"
+                  }
+                ],
+                "traits": [],
+                "directives": []
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "spatialGroups": [],
+    "lights": [],
+    "imports": [],
+    "timelines": [],
+    "audio": [],
+    "zones": [],
+    "transitions": [],
+    "conditionals": [],
+    "iterators": [],
+    "npcs": [],
+    "quests": [],
+    "abilities": [],
+    "dialogues": [],
+    "stateMachines": [],
+    "achievements": [],
+    "talentTrees": [],
+    "shapes": [],
+    "spawnGroups": [],
+    "waypointSets": [],
+    "constraints": [],
+    "terrains": [],
+    "domainBlocks": [],
+    "norms": [],
+    "metanorms": [],
+    "spawnPoints": [],
+    "triggers": [],
+    "lootTables": [],
+    "worldChunks": [],
+    "worldLayers": [],
+    "dungeonInstances": [],
+    "worldShards": [],
+    "movementPaths": [],
+    "reactionTriggers": [],
+    "policyPacks": []
+  },
+  "drawn": {
+    "type": "group",
+    "props": {},
+    "id": "Herd",
+    "children": [
+      {
+        "type": "ambientLight",
+        "props": {
+          "intensity": 0.4,
+          "color": "#ffffff"
+        },
+        "children": [],
+        "traits": {},
+        "directives": []
+      },
+      {
+        "type": "directionalLight",
+        "props": {
+          "intensity": 1,
+          "position": [
+            5,
+            10,
+            5
+          ],
+          "castShadow": true,
+          "shadow-mapSize": [
+            2048,
+            2048
+          ],
+          "color": "#ffffff"
+        },
+        "children": [],
+        "traits": {},
+        "directives": []
+      },
+      {
+        "type": "mesh",
+        "props": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "hsType": "cube",
+          "holds": true,
+          "args": [
+            1,
+            1,
+            1
+          ]
+        },
+        "id": "Cow 1",
+        "children": [
+          {
+            "type": "mesh",
+            "props": {
+              "color": "#aa7744",
+              "hsType": "capsule",
+              "args": [
+                0.3,
+                0.5,
+                4,
+                16
+              ]
+            },
+            "id": "Trunk",
+            "children": [
+              {
+                "type": "mesh",
+                "props": {
+                  "scale": [
+                    0.2,
+                    0.2,
+                    0.2
+                  ],
+                  "position": [
+                    0,
+                    0.3,
+                    0
+                  ],
+                  "color": "#000000",
+                  "hsType": "sphere",
+                  "args": [
+                    0.5,
+                    32,
+                    32
+                  ]
+                },
+                "id": "Spot",
+                "children": [],
+                "traits": {},
+                "directives": []
+              }
+            ],
+            "traits": {},
+            "directives": []
+          },
+          {
+            "type": "mesh",
+            "props": {
+              "scale": [
+                0.4,
+                0.4,
+                0.4
+              ],
+              "position": [
+                0.7,
+                0.3,
+                0
+              ],
+              "color": "#ffffff",
+              "hsType": "sphere",
+              "args": [
+                0.5,
+                32,
+                32
+              ]
+            },
+            "id": "Head",
+            "children": [],
+            "traits": {},
+            "directives": []
+          },
+          {
+            "type": "mesh",
+            "props": {
+              "scale": [
+                0.1,
+                0.1,
+                0.1
+              ],
+              "position": [
+                0.7,
+                0,
+                0
+              ],
+              "color": "#ffd166",
+              "hsType": "sphere",
+              "args": [
+                0.5,
+                32,
+                32
+              ]
+            },
+            "id": "Bell 1",
+            "children": [],
+            "traits": {},
+            "directives": []
+          }
+        ],
+        "traits": {},
+        "directives": []
+      },
+      {
+        "type": "mesh",
+        "props": {
+          "position": [
+            2,
+            0,
+            0
+          ],
+          "hsType": "cube",
+          "holds": true,
+          "args": [
+            1,
+            1,
+            1
+          ]
+        },
+        "id": "Cow 2",
+        "children": [
+          {
+            "type": "mesh",
+            "props": {
+              "color": "#aa7744",
+              "hsType": "capsule",
+              "args": [
+                0.3,
+                0.5,
+                4,
+                16
+              ]
+            },
+            "id": "Trunk",
+            "children": [
+              {
+                "type": "mesh",
+                "props": {
+                  "scale": [
+                    0.2,
+                    0.2,
+                    0.2
+                  ],
+                  "position": [
+                    0,
+                    0.3,
+                    0
+                  ],
+                  "color": "#000000",
+                  "hsType": "sphere",
+                  "args": [
+                    0.5,
+                    32,
+                    32
+                  ]
+                },
+                "id": "Spot",
+                "children": [],
+                "traits": {},
+                "directives": []
+              }
+            ],
+            "traits": {},
+            "directives": []
+          },
+          {
+            "type": "mesh",
+            "props": {
+              "scale": [
+                0.4,
+                0.4,
+                0.4
+              ],
+              "position": [
+                0.7,
+                0.3,
+                0
+              ],
+              "color": "#ffffff",
+              "hsType": "sphere",
+              "args": [
+                0.5,
+                32,
+                32
+              ]
+            },
+            "id": "Head",
+            "children": [],
+            "traits": {},
+            "directives": []
+          },
+          {
+            "type": "mesh",
+            "props": {
+              "scale": [
+                0.1,
+                0.1,
+                0.1
+              ],
+              "position": [
+                0.7,
+                0,
+                0
+              ],
+              "color": "#ffd166",
+              "hsType": "sphere",
+              "args": [
+                0.5,
+                32,
+                32
+              ]
+            },
+            "id": "Bell 2",
+            "children": [],
+            "traits": {},
+            "directives": []
+          }
+        ],
+        "traits": {},
+        "directives": []
+      },
+      {
+        "type": "mesh",
+        "props": {
+          "position": [
+            4,
+            0,
+            0
+          ],
+          "hsType": "cube",
+          "holds": true,
+          "args": [
+            1,
+            1,
+            1
+          ]
+        },
+        "id": "Cow 3",
+        "children": [
+          {
+            "type": "mesh",
+            "props": {
+              "color": "#aa7744",
+              "hsType": "capsule",
+              "args": [
+                0.3,
+                0.5,
+                4,
+                16
+              ]
+            },
+            "id": "Trunk",
+            "children": [
+              {
+                "type": "mesh",
+                "props": {
+                  "scale": [
+                    0.2,
+                    0.2,
+                    0.2
+                  ],
+                  "position": [
+                    0,
+                    0.3,
+                    0
+                  ],
+                  "color": "#000000",
+                  "hsType": "sphere",
+                  "args": [
+                    0.5,
+                    32,
+                    32
+                  ]
+                },
+                "id": "Spot",
+                "children": [],
+                "traits": {},
+                "directives": []
+              }
+            ],
+            "traits": {},
+            "directives": []
+          },
+          {
+            "type": "mesh",
+            "props": {
+              "scale": [
+                0.4,
+                0.4,
+                0.4
+              ],
+              "position": [
+                0.7,
+                0.3,
+                0
+              ],
+              "color": "#ffffff",
+              "hsType": "sphere",
+              "args": [
+                0.5,
+                32,
+                32
+              ]
+            },
+            "id": "Head",
+            "children": [],
+            "traits": {},
+            "directives": []
+          },
+          {
+            "type": "mesh",
+            "props": {
+              "scale": [
+                0.1,
+                0.1,
+                0.1
+              ],
+              "position": [
+                0.7,
+                0,
+                0
+              ],
+              "color": "#ffd166",
+              "hsType": "sphere",
+              "args": [
+                0.5,
+                32,
+                32
+              ]
+            },
+            "id": "Bell 3",
+            "children": [],
+            "traits": {},
+            "directives": []
+          }
+        ],
+        "traits": {},
+        "directives": []
+      },
+      {
+        "type": "mesh",
+        "props": {
+          "position": [
+            0,
+            0,
+            3
+          ],
+          "hsType": "cube",
+          "holds": true,
+          "args": [
+            1,
+            1,
+            1
+          ]
+        },
+        "id": "Bessie",
+        "children": [
+          {
+            "type": "mesh",
+            "props": {
+              "color": "#ffffff",
+              "hsType": "capsule",
+              "args": [
+                0.3,
+                0.5,
+                4,
+                16
+              ]
+            },
+            "id": "Trunk",
+            "children": [
+              {
+                "type": "mesh",
+                "props": {
+                  "scale": [
+                    0.2,
+                    0.2,
+                    0.2
+                  ],
+                  "position": [
+                    0,
+                    0.3,
+                    0
+                  ],
+                  "color": "#cc2222",
+                  "hsType": "sphere",
+                  "args": [
+                    0.5,
+                    32,
+                    32
+                  ]
+                },
+                "id": "Spot",
+                "children": [],
+                "traits": {},
+                "directives": []
+              }
+            ],
+            "traits": {},
+            "directives": []
+          },
+          {
+            "type": "mesh",
+            "props": {
+              "scale": [
+                0.4,
+                0.4,
+                0.4
+              ],
+              "position": [
+                0.7,
+                0.3,
+                0
+              ],
+              "color": "#ffffff",
+              "hsType": "sphere",
+              "args": [
+                0.5,
+                32,
+                32
+              ]
+            },
+            "id": "Head",
+            "children": [],
+            "traits": {},
+            "directives": []
+          }
+        ],
+        "traits": {},
+        "directives": []
+      }
+    ],
+    "traits": {},
+    "directives": []
+  },
+  "exports": {
+    "unity": {
+      "becomes": "different with the word",
+      "warnings": [],
+      "onlyWithTheWord": {
+        "lines": 98,
+        "sha256": "9a5bf2a4e2117a7b"
+      },
+      "onlyWithoutIt": [
+        "            // Object: Cow",
+        "            var CowGO = new GameObject(\"Cow\");",
+        "            CowGO.transform.SetParent(transform, false);",
+        "            CowGO.transform.localPosition = new Vector3(0f, 0f, 0f);",
+        "            TrunkGO.transform.SetParent(CowGO.transform, false);",
+        "            HeadGO.transform.SetParent(CowGO.transform, false);",
+        "            // Object: Bell",
+        "            var BellGO = GameObject.CreatePrimitive(PrimitiveType.Sphere);",
+        "            BellGO.name = \"Bell\";",
+        "            BellGO.transform.SetParent(CowGO.transform, false);",
+        "            BellGO.transform.localPosition = new Vector3(0.7f, 0f, 0f);",
+        "            BellGO.transform.localScale = new Vector3(0.1f, 0.1f, 0.1f);",
+        "            var BellMat = BellGO.GetComponent<Renderer>().material;",
+        "            BellMat.color = new Color(1.000f, 0.820f, 0.400f);"
+      ]
+    },
+    "godot": {
+      "becomes": "different with the word",
+      "warnings": [],
+      "onlyWithTheWord": {
+        "lines": 117,
+        "sha256": "a4cd479f47af65bf"
+      },
+      "onlyWithoutIt": [
+        "\t# Object: Cow",
+        "\tvar Cow = Node3D.new()",
+        "\tCow.name = \"Cow\"",
+        "\tCow.position = Vector3(0, 0, 0)",
+        "\tself.add_child(Cow)",
+        "\tCow.add_child(Trunk)",
+        "\tCow.add_child(Head)",
+        "\t# Object: Bell",
+        "\tvar Bell = MeshInstance3D.new()",
+        "\tBell.mesh = SphereMesh.new()",
+        "\tvar Bell_mat = StandardMaterial3D.new()",
+        "\tBell_mat.albedo_color = Color.html(\"#ffd166\")",
+        "\tBell.material_override = Bell_mat",
+        "\tBell.name = \"Bell\"",
+        "\tBell.position = Vector3(0.7, 0, 0)",
+        "\tBell.scale = Vector3(0.1, 0.1, 0.1)",
+        "\tCow.add_child(Bell)"
+      ]
+    },
+    "usd": {
+      "becomes": "different with the word",
+      "warnings": [],
+      "onlyWithTheWord": {
+        "lines": 107,
+        "sha256": "7fd9017c35a45c94"
+      },
+      "onlyWithoutIt": [
+        "        string[] holoscript:objects = [\"Cow\", \"Bessie\"]",
+        "    def Xform \"Cow\"",
+        "        def Sphere \"Bell\""
+      ]
+    },
+    "usdz": {
+      "becomes": "different with the word",
+      "warnings": [],
+      "onlyWithTheWord": [
+        "UEsDBBQAAAAAAAAAAADDEDSPf04DAH9OAwAJABkASGVyZC51c2RhAAAAAAAAAAAAAAAAAAAAAAAAAAAA ... (289128 characters, sha256 f1681d752c3475f5)"
+      ],
+      "onlyWithoutIt": [
+        "UEsDBBQAAAAAAAAAAADoCDDjGakBABmpAQAJABkASGVyZC51c2RhAAAAAAAAAAAAAAAAAAAAAAAAAAAA ... (145288 characters, sha256 0a36165fd0b7ba8f)"
+      ]
+    },
+    "urdf": {
+      "becomes": "different with the word",
+      "warnings": [],
+      "onlyWithTheWord": [
+        "  <link name=\"cow_1\">",
+        "  <link name=\"cow_2\">",
+        "  <link name=\"cow_3\">",
+        "    <inertial>",
+        "      <mass value=\"1\"/>",
+        "      <inertia ixx=\"0.166667\" ixy=\"0\" ixz=\"0\" iyy=\"0.166667\" iyz=\"0\" izz=\"0.166667\"/>",
+        "    </inertial>",
+        "  </link>",
+        "    <inertial>",
+        "      <mass value=\"1\"/>",
+        "      <inertia ixx=\"0.166667\" ixy=\"0\" ixz=\"0\" iyy=\"0.166667\" iyz=\"0\" izz=\"0.166667\"/>",
+        "    </inertial>",
+        "  </link>",
+        "  <joint name=\"base_link_to_cow_1_joint\" type=\"fixed\">",
+        "    <child link=\"cow_1\"/>",
+        "  <joint name=\"base_link_to_cow_2_joint\" type=\"fixed\">",
+        "    <child link=\"cow_2\"/>",
+        "    <origin xyz=\"2 0 0\" rpy=\"0.000000 0.000000 0.000000\"/>",
+        "",
+        "  <joint name=\"base_link_to_cow_3_joint\" type=\"fixed\">",
+        "    <parent link=\"base_link\"/>",
+        "    <child link=\"cow_3\"/>",
+        "    <origin xyz=\"4 0 0\" rpy=\"0.000000 0.000000 0.000000\"/>",
+        "  </joint>",
+        "",
+        "    <parent link=\"base_link\"/>",
+        "  </joint>",
+        "",
+        ""
+      ],
+      "onlyWithoutIt": [
+        "  <link name=\"cow\">",
+        "  <joint name=\"base_link_to_cow_joint\" type=\"fixed\">",
+        "    <child link=\"cow\"/>"
+      ]
+    },
+    "sdf": {
+      "becomes": "different with the word",
+      "warnings": [],
+      "onlyWithTheWord": [
+        "    <model name=\"cow_1\">",
+        "      <link name=\"cow_1_link\">",
+        "    <model name=\"cow_2\">",
+        "      <pose>2 0 0 0 0 0</pose>",
+        "      <link name=\"cow_2_link\">",
+        "    <model name=\"cow_3\">",
+        "      <static>true</static>",
+        "      <pose>4 0 0 0 0 0</pose>",
+        "      <link name=\"cow_3_link\">",
+        "        <visual name=\"visual\">",
+        "          <geometry>",
+        "            <box><size>1 1 1</size></box>",
+        "          </geometry>",
+        "          <material>",
+        "            <ambient>0.7 0.7 0.7 1</ambient>",
+        "            <diffuse>0.7 0.7 0.7 1</diffuse>",
+        "          </material>",
+        "        </visual>",
+        "      </link>",
+        "    </model>",
+        "    ",
+        "      <static>true</static>",
+        "        <visual name=\"visual\">",
+        "          <geometry>",
+        "            <box><size>1 1 1</size></box>",
+        "          </geometry>",
+        "          <material>",
+        "            <ambient>0.7 0.7 0.7 1</ambient>",
+        "            <diffuse>0.7 0.7 0.7 1</diffuse>",
+        "          </material>",
+        "        </visual>",
+        "      </link>",
+        "    </model>",
+        "    "
+      ],
+      "onlyWithoutIt": [
+        "    <model name=\"cow\">",
+        "      <link name=\"cow_link\">"
+      ]
+    },
+    "mjcf": {
+      "becomes": "different with the word",
+      "warnings": [],
+      "onlyWithTheWord": [
+        "    <body name=\"cow_1\" pos=\"0 0 0\" euler=\"0 0 0\">",
+        "    <body name=\"cow_2\" pos=\"2 0 0\" euler=\"0 0 0\">",
+        "    <body name=\"cow_3\" pos=\"4 0 0\" euler=\"0 0 0\">",
+        "      <geom type=\"box\" size=\"0.5 0.5 0.5\"/>",
+        "    </body>",
+        "    ",
+        "      <geom type=\"box\" size=\"0.5 0.5 0.5\"/>",
+        "    </body>",
+        "    "
+      ],
+      "onlyWithoutIt": [
+        "    <body name=\"cow\" pos=\"0 0 0\" euler=\"0 0 0\">"
+      ]
+    },
+    "webgpu": {
+      "becomes": "different with the word",
+      "warnings": [],
+      "onlyWithTheWord": {
+        "lines": 176,
+        "sha256": "378128a4990b85be"
+      },
+      "onlyWithoutIt": [
+        "const cameraPos = new Float32Array([1.6723,2.1501,6.2781]);",
+        "const cameraTarget = new Float32Array([0,0,1.5]);",
+        "// Object: Cow",
+        "holoGraphObjects.push({ id: \"Cow\", name: \"Cow\", geometry: \"cube\", primitive: \"box\", purpose: \"render\", visible: false, traits: [], basePosition: [0,0,0], position: [0,0,0] });",
+        "// Object: Bell",
+        "const BellVertices = generateSphereVertices(0.5, 16, 16);",
+        "const BellVBO = createBuffer(device, BellVertices, GPUBufferUsage.VERTEX);",
+        "const BellVertexCount = BellVertices.length / 6;",
+        "const BellModel = createBuffer(device, new Float32Array([0.1,0,0,0, 0,0.1,0,0, 0,0,0.1,0, 0.7,0,0,1]), GPUBufferUsage.UNIFORM);",
+        "const BellMat = createBuffer(device, new Float32Array([1,0.8196,0.4,1.0, 0.5,0,1,0, 0,0,0,0]), GPUBufferUsage.UNIFORM);",
+        "holoGraphObjects.push({ id: \"Bell\", name: \"Bell\", geometry: \"sphere\", traits: [] ... (457 characters, sha256 880c68153940839f)",
+        "const BellPipeline = device.createRenderPipeline({",
+        "const BellBind = device.createBindGroup({ layout: BellPipeline.getBindGroupLayout(0), entries: [",
+        "  { binding: 0, resource: { buffer: BellModel } }, { binding: 1, resource: { buffer: BellMat } }, { binding: 2, resource: { buffer: vpUniform } }, { binding: 3, resource: { buffer: sceneLights } }] });",
+        "const holoSceneManifest = {\"version\":\"holo-scene-manifest-v1\",\"source\":\"Herd\",\"o ... (1343 characters, sha256 6be9aaaeb7985ebd)",
+        "  rp.setPipeline(BellPipeline); rp.setBindGroup(0, BellBind); rp.setVertexBuffer(0, BellVBO); rp.draw(BellVertexCount);"
+      ]
+    },
+    "visionos": {
+      "becomes": "different with the word",
+      "warnings": [],
+      "onlyWithTheWord": {
+        "lines": 94,
+        "sha256": "12a11be55b7dd7fd"
+      },
+      "onlyWithoutIt": [
+        "            // Object: Cow",
+        "            let Cow = Entity()",
+        "            Cow.name = \"Cow\"",
+        "            Cow.position = SIMD3<Float>(0, 0, 0)",
+        "            root.addChild(Cow)",
+        "            Cow.addChild(Trunk)",
+        "            Cow.addChild(Head)",
+        "            // Object: Bell",
+        "            let BellMesh = MeshResource.generateSphere(radius: 0.5)",
+        "            let Bell = ModelEntity(mesh: BellMesh, materials: [SimpleMaterial()])",
+        "            Bell.name = \"Bell\"",
+        "            Bell.position = SIMD3<Float>(0.7, 0, 0)",
+        "            Bell.scale = SIMD3<Float>(0.1, 0.1, 0.1)",
+        "            Cow.addChild(Bell)"
+      ]
+    },
+    "openxr": {
+      "becomes": "different with the word",
+      "warnings": [],
+      "onlyWithTheWord": {
+        "lines": 583,
+        "sha256": "15c1e5ec560c0473"
+      },
+      "onlyWithoutIt": {
+        "lines": 49,
+        "sha256": "2799e9ac6fcc83fe"
+      }
+    }
+  }
+}

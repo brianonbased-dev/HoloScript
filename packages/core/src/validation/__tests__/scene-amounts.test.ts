@@ -75,7 +75,7 @@ describe('the list of amounts', () => {
 
   it('is not given with an error, nor for a scene with no amounts', () => {
     const wrong = check(WEIGHING_DAY.replace('500 g', '500 pounds'));
-    expect(wrong.errors.map(({ code }) => code)).toEqual(['HS1021']);
+    expect(wrong.errors.map(({ code }) => code)).toEqual(['HS1041']);
     expect(wrong).not.toHaveProperty('amounts');
     expect(check(scene('object "A" { mass: 5 }'))).not.toHaveProperty('amounts');
   });
@@ -108,10 +108,10 @@ describe('the list of amounts', () => {
   });
 });
 
-describe('a number that the picture can not use as it is (HS1032)', () => {
+describe('a number that the picture can not use as it is (HS1052)', () => {
   const warned = (inside: string, readAmounts: typeof amounts | false = amounts) =>
     check(scene(inside), readAmounts)
-      .warnings.filter(({ code }) => code === 'HS1032')
+      .warnings.filter(({ code }) => code === 'HS1052')
       .map(({ line, column, message }) => `${line}:${column} ${message}`);
 
   it('is a warning at the number, by what it was read as', () => {
@@ -144,7 +144,7 @@ describe('a number that the picture can not use as it is (HS1032)', () => {
   it('leaves the scene valid, and the number as it was read', () => {
     const { valid, ast, errors, warnings } = check(scene('object "A" { temperature: 6000 K ± 1 }'));
     expect({ valid, errors }).toEqual({ valid: true, errors: [] });
-    expect(warnings.map(({ code, severity }) => [code, severity])).toEqual([['HS1032', 'warning']]);
+    expect(warnings.map(({ code, severity }) => [code, severity])).toEqual([['HS1052', 'warning']]);
     expect(checkPictureLimits(ast as never)).toHaveLength(1);
     expect(PICTURE_LIMITS.temperature.most).toBe(5000);
   });
@@ -190,7 +190,7 @@ describe('inside a ${...}', () => {
   const text = (inside: string, readAmounts: typeof amounts | false = amounts) =>
     parseHolo(scene(`logic { action go() {\n  state.said = \`now \${${inside}} so\`\n} }`), { readAmounts }).errors;
   it('a number with a unit is refused at its own place', () => {
-    expect(text('5 stone').map(({ code, loc }) => [code, loc?.line, loc?.column])).toEqual([['HS1020', 3, 23]]);
+    expect(text('5 stone').map(({ code, loc }) => [code, loc?.line, loc?.column])).toEqual([['HS1040', 3, 23]]);
     expect(text('5 stone')[0].message).toMatch(/^"5 stone" is not a number: "stone" would be lost/);
     expect(text('5 + 2')).toEqual([]);
   });

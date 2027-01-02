@@ -1,0 +1,421 @@
+{
+  "scene": "scale-parts-towers",
+  "words": [
+    "scale_parts"
+  ],
+  "read": {
+    "mistakes": [],
+    "warnings": []
+  },
+  "checked": {
+    "passes": true,
+    "mistakes": [],
+    "warnings": []
+  },
+  "written": {
+    "type": "Composition",
+    "name": "Towers",
+    "templates": [],
+    "objects": [
+      {
+        "type": "Object",
+        "name": "Tower",
+        "properties": [
+          {
+            "type": "ObjectProperty",
+            "key": "geometry",
+            "value": "box"
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "scale",
+            "value": [
+              1,
+              4,
+              1
+            ]
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "position",
+            "value": [
+              0,
+              2,
+              0
+            ]
+          }
+        ],
+        "traits": [],
+        "directives": [],
+        "children": [
+          {
+            "type": "Object",
+            "name": "Clock",
+            "properties": [
+              {
+                "type": "ObjectProperty",
+                "key": "geometry",
+                "value": "sphere"
+              },
+              {
+                "type": "ObjectProperty",
+                "key": "scale",
+                "value": 0.5
+              },
+              {
+                "type": "ObjectProperty",
+                "key": "position",
+                "value": [
+                  0,
+                  0.4,
+                  0.5
+                ]
+              }
+            ],
+            "traits": [],
+            "directives": []
+          }
+        ]
+      },
+      {
+        "type": "Object",
+        "name": "Stretched",
+        "properties": [
+          {
+            "type": "ObjectProperty",
+            "key": "geometry",
+            "value": "box"
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "scale",
+            "value": [
+              1,
+              4,
+              1
+            ]
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "position",
+            "value": [
+              3,
+              2,
+              0
+            ]
+          },
+          {
+            "type": "ObjectProperty",
+            "key": "scale_parts",
+            "value": true
+          }
+        ],
+        "traits": [],
+        "directives": [],
+        "children": [
+          {
+            "type": "Object",
+            "name": "Clock",
+            "properties": [
+              {
+                "type": "ObjectProperty",
+                "key": "geometry",
+                "value": "sphere"
+              },
+              {
+                "type": "ObjectProperty",
+                "key": "scale",
+                "value": 0.5
+              },
+              {
+                "type": "ObjectProperty",
+                "key": "position",
+                "value": [
+                  0,
+                  0.4,
+                  0.5
+                ]
+              }
+            ],
+            "traits": [],
+            "directives": []
+          }
+        ]
+      }
+    ],
+    "spatialGroups": [],
+    "lights": [],
+    "imports": [],
+    "timelines": [],
+    "audio": [],
+    "zones": [],
+    "transitions": [],
+    "conditionals": [],
+    "iterators": [],
+    "npcs": [],
+    "quests": [],
+    "abilities": [],
+    "dialogues": [],
+    "stateMachines": [],
+    "achievements": [],
+    "talentTrees": [],
+    "shapes": [],
+    "spawnGroups": [],
+    "waypointSets": [],
+    "constraints": [],
+    "terrains": [],
+    "domainBlocks": [],
+    "norms": [],
+    "metanorms": [],
+    "spawnPoints": [],
+    "triggers": [],
+    "lootTables": [],
+    "worldChunks": [],
+    "worldLayers": [],
+    "dungeonInstances": [],
+    "worldShards": [],
+    "movementPaths": [],
+    "reactionTriggers": [],
+    "policyPacks": []
+  },
+  "drawn": {
+    "type": "group",
+    "props": {},
+    "id": "Towers",
+    "children": [
+      {
+        "type": "ambientLight",
+        "props": {
+          "intensity": 0.4,
+          "color": "#ffffff"
+        },
+        "children": [],
+        "traits": {},
+        "directives": []
+      },
+      {
+        "type": "directionalLight",
+        "props": {
+          "intensity": 1,
+          "position": [
+            5,
+            10,
+            5
+          ],
+          "castShadow": true,
+          "shadow-mapSize": [
+            2048,
+            2048
+          ],
+          "color": "#ffffff"
+        },
+        "children": [],
+        "traits": {},
+        "directives": []
+      },
+      {
+        "type": "mesh",
+        "props": {
+          "scale": [
+            1,
+            4,
+            1
+          ],
+          "position": [
+            0,
+            2,
+            0
+          ],
+          "hsType": "box",
+          "args": [
+            1,
+            1,
+            1
+          ]
+        },
+        "id": "Tower",
+        "children": [
+          {
+            "type": "mesh",
+            "props": {
+              "scale": [
+                0.5,
+                0.5,
+                0.5
+              ],
+              "position": [
+                0,
+                0.4,
+                0.5
+              ],
+              "hsType": "sphere",
+              "args": [
+                0.5,
+                32,
+                32
+              ]
+            },
+            "id": "Clock",
+            "children": [],
+            "traits": {},
+            "directives": []
+          }
+        ],
+        "traits": {},
+        "directives": []
+      },
+      {
+        "type": "mesh",
+        "props": {
+          "scale": [
+            1,
+            4,
+            1
+          ],
+          "position": [
+            3,
+            2,
+            0
+          ],
+          "scale_parts": true,
+          "hsType": "box",
+          "args": [
+            1,
+            1,
+            1
+          ]
+        },
+        "id": "Stretched",
+        "children": [
+          {
+            "type": "mesh",
+            "props": {
+              "scale": [
+                0.5,
+                0.5,
+                0.5
+              ],
+              "position": [
+                0,
+                0.4,
+                0.5
+              ],
+              "hsType": "sphere",
+              "args": [
+                0.5,
+                32,
+                32
+              ]
+            },
+            "id": "Clock",
+            "children": [],
+            "traits": {},
+            "directives": []
+          }
+        ],
+        "traits": {},
+        "directives": []
+      }
+    ],
+    "traits": {},
+    "directives": []
+  },
+  "exports": {
+    "unity": {
+      "becomes": "different with the word",
+      "warnings": [],
+      "onlyWithTheWord": [
+        "            ClockGO.transform.SetParent(StretchedGO.transform, false);"
+      ],
+      "onlyWithoutIt": [
+        "            var StretchedParts = new GameObject(\"Stretched parts\");",
+        "            StretchedParts.transform.SetParent(StretchedGO.transform, false);",
+        "            StretchedParts.transform.localScale = new Vector3(1f / 1f, 1f / 4f, 1f / 1f);",
+        "            ClockGO.transform.SetParent(StretchedParts.transform, false);"
+      ]
+    },
+    "godot": {
+      "becomes": "different with the word",
+      "warnings": [],
+      "onlyWithTheWord": [
+        "\tStretched.add_child(Clock)"
+      ],
+      "onlyWithoutIt": [
+        "\tvar Stretched_parts = Node3D.new()",
+        "\tStretched_parts.name = \"Stretched parts\"",
+        "\tStretched_parts.scale = Vector3(1.0 / 1, 1.0 / 4, 1.0 / 1)",
+        "\tStretched.add_child(Stretched_parts)",
+        "\tStretched_parts.add_child(Clock)"
+      ]
+    },
+    "usd": {
+      "becomes": "different with the word",
+      "warnings": [],
+      "onlyWithTheWord": [
+        "        double3 xformOp:scale = (1, 4, 1)",
+        "        uniform token[] xformOpOrder = [\"xformOp:translate\", \"xformOp:scale\"]"
+      ],
+      "onlyWithoutIt": [
+        "        uniform token[] xformOpOrder = [\"xformOp:translate\"]",
+        "            double3 xformOp:scale = (1, 4, 1)",
+        "            uniform token[] xformOpOrder = [\"xformOp:scale\"]"
+      ]
+    },
+    "usdz": {
+      "becomes": "different with the word",
+      "warnings": [],
+      "onlyWithTheWord": [
+        "UEsDBBQAAAAAAAAAAACiQ47I0wgAANMIAAALABcAVG93ZXJzLnVzZGEAAAAAAAAAAAAAAAAAAAAAAAAA ... (3204 characters, sha256 d35f34dc716e2c0e)"
+      ],
+      "onlyWithoutIt": [
+        "UEsDBBQAAAAAAAAAAABJEJczmwkAAJsJAAALABcAVG93ZXJzLnVzZGEAAAAAAAAAAAAAAAAAAAAAAAAA ... (3472 characters, sha256 c8b55dbe242c7247)"
+      ]
+    },
+    "urdf": {
+      "becomes": "the same with and without the word",
+      "warnings": []
+    },
+    "sdf": {
+      "becomes": "the same with and without the word",
+      "warnings": []
+    },
+    "mjcf": {
+      "becomes": "the same with and without the word",
+      "warnings": []
+    },
+    "webgpu": {
+      "becomes": "different with the word",
+      "warnings": [],
+      "onlyWithTheWord": [
+        "holoGraphObjects.push({ id: \"Stretched\", name: \"Stretched\", geometry: \"box\", tra ... (456 characters, sha256 4433c4917cc4fe7b)",
+        "const ClockModel = createBuffer(device, new Float32Array([0.5,0,0,0, 0,2,0,0, 0,0,0.5,0, 3,3.6,0.5,1]), GPUBufferUsage.UNIFORM);",
+        "holoGraphObjects.push({ id: \"Clock\", name: \"Clock\", geometry: \"sphere\", traits:  ... (443 characters, sha256 f2ef763f1dd473ba)",
+        "const holoSceneManifest = {\"version\":\"holo-scene-manifest-v1\",\"source\":\"Towers\", ... (653 characters, sha256 2e7458f3f8d3d2e9)"
+      ],
+      "onlyWithoutIt": [
+        "holoGraphObjects.push({ id: \"Stretched\", name: \"Stretched\", geometry: \"box\", tra ... (437 characters, sha256 12ba5cb786799bc4)",
+        "const ClockModel = createBuffer(device, new Float32Array([0.5,0,0,0, 0,0.5,0,0, 0,0,0.5,0, 3,2.4,0.5,1]), GPUBufferUsage.UNIFORM);",
+        "holoGraphObjects.push({ id: \"Clock\", name: \"Clock\", geometry: \"sphere\", traits:  ... (447 characters, sha256 b0e231d26afc626d)",
+        "const holoSceneManifest = {\"version\":\"holo-scene-manifest-v1\",\"source\":\"Towers\", ... (655 characters, sha256 16f1f1656284a926)"
+      ]
+    },
+    "visionos": {
+      "becomes": "different with the word",
+      "warnings": [],
+      "onlyWithTheWord": [
+        "            Stretched.addChild(Clock)"
+      ],
+      "onlyWithoutIt": [
+        "            let StretchedParts = Entity()",
+        "            StretchedParts.name = \"Stretched parts\"",
+        "            StretchedParts.scale = SIMD3<Float>(1.0 / 1, 1.0 / 4, 1.0 / 1)",
+        "            Stretched.addChild(StretchedParts)",
+        "            StretchedParts.addChild(Clock)"
+      ]
+    },
+    "openxr": {
+      "becomes": "the same with and without the word",
+      "warnings": []
+    }
+  }
+}

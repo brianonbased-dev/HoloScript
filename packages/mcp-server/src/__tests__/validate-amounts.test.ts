@@ -35,7 +35,7 @@ describe('validate_holoscript: amounts', () => {
 
   it('gives no list with an error, nor where there is none', async () => {
     const wrong = await validate('object "A" { mass: 520 pounds amounts { calves: 0 } }');
-    expect(wrong).toMatchObject({ valid: false, errors: [{ code: 'HS1021' }] });
+    expect(wrong).toMatchObject({ valid: false, errors: [{ code: 'HS1041' }] });
     expect(wrong).not.toHaveProperty('amounts');
     expect(await validate('object "A" { mass: 5 }')).not.toHaveProperty('amounts');
   });

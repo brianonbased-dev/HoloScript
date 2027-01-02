@@ -5,6 +5,7 @@ import { afterEach, expect, it } from 'vitest';
 import { handleCodebaseTool, resetCodebaseToolStateForTests } from './codebase-tools';
 import { handleGraphRagTool } from './graph-rag-tools';
 
+process.env.ABSORB_MIN_SYSTEM_FREE_MB ??= '64';
 const configured = process.env.HOLOLLAMA_ENDPOINT;
 let server: http.Server | undefined;
 

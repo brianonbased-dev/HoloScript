@@ -49,7 +49,7 @@
  */
 
 import type { CodebaseGraph } from './CodebaseGraph';
-import type { PackageDomains } from './package-domains';
+import type { PackageDomains } from './project-files';
 
 // =============================================================================
 // DOMAIN → BRAINCOORD SEED TABLE

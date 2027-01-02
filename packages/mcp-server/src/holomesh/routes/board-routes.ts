@@ -17,9 +17,15 @@ import {
   mergeInboxBrief,
   messageAddressedToAny,
   resolveMessageRecipient,
+  unknownRecipientWarning,
   visibleTeamMessagesFor,
 } from '../message-addressing';
-import { hydrateTeamMessageStore, persistTeamMessages } from '../team-message-merge';
+import {
+  hydrateTeamMessageStore,
+  markTeamMessageRead,
+  persistTeamMessages,
+} from '../team-message-merge';
+import { keepTeamMessages } from '../team-message-union';
 import { checkSignerIdentityBinding } from '../identity/board-signer-binding';
 import {
   json,
@@ -2964,7 +2970,7 @@ export async function handleBoardRoutes(
           };
           const messages = teamMessageStore.get(teamId) || [];
           messages.push(reviewRequest);
-          teamMessageStore.set(teamId, messages.slice(-500));
+          teamMessageStore.set(teamId, keepTeamMessages(messages));
         }
         eventType = 'board:completed';
         break;
@@ -3670,7 +3676,11 @@ export async function handleBoardRoutes(
       },
     });
 
-    json(res, 201, { success: true, message });
+    json(res, 201, {
+      success: true,
+      message,
+      ...(toRaw && !toAgentId ? { warning: unknownRecipientWarning(toRaw) } : {}),
+    });
     return true;
   }
 
@@ -3726,18 +3736,11 @@ export async function handleBoardRoutes(
       if (!access) return true;
       const { caller, teamId } = access;
       const messageId = decodeURIComponent(readMatch[2]);
-      const messages = hydrateTeamMessageStore(teamId);
-      const message = messages.find((m) => m.id === messageId);
+      const message = await markTeamMessageRead(teamId, messageId, caller);
       if (!message) {
         json(res, 404, { error: 'Message not found', messageId });
         return true;
       }
-
-      const readBy = new Set(message.readBy || []);
-      readBy.add(caller.id);
-      message.readBy = Array.from(readBy);
-      message.readAt = new Date().toISOString();
-      await persistTeamMessages(teamId, messages);
 
       json(res, 200, {
         success: true,

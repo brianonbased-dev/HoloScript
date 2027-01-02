@@ -214,7 +214,7 @@ const TAPE_SRC = `composition "Desk" {
   object "btc_tape" {
     @house_tape { asset: "BTC" reader_url: { ref: "user.harbor_reader" } pool: "ethereum:0x1F98431c8aD98523631AE4a59f267346ea31F984" }
   }
-  object "price" { @tape_price { tape: "btc_tape" field: "pool_median" } }
+  object "price" { @tape_price { tape: "btc_tape" field: "reader_value" } }
 }`;
 const tapeComposition = () => {
   const r = parseHolo(TAPE_SRC);

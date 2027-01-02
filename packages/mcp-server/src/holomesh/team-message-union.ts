@@ -3,9 +3,38 @@
  * request reads messages and inside the locked save in team-store.ts, so a
  * message cannot survive one and be dropped by the other.
  */
+import { normalizeAgentRef } from './message-addressing';
 import type { TeamMessage } from './types';
 
 export const TEAM_MESSAGE_CAP = 500;
+/** Mail kept for each member beyond the newest messages, so room chatter cannot push it out. */
+export const TEAM_MAIL_CAP_PER_MEMBER = 100;
+/** Most messages kept in all. It bounds the team row when many members come and go. */
+export const TEAM_MESSAGE_CAP_WITH_MAIL = 1500;
+
+/**
+ * The messages a team keeps in its live list, from `messages` oldest first: the
+ * newest ones, and the newest mail of each member. Older ones stay on the room
+ * record.
+ *
+ * Read marks do not count. If read mail were dropped first, a server with an
+ * older copy would put it back as unread. Going by age alone, every server
+ * keeps the same messages in whatever order the copies are combined. Mail to a
+ * name that is no member has no `toAgentId` and is not kept longer.
+ */
+export function keepTeamMessages(messages: readonly TeamMessage[]): TeamMessage[] {
+  if (messages.length <= TEAM_MESSAGE_CAP) return [...messages];
+  const mail = new Map<string, number>();
+  const kept: TeamMessage[] = [];
+  for (let i = messages.length - 1; i >= 0 && kept.length < TEAM_MESSAGE_CAP_WITH_MAIL; i -= 1) {
+    const to = normalizeAgentRef(messages[i].toAgentId);
+    const nth = to ? (mail.get(to) ?? 0) + 1 : 0;
+    if (to) mail.set(to, nth);
+    const recent = messages.length - i <= TEAM_MESSAGE_CAP;
+    if (recent || (to && nth <= TEAM_MAIL_CAP_PER_MEMBER)) kept.push(messages[i]);
+  }
+  return kept.reverse();
+}
 
 function combine(earlier: TeamMessage | undefined, later: TeamMessage): TeamMessage {
   if (!earlier) return later;
@@ -37,5 +66,5 @@ export function mergeTeamMessagesById(
   earlier: TeamMessage[] | undefined,
   later: TeamMessage[] | undefined
 ): TeamMessage[] {
-  return allTeamMessagesById(earlier, later).slice(-TEAM_MESSAGE_CAP);
+  return keepTeamMessages(allTeamMessagesById(earlier, later));
 }

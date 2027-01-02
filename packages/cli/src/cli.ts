@@ -332,6 +332,14 @@ async function runNodeDeviceCommand(options: ReturnType<typeof parseArgs>): Prom
     console.log(`  Files: ${materialization.receipt.files.length + 1}`);
     console.log(`  Phase: ${materialization.receipt.phase}`);
     console.log(`  Receipt SHA-256: ${materialization.receipt.materializationSha256}`);
+    for (const property of materialization.receipt.notCarried) {
+      console.log(`  No effect on the program: ${property}`);
+    }
+    if (materialization.receipt.onlyHealth) {
+      console.log(
+        '  This file has no endpoint. The program answers /health and does nothing else.'
+      );
+    }
     return;
   }
 
@@ -2045,7 +2053,7 @@ async function main(): Promise<void> {
 
       // Pipeline-first Node target (.hs pipeline -> runnable index.mjs)
       if (target === 'node') {
-        const { isPipelineSource } = await import('@holoscript/core');
+        const { isPipelineSource, parsePipeline } = await import('@holoscript/core');
         const { compilePipelineSourceToNode } = await import('@holoscript/core/compiler/index');
         if (!isPipelineSource(content)) {
           console.error(
@@ -2087,6 +2095,13 @@ async function main(): Promise<void> {
             );
           }
         }
+        const schedule = parsePipeline(content).pipeline?.schedule;
+        if (schedule && schedule.trim() !== 'manual') {
+          const made = `node ${options.output || 'index.mjs'}`;
+          console.log(`  on time ("${schedule}"): ${made}`);
+          console.log(`  once, now: ${made} --once`);
+          console.log(`  is all well: ${made} --check`);
+        }
         process.exit(0);
       }
 
@@ -2123,11 +2138,11 @@ async function main(): Promise<void> {
         const isHsplus = filePath.endsWith('.hsplus');
         let ast: any;
 
-        if (isHolo && /\bcut\b/.test(content)) {
+        if (isHolo && /\b(?:cut|ask_first)\b/.test(content)) {
           const { parseHolo } = await import('@holoscript/core');
-          const { lostCuts } = await import('@holoscript/core/compiler/index');
+          const { lostAskFirst, lostCuts } = await import('@holoscript/core/compiler/index');
           const { ast: scene } = parseHolo(content);
-          for (const lost of scene ? lostCuts(scene, target) : [])
+          for (const lost of scene ? [...lostCuts(scene, target), ...lostAskFirst(scene, target)] : [])
             process.stderr.write(`\x1b[33m⚠ ${lost}\x1b[0m\n`);
         }
 

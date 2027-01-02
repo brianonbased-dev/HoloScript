@@ -95,18 +95,85 @@ function plainWords(text: string): string {
     .toLowerCase();
 }
 
-/** Passages of a file; each starts before the last one ends. */
-export function cutBlocks(
+/** Written for people to read, in paragraphs, which can be one very long line each. */
+const PROSE = /(?:\.(?:md|mdx|markdown|txt|text|rst|adoc|org|docx?|pdf|rtf|odt)|(?:^|\/)[A-Z]+)$/;
+/** Share of the files found that may be code before the question is taken to be about code. */
+const SOME_CODE = 0.25;
+/** Whether a question landed in a folder of documents; a manual beside code is read as code is. */
+export function areTexts(files: string[]): boolean {
+  const code = files.filter((file) => CODE_FILE.test(file)).length;
+  const texts = files.filter((file) => PROSE.test(file)).length;
+  return texts > 0 && code <= texts * SOME_CODE;
+}
+
+const HEADING = /^(#{1,6})\s+(\S.*)/;
+/** A longer section is cut where a paragraph ends, or else where a line does. */
+const SECTION_CHARS = 1200;
+
+/** Sections of a text, whole and without overlap, each with the headings it stands under. */
+function cutSections(
   file: string,
   lines: readonly string[]
-): Array<TextChunk & { file: string }> {
+): Array<TextChunk & { file: string; under: string }> {
+  const found: Array<TextChunk & { file: string; under: string }> = [];
+  let above: Array<{ level: number; title: string }> = [];
+  let inCode = false;
+  let from = 0;
+  let size = 0;
+  /** Where the last paragraph of this piece ended. */
+  let pause = 0;
+  const end = (to: number): void => {
+    let [first, last] = [from, to];
+    while (first < last && !lines[first].trim()) first++;
+    while (last > first && !lines[last - 1].trim()) last--;
+    const under = above.map(({ title }) => title).join(' ');
+    if (last > first)
+      found.push({ file, line: first + 1, text: lines.slice(first, last).join('\n'), under });
+    from = to;
+  };
+  lines.forEach((line, i) => {
+    if (/^\s*(?:```|~~~)/.test(line)) inCode = !inCode;
+    const heading = inCode ? null : HEADING.exec(line);
+    if (heading) {
+      // A heading with nothing under it yet stays with the one that follows.
+      if (lines.slice(from, i).some((one) => one.trim() && !HEADING.test(one))) {
+        end(i);
+        size = 0;
+      }
+      const [, { length: level }, title] = heading;
+      above = [...above.filter((one) => one.level < level), { level, title }];
+    } else if (size > 0 && size + line.length > SECTION_CHARS) {
+      const at = pause > from ? pause : i;
+      end(at);
+      size = lines.slice(at, i).join('').length;
+    }
+    // A heading is not left behind without its text.
+    if (!line.trim() && !HEADING.test(lines[i - 1] ?? '')) pause = i;
+    size += line.length;
+  });
+  end(lines.length);
+  return found;
+}
+
+/** Passages of a file; those of code each start before the last one ends. */
+export function cutBlocks(
+  file: string,
+  lines: readonly string[],
+  asText = false
+): Array<TextChunk & { file: string; under?: string }> {
+  if (asText && PROSE.test(file)) return cutSections(file, lines);
   const blocks: Array<TextChunk & { file: string }> = [];
   for (let at = 0; at < lines.length; at += BLOCK_STEP) {
-    const text = lines
-      .slice(at, at + BLOCK_LINES)
-      .join('\n')
-      .slice(0, MAX_BLOCK_CHARS);
+    const whole = lines.slice(at, at + BLOCK_LINES).join('\n');
+    const text = whole.slice(0, MAX_BLOCK_CHARS);
     if (text.trim()) blocks.push({ file, line: at + 1, text });
+    // Long lines do not fit in a block: what it cuts off, and the next one does not hold, follows.
+    const own = lines.slice(at, at + BLOCK_STEP).join('\n');
+    for (let from = MAX_BLOCK_CHARS; from < own.length; from += MAX_BLOCK_CHARS) {
+      const rest = own.slice(from, from + MAX_BLOCK_CHARS);
+      const line = at + own.slice(0, from).split('\n').length;
+      if (rest.trim()) blocks.push({ file, line, text: rest });
+    }
   }
   return blocks;
 }

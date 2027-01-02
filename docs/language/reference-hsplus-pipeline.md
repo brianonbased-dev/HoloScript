@@ -15,7 +15,7 @@ The parser (`packages/core/src/parser/PipelineParser.ts`) understands a named
 syntax (mapping arrows, when-guards, constraint rules).
 
 The compiler (`packages/core/src/parser/PipelineCompiler.ts`) targets Node.js
-ES modules (node-cron for scheduling, native `fetch` for HTTP). Additional
+ES modules (their own timer for `schedule`, native `fetch` for HTTP). Additional
 compilation targets (Python, Lambda, Cloudflare Worker, Docker, K8s CronJob)
 are listed in the compiler header.
 
@@ -53,6 +53,38 @@ pipeline "InventorySync" {
 | `retry`    | inline object | `{ max: <N>, backoff: "none" \| "linear" \| "exponential" }`      |
 | `params`   | named block   | Key-value pairs expanded via `${params.key}` in subsequent blocks |
 
+### When it runs
+
+`schedule` has five parts: minute, hour, day of the month, month, weekday. `"0 3 * * *"` is every day at
+3:00, `"*/5 * * * *"` every five minutes, `"0 9 * * mon-fri"` weekdays at 9:00. It goes by the clock and time
+zone of the computer that runs it. If both a day and a weekday are given, either one is enough. Without a
+`schedule`, or with `"manual"`, the pipeline runs once when it is started. A schedule that cannot be read, or
+a day that never comes, is an error when the file is checked or compiled. So is a step that is never taken,
+such as `*/90` minutes, which would only mean every hour.
+
+`holoscript compile job.hs --target node -o job.mjs` makes a program that stays on and keeps the time:
+
+| Command                | What it does                                                        |
+| ---------------------- | ------------------------------------------------------------------- |
+| `node job.mjs`         | Starts the timer. It does not run the pipeline before its time.     |
+| `node job.mjs --once`  | Runs the pipeline once, now, and ends.                              |
+| `node job.mjs --check` | Says whether all is well. It ends with 1 if not, and names what is. |
+| `--state FILE`         | Keeps the record in this file, and not in `job.mjs.timer.json`.     |
+
+The timer writes an `ALERT` line to its error output and to its record when a run was missed, failed or was
+cut off, when the run before was still going, and when the clock went back or came right again. A run that would start more than
+five minutes late counts as missed. It is reported and not made up for. The next good run clears the problem.
+
+One timer runs at a time. After a crash the number of its process may belong to another program. Linux shows
+that at once. On other systems a new timer then waits up to three minutes before it starts, and `--check` takes
+up to ten seconds while the timer runs.
+
+A timer that is off cannot report itself. Let another program on the same computer run `--check`. An alert is
+not sent anywhere by itself.
+
+`holoscript run job.hs` runs the pipeline once, now. The Python target runs on the same times through
+APScheduler, and does not keep a record of missed runs.
+
 ### When a request fails
 
 With `retry`, a request that fails is made again, up to `max` times. Without it, or with `max: 0`, one
@@ -76,6 +108,23 @@ A pipeline is required to have at least one `source` and at least one `sink`;
 all other blocks are optional. Blocks may appear in any order — the compiler
 canonicalises them as `sources → merges → transforms → filters → validates →
 branches → sinks`.
+
+### A step the program would leave out
+
+A pipeline compiles only if its program would do every step. Otherwise the error names the step, and nothing
+is made. So "completed" never stands for a step that was passed over. Refused are:
+
+- a step with a name that no pipeline knows, such as `lock Files { … }`, and one that cannot be read;
+- a step of a type the compiler has no code for;
+- a `merge` with `dedup`, or with a `strategy` other than `"concat"`. No compiler has code for these yet.
+
+`holoscript run` and `holoscript compile --target node` have code for the sources `rest`, `stream`,
+`filesystem` and `list`, for field mappings and `http` transforms, and for the sinks `stdout`, `filesystem`,
+`rest` and `webhook`. The Python target has the same without `http` transforms. The other types below need
+the compiler in `packages/core/src/parser/PipelineCompiler.ts`.
+
+A block without a name, such as `receipt { … }`, and a setting that is not read, such as `owner: "me"`, are
+taken as notes. The check gives a warning for them.
 
 ---
 

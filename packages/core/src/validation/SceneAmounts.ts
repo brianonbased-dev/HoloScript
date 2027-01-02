@@ -7,7 +7,7 @@ import type { AmountNote, HoloComposition, SourceLocation } from '../parser/Holo
 import { isAmount } from './AmountCheck';
 
 /** The picture draws with the nearest number it can use instead of the one that was read. */
-export const PICTURE_LIMIT_CODE = 'HS1032' as const;
+export const PICTURE_LIMIT_CODE = 'HS1052' as const;
 
 /**
  * The least and the most the 3D window can use. `bodyOf` and `heatOf` in `@holoscript/r3f-renderer` hold

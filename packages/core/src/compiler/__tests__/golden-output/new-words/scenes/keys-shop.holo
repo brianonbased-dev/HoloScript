@@ -1,0 +1,28 @@
+// For docs/proposals/vault.md: vault
+// For docs/proposals/borrow.md: borrow
+// For docs/proposals/revoke.md: revoke
+// vault, borrow and revoke: how a program says which keys it uses, uses one without keeping it, and
+// gives it back (docs/proposals/vault.md, borrow.md, revoke.md). No key is in this file, only its name.
+composition "Shop" {
+  vault "House" { //~
+    tier: "device" //~
+    owner: "infra" //~
+    serves: ["vault:OPENAI_API_KEY"] //~
+  } //~
+  object "Helper" {
+    geometry: "box"
+    @needs_key { ref: "vault:OPENAI_API_KEY", purpose: "answer questions" }
+  }
+  logic {
+    action answer(question) {
+      borrow key from "vault:OPENAI_API_KEY" for ask until "5m" {
+        let reply = ask(key, question)
+        revoke key
+        emit("answered", reply)
+      }
+    }
+    action stop() {
+      revoke "vault:OPENAI_API_KEY"
+    }
+  }
+}
