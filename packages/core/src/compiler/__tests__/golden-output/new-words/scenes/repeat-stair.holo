@@ -1,3 +1,4 @@
+// For docs/proposals/repeat.md: repeat
 // repeat: a thing said once, and how each next one differs (docs/proposals/repeat.md).
 // A spiral of four steps, and a floor of two rows of three tiles made by one repeat in another.
 composition "Stair" {

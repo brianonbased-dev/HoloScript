@@ -1,3 +1,4 @@
+// For docs/proposals/heat.md: temperature, stays_at, clock
 // temperature, stays_at and clock: things have a temperature, and it changes them (docs/proposals/heat.md).
 // A stove that stays at 400 degrees, a steel pan on it, ice in the pan, and a cup that only stands in the air.
 composition "Breakfast" {

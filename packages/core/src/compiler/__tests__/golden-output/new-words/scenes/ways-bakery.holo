@@ -1,3 +1,5 @@
+// For docs/proposals/ways.md: way
+// For docs/proposals/controls.md: controls
 // way and controls: who you can be in a world, and how what you can do is shown
 // (docs/proposals/ways.md, controls.md).
 composition "Bakery" {

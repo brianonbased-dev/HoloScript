@@ -1,3 +1,6 @@
+// For docs/proposals/vault.md: vault
+// For docs/proposals/borrow.md: borrow
+// For docs/proposals/revoke.md: revoke
 // vault, borrow and revoke: how a program says which keys it uses, uses one without keeping it, and
 // gives it back (docs/proposals/vault.md, borrow.md, revoke.md). No key is in this file, only its name.
 composition "Shop" {

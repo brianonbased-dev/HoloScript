@@ -1,3 +1,4 @@
+// For docs/proposals/cut.md: cut
 // cut: take one shape out of another (docs/proposals/cut.md).
 // A jar that is open at the top, a wall with a named door and a window, and one cut that cannot be
 // made (a ring is none of the shapes a cut may have), which is to be said and the thing drawn whole.

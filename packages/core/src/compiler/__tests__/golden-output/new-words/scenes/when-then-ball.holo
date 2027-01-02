@@ -1,3 +1,4 @@
+// For docs/proposals/when-this-then-that.md: no new word
 // when this, then that (docs/proposals/when-this-then-that.md). No new word: what is in the
 // brackets of on_click, on_hover_enter and on_hover_exit is kept, and what cannot be read is skipped.
 composition "Ball" {
