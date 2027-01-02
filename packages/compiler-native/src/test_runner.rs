@@ -500,6 +500,41 @@ mod tests {
     }
 
     #[test]
+    fn checks_can_ask_whether_an_unknown_field_is_known() {
+        let root = std::env::temp_dir().join(format!("holotest-unknown-{}", std::process::id()));
+        fs::create_dir_all(&root).expect("create test root");
+        fs::write(
+            root.join("unknown.test.hs"),
+            "struct Sensor { @unknown reading: i32 }\n\
+             export function test_known(): bool { let sensor: Sensor = Sensor(known(7)) return isKnown(sensor.reading) }\n\
+             export function test_not_known(): bool { let sensor: Sensor = Sensor(unknown(\"underdetermined\")) return isKnown(sensor.reading) }\n\
+             export function test_reason(): bool { let sensor: Sensor = Sensor(known(7)) let reason = unknownReason(sensor.reading) return reason == 0 }\n",
+        )
+        .expect("write unknown-field tests");
+
+        let report = run_tests(&root, None, &NativeCompileOptions::host(), false)
+            .expect("run unknown-field tests");
+        let verdicts = report
+            .cases
+            .iter()
+            .map(|case| (case.name.as_str(), case.status, case.diagnostic.as_deref()))
+            .collect::<Vec<_>>();
+        assert_eq!(
+            verdicts,
+            vec![
+                ("unknown.test.hs::test_known", HoloTestStatus::Passed, None),
+                (
+                    "unknown.test.hs::test_not_known",
+                    HoloTestStatus::Failed,
+                    Some("the check did not hold")
+                ),
+                ("unknown.test.hs::test_reason", HoloTestStatus::Passed, None),
+            ]
+        );
+        fs::remove_dir_all(root).expect("remove test root");
+    }
+
+    #[test]
     fn renders_junit_with_failures_escaped() {
         let report = HoloTestReport {
             schema: "holoscript.holotest.v1",
