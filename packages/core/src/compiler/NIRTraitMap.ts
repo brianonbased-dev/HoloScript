@@ -168,8 +168,9 @@ export interface NIRLIParams {
 export interface NIRLIFParams {
   tau: number[]; // Membrane time constant
   r: number[]; // Membrane resistance
-  v_leak: number[]; // Leak potential
+  v_leak: number[]; // Leak potential (resting potential)
   v_threshold: number[]; // Spike threshold
+  v_reset?: number[]; // Optional post-spike reset potential (preserved for @holoscript/snn-webgpu)
 }
 
 /**
@@ -316,21 +317,42 @@ export const NEURON_TRAIT_MAP: Record<string, NIRTraitMapping> = {
       const numNeurons = Number(config.num_neurons ?? config.size ?? 128);
       const tau = Number(config.tau ?? config.time_constant ?? 20.0);
       const r = Number(config.r ?? config.resistance ?? 1.0);
-      const vLeak = Number(config.v_leak ?? config.leak_potential ?? 0.0);
+      const vLeak = Number(config.v_leak ?? config.v_rest ?? config.leak_potential ?? 0.0);
       const vThreshold = Number(config.v_threshold ?? config.threshold ?? 1.0);
+      const rawVReset = config.v_reset ?? config.reset_potential;
+      const hasVReset = rawVReset !== undefined && rawVReset !== null;
+      const vReset = hasVReset ? Number(rawVReset) : undefined;
+      const hasDt = config.dt !== undefined && config.dt !== null;
+      const dt = hasDt ? Number(config.dt) : undefined;
+      const hasRefractory =
+        config.refractory_period !== undefined && config.refractory_period !== null;
+      const refractoryPeriod = hasRefractory ? Number(config.refractory_period) : undefined;
+
+      const params: NIRLIFParams = {
+        tau: Array(numNeurons).fill(tau),
+        r: Array(numNeurons).fill(r),
+        v_leak: Array(numNeurons).fill(vLeak),
+        v_threshold: Array(numNeurons).fill(vThreshold),
+      };
+      if (vReset !== undefined) {
+        params.v_reset = Array(numNeurons).fill(vReset);
+      }
+
+      const metadata: Record<string, unknown> = {
+        source_trait: 'lif_neuron',
+        num_neurons: numNeurons,
+      };
+      if (vReset !== undefined) metadata.v_reset = vReset;
+      if (dt !== undefined) metadata.dt = dt;
+      if (refractoryPeriod !== undefined) metadata.refractory_period = refractoryPeriod;
 
       return {
         nodes: [
           {
             id: nodeId,
             type: 'LIF',
-            params: {
-              tau: Array(numNeurons).fill(tau),
-              r: Array(numNeurons).fill(r),
-              v_leak: Array(numNeurons).fill(vLeak),
-              v_threshold: Array(numNeurons).fill(vThreshold),
-            } as NIRLIFParams,
-            metadata: { source_trait: 'lif_neuron', num_neurons: numNeurons },
+            params,
+            metadata,
           },
         ],
         edges: [],

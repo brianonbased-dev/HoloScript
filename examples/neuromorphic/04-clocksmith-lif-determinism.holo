@@ -1,0 +1,70 @@
+/**
+ * Clocksmith LIF Determinism Test — HoloScript Neuromorphic Example
+ *
+ * Reproduces the three frozen LIF determinism test cases from clocksmith/fawn:
+ *   Repository: https://github.com/clocksmith/fawn
+ *   Commit:     48a951b9937f85a3fc413d9ce30282fe263c72f7
+ *   Inputs:     bench/external-projects/holoscript-snn-webgpu/lif-determinism.inputs.json
+ *   Oracle:     bench/external-projects/holoscript-snn-webgpu/lif-determinism.oracle.doc.jsonl
+ *   License:    MIT License — Copyright (c) 2026 Doe contributors
+ *
+ * Pass mark (written tolerance contract, never byte-identity):
+ *   - max absolute membrane difference < 5e-5 (0.00005 mV)
+ *   - max relative membrane difference < 1e-4 (0.0001)
+ *   - 0 spike-decision mismatches
+ *   Reason: cross-vendor GPU membrane hashes already differ (~1.5259e-5 max abs
+ *   diff between NVIDIA RTX 3060 Laptop and Intel UHD Gen-12LP, recorded
+ *   2026-05-10 in packages/snn-webgpu/cross-vendor-determinism-results.md).
+ */
+
+composition ClocksmithLIFDeterminism {
+  state {
+    absolute_tolerance: 0.00005
+    relative_tolerance: 0.0001
+    clean_process_runs: 3
+  }
+
+  // Case 1: canonical-1000x100 (seed 42, ticks 100, stimulus [0, 15], DEFAULT_LIF_PARAMS)
+  object Canonical1000x100 @lif_neuron {
+    num_neurons: 1000
+    tau: 20.0
+    r: 1.0
+    v_leak: -65.0
+    v_threshold: -55.0
+    v_reset: -75.0
+    dt: 1.0
+    refractory_period: 2.0
+  }
+
+  // Case 2: large-65536x10 (seed 2026, ticks 10, stimulus [0, 15], DEFAULT_LIF_PARAMS)
+  object Large65536x10 @lif_neuron {
+    num_neurons: 65536
+    tau: 20.0
+    r: 1.0
+    v_leak: -65.0
+    v_threshold: -55.0
+    v_reset: -75.0
+    dt: 1.0
+    refractory_period: 2.0
+  }
+
+  // Case 3: override-2048x20 (seed 7, ticks 20, stimulus [0, 10], custom LIF params)
+  object Override2048x20 @lif_neuron {
+    num_neurons: 2048
+    tau: 10.0
+    r: 1.0
+    v_leak: -65.0
+    v_threshold: -50.0
+    v_reset: -70.0
+    dt: 0.5
+    refractory_period: 2.0
+  }
+
+  sim_contract {
+    precondition "lif_params_valid" { Canonical1000x100.tau > 0 }
+    invariant "membrane_abs_within_tolerance" "Max abs membrane diff below 5e-5 (never byte-identity)" { max_abs_diff < 0.00005 }
+    invariant "membrane_rel_within_tolerance" "Max rel membrane diff below 1e-4" { max_rel_diff < 0.0001 }
+    invariant "exact_spike_parity" "Zero spike mismatches across all ticks" { spike_mismatches == 0 }
+    receipt { max_abs_diff: number, max_rel_diff: number, spike_mismatches: number, byte_identity_required: boolean }
+  }
+}

@@ -55,6 +55,7 @@ export default defineConfig({
     'compiler/urdf': 'src/compiler/URDFCompiler.ts',
     'compiler/usd-physics': 'src/compiler/USDPhysicsCompiler.ts',
     'compiler/sdf': 'src/compiler/SDFCompiler.ts',
+    'compiler/nir': 'src/compiler/NIRCompiler.ts',
     'compiler/state': 'src/compiler/StateCompiler.ts',
     'compiler/trait-composition': 'src/compiler/TraitCompositionCompiler.ts',
     'compiler/incremental': 'src/compiler/IncrementalCompiler.ts',
