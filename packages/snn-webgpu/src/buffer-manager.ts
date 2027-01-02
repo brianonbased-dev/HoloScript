@@ -29,6 +29,8 @@ export class BufferManager {
   private device: GPUDevice;
   private buffers: Map<string, GPUBufferHandle> = new Map();
   private stagingBuffers: GPUBuffer[] = [];
+  /** Staging buffers whose mapAsync has not settled yet. */
+  private pendingStaging: Set<GPUBuffer> = new Set();
 
   constructor(device: GPUDevice) {
     this.device = device;
@@ -144,23 +146,42 @@ export class BufferManager {
       usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST,
     });
     this.stagingBuffers.push(staging);
+    this.pendingStaging.add(staging);
 
-    // Copy from source to staging
-    const encoder = this.device.createCommandEncoder({
-      label: `readback-${handle.label}`,
-    });
-    encoder.copyBufferToBuffer(handle.buffer, byteOffset, staging, 0, readSize);
-    this.device.queue.submit([encoder.finish()]);
+    try {
+      // Copy from source to staging
+      const encoder = this.device.createCommandEncoder({
+        label: `readback-${handle.label}`,
+      });
+      encoder.copyBufferToBuffer(handle.buffer, byteOffset, staging, 0, readSize);
+      this.device.queue.submit([encoder.finish()]);
 
-    // Map and read
-    await staging.mapAsync(GPUMapMode.READ);
-    const mappedRange = staging.getMappedRange();
-    const data = new Float32Array(mappedRange.slice(0));
-    staging.unmap();
+      // Map and read
+      await staging.mapAsync(GPUMapMode.READ);
+      const mappedRange = staging.getMappedRange();
+      // slice() copies the bytes out, so the result stays valid after the staging buffer is destroyed.
+      const data = new Float32Array(mappedRange.slice(0));
+      staging.unmap();
 
-    const readbackTimeMs = performance.now() - start;
+      const readbackTimeMs = performance.now() - start;
 
-    return { data, readbackTimeMs };
+      return { data, readbackTimeMs };
+    } finally {
+      // The staging buffer is only needed until the copy has been read out.
+      // Destroy it here, on success and on error, so repeated readbacks do not
+      // pile up staging buffers until destroyAll().
+      this.pendingStaging.delete(staging);
+      this.releaseStaging(staging);
+    }
+  }
+
+  /** Destroy one staging buffer and stop tracking it. */
+  private releaseStaging(staging: GPUBuffer): void {
+    const index = this.stagingBuffers.indexOf(staging);
+    if (index !== -1) {
+      this.stagingBuffers.splice(index, 1);
+    }
+    staging.destroy();
   }
 
   /**
@@ -197,10 +218,17 @@ export class BufferManager {
     }
     this.buffers.clear();
 
+    // A staging buffer whose mapAsync is still pending is not destroyed here;
+    // its readback destroys it as soon as the map settles.
+    const stillMapped: GPUBuffer[] = [];
     for (const staging of this.stagingBuffers) {
-      staging.destroy();
+      if (this.pendingStaging.has(staging)) {
+        stillMapped.push(staging);
+      } else {
+        staging.destroy();
+      }
     }
-    this.stagingBuffers = [];
+    this.stagingBuffers = stillMapped;
   }
 
   /**
