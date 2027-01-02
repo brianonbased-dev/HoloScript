@@ -144,7 +144,7 @@ export function joinScene(text: string, hs: HsReader): JoinedScene | null {
     const [bad] = new HoloScriptPlusParser().parse(plus.text).errors;
     if (bad) throw new Wrong(plus.name, bad.line, bad.message);
     // The scene reader knows the same line without its @.
-    const { ast, errors } = parseHolo(plus.text.replace(/@import\b/g, ' import'));
+    const { ast, errors } = parseHolo(plus.text.replace(/@import\b/g, ' import'), { readAmounts: false });
     if (errors.length || !ast) throw new Wrong(plus.name, errors[0]?.loc?.line ?? 0, errors[0]?.message ?? 'it cannot be read');
 
     const state = new Map((ast.state?.properties ?? []).map(({ key, value }) => [key, value as SceneStateValue]));

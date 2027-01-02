@@ -417,4 +417,17 @@ composition "Test" {
       expect(result).toBeDefined();
     });
   });
+
+  describe('consistent-spacing', () => {
+    it('leaves what stands in quote marks alone, and keeps the place of what does not', () => {
+      const found = (line: string) =>
+        linter
+          .lint(`composition "T" {\n${line}\n}`)
+          .diagnostics.filter((d) => d.ruleId === 'consistent-spacing')
+          .map((d) => `${d.line}:${d.column}`);
+      expect(found('mass: 5 lb +/- 1 source "scale, 12/3"')).toEqual([]);
+      expect(found("note: 'a-b'")).toEqual([]);
+      expect(found('a: "12/3" b: x+y')).toEqual(['2:15']);
+    });
+  });
 });

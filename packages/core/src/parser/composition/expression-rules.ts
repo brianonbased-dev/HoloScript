@@ -45,6 +45,8 @@ export interface ExpressionParserApi {
   currentLocation(): SourceLocation;
   error(message: string, suggestion?: string): void;
   expressionToString(expr: HoloExpression): string;
+  /** Right after a number: refuses a word that would be lost, `5 stone`. */
+  checkNumberInStep?(): void;
   /** Reads the one expression in a `${...}` of a text in backticks. */
   parseEmbedded(embedded: EmbeddedSource): HoloExpression;
   /** Static-domain token set — accessed via the parser's static property */
@@ -360,11 +362,10 @@ function parseArgumentList(api: ExpressionParserApi): HoloExpression[] {
 function parsePrimaryExpr(api: ExpressionParserApi): HoloExpression {
   const startLoc = api.currentLocation();
   if (api.match('NUMBER')) {
-    return {
-      loc: { start: startLoc, end: api.currentLocation() },
-      type: 'Literal',
-      value: parseFloat(api.previous().value),
-    };
+    const value = parseFloat(api.previous().value);
+    const end = api.currentLocation();
+    api.checkNumberInStep?.();
+    return { loc: { start: startLoc, end }, type: 'Literal', value };
   }
   if (api.match('STRING')) {
     const { parts, unended } = api.previous();

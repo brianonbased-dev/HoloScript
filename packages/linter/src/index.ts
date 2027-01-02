@@ -786,8 +786,12 @@ const BUILT_IN_RULES: Rule[] = [
       const badSpacingRegex = /[a-zA-Z0-9][=+\-*\/][a-zA-Z0-9]/g;
 
       for (let i = 0; i < context.lines.length; i++) {
-        const line = context.lines[i];
-        // Skip strings and comments
+        // What stands in quote marks is words, not operators: source "12/3". Its place is kept.
+        const line = context.lines[i].replace(
+          /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g,
+          (text) => ' '.repeat(text.length)
+        );
+        // Skip comments
         if (line.trim().startsWith('//')) continue;
 
         let match;

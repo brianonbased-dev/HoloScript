@@ -559,6 +559,8 @@ export interface CanonicalSourceValidationRequest {
   consentRules?: ConsentRules | null;
   /** Extra trait names known to this caller, for the HS1006 unknown-trait check. */
   knownTraits?: Iterable<string>;
+  /** \`.holo\` only. What reads numbers with units, or \`false\` for none. */
+  readAmounts?: object | false;
 }
 export type CanonicalHsDetailedValidator = (source: string) => string | unknown;
 export interface CanonicalSourceValidationDependencies {
@@ -571,6 +573,8 @@ export interface CanonicalSourceValidationResult {
   errors: CanonicalDiagnostic[];
   warnings: CanonicalDiagnostic[];
   ast?: unknown;
+  /** The amounts in a valid scene, a line of text each. Absent when there are none. */
+  amounts?: string[];
   preprocessedAgentBrain?: boolean;
   agentBrainHeader?: {
     brainName: string;
@@ -596,7 +600,7 @@ export class HoloScriptCodeParser {
 
 export function parse(source: string, options?: any): ParseResult;
 export function parseHolo(source: string, options?: any): any;
-export function parseHoloStrict(source: string): any;
+export function parseHoloStrict(source: string, options?: { readAmounts?: object | false }): any;
 export function parseHoloScriptPlus(
   source: string,
   options?: HSPlusParserOptions
@@ -724,6 +728,8 @@ export interface HoloObjectTrait extends ASTNode {
   type: 'Trait';
   name: string;
   config?: any;
+  /** The amounts written in it, by the name of their setting. */
+  amounts?: Record<string, any>;
   args?: any[];
   platformConstraint?: PlatformConstraint;
 }

@@ -25,6 +25,7 @@
  */
 
 import { createHash } from 'crypto';
+import type { Amount } from '@holoscript/meaning/amounts';
 import type { ExpressionIR } from '../runtime/expression-ir';
 
 // =============================================================================
@@ -77,6 +78,10 @@ export interface HSIEntity {
   opacity: HSIOpacity;
   /** Scalar components merged template-then-object, later wins. */
   components: Record<string, HSIScalar>;
+  /** The numbers written in `amounts { }`, as they were written. Present only when there are any. */
+  amounts?: Record<string, number | Amount>;
+  /** What was written for a component that is an amount: "520 lb ± 5" for a mass in kg. */
+  written?: Record<string, Amount>;
   /** Spatial placement when declared. */
   position?: [number, number, number];
   scale?: [number, number, number];

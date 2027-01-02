@@ -315,6 +315,9 @@ export interface Token {
   unended?: true;
   /** A number with something after it that would be lost, as in `5kg`: what to say about it. */
   refused?: { after: string; message: string; suggestion: string };
+  /** Where it starts and ends in the text. */
+  from?: number;
+  end?: number;
 }
 
 /** What stands in one `${...}`, and where. */

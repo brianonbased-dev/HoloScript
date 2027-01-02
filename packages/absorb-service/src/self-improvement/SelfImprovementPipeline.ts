@@ -315,7 +315,7 @@ export class SelfImprovementPipeline {
       failure.correctedCode.trim().length > 0 &&
       failure.correctedCode !== failure.generatedCode
     ) {
-      if (this.validatesAsHoloSource(failure.correctedCode)) {
+      if (this.validatesAsHoloSource(failure.correctedCode, failure.fileType)) {
         const examples = this.convertToExamples(failure);
         this.examples.push(...examples);
         this.stats.totalExamples += examples.length;
@@ -402,7 +402,7 @@ export class SelfImprovementPipeline {
     // B3 validation gate — the regex-based correction produced different
     // text, but does it actually parse? A "successful" auto-correction
     // that still fails the parser must not enter the training set.
-    if (!this.validatesAsHoloSource(code)) {
+    if (!this.validatesAsHoloSource(code, failure.fileType)) {
       this.stats.autoCorrectionsRejected++;
       return undefined;
     }
@@ -418,12 +418,17 @@ export class SelfImprovementPipeline {
    * original failure."
    *
    * Works for `.hs`, `.hsplus`, and `.holo` — all three are parsed by
-   * `HoloCompositionParser` via the same entry point.
+   * `HoloCompositionParser` via the same entry point. Only a scene has numbers with units, so the
+   * other two are read without them. Code of no named kind is read as a scene.
    */
-  validatesAsHoloSource(code: string): boolean {
+  validatesAsHoloSource(code: string, fileType: FailedGeneration['fileType'] = '.holo'): boolean {
     if (!code || code.trim().length === 0) return false;
     try {
-      const result = parseHolo(code, { tolerant: true, locations: false });
+      const result = parseHolo(code, {
+        tolerant: true,
+        locations: false,
+        ...(fileType !== '.holo' && { readAmounts: false }),
+      });
       return (result.errors?.length ?? 0) === 0 && result.ast != null;
     } catch {
       // parseHolo should never throw in tolerant mode, but defend anyway

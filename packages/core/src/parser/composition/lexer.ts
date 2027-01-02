@@ -26,83 +26,99 @@ class HoloLexer {
   private column: number = 1;
   private tokens: Token[] = [];
 
-  constructor(source: string) {
+  /** With `places`, each token says where in the text it stands. */
+  constructor(
+    source: string,
+    private readonly places = false
+  ) {
     this.source = source;
   }
 
   tokenize(): Token[] {
     while (this.pos < this.source.length) {
-      const char = this.current();
-
-      // Skip whitespace (except newlines)
-      if (char === ' ' || char === '\t') {
-        this.advance();
-        continue;
-      }
-
-      // Comments
-      if (char === '/' && this.peek(1) === '/') {
-        this.skipLineComment();
-        continue;
-      }
-      if (char === '/' && this.peek(1) === '*') {
-        this.skipBlockComment();
-        continue;
-      }
-
-      // Newlines
-      if (char === '\n') {
-        this.addToken('NEWLINE', '\n');
-        this.advance();
-        this.line++;
-        this.column = 1;
-        continue;
-      }
-      if (char === '\r') {
-        this.advance();
-        if (this.current() === '\n') {
-          this.advance();
-        }
-        this.addToken('NEWLINE', '\n');
-        this.line++;
-        this.column = 1;
-        continue;
-      }
-
-      // Symbols
-      if (this.trySymbol()) continue;
-
-      // Strings
-      if (char === '"' || char === "'") {
-        this.readString(char);
-        continue;
-      }
-
-      // Texts in backticks
-      if (char === '`') {
-        if (this.endOfTemplate(this.pos) >= 0) this.readTemplate();
-        else this.readUnendedTemplate();
-        continue;
-      }
-
-      // Numbers
-      if (this.isDigit(char) || (char === '-' && this.isDigit(this.peek(1)))) {
-        this.readNumber();
-        continue;
-      }
-
-      // Identifiers and keywords
-      if (this.isIdentifierStart(char)) {
-        this.readIdentifier();
-        continue;
-      }
-
-      // Unknown character - skip
-      this.advance();
+      const from = this.pos;
+      const before = this.tokens.length;
+      this.readNext();
+      const token = this.tokens[this.tokens.length - 1];
+      if (!this.places || this.tokens.length === before) continue;
+      token.from = from;
+      token.end = this.pos;
     }
 
     this.addToken('EOF', '');
+    if (this.places)
+      Object.assign(this.tokens[this.tokens.length - 1], { from: this.pos, end: this.pos });
     return this.tokens;
+  }
+
+  private readNext(): void {
+    const char = this.current();
+
+    // Skip whitespace (except newlines)
+    if (char === ' ' || char === '\t') {
+      this.advance();
+      return;
+    }
+
+    // Comments
+    if (char === '/' && this.peek(1) === '/') {
+      this.skipLineComment();
+      return;
+    }
+    if (char === '/' && this.peek(1) === '*') {
+      this.skipBlockComment();
+      return;
+    }
+
+    // Newlines
+    if (char === '\n') {
+      this.addToken('NEWLINE', '\n');
+      this.advance();
+      this.line++;
+      this.column = 1;
+      return;
+    }
+    if (char === '\r') {
+      this.advance();
+      if (this.current() === '\n') {
+        this.advance();
+      }
+      this.addToken('NEWLINE', '\n');
+      this.line++;
+      this.column = 1;
+      return;
+    }
+
+    // Symbols
+    if (this.trySymbol()) return;
+
+    // Strings
+    if (char === '"' || char === "'") {
+      this.readString(char);
+      return;
+    }
+
+    // Texts in backticks
+    if (char === '`') {
+      if (this.endOfTemplate(this.pos) >= 0) this.readTemplate();
+      else this.readUnendedTemplate();
+      return;
+    }
+
+    // Numbers
+    if (this.isDigit(char) || (char === '-' && this.isDigit(this.peek(1)))) {
+      this.readNumber();
+      return;
+    }
+
+    // Identifiers and keywords
+    if (this.isIdentifierStart(char)) {
+      this.readIdentifier();
+      return;
+    }
+
+    // Unknown character - skip
+    this.advance();
   }
 
   private trySymbol(): boolean {

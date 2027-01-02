@@ -4,6 +4,7 @@
  * The readers of `.holo`, `.hs` and `.hsplus` all ask here, so that they name the same things.
  * Each decides where a number is a value. In a step `5 % 2` and in a loop `0..n` have a meaning.
  */
+import type { Token, TokenType } from './composition/tokens';
 
 /** Letters that stand for a unit when a space parts them from the number: `5 kg`. Other words there are read as before. */
 const UNITS =
@@ -119,4 +120,191 @@ export function lostAfter(source: string, at: number, number: string): LostAfter
       };
   }
   return undefined;
+}
+
+/**
+ * What may stand after a number on its line, when a scene is read with amounts on.
+ *
+ * Only the end of the line, a comment, a comma or a semicolon, a closing bracket, or the start of the
+ * next member. Whatever else stands there was meant to say something about the number (`5 stone`,
+ * `5 + 2`, `520 (lb)`), and is refused rather than dropped.
+ *
+ * Only what truly starts a member counts: `name:`, a block that opens its bracket, or a trait. The
+ * readers of a few blocks know more members than that, so each says where the number stands.
+ */
+
+export type NumberPlace =
+  /** Any `{ }` of settings that has no more members than the common ones. */
+  | 'group'
+  /** A thing, where `stone physics { }` would be a flag and then a block. */
+  | 'thing'
+  /** `( )` of a trait. A comma parts its values, so a second number after one is right. */
+  | 'args'
+  | 'list'
+  | 'composition'
+  | 'steps'
+  | 'machine'
+  /** `idle -> run over 0.2 easing spring` */
+  | 'arrow'
+  | 'graph'
+  | 'block'
+  | 'panel'
+  | 'chunk';
+
+/** The reader, as far as this needs it. */
+export interface TokenReader {
+  tokens: Token[];
+  traitNameLength(index: number): number;
+  indexAfterBalancedTokens(start: number, open: TokenType, close: TokenType): number;
+}
+
+const ENDS = new Set<TokenType>([
+  'NEWLINE',
+  'COMMA',
+  'SEMICOLON',
+  'RBRACE',
+  'RBRACKET',
+  'RPAREN',
+  'EOF',
+]);
+const NOT_WORDS = new Set<TokenType>(['STRING', 'BOOLEAN', 'NULL']);
+const STEPS = new Set<TokenType>([
+  'IF',
+  'FOR',
+  'WHILE',
+  'LET',
+  'VAR',
+  'CONST',
+  'RETURN',
+  'EMIT',
+  'AWAIT',
+  'ON_ERROR',
+  'ANIMATE',
+]);
+const AFTER_A_NAME_IN_A_STEP = new Set<TokenType>([
+  'LPAREN',
+  'EQUALS',
+  'DOT',
+  'PLUS_EQUALS',
+  'MINUS_EQUALS',
+  'STAR_EQUALS',
+  'SLASH_EQUALS',
+]);
+const IN_AN_ARROW =
+  /^(?:when|on|over|duration|easing|exit_?time|pause_?when_?exiting|priority|can_?transition_?to_?self)$/i;
+/** Words that open a block with a bare name behind them in a thing: `on click {`, `animation spin {`. */
+const NAMES_A_BLOCK = /^(?:on|animation|async)$/;
+const END: Token = { type: 'EOF', value: '', line: 0, column: 0 };
+
+export const endsSetting = (type: TokenType): boolean => ENDS.has(type);
+
+export const isWord = ({ type, value }: Token): boolean =>
+  /^[A-Za-z_$][\w$]*$/.test(value) && !NOT_WORDS.has(type);
+
+/** Whether a member starts at `at`, on the line of a number that stands in `place`. */
+export function startsMember(reader: TokenReader, at: number, place: NumberPlace): boolean {
+  const { tokens } = reader;
+  const token = (index: number): Token => tokens[index] ?? END;
+  const is = (index: number, type: TokenType): boolean => token(index).type === type;
+  const arrow = (index: number): boolean =>
+    is(index, 'ARROW') || (is(index, 'MINUS') && is(index + 1, 'GREATER'));
+  const word = isWord(token(at));
+
+  if (place === 'list') return false;
+  if (is(at, 'AT')) return true; // one with no name is told as such (HS1005)
+  if (is(at, 'NUMBER') && is(at + 1, 'PERCENT')) return is(at + 2, 'COLON');
+  if (is(at, 'STRING') || is(at, 'NUMBER')) {
+    return is(at + 1, 'COLON') || (place === 'machine' && is(at, 'STRING') && arrow(at + 1));
+  }
+  if (!word) return place === 'graph' && arrow(at);
+  if (isKey(token, at) || opensBlock(reader, token, at, place)) return true;
+
+  const { type, value } = token(at);
+  const next = token(at + 1);
+  switch (place) {
+    case 'composition':
+      return (
+        ['IF', 'FOR', 'IMPORT', 'USING', 'CONNECT', 'WAYPOINTS'].includes(type) ||
+        next.type === 'LBRACKET' ||
+        (value === 'on' && (next.type === 'LPAREN' || next.type === 'STRING' || isWord(next)))
+      );
+    case 'steps':
+      return STEPS.has(type) || AFTER_A_NAME_IN_A_STEP.has(next.type);
+    case 'machine':
+      return arrow(at + 1) || value === 'input' || value === 'listen' || next.type === 'LPAREN';
+    case 'arrow':
+      return IN_AN_ARROW.test(value);
+    case 'graph':
+      return arrow(at + 1) || next.type === 'LPAREN';
+    case 'block':
+      return arrow(at + 1);
+    case 'panel':
+      return next.type === 'STRING' && arrow(at + 2);
+    case 'chunk':
+      return value === 'asset_manifest';
+    default:
+      return false;
+  }
+}
+
+/** `name:`, `name?:` or `a.b.c:`. */
+function isKey(token: (index: number) => Token, at: number): boolean {
+  let index = at + 1;
+  if (token(index).type === 'QUESTION') index++;
+  while (token(index).type === 'DOT' && isWord(token(index + 1))) {
+    index += 2;
+    if (token(index).type === 'QUESTION') index++;
+  }
+  return token(index).type === 'COLON';
+}
+
+/** `state {`, `on click(e) {`, `object "Leg" using "T" @grabbable {`, `cube#a {`, `repeat 3 {`. */
+function opensBlock(
+  reader: TokenReader,
+  token: (index: number) => Token,
+  at: number,
+  place: NumberPlace
+): boolean {
+  const type = (index: number): TokenType => token(index).type;
+  const pastBrackets = (index: number): number =>
+    type(index) === 'LPAREN' ? reader.indexAfterBalancedTokens(index, 'LPAREN', 'RPAREN') : index;
+  const first = token(at);
+  let index = at + 1;
+  if (first.value === 'async' && isWord(token(index))) index++;
+  if (type(index) === 'HASH') index++;
+  if (first.value === 'repeat' && type(index) === 'NUMBER') index++;
+
+  // In a thing only some words take a bare name or a trait: `stone physics {` is two members there.
+  const takesName =
+    place !== 'thing' || first.type !== 'IDENTIFIER' || NAMES_A_BLOCK.test(first.value);
+  let named = false;
+  if (type(index) === 'STRING') {
+    index++;
+    named = true;
+  } else if (takesName && isWord(token(index)) && type(index) !== 'USING') {
+    index++;
+    named = true;
+    while (type(index) === 'DOT' && isWord(token(index + 1))) index += 2;
+  }
+  // light "sun" directional {
+  if (named && isWord(token(index)) && type(index) !== 'USING' && type(index + 1) === 'LBRACE')
+    index++;
+  if (type(index) === 'USING' && type(index + 1) === 'STRING') index += 2;
+  index = pastBrackets(index);
+
+  const pastLines = (from: number): number => {
+    let to = from;
+    while (type(to) === 'NEWLINE') to++;
+    return to;
+  };
+  if (named && type(pastLines(index)) === 'AT') index = pastLines(index);
+  while ((named || takesName) && type(index) === 'AT') {
+    named = true;
+    const length = reader.traitNameLength(index + 1);
+    if (!length) return false;
+    index = pastBrackets(index + 1 + length);
+    if (type(index) === 'COLON' && type(index + 1) === 'LBRACE') return true;
+  }
+  if (named) index = pastLines(index);
+  return type(index) === 'LBRACE';
 }

@@ -6,7 +6,7 @@
  * So it is with a part: one named again inside the object is that part changed, not one more.
  * The scene that is given is not changed, and one that uses no template comes back as it is.
  */
-import type { HoloDomainBlock, HoloObjectDecl, HoloTemplate, HoloValue } from '../parser/HoloCompositionTypes';
+import type { AmountNote, HoloDomainBlock, HoloObjectDecl, HoloTemplate, HoloValue } from '../parser/HoloCompositionTypes';
 import { bothAskFirst } from './SceneAskFirst';
 import { handlersWithTemplate } from './SceneReactions';
 
@@ -15,8 +15,9 @@ type Block = Record<string, unknown>;
 /** Templates can use templates, so a short text could ask for more things than there is room for. */
 export const MOST_FILLED = 20_000;
 
+/** An amount is one value: a range over `5 g ± 1` must not keep that middle. */
 function isBlock(value: unknown): value is Block {
-  return !!value && typeof value === 'object' && !Array.isArray(value) && !Object.keys(value).some((key) => key.startsWith('__'));
+  return !!value && (value as Block).type !== 'Amount' && typeof value === 'object' && !Array.isArray(value) && !Object.keys(value).some((key) => key.startsWith('__'));
 }
 
 /** `own` over `base`. Another kind of thing, a sphere where there was a box, takes nothing over. */
@@ -24,6 +25,13 @@ function over(base: unknown, own: unknown): unknown {
   if (own === undefined) return base;
   if (!isBlock(base) || !isBlock(own) || (own.type && base.type && own.type !== base.type)) return own;
   return { ...base, ...Object.fromEntries(Object.entries(own).map(([key, value]) => [key, over(base[key], value)])) };
+}
+
+type Noted = { amounts?: Record<string, AmountNote> };
+/** What was written for the amounts of `own` over `base`: of `base`, only for what `own` leaves unsaid. */
+function notes(base: Noted | undefined, own: Noted, said: unknown): Noted {
+  const kept = Object.entries(base?.amounts ?? {}).filter(([key]) => !Object.keys((said ?? {}) as Block).includes(key));
+  return kept.length ? { amounts: { ...Object.fromEntries(kept), ...own.amounts } } : {};
 }
 
 /** A change to a part, without what it leaves unsaid. No parts means none of its own, or those there would be made over themselves. */
@@ -65,6 +73,7 @@ export function fillTemplates<T>(composition: T): T {
     const once = (all: unknown) => list(all).filter(({ key }) => key !== 'cut');
     const said = new Set(once(obj.properties).map(({ key }) => key));
     const given = new Map(once(template.properties).map(({ key, value }) => [key, value]));
+    const lines = list(template.properties).find(({ key }) => key === 'amounts');
     const settle = (key: string, own: unknown) => {
       const base = given.get(key);
       if (key === 'ask_first') return bothAskFirst(base, own) as HoloValue; // it only ever adds
@@ -88,11 +97,11 @@ export function fillTemplates<T>(composition: T): T {
       // Its own come last: of two that say the same in other words, the later is followed.
       properties: [
         ...list(template.properties).filter(({ key }) => !said.has(key)),
-        ...list(obj.properties).map((one) => (given.has(one.key) ? { ...one, value: settle(one.key, one.value) } : one)),
+        ...list(obj.properties).map((one) => (given.has(one.key) ? { ...one, value: settle(one.key, one.value), ...(one.key === 'amounts' && notes(lines, one, one.value)) } : one)),
       ],
       traits: [
         ...list(template.traits).filter(({ name }) => !traits.has(name)),
-        ...list(obj.traits).map((trait) => (from.has(trait.name) ? { ...trait, config: over(from.get(trait.name).config, trait.config) } : trait)),
+        ...list(obj.traits).map((trait) => (from.has(trait.name) ? { ...trait, config: over(from.get(trait.name).config, trait.config), ...notes(from.get(trait.name), trait, trait.config) } : trait)),
       ],
       ...(animations.length && { directives: [...animations, ...mine] }),
       ...(parts.length && { children: parts }),

@@ -125,14 +125,15 @@ This registry makes capability value explicit and machine-checkable so that refa
 
 ### Platform & Infrastructure
 
-| Package                      | Paper               | Product                      | Test                                        | Ledger | Notes                   |
-| ---------------------------- | ------------------- | ---------------------------- | ------------------------------------------- | ------ | ----------------------- |
-| `packages/hololand-platform` | Paper 12 (HoloLand) | HoloLand platform substrate  | `packages/hololand-platform/src/__tests__/` | —      | VR/AR world platform    |
-| `packages/platform`          | Paper 12            | Platform primitives          | `packages/platform/src/__tests__/`          | —      | Shared platform types   |
-| `packages/mesh`              | Paper 3             | `npm @holoscript/mesh`       | `packages/mesh/src/__tests__/`              | —      | HoloMesh network layer  |
-| `packages/core-types`        | Paper 10            | `npm @holoscript/core-types` | `packages/core-types/src/__tests__/`        | —      | Shared type definitions |
-| `packages/config`            | Paper 10            | `npm @holoscript/config`     | `packages/config/src/__tests__/`            | —      | Shared configuration    |
-| `packages/ui`                | UI Capstone         | `npm @holoscript/ui`         | `packages/ui/src/__tests__/`                | —      | Shared UI components    |
+| Package                      | Paper               | Product                      | Test                                        | Ledger | Notes                                                       |
+| ---------------------------- | ------------------- | ---------------------------- | ------------------------------------------- | ------ | ----------------------------------------------------------- |
+| `packages/hololand-platform` | Paper 12 (HoloLand) | HoloLand platform substrate  | `packages/hololand-platform/src/__tests__/` | —      | VR/AR world platform                                        |
+| `packages/platform`          | Paper 12            | Platform primitives          | `packages/platform/src/__tests__/`          | —      | Shared platform types                                       |
+| `packages/mesh`              | Paper 3             | `npm @holoscript/mesh`       | `packages/mesh/src/__tests__/`              | —      | HoloMesh network layer                                      |
+| `packages/core-types`        | Paper 10            | `npm @holoscript/core-types` | `packages/core-types/src/__tests__/`        | —      | Shared type definitions                                     |
+| `packages/meaning`           | —                   | `npm @holoscript/meaning`    | `packages/meaning/src/__tests__/`           | —      | Resolution contract, families of meaning, units and amounts |
+| `packages/config`            | Paper 10            | `npm @holoscript/config`     | `packages/config/src/__tests__/`            | —      | Shared configuration                                        |
+| `packages/ui`                | UI Capstone         | `npm @holoscript/ui`         | `packages/ui/src/__tests__/`                | —      | Shared UI components                                        |
 
 ### Scaffolding & Distribution
 

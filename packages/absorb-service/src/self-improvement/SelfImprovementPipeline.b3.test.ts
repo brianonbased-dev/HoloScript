@@ -10,7 +10,17 @@
  * training example is emitted.
  */
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
+
+const calls: unknown[] = [];
+vi.mock('@holoscript/core', async (original) => {
+  const core = await original<typeof import('@holoscript/core')>();
+  const parseHolo: typeof core.parseHolo = (source: string, options?: { readAmounts?: unknown }) => {
+    calls.push(options?.readAmounts);
+    return core.parseHolo(source, options);
+  };
+  return { ...core, parseHolo };
+});
 import { SelfImprovementPipeline, type FailedGeneration } from './SelfImprovementPipeline';
 
 /**
@@ -167,6 +177,28 @@ describe('SelfImprovementPipeline B3 — parseHolo validation gate', () => {
     pipeline.clear();
     expect(pipeline.getStats().autoCorrectionsRejected).toBe(0);
 
+    pipeline.dispose();
+  });
+
+  // Case C26 of the amounts design: only a scene has numbers with units.
+  it.each([
+    ['.hsplus', false],
+    ['.hs', false],
+    ['.holo', undefined],
+  ] as const)('reads a %s correction with amounts as %s', (fileType, readAmounts) => {
+    const pipeline = new SelfImprovementPipeline({ autoFlushInterval: 0 });
+    calls.length = 0;
+    pipeline.capture(makeFailure({ fileType, correctedCode: VALID_HSPLUS }));
+    pipeline.capture(
+      makeFailure({
+        id: 'test-fail-2',
+        fileType,
+        generatedCode: 'composition "B" { object "A" { @grabbable }',
+        errors: ["expected '}'"],
+      })
+    );
+    // Once for what was handed in; for what was mended here, as it is made and as it is kept.
+    expect(calls).toEqual([readAmounts, readAmounts, readAmounts]);
     pipeline.dispose();
   });
 });

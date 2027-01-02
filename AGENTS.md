@@ -328,7 +328,7 @@ The engine includes PDE-based simulation solvers for thermal, structural, and hy
 | **Solvers**       | Working, benchmarked | Thermal (FDM, Euler+Jacobi), Structural (linear tet FEM, PCG), Hydraulic (Hardy-Cross, Darcy-Weisbach)                                 |
 | **Coupling**      | Working              | 6 coupling chains via CouplingManager (sequential operator splitting)                                                                  |
 | **Materials**     | Cited, T-dependent   | 15+ materials with Incropera/NIST/ASM citations, uncertainty bounds, piecewise-linear T-dependent lookup for 5 core materials          |
-| **Units**         | Enforced             | 30+ branded physical quantity types, 40+ unit conversions, DimensionalMismatchError at runtime                                         |
+| **Units**         | In the solvers only  | 30+ branded physical quantity types, 40+ unit conversions, DimensionalMismatchError at runtime. Scene text takes units behind an option that is off (`readAmounts`) |
 | **V&V**           | Partial              | Analytical benchmarks for all 3 domains (steady-state, patch test, Darcy-Weisbach), convergence studies, Richardson extrapolation, GCI |
 | **Export**        | Working              | VTK (StructuredPoints, UnstructuredGrid, PolyData), CSV, JSON metadata                                                                 |
 | **Provenance**    | Working              | Immutable SimulationRun records, determinism verification, run comparison                                                              |

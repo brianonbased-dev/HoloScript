@@ -128,10 +128,32 @@ export interface HoloEnvironment extends HoloNode {
   properties: HoloEnvironmentProperty[];
 }
 
+/** A written number with its unit and how far off it may be. Canonical: packages/meaning/src/amounts.ts. */
+export interface HoloAmount {
+  type: 'Amount';
+  written: string;
+  value?: number;
+  lo?: number;
+  hi?: number;
+  how?: 'plus-minus' | 'range';
+  unit?: string;
+  source?: string;
+}
+
+/** What was written for a setting that is an amount. */
+export interface AmountNote {
+  amount?: HoloAmount;
+  /** What it came to in the setting's own unit. Absent when it is kept as written. */
+  readAs?: { value: number; unit: string; lo?: number; hi?: number };
+  loc: SourceLocation;
+}
+
 export interface HoloEnvironmentProperty extends HoloNode {
   type: 'EnvironmentProperty';
   key: string;
   value: HoloValue | HoloParticleSystem | HoloLighting;
+  /** The amounts written here, by the name of their setting. Absent when there are none. */
+  amounts?: Record<string, AmountNote>;
 }
 
 export interface HoloParticleSystem extends HoloNode {
@@ -382,6 +404,8 @@ export interface HoloTemplateProperty extends HoloNode {
   type: 'TemplateProperty';
   key: string;
   value: HoloValue;
+  /** The amounts written here, by the name of their setting. Absent when there are none. */
+  amounts?: Record<string, AmountNote>;
 }
 
 // =============================================================================
@@ -414,6 +438,8 @@ export interface HoloObjectTrait extends HoloNode {
   type: 'ObjectTrait';
   name: string;
   config: Record<string, HoloValue>;
+  /** The amounts written here, by the name of their setting. Absent when there are none. */
+  amounts?: Record<string, AmountNote>;
 }
 
 // =============================================================================
@@ -459,6 +485,8 @@ export interface HoloObjectProperty extends HoloNode {
   type: 'ObjectProperty';
   key: string;
   value: HoloValue;
+  /** The amounts written here, by the name of their setting. Absent when there are none. */
+  amounts?: Record<string, AmountNote>;
 }
 
 // =============================================================================
@@ -575,7 +603,7 @@ export interface HoloBorrowStatement extends HoloNode {
 
 /**
  * `revoke key` gives a borrowed key back before its block ends. `revoke "vault:NAME"` takes that key back
- * from every loan of it. validation/RevokeCheck.ts (HS1019) says what it has to mean.
+ * from every loan of it. validation/BorrowCheck.ts (HS1019) says what it has to mean.
  */
 export interface HoloRevokeStatement extends HoloNode {
   type: 'RevokeStatement';
