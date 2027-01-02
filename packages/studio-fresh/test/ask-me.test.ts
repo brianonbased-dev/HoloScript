@@ -15,7 +15,8 @@ import path from 'node:path';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ASK_ME_KEY, keepAskMe, readAskMe, takenAway } from '../lib/askMe';
+import { planFor } from '../lib/askFirst';
+import { ASK_ME_KEY, askMe, keepAskMe, readAskMe, takenAway, takesMore, yesSoFar } from '../lib/askMe';
 import { cardFor, readTeam } from '../lib/helpers';
 import { readScene } from '../lib/sceneFromCode';
 import { MSG_ASK_ME_NOT_KEPT, MSG_ASK_ME_OFF, MSG_ASK_ME_ON, useBuild } from '../lib/useBuild';
@@ -28,6 +29,7 @@ const FLOOR = thing('Floor', 'gray');
 const BOWL = thing('Bowl', 'black', '    ask_first: "any"\n');
 const scene = (...things: string[]) => `composition "K" {\n${things.join('')}${FLOOR}}`;
 const PLAIN = scene(CUP, JUG);
+const made = (code: string) => { const read = readScene(code); return { code, scene: read.ok ? read.scene : null }; };
 let page: ReturnType<typeof useBuild>;
 let root: Root;
 let sent: string[] = [];
@@ -305,12 +307,70 @@ describe('rule 6: a browser that refuses', () => {
 });
 
 it('what is gone is named once: a thing for its parts, and two alike are counted', () => {
-  const made = (code: string) => { const read = readScene(code); return { code, scene: read.ok ? read.scene : null }; };
   const lamp = '  object "Lamp" {\n    geometry: "box"\n    object "Bulb" { geometry: "sphere" }\n  }\n';
   const gone = (was: string, is: string) => takenAway(made(was), made(is)).map(({ path: one }) => one);
   expect(gone(scene(CUP, lamp), scene(CUP))).toEqual(['Lamp']);
   expect(gone(scene(CUP, lamp), scene(CUP, '  object "Lamp" {\n    geometry: "box"\n  }\n'))).toEqual(['Lamp/Bulb']);
   expect(gone(scene(thing('A', 'red'), thing('B', 'red')), scene(thing('C', 'red')))).toHaveLength(1);
+});
+
+describe('what goes is asked about by its right name, and a yes is for what was named', () => {
+  const door = (to: string) => `  portal "To${to}" {\n    position: [0, 1.2, 3]\n    destination: "${to}"\n  }\n`;
+  const world = (name: string, ...things: string[]) => `composition "${name}" {\n${things.join('')}}\n`;
+  const lamp = (name: string, ...parts: string[]) => `  object "${name}" {\n    geometry: "box"\n${parts.join('')}  }\n`;
+  const [FLAME, ROCK, TREE] = ['    object "Flame" { geometry: "sphere" }\n', thing('Rock', 'gray'), thing('Tree', 'green')];
+  const first = (...things: string[]) => world('A', CUP, FLOOR, door('B'), ...things);
+  const held = (was: string, is: string) => takesMore(planFor(made(was), 'make the cup red'), made(is));
+  const named = (was: string, is: string) => /takes away (.*)\. You told/.exec(held(was, is)?.say ?? '')?.[1];
+  const lamps = [lamp('Lamp 1', FLAME), lamp('Lamp 2', FLAME)];
+  const unlit = [lamp('Lamp 1'), lamp('Lamp 2')];
+
+  it('two of one name in a world behind a door', () => {
+    expect(named(first() + world('B', thing('Cup', 'green'), thing('Cup', 'red'), ROCK), first() + world('B', ROCK))).toBe('Cup (green) (in B) and Cup (red) (in B)');
+  });
+  it('two parts of one name, each with what it is a part of, here and behind a door', () => {
+    expect(named(first() + world('B', ...lamps), first() + world('B', ...unlit))).toBe('Flame of Lamp 1 (in B) and Flame of Lamp 2 (in B)');
+    expect(named(first(...lamps), first(...unlit))).toBe('Flame of Lamp 1 and Flame of Lamp 2');
+  });
+  it('a thing that is called what a world is called', () => {
+    const [had, now] = [first(thing('the world B', 'pink')) + world('B', ROCK), first() + world('B', ROCK)];
+    expect(named(had, now)).toBe('the thing “the world B”');
+    // It is a thing the visitor can name to the AI, and a yes to it is not a yes to the world.
+    const offer = held(had, now)!.offers[0];
+    expect(offer.paths).toEqual(['Cup', 'the world B']);
+    const again = takesMore(planFor(made(had), '', undefined, offer), made(first()), offer);
+    expect(again?.say).toContain('takes away the world B.');
+  });
+  it('two names where one begins with the other: each is named, and a yes to one is not a yes to both', () => {
+    const had = first(door('B/2')) + world('B', ROCK) + world('B/2', TREE);
+    expect(named(had, first(door('B/2')))).toBe('the world B and the world B/2');
+    const offer = held(had, first(door('B/2')) + world('B/2', TREE))!.offers[0];
+    expect(offer.label).toBe('Yes, take away the world B');
+    expect(takesMore(planFor(made(had), '', undefined, offer), made(first(door('B/2'))), offer)?.say).toContain('takes away the world B/2.');
+    expect(named(scene(CUP, JUG, thing('Jug/2', 'blue')), scene(CUP))).toBe('Jug (green) and Jug/2 (blue)');
+  });
+  it('every world is named, however many things go', () => {
+    const worlds = ['B', 'C', 'D', 'E'];
+    const had = world('A', CUP, FLOOR, JUG, TREE, ...worlds.map(door)) + worlds.map((name) => world(name, ROCK)).join('');
+    expect(named(had, world('A', CUP, FLOOR, ...worlds.map(door)))).toBe('the world B, the world C, the world D, the world E and 2 more');
+  });
+
+  const had = made(scene(CUP, thing('Cup 2', 'red', '    scale: 3\n'), JUG, thing('Lamp', 'yellow')));
+  const asks = (words: string) => { const plan = askMe(planFor(had, words)); return plan.stop ? /Take away (.*)\? You told/.exec(plan.say)?.[1] : 'sent'; };
+  it('a thing told from others by how it looks is asked about before anything is sent, and the yes is for it alone', () => {
+    for (const [words, name] of [
+      ['take away the big cup', 'Cup 2'], ['take the big cup away', 'Cup 2'], ['take away the shiny jug', 'Jug'], ['delete small jug', 'Jug'], ['take away the big, shiny jug', 'Jug'], ['take away the big shiny jug', 'Jug'], ['take away the big jug.', 'Jug'], ['take away big cup', 'Cup 2'],
+      ['take away the big one', 'Cup 2'], ['take away the big jug and the small lamp', 'Jug (green) and Lamp (yellow)'], ['take away the jug next to the big lamp', 'Jug'],
+    ]) expect([words, asks(words)]).toEqual([words, name]);
+    const offer = askMe(planFor(had, 'take away the shiny jug')).offers[0];
+    expect(yesSoFar(planFor(had, '', undefined, offer), offer)).toEqual(['Jug']);
+  });
+  it('a request that does something else too is still asked about after, by what goes', () => {
+    for (const words of [
+      'make the cup 2 red and take away the big jug', 'take away the big jug and make the lamp bigger', 'take away the jug and make it big',
+      'take away the glow of the lamp', 'take away the glow on lamp', 'take the jug away shrink lamp', 'take away the shiny finish of the jug', 'take away everything but the big jug',
+    ]) expect([words, asks(words)]).toEqual([words, 'sent']);
+  });
 });
 
 it('a helper is told that the answer and the switch are not its to press', () => {
