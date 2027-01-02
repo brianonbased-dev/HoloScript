@@ -27,8 +27,19 @@ function project(files: Record<string, string[]>) {
     fs.writeFileSync(path.join(root, name), lines.join('\n'));
   const ask =
     (whole: boolean) =>
-    (query: string, max = 10, includeWeak = false, words?: ProjectWords) =>
-      placesByHouse(root, Object.keys(files), query, max, includeWeak, words, undefined, whole);
+    (query: string, max = 10, includeWeak = false, words?: ProjectWords, onDoubt?: () => void) =>
+      placesByHouse(
+        root,
+        Object.keys(files),
+        query,
+        max,
+        includeWeak,
+        words,
+        undefined,
+        whole,
+        undefined,
+        onDoubt
+      );
   // How passages are chosen shows best when they are shown whole.
   return Object.assign(ask(true), { short: ask(false) });
 }
@@ -196,7 +207,9 @@ describe('a short reply', () => {
   it('cuts a very long line to the part that answers', async () => {
     const pad = 'the road goes on and on '.repeat(30);
     const line = `${pad}the parcel desk opens at nine ${pad}`.trim();
-    const [found] = await project({ 'post.md': [line] }).short('when does the parcel desk open');
+    const [found] = await project({ 'post.md': [line], 'a.ts': ['x;'] }).short(
+      'when does the parcel desk open'
+    );
     expect(found.text).toContain('parcel desk opens at nine');
     expect(found.text.length).toBeLessThanOrEqual(200);
     expect(line).toContain(found.text);
@@ -286,9 +299,21 @@ it('names each of the best files, even when one of them could fill the reply', a
   // Enough to be the best passages all by itself.
   const many = Array.from({ length: 300 }, (_, i) => say(i));
   const other = (name: string) => [...walks(40), `${name}: the courier ${say(99)}`, ...walks(40)];
-  const files = { 'a.md': many, 'b.md': other('Bee'), 'c.md': other('Sea'), 'd.md': other('Dee') };
+  const files = {
+    'y.ts': ['y;'],
+    'z.ts': ['x;'],
+    'a.md': many,
+    'b.md': other('Bee'),
+    'c.md': other('Sea'),
+    'd.md': other('Dee'),
+  };
   const found = await project(files).short('what must a parcel courier do', 5);
-  expect([...new Set(found.map(({ file }) => file))].sort()).toEqual(Object.keys(files));
+  expect([...new Set(found.map(({ file }) => file))].sort()).toEqual([
+    'a.md',
+    'b.md',
+    'c.md',
+    'd.md',
+  ]);
   // And the line that names it is one about the question.
   for (const { text } of found) expect(text).toMatch(/parcel|courier/);
   // As the reply is written: each file's name once, and a few signs for every further place.
@@ -395,4 +420,142 @@ it('names what the project never uses, and never a name it does', async () => {
   expect(await unknownName(root, 'what is show_rows', { files: 5, holding: () => 0 })).toBe(
     undefined
   );
+});
+
+describe('a folder of documents', () => {
+  const filler = (about: string): string =>
+    `The ${about} is looked after by the office, which answers letters on weekdays. `;
+
+  it('finds and shows a paragraph that stands far into a run of very long lines', async () => {
+    const lines = Array.from({ length: 12 }, (_, i) => filler(`hall${i}`).repeat(6));
+    lines[9] = `Bicycles go in the cellar. ${filler('cellar')}The key hangs by the stairs.`;
+    const ask = project({ 'house.md': lines });
+    const [first] = await ask.short('where do bicycles go and where is the key');
+    expect(first.text).toContain(lines[9]);
+
+    // The same text beside code.
+    const beside = project({ 'house.md': lines, 'a.ts': walks(9), 'b.ts': walks(9, 'way') });
+    const places = await beside.short('where do bicycles go and where is the key');
+    expect(places.map(({ text }) => text).join()).toContain('Bicycles go in the cellar.');
+  });
+
+  it('shows the whole section under its heading, and keeps to its size', async () => {
+    const lines = [
+      '# Lease',
+      '',
+      filler('garden'),
+      '',
+      '## Pets',
+      '',
+      'Ask the landlord in writing.',
+      '',
+      '- Cats: two at most',
+      '- Dogs: not in the lift',
+      '',
+      '## Heating',
+      '',
+      filler('boiler'),
+    ];
+    const ask = project({ 'lease.md': lines, 'rules.txt': walks(40) });
+    const [first] = await ask.short('what are the rules for pets');
+    expect(first).toMatchObject({ line: 5, text: lines.slice(4, 10).join('\n') });
+
+    const long = ['# Pets', ...Array.from({ length: 90 }, (_, i) => `Pets rule ${i}: no noise.`)];
+    const places = await project({ 'long.md': long }).short('what are the rules for pets');
+    const size = places.reduce((sum, { text }) => sum + text.length, 0);
+    expect(size).toBeGreaterThan(1500);
+    expect(size).toBeLessThanOrEqual(2500);
+  });
+
+  it('names the other documents that fit, with a part of their best line', async () => {
+    const rules = Array.from({ length: 60 }, (_, i) => `Pets rule ${i}: pets make no noise.`);
+    const other = `The hall is open late. Pets wait outside. ${filler('stairs')}`;
+    const places = await project({ 'pets.md': rules, 'hall.md': [other] }).short('pets noise rule');
+    expect(places.map(({ file }) => file)).toContain('hall.md');
+    const named = places.find(({ file }) => file === 'hall.md');
+    expect(named?.text).toContain('Pets wait');
+    expect(named?.text.length).toBeLessThanOrEqual(80);
+  });
+
+  it('looks in the document a question names first, also for what stands deep inside it', async () => {
+    const recipe = (title: string, steps: string): string[] => [
+      `# ${title}`,
+      '',
+      `${title} is a family favourite.`,
+      '',
+      '## Serving',
+      '',
+      steps,
+    ];
+    const ask = project({
+      'a.md': recipe('Potato gratin', 'Bake it in the oven, and bake the top in a hot oven again.'),
+      'b.md': recipe('Banana bread', `Bake it for an hour. ${filler('kitchen')}`),
+      'c.md': recipe('Plum cake', 'Serve cold.'),
+    });
+    const places = await ask.short('how do I bake banana bread in the oven');
+    const [first] = places.filter(({ text }) => text.includes('## Serving'));
+    expect(first.file).toBe('b.md');
+  });
+
+  it('gives a question that asks for two things more room', async () => {
+    const files = Object.fromEntries(
+      Array.from({ length: 8 }, (_, i) => [
+        `hall${i}.md`,
+        [`# Hall ${i}`, '', `The hall rent is ${i} dollars. ${filler('hall').repeat(11)}`],
+      ])
+    );
+    const size = async (query: string): Promise<number> =>
+      (await project(files).short(query)).reduce((sum, { text }) => sum + text.length, 0);
+    const one = await size('what is the rent of the hall and the office');
+    expect(one).toBeGreaterThan(2000);
+    expect(one).toBeLessThanOrEqual(2900);
+    const two = await size('what is the rent of the hall, and who answers letters');
+    expect(two).toBeGreaterThan(one + 500);
+    expect(two).toBeLessThanOrEqual(3900);
+  });
+
+  it('does not take a long document for the answer because it holds more words', async () => {
+    const talk = (about: string): string[] => [`## The ${about}`, '', filler(about), ''];
+    const many = ['parking', 'visitor', 'permit', 'weekend'].flatMap(talk);
+    const ask = project({
+      'long.md': [...many, ...walks(80).flatMap((line) => [line, ''])],
+      'parking.md': ['## Cars', '', 'A visitor parks for free on a weekend.'],
+      ...Object.fromEntries(walks(8).map((line, i) => [`n${i}.md`, [line]])),
+    });
+    const [first] = await ask.short('do I need a permit as a visitor on the weekend');
+    expect(first.file).toBe('parking.md');
+  });
+
+  it('says when what it shows holds little of the question', async () => {
+    const files = {
+      'lease.md': ['# Lease', '', 'The rent is due on the first. Dogs are allowed.'],
+    };
+    const doubts = async (query: string): Promise<[number, boolean]> => {
+      let isDoubtful = false;
+      const found = await project(files)(query, 5, false, undefined, () => (isDoubtful = true));
+      return [found.length, isDoubtful];
+    };
+    expect(await doubts('when is the rent due')).toEqual([1, false]);
+    // One everyday word that stands nowhere is no reason for doubt.
+    expect(await doubts('okay when is the rent due on the first')).toEqual([1, false]);
+    expect(await doubts('who repairs a broken boiler or a leaking rent tap')).toEqual([1, true]);
+  });
+
+  it('reads a manual beside code as it reads code: in single lines', async () => {
+    const manual = [
+      '# Retries',
+      '',
+      'The retry limit is five.',
+      ...Array.from({ length: 60 }, (_, i) => `A retry of job ${i} has its limit.`),
+    ];
+    const question = 'what is the retry limit';
+    const beside = { 'manual.md': manual, 'a.ts': walks(30), 'b.ts': walks(30, 'way') };
+    const size = (places: { text: string }[]): number =>
+      places.reduce((sum, { text }) => sum + text.length, 0);
+    const alone = await project({ 'manual.md': manual }).short(question);
+    const places = await project(beside).short(question);
+    expect(alone[0].text).toContain('# Retries\n\nThe retry limit is five.');
+    expect(size(alone)).toBeGreaterThan(1200);
+    expect(size(places)).toBeLessThanOrEqual(850);
+  });
 });

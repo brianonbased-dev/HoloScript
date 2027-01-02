@@ -19,7 +19,7 @@ import type { CodebaseGraph, CallChain, CallChainOptions } from './CodebaseGraph
 import type { SearchResult } from './EmbeddingIndex';
 import type { SymbolSearchIndex } from './SearchIndex';
 import type { VisualGraphFocus } from './visualization/GraphSelectionManager';
-import { makeSymbolObjectId } from './SymbolObjectId';
+import { makeSymbolObjectId } from './types';
 
 // =============================================================================
 // TYPES

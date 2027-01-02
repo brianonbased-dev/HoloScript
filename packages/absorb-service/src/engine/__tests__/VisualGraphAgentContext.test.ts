@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { CodebaseGraph } from '../CodebaseGraph';
 import { GraphRAGEngine } from '../GraphRAGEngine';
-import { makeSymbolObjectId } from '../SymbolObjectId';
+import { makeSymbolObjectId } from '../types';
 import type { SymbolSearchIndex } from '../SearchIndex';
 import type { ExternalSymbolDefinition, ScannedFile } from '../types';
 import { GraphSelectionManager } from '../visualization/GraphSelectionManager';

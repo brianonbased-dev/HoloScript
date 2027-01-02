@@ -1,7 +1,7 @@
 /** Each sign that tells an answer from a chance match, decisive on its own in one pair of projects. */
 import { expect, it } from 'vitest';
 import { wordRoots } from '../HybridRetrieval';
-import { isItHere } from '../is-it-here';
+import { askedWords, isItHere } from '../is-it-here';
 
 const QUESTION = 'amber basil cedar delta ember frost';
 
@@ -83,4 +83,17 @@ it('asks more of a large project, and little where there is little text', () => 
   expect(here({ text, files: 10 })).toBe(true);
   expect(here({ text, files: 5000 })).toBe(false);
   expect(here({ text, files: 5000, passages: 100 })).toBe(true);
+});
+
+it('takes in words with accents and in other scripts', () => {
+  const words = (query: string) => askedWords(query).map(({ word, isName }) => [word, isName]);
+  expect(words('how is the soufflé of Łódź baked')).toEqual([
+    ['soufflé', false],
+    ['Łódź', true],
+    ['baked', false],
+  ]);
+  expect(words('срок аренды')).toEqual([
+    ['срок', false],
+    ['аренды', false],
+  ]);
 });

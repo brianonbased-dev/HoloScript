@@ -22,9 +22,12 @@ vi.mock('@huggingface/transformers', () => ({
     model.options.push(options);
     return async (texts: string[]) => {
       model.read.push(...texts);
-      const data = texts.flatMap((text) =>
-        /signed in|lifetime|session days|must sign out/i.test(text) ? [1, 0] : [0, 1]
-      );
+      const data = texts.flatMap((text) => {
+        if (/signed in|lifetime|session days|must sign out/i.test(text)) return [1, 0];
+        // Somewhat close: this much of what is asked.
+        if (/doorman/i.test(text)) return [0.86, 0.51];
+        return /porter/i.test(text) ? [0.75, 0.66] : [0, 1];
+      });
       return { dims: [texts.length, 2], data: Float32Array.from(data) };
     };
   },
@@ -32,6 +35,7 @@ vi.mock('@huggingface/transformers', () => ({
 
 interface Reply {
   languageModel?: string;
+  hint?: string;
   results: Array<{
     file: string;
     line: number;
@@ -231,4 +235,89 @@ it('leaves it to the house whether a project with plenty of text speaks of this 
   expect(model.read).not.toContain(other);
   expect((await ask(other, { includeWeak: true })).results[0].file).toBe('cookies.ts');
   expect(model.read).toContain(other);
+});
+
+it('orders the sections of documents by meaning, and never overrules that it is not here', async () => {
+  const repo = tmp('holoabsorb-model-texts-');
+  const walks = Array.from(
+    { length: 12 },
+    (_, i) =>
+      `## Walk ${i}\n\nPeople stay on walk ${i} as long as they like. ${'Bring water. '.repeat(40)}`
+  );
+  fs.writeFileSync(path.join(repo, 'walks.md'), walks.join('\n\n'));
+  const answer = 'Every visit has a lifetime of 31 days, then people begin again.';
+  fs.writeFileSync(path.join(repo, 'door.md'), `# The door\n\n${answer}\n`);
+  execFileSync('git', ['init', '-q'], { cwd: repo });
+  process.env.HOLOSCRIPT_WORKSPACE_ROOT = repo;
+  resetCodebaseToolStateForTests();
+  await handleCodebaseTool('holo_absorb_repo', {
+    rootDir: repo,
+    force: true,
+    outputFormat: 'graph',
+  });
+  expect((await ask(question)).results[0].file).toBe('walks.md');
+
+  // Kept apart by name: this kind was taught with a word in front of each text.
+  const folder = path.join(tmp('holoabsorb-model-kind-'), 'small-e5');
+  fs.cpSync(modelFolder(), folder, { recursive: true });
+  process.env.ABSORB_LANGUAGE_MODEL = folder;
+  const { results, languageModel } = await ask(question);
+  expect(languageModel).toBeUndefined();
+  expect(results[0]).toMatchObject({ file: 'door.md', text: expect.stringContaining(answer) });
+  expect(model.read).toContain(`query: ${question}`);
+  expect(model.read).toContain(`passage: door\n# The door\n\n${answer}`);
+  expect(JSON.stringify(results).length).toBeLessThan(5000);
+
+  const held = await ask('signed in to a violin orchestra');
+  expect(held.results).toEqual([]);
+
+  // No model there: the same answer as without one, and the reply says so.
+  process.env.ABSORB_LANGUAGE_MODEL = tmp('holoabsorb-model-none-');
+  const without = await ask(question);
+  expect(without.results[0].file).toBe('walks.md');
+  expect(without.languageModel).toContain('no onnx/model.onnx');
+});
+
+it('tells "in other words" from "not here" in documents, by a model whose scale is known', async () => {
+  const repo = tmp('holoabsorb-model-scale-');
+  const write = (file: string, text: string) => fs.writeFileSync(path.join(repo, file), text);
+  const walks = Array.from({ length: 240 }, (_, i) => `## Walk ${i}\n\nWalk ${i} goes uphill.`);
+  write('walks.md', walks.join('\n\n'));
+  write('door.md', '# The door\n\nA visit has a lifetime of 31 days for a guest.\n');
+  execFileSync('git', ['init', '-q'], { cwd: repo });
+  process.env.HOLOSCRIPT_WORKSPACE_ROOT = repo;
+  resetCodebaseToolStateForTests();
+  const read = () =>
+    handleCodebaseTool('holo_absorb_repo', { rootDir: repo, force: true, outputFormat: 'graph' });
+  await read();
+  const guest = 'when is a guest no longer signed in on the website';
+  expect((await ask(guest)).results).toEqual([]);
+
+  // Any model orders the sections, but how close is close is only known for this kind.
+  const other = modelFolder();
+  process.env.ABSORB_LANGUAGE_MODEL = other;
+  expect((await ask(guest)).results).toEqual([]);
+  const folder = path.join(tmp('holoabsorb-model-kind-'), 'small-e5');
+  fs.cpSync(other, folder, { recursive: true });
+  process.env.ABSORB_LANGUAGE_MODEL = folder;
+  const sure = await ask(guest);
+  expect(sure.results[0].file).toBe('door.md');
+  expect(sure.hint ?? '').not.toContain('may not answer');
+  expect((await ask('what is the lifetime of a guest visit')).hint ?? '').toBe('');
+
+  // Every word is there, but nothing is close to what is asked.
+  const uphill = 'which walk goes uphill for people signed in';
+  expect((await ask(uphill)).results).toEqual([]);
+  expect((await ask(uphill, { includeWeak: true })).results.length).toBeGreaterThan(0);
+
+  // Somewhat close: shown, with a warning.
+  write('door.md', '# The door\n\nThe doorman greets a guest.\n');
+  await read();
+  const unsure = await ask(guest);
+  expect(unsure.results[0].file).toBe('door.md');
+  expect(unsure.hint).toContain('may not answer');
+  // No word is missing here, so only the model can tell.
+  write('door.md', '# The door\n\nThe porter greets a guest on the days of a session.\n');
+  await read();
+  expect((await ask('the session days of a guest')).hint).toContain('may not answer');
 });

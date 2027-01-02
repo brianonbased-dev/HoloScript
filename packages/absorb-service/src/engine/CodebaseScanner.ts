@@ -36,6 +36,7 @@ import { WorkerPool } from './workers/WorkerPool';
 import { serverStateDirs } from './absorb-root-policy';
 import { namesSkippedWhenTracked } from './project-files';
 import { guardedReader, sortRedactions } from './secret-guard';
+import { isTooBig, readText } from './documents';
 import { chunkText } from './text-chunks';
 import { distinctWords } from './HybridRetrieval';
 
@@ -143,7 +144,6 @@ const NON_ABSORBABLE_EXT = new Set([
   'xz',
   'rar',
   '7z',
-  'pdf',
   'glb',
   'gltf',
   'fbx',
@@ -320,10 +320,8 @@ export class CodebaseScanner {
     const secretRedactions: SecretRedaction[] = [];
     const words = new Map<string, string>();
     const readFile = rememberWords(
-      guardedReader(
-        options.readFile ?? ((p: string) => fs.promises.readFile(p, 'utf-8')),
-        secretRedactions,
-        (p) => path.relative(rootDir, p).replace(/\\/g, '/')
+      guardedReader(options.readFile ?? readText, secretRedactions, (p) =>
+        path.relative(rootDir, p).replace(/\\/g, '/')
       ),
       words
     );
@@ -418,7 +416,7 @@ export class CodebaseScanner {
         try {
           content = await readFile(filePath);
           sizeBytes = Buffer.byteLength(content, 'utf-8');
-          if (sizeBytes > maxFileSize) continue;
+          if (isTooBig(filePath, content.length, maxFileSize)) continue;
         } catch (e: unknown) {
           errors.push({
             file: filePath,
@@ -752,10 +750,8 @@ export class CodebaseScanner {
     const secretRedactions: SecretRedaction[] = [];
     const words = new Map<string, string>();
     const readFile = rememberWords(
-      guardedReader(
-        options?.readFile ?? ((p: string) => fs.promises.readFile(p, 'utf-8')),
-        secretRedactions,
-        (p) => path.relative(resolvedRootDir, p).replace(/\\/g, '/')
+      guardedReader(options?.readFile ?? readText, secretRedactions, (p) =>
+        path.relative(resolvedRootDir, p).replace(/\\/g, '/')
       ),
       words
     );
@@ -875,7 +871,7 @@ export class CodebaseScanner {
         try {
           const content = await readFile(filePath);
           const sizeBytes = Buffer.byteLength(content, 'utf-8');
-          if (sizeBytes > maxFileSize) return null;
+          if (isTooBig(filePath, content.length, maxFileSize)) return null;
 
           return { filePath, content, language, sizeBytes, adapter };
         } catch (e: unknown) {
@@ -960,7 +956,7 @@ export class CodebaseScanner {
     try {
       content = await readFile(filePath);
       sizeBytes = Buffer.byteLength(content, 'utf-8');
-      if (sizeBytes > maxFileSize) return {};
+      if (isTooBig(filePath, content.length, maxFileSize)) return {};
     } catch (e: unknown) {
       return {
         error: { file: filePath, error: e instanceof Error ? e.message : String(e), phase: 'read' },
@@ -1189,7 +1185,7 @@ export class CodebaseScanner {
           const ext = dot >= 0 ? name.slice(dot + 1).toLowerCase() : '';
           if (NON_ABSORBABLE_EXT.has(ext)) continue;
           try {
-            if (fs.statSync(fullPath).size > maxFileSize) continue;
+            if (isTooBig(fullPath, fs.statSync(fullPath).size, maxFileSize)) continue;
           } catch {
             continue;
           }
@@ -1310,7 +1306,7 @@ export class CodebaseScanner {
         if (NON_ABSORBABLE_EXT.has(ext)) continue;
         try {
           const stat = fs.statSync(fullPath);
-          if (!stat.isFile() || stat.size > maxFileSize) continue;
+          if (!stat.isFile() || isTooBig(fullPath, stat.size, maxFileSize)) continue;
         } catch {
           continue;
         }

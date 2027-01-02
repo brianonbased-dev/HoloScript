@@ -3,7 +3,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { readGraphEnvelope } from './graph-envelope';
+import { readGraphEnvelope } from './file-parts';
 
 let file: string;
 beforeEach(() => {

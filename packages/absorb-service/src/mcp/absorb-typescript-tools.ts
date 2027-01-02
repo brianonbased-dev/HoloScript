@@ -1,26 +1,19 @@
 /**
- * HoloScript MCP TypeScript Absorb Tool
+ * TypeScript -> .holo, one way.
  *
- * Enhanced one-way TypeScript → .holo conversion with @imperative { ... } regions.
- * Detects patterns from popular frameworks:
- * - Express/Fastify → service {} + @endpoint + @handler
- * - Prisma/TypeORM → data {} + @model + @migration
- * - Retry/circuit breaker libs → @circuit_breaker, @retry
- * - BullMQ/RabbitMQ → pipeline {} + @queue + @worker
- * - Docker → container {} + @dockerfile
- *
- * Function bodies are preserved in @imperative { ... } regions.
- *
- * @version 1.0.0
- * @package @holoscript/mcp-server
+ * Express/Fastify routes, plain interfaces, Prisma models and BullMQ queues become HoloScript.
+ * Everything else, a class with its rules included, is carried over word for word in
+ * `@imperative` and named in the reply: a rule that is left out in silence is worse than one
+ * that is not converted. The result is read back before it is called a success.
  */
 
 import type { Tool } from '@modelcontextprotocol/sdk/types.js';
 import * as fs from 'fs';
 import * as path from 'path';
+import type * as TypeScript from 'typescript';
 import { absorbRootRefusal } from '../engine/absorb-root-policy';
-import { holoFactory, generateHoloSource } from '@holoscript/core';
-import type { HoloObjectDecl, HoloStatement } from '@holoscript/core';
+import { holoFactory, generateHoloSource, parseHolo } from '@holoscript/core';
+import type { HoloObjectDecl } from '@holoscript/core';
 
 // =============================================================================
 // TYPES
@@ -29,24 +22,44 @@ import type { HoloObjectDecl, HoloStatement } from '@holoscript/core';
 interface DetectedEndpoint {
   method: string;
   path: string;
+  /** The last handler, when it is given by name. */
   handlerName?: string;
-  body: string;
+  /** The whole statement: checks that run before the handler are part of what the route does. */
+  code: string;
 }
 
 interface DetectedModel {
   name: string;
-  fields: Array<{ name: string; type: string; optional: boolean }>;
+  /** One line per field, and per rule of the whole model. */
+  definition: string;
 }
 
-interface DetectedQueue {
-  name: string;
-  processor?: string;
-  body?: string;
+/** A piece of the source that has no HoloScript form here. */
+interface KeptPiece {
+  from: number;
+  to: number;
+  code: string;
+}
+
+interface Detected {
+  endpoints: DetectedEndpoint[];
+  models: DetectedModel[];
+  queues: string[];
+  resiliencePatterns: string[];
+  containerPatterns: string[];
+  kept: KeptPiece[];
+  /** Why the source could not be read. It is then kept whole. */
+  unreadable?: string;
 }
 
 interface AbsorbResult {
   success: boolean;
   holo: string;
+  /** False when any of the source is carried over as text. */
+  fullyConverted: boolean;
+  /** The pieces carried over as text, routes left out: each line range with its first line. */
+  keptAsCode: { lines: string; starts: string }[];
+  note?: string;
   detections: {
     endpoints: number;
     models: number;
@@ -61,245 +74,250 @@ interface AbsorbResult {
 // PATTERN DETECTORS
 // =============================================================================
 
-/**
- * Detect Express/Fastify route handlers.
- */
-function detectEndpoints(code: string): DetectedEndpoint[] {
+const VERBS = new Set(['get', 'post', 'put', 'delete', 'patch']);
+
+/** Finds what is known in the source, and keeps each top-level piece that is not fully that. */
+async function detect(code: string): Promise<Detected> {
+  const loaded = await import('typescript');
+  const ts = (loaded as { default?: typeof TypeScript }).default ?? loaded;
+  const read = (kind: TypeScript.ScriptKind) => {
+    const file = ts.createSourceFile('source.tsx', code, ts.ScriptTarget.Latest, true, kind);
+    const { parseDiagnostics = [] } = file as { parseDiagnostics?: TypeScript.Diagnostic[] };
+    return { file, problem: parseDiagnostics[0] };
+  };
+  let { file, problem } = read(ts.ScriptKind.TS);
+  if (problem) {
+    if (/^[ \t]*model\s+\w+\s*\{/m.test(code)) return detectPrisma(code);
+    const tsx = read(ts.ScriptKind.TSX);
+    if (!tsx.problem) ({ file, problem } = tsx);
+  }
+  if (problem) {
+    const line = file.getLineAndCharacterOfPosition(problem.start ?? 0).line + 1;
+    const why = ts.flattenDiagnosticMessageText(problem.messageText, ' ');
+    return {
+      ...{ endpoints: [], models: [], queues: [], resiliencePatterns: [], containerPatterns: [] },
+      kept: [pieceOf(code, 0, code.length)],
+      unreadable: `This is not valid TypeScript (line ${line}: ${why})`,
+    };
+  }
+
   const endpoints: DetectedEndpoint[] = [];
-
-  // Match: app.get('/path', handler) or router.post('/path', async (req, res) => { ... })
-  const routeRegex =
-    /(?:app|router)\.(get|post|put|delete|patch)\s*\(\s*['"`]([^'"`]+)['"`]\s*,\s*((?:async\s+)?(?:\([^)]*\)|[a-zA-Z_]\w*)\s*(?:=>|{)[^]*?(?:\n\s*\}[);]*))/g;
-  let match;
-  while ((match = routeRegex.exec(code)) !== null) {
-    endpoints.push({
-      method: match[1].toUpperCase(),
-      path: match[2],
-      body: match[3].trim(),
-    });
-  }
-
-  // Fallback: simpler pattern for named handler functions
-  if (endpoints.length === 0) {
-    const simpleRouteRegex =
-      /(?:app|router)\.(get|post|put|delete|patch)\s*\(\s*['"`]([^'"`]+)['"`]\s*,\s*(\w+)\s*\)/g;
-    while ((match = simpleRouteRegex.exec(code)) !== null) {
-      endpoints.push({
-        method: match[1].toUpperCase(),
-        path: match[2],
-        handlerName: match[3],
-        body: '',
-      });
-    }
-  }
-
-  return endpoints;
-}
-
-/**
- * Detect Prisma models or TypeORM entities.
- */
-function detectModels(code: string): DetectedModel[] {
   const models: DetectedModel[] = [];
+  const queues: string[] = [];
+  const kept: KeptPiece[] = [];
 
-  // Prisma-style: model User { id Int @id ... }
-  const prismaRegex = /model\s+(\w+)\s*\{([^}]+)\}/g;
-  let match;
-  while ((match = prismaRegex.exec(code)) !== null) {
-    const fields: DetectedModel['fields'] = [];
-    const body = match[2];
-    const fieldRegex =
-      /^\s+(\w+)\s+(String|Int|Float|Boolean|DateTime|BigInt|Decimal|Bytes|Json|\w+)(\?)?/gm;
-    let fieldMatch;
-    while ((fieldMatch = fieldRegex.exec(body)) !== null) {
-      fields.push({
-        name: fieldMatch[1],
-        type: fieldMatch[2],
-        optional: !!fieldMatch[3],
-      });
+  /** The route a call sets up: `app.get('/path', check, handler)`. */
+  const routeOf = (node: TypeScript.Node, statement: string): DetectedEndpoint | undefined => {
+    if (!ts.isCallExpression(node) || !ts.isPropertyAccessExpression(node.expression)) return;
+    const { expression: on, name } = node.expression;
+    const [where, ...handlers] = node.arguments;
+    if (!ts.isIdentifier(on) || !/^(?:app|router)$/.test(on.text) || !VERBS.has(name.text)) return;
+    if (!where || !ts.isStringLiteralLike(where) || handlers.length === 0) return;
+    const last = handlers[handlers.length - 1];
+    return {
+      method: name.text.toUpperCase(),
+      path: where.text,
+      ...(ts.isIdentifier(last) && { handlerName: last.text }),
+      code: statement,
+    };
+  };
+
+  const visit = (node: TypeScript.Node): void => {
+    const route = routeOf(node, node.getText(file));
+    if (route) endpoints.push(route);
+    if (ts.isInterfaceDeclaration(node) || ts.isClassDeclaration(node)) {
+      const model = modelOf(ts, file, node);
+      if (model) models.push(model);
     }
-    models.push({ name: match[1], fields });
-  }
-
-  // TypeScript interface/class with @Entity() or plain interfaces
-  if (models.length === 0) {
-    const interfaceRegex =
-      /(?:export\s+)?(?:interface|class)\s+(\w+)(?:\s+extends\s+\w+)?\s*\{([^}]+)\}/g;
-    while ((match = interfaceRegex.exec(code)) !== null) {
-      const fields: DetectedModel['fields'] = [];
-      const body = match[2];
-      const fieldRegex = /(\w+)(\?)?\s*:\s*([^;\n]+)/g;
-      let fieldMatch;
-      while ((fieldMatch = fieldRegex.exec(body)) !== null) {
-        fields.push({
-          name: fieldMatch[1],
-          type: fieldMatch[3].trim(),
-          optional: !!fieldMatch[2],
-        });
-      }
-      if (fields.length > 0) {
-        models.push({ name: match[1], fields });
-      }
+    if (ts.isNewExpression(node) && /^(?:Queue|Worker)$/.test(node.expression.getText(file))) {
+      const name = node.arguments?.[0];
+      if (name && ts.isStringLiteralLike(name)) queues.push(name.text);
     }
+    ts.forEachChild(node, visit);
+  };
+
+  for (const statement of file.statements) {
+    // From the end of the one before, so that no comment falls between two pieces.
+    const piece = pieceOf(code, statement.getFullStart(), statement.end);
+    const route = ts.isExpressionStatement(statement)
+      ? routeOf(statement.expression, piece.code)
+      : undefined;
+    if (route) {
+      endpoints.push(route);
+      ts.forEachChild(statement, (call) => ts.forEachChild(call, visit));
+      continue;
+    }
+    visit(statement);
+    const model = ts.isInterfaceDeclaration(statement) && modelOf(ts, file, statement);
+    if (!model || !saysAll(model, piece.code)) kept.push(piece);
   }
+  const rest = pieceOf(code, file.endOfFileToken.getFullStart(), code.length);
+  if (rest.code) kept.push(rest);
 
-  return models;
+  const bare = ts.createPrinter({ removeComments: true }).printFile(file);
+  return { endpoints, models, queues, kept, ...detectPatterns(bare) };
 }
 
-/**
- * Detect BullMQ / message queue patterns.
- */
-function detectQueues(code: string): DetectedQueue[] {
-  const queues: DetectedQueue[] = [];
+function pieceOf(code: string, start: number, end: number): KeptPiece {
+  const text = code.slice(start, end);
+  const from = start + text.length - text.trimStart().length;
+  const lineAt = (at: number): number => code.slice(0, at).split('\n').length;
+  const trimmed = text.trim();
+  return { from: lineAt(from), to: lineAt(from + trimmed.length), code: trimmed };
+}
 
-  // new Queue('name') or new Worker('name', processor)
-  const queueRegex = /new\s+(?:Queue|Worker)\s*\(\s*['"`]([^'"`]+)['"`]/g;
-  let match;
-  while ((match = queueRegex.exec(code)) !== null) {
-    queues.push({ name: match[1] });
+function modelOf(
+  ts: typeof TypeScript,
+  file: TypeScript.SourceFile,
+  node: TypeScript.InterfaceDeclaration | TypeScript.ClassDeclaration
+): DetectedModel | undefined {
+  const members: readonly TypeScript.Node[] = node.members;
+  const fields = members.flatMap((one) => {
+    if (!ts.isPropertySignature(one) && !ts.isPropertyDeclaration(one)) return [];
+    if (!one.type) return [];
+    const optional = one.questionToken ? '?' : '';
+    return [`${one.name.getText(file)}${optional}: ${one.type.getText(file)}`];
+  });
+  if (!node.name || fields.length === 0) return undefined;
+  return { name: node.name.text, definition: fields.join('\n') };
+}
+
+/** Whether the model holds the whole interface: no parent, method, comment or `readonly` is lost. */
+function saysAll({ name, definition }: DetectedModel, code: string): boolean {
+  const bare = (text: string): string => text.replace(/[\s;,]/g, '');
+  return bare(code).replace(/^export/, '') === bare(`interface ${name} { ${definition} }`);
+}
+
+/** A Prisma schema is not TypeScript: blocks of lines, each closed by a line with `}`. */
+function detectPrisma(code: string): Detected {
+  const models: DetectedModel[] = [];
+  const kept: KeptPiece[] = [];
+  let at = 0;
+  const keepUntil = (end: number): void => {
+    const piece = pieceOf(code, at, end);
+    if (piece.code) kept.push(piece);
+  };
+  for (const block of code.matchAll(/^[ \t]*model\s+(\w+)\s*\{([^]*?)^[ \t]*\}/gm)) {
+    keepUntil(block.index);
+    at = block.index + block[0].length;
+    const lines = block[2].split('\n').map((line) => line.trim());
+    const definition = lines
+      .filter(Boolean)
+      .map((line) => {
+        const [, name, type, optional, rules] =
+          /^(\w+)\s+(\w+(?:\([^)]*\))?(?:\[\])?)(\?)?(.*)$/.exec(line) ?? [];
+        // `@@unique([a, b])` and comments are about the whole model.
+        return name ? `${name}${optional ?? ''}: ${type}${rules.replace(/\s+/g, ' ')}` : line;
+      })
+      .join('\n');
+    models.push({ name: block[1], definition });
   }
-
-  return queues;
+  keepUntil(code.length);
+  return { endpoints: [], models, queues: [], kept, ...detectPatterns(code) };
 }
 
-/**
- * Detect resilience patterns (circuit breaker, retry, etc.).
- */
-function detectResiliencePatterns(code: string): string[] {
-  const patterns: string[] = [];
-
-  if (/circuit[_-]?breaker|CircuitBreaker/i.test(code)) patterns.push('circuit_breaker');
-  if (/\.retry\(|retryable|@Retry|withRetry/i.test(code)) patterns.push('retry');
-  if (/timeout\s*\(|@Timeout|withTimeout/i.test(code)) patterns.push('timeout');
-  if (/fallback|@Fallback/i.test(code)) patterns.push('fallback');
-  if (/bulkhead|@Bulkhead/i.test(code)) patterns.push('bulkhead');
-
-  return patterns;
-}
-
-/**
- * Detect container/deployment patterns.
- */
-function detectContainerPatterns(code: string): string[] {
-  const patterns: string[] = [];
-
-  if (/FROM\s+node|dockerfile/i.test(code)) patterns.push('dockerfile');
-  if (/kubernetes|k8s|apiVersion.*Kind/i.test(code)) patterns.push('kubernetes_pod');
-  if (/docker-compose|services:/i.test(code)) patterns.push('container');
-
-  return patterns;
+/** Resilience and deployment words. Give it code without comments. */
+function detectPatterns(code: string): Pick<Detected, 'resiliencePatterns' | 'containerPatterns'> {
+  const found = (patterns: [RegExp, string][]): string[] =>
+    patterns.filter(([pattern]) => pattern.test(code)).map(([, name]) => name);
+  return {
+    resiliencePatterns: found([
+      [/circuit[_-]?breaker|CircuitBreaker/i, 'circuit_breaker'],
+      [/\.retry\(|retryable|@Retry|withRetry/i, 'retry'],
+      [/timeout\s*\(|@Timeout|withTimeout/i, 'timeout'],
+      [/fallback|@Fallback/i, 'fallback'],
+      [/bulkhead|@Bulkhead/i, 'bulkhead'],
+    ]),
+    containerPatterns: found([
+      [/FROM\s+node|dockerfile/i, 'dockerfile'],
+      [/kubernetes|k8s|apiVersion.*Kind/i, 'kubernetes_pod'],
+      [/docker-compose|services:/i, 'container'],
+    ]),
+  };
 }
 
 // =============================================================================
 // HOLO GENERATION
 // =============================================================================
 
-/**
- * Generate a .holo composition from detected patterns.
- */
-function generateHolo(
-  code: string,
-  serviceName: string,
-  endpoints: DetectedEndpoint[],
-  models: DetectedModel[],
-  queues: DetectedQueue[],
-  resiliencePatterns: string[],
-  containerPatterns: string[]
-): string {
-  const rootGroupObjects: HoloObjectDecl[] = [];
+function generateHolo(serviceName: string, found: Detected): string {
+  const { endpoints, models, queues, resiliencePatterns, containerPatterns, kept } = found;
+  const { node, trait } = holoFactory;
+  const groups: HoloObjectDecl[] = [];
 
-  // Service block
   if (endpoints.length > 0) {
-    const serviceTraits = [holoFactory.trait('service')];
-    for (const p of resiliencePatterns) {
-      serviceTraits.push(holoFactory.trait(p));
-    }
-
-    const epObjects: HoloObjectDecl[] = [];
-    for (const ep of endpoints) {
-      const epTraits = [holoFactory.trait('endpoint', {}, [ep.method + ' ' + ep.path])];
-      if (ep.handlerName) {
-        epTraits.push(holoFactory.trait('handler', {}, [ep.handlerName]));
-      }
-
-      const epObj = holoFactory.node(
-        `endpoint_${ep.method}_${ep.path.replace(/[^a-zA-Z0-9]/g, '_')}`,
-        epTraits
-      );
-
-      if (ep.body) {
-        // Simplified mapping of imperative body
-        epObj.traits.push(holoFactory.trait('imperative', { code: ep.body }));
-      }
-      epObjects.push(epObj);
-    }
-
-    rootGroupObjects.push(holoFactory.node('service', serviceTraits, { children: epObjects }));
+    const children = endpoints.map((one) => {
+      const traits = [trait('endpoint', {}, [`${one.method} ${one.path}`])];
+      if (one.handlerName) traits.push(trait('handler', {}, [one.handlerName]));
+      traits.push(trait('imperative', { code: one.code }));
+      return node(`endpoint_${one.method}_${one.path.replace(/[^a-zA-Z0-9]/g, '_')}`, traits);
+    });
+    const traits = [trait('service'), ...resiliencePatterns.map((name) => trait(name))];
+    groups.push(node('service', traits, { children }));
   }
 
-  // Data block
   if (models.length > 0) {
-    const modelObjects: HoloObjectDecl[] = [];
-    for (const model of models) {
-      const fieldsStr = model.fields
-        .map((f) => `${f.name}${f.optional ? '?' : ''}: ${f.type}`)
-        .join('\\n');
-      modelObjects.push(
-        holoFactory.node(model.name, [
-          holoFactory.trait('model', {}, [model.name]),
-          holoFactory.trait('fields', { definition: fieldsStr }),
-        ])
-      );
-    }
-    rootGroupObjects.push(
-      holoFactory.node('data', [holoFactory.trait('db')], { children: modelObjects })
+    const children = models.map(({ name, definition }) =>
+      node(name, [trait('model', {}, [name]), trait('fields', { definition })])
     );
+    groups.push(node('data', [trait('db')], { children }));
   }
 
-  // Pipeline block
   if (queues.length > 0) {
-    const queueObjects: HoloObjectDecl[] = [];
-    for (const q of queues) {
-      queueObjects.push(
-        holoFactory.node(q.name, [
-          holoFactory.trait('queue', {}, [q.name]),
-          holoFactory.trait('worker'),
-        ])
-      );
-    }
-    rootGroupObjects.push(
-      holoFactory.node('pipeline', [holoFactory.trait('pipeline')], { children: queueObjects })
+    const children = queues.map((name) =>
+      node(name, [trait('queue', {}, [name]), trait('worker')])
     );
+    groups.push(node('pipeline', [trait('pipeline')], { children }));
   }
 
-  // Container block
-  if (containerPatterns.length > 0) {
-    rootGroupObjects.push(
-      holoFactory.node(
+  if (containerPatterns.length > 0)
+    groups.push(
+      node(
         'container',
-        containerPatterns.map((p) => holoFactory.trait(p))
+        containerPatterns.map((name) => trait(name))
       )
     );
+
+  if (groups.length === 0) groups.push(node('service', [trait('service')]));
+
+  if (kept.length > 0) {
+    const children = kept.map(({ from, to, code }) =>
+      node(`lines_${from}_${to}`, [trait('imperative', { code })])
+    );
+    groups.push(node('original', [], { children }));
   }
 
-  // If nothing was detected, produce a skeleton
-  if (
-    endpoints.length === 0 &&
-    models.length === 0 &&
-    queues.length === 0 &&
-    containerPatterns.length === 0
-  ) {
-    rootGroupObjects.push(holoFactory.node('service', [holoFactory.trait('service')]));
-  }
-
-  const ast = holoFactory.composition(
-    serviceName,
-    [],
-    [holoFactory.spatialGroup('root', rootGroupObjects)]
+  return generateHoloSource(
+    holoFactory.composition(serviceName, [], [holoFactory.spatialGroup('root', groups)])
   );
-
-  return generateHoloSource(ast);
 }
+
+/** Reads the result back: what is missing or changed in it, or nothing when all came through. */
+function whatWasLost(holo: string, { endpoints, models, kept }: Detected): string | undefined {
+  const parsed = parseHolo(holo);
+  if (!parsed.success || !parsed.ast)
+    return `the result cannot be read back (${parsed.errors[0]?.message ?? 'no reason given'})`;
+  const held = new Map<string, number>();
+  const visit = (one: HoloObjectDecl): void => {
+    for (const { config } of one.traits)
+      for (const text of [config.code, config.definition])
+        if (typeof text === 'string') held.set(text, (held.get(text) ?? 0) + 1);
+    one.children?.forEach(visit);
+  };
+  for (const group of parsed.ast.spatialGroups) group.objects.forEach(visit);
+  for (const text of [
+    ...endpoints.map((one) => one.code),
+    ...models.map((one) => one.definition),
+    ...kept.map((one) => one.code),
+  ]) {
+    const left = held.get(text) ?? 0;
+    if (left === 0) return `the part that starts with "${firstLine(text)}" did not come through`;
+    held.set(text, left - 1);
+  }
+  return undefined;
+}
+
+const firstLine = (code: string): string => code.split('\n', 1)[0].trim().slice(0, 80);
 
 /**
  * Infer a service name from the source code.
@@ -309,7 +327,7 @@ function inferServiceName(code: string): string {
   const expressMatch = code.match(/const\s+(\w+)\s*=\s*express\s*\(/);
   if (expressMatch) return expressMatch[1] + 'Service';
 
-  const classMatch = code.match(/(?:export\s+)?class\s+(\w+)/);
+  const classMatch = code.match(/^(?:export\s+)?(?:default\s+)?(?:abstract\s+)?class\s+(\w+)/m);
   if (classMatch) return classMatch[1];
 
   return 'AbsorbedService';
@@ -319,27 +337,28 @@ function inferServiceName(code: string): string {
 // MAIN HANDLER
 // =============================================================================
 
-function absorbTypeScript(code: string, name?: string): AbsorbResult {
-  const serviceName = name || inferServiceName(code);
-  const endpoints = detectEndpoints(code);
-  const models = detectModels(code);
-  const queues = detectQueues(code);
-  const resiliencePatterns = detectResiliencePatterns(code);
-  const containerPatterns = detectContainerPatterns(code);
-
-  const holo = generateHolo(
-    code,
-    serviceName,
-    endpoints,
-    models,
-    queues,
-    resiliencePatterns,
-    containerPatterns
-  );
+async function absorbTypeScript(code: string, name?: string): Promise<AbsorbResult> {
+  const found = await detect(code);
+  const { endpoints, models, queues, resiliencePatterns, containerPatterns, kept } = found;
+  const holo = generateHolo(name || inferServiceName(code), found);
+  const lost = whatWasLost(holo, found);
+  const problem = lost ? `Do not use this result: ${lost}.` : found.unreadable;
+  const asText = [
+    ...(endpoints.length > 0 ? [`the code of ${endpoints.length} route(s)`] : []),
+    ...(kept.length > 0 ? [`${kept.length} other piece(s), listed in keptAsCode`] : []),
+  ];
 
   return {
-    success: true,
+    success: problem === undefined,
     holo,
+    fullyConverted: problem === undefined && asText.length === 0,
+    keptAsCode: kept.map((one) => ({
+      lines: one.from === one.to ? `${one.from}` : `${one.from}-${one.to}`,
+      starts: firstLine(one.code),
+    })),
+    ...(asText.length > 0 && {
+      note: `Carried over word for word as text in @imperative, not turned into HoloScript: ${asText.join(' and ')}. HoloScript does not check or run it, so any rule in it still has to be written.`,
+    }),
     detections: {
       endpoints: endpoints.length,
       models: models.length,
@@ -347,6 +366,7 @@ function absorbTypeScript(code: string, name?: string): AbsorbResult {
       resiliencePatterns,
       containerPatterns,
     },
+    ...(problem && { error: problem }),
   };
 }
 
@@ -392,11 +412,8 @@ async function suggestHoloTransforms(rootDir: string, maxFiles: number = 2000): 
         filesProcessed++;
         try {
           const code = await fs.promises.readFile(fullPath, 'utf8');
-          const endpoints = detectEndpoints(code);
-          const models = detectModels(code);
-          const queues = detectQueues(code);
-          const resiliencePatterns = detectResiliencePatterns(code);
-          const containerPatterns = detectContainerPatterns(code);
+          const { endpoints, models, queues, resiliencePatterns, containerPatterns } =
+            await detect(code);
 
           const score =
             endpoints.length * 2 +
@@ -478,8 +495,9 @@ export const absorbTypescriptTools: Tool[] = [
     name: 'absorb_typescript',
     description:
       'Convert TypeScript source code into a .holo composition. Detects Express/Fastify ' +
-      'routes, Prisma/TypeORM models, BullMQ queues, and resilience patterns. Preserves ' +
-      'function bodies in @imperative regions.',
+      'routes, interfaces, Prisma models, BullMQ queues, and resilience patterns. All other code, ' +
+      'such as the rules in a class, is carried over word for word as text in @imperative and ' +
+      'listed in keptAsCode: it is not converted, and HoloScript does not run it.',
     inputSchema: {
       type: 'object',
       properties: {
