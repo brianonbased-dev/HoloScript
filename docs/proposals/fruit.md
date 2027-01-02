@@ -1,0 +1,174 @@
+# Fruit: from the molecules out
+
+Status: **a plan, nothing of it is built**, 2026-12-31. Joseph's words: "keep apple but plan fruit", and then: "the problem with fruit is we are not looking at the molecular level and out". It goes on from [decay](./decay.md), whose apple is built and waits for review.
+
+## The answer in short
+
+- **A fruit is told by what is in it, and what that turns into.** How it softens, browns, ripens and dries comes out of that. It is no longer a list of how long each fruit takes.
+- **Each fruit is a material of its own**, with amounts of its own: `apple`, then `strawberry`, `orange`, `banana`. The code is shared.
+- **What was measured from outside becomes the test**, wherever the inside can tell it. If the inside is right, the outside comes out right by itself. How long a fruit waits before it rots is the one that still has to be put in.
+- **`fruit` is the family they are in, and not a thing something is made of.** Studio uses it to ask back.
+- A fruit goes in when its numbers were measured. Until then Studio says that it does not know it, as today.
+
+## What was wrong with the first plan
+
+It went from the outside in. "Half are bad in a week" was a number put in, so of course it came out. It could not say why, and each thing a new fruit did needed a new rule: a banana that goes grey, a banana that ripens.
+
+## From the inside out
+
+| Layer              | What is there                                                                                       | What happens                                                  | What is seen              |
+| ------------------ | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- | ------------------------- |
+| **1. Molecules**   | water, sugar, starch, the glue between the cells (pectin), what turns brown (phenols), acid, oxygen | the fruit's own enzymes cut and change them, faster when warm | nothing yet               |
+| **2. Cells**       | full bags of water, glued to each other, with thin walls inside that keep things apart              | water leaves, glue gets thin, the inner walls leak            | it goes limp, soft, brown |
+| **3. Skin**        | wax and pores                                                                                       | lets water out and air in                                     | it dries and wrinkles     |
+| **4. Whole fruit** | size, shape, how much skin for how much inside                                                      | small ones dry sooner                                         | sagging, folds, colour    |
+| **5. Mould**       | something alive that comes from outside                                                             | makes acid and cuts the same glue                             | a spot that spreads       |
+
+Each layer only looks at the one before it. Four changes do most of the work:
+
+1. **Glue is cut: it gets soft.** Strawberries at 20 °C went from 1.7 newtons to 0.76 in 4 days, less than half ([Chilean strawberries](https://pmc.ncbi.nlm.nih.gov/articles/PMC8469075/)). With the glue-cutting enzyme held back, they stay firmer ([review](https://pmc.ncbi.nlm.nih.gov/articles/PMC6529986/)). For apples there is a published sum that goes from glue to firmness ([Jonagold apples](https://pmc.ncbi.nlm.nih.gov/articles/PMC8882757/); only its summary could be opened here).
+2. **Starch turns to sugar: it ripens.** A banana's inside is 20 to 25 % starch when picked, and was down to 4 % by day 23 ([banana study](https://pmc.ncbi.nlm.nih.gov/articles/PMC5785343/)).
+3. **Inner walls leak: it goes brown.** What browns and what makes it brown are kept apart in a sound cell. Cut it, bruise it, or chill a banana, and they meet, with air ([cold bananas](https://pmc.ncbi.nlm.nih.gov/articles/PMC10469544/)).
+4. **Water goes out through the skin: it wrinkles.** Built for the apple already.
+
+**Mould does it too.** The apple's blue mould makes an acid, and in that acid its enzymes cut the glue ([mould study](https://pmc.ncbi.nlm.nih.gov/articles/PMC4855365/)). That may be why a spot spreads nearly alike in an apple and a strawberry. This is a guess from two studies and not something anyone measured.
+
+### Two rules fewer
+
+The first plan had a rule of its own for a banana that is too cold and for one that ripens. Now the first is change 3 and the second is change 2. Cutting an apple open so that it browns comes from change 3 as well, and was in no plan before.
+
+### How far in we go
+
+**Amounts of each kind of molecule, and not the molecules one by one.** One apple has about 6 million million million million water molecules. No machine follows those, and a phone least of all. Chemists count the same way: how much there is, and how fast it turns into something else.
+
+How fast goes by the chemists' rule for warmth (Arrhenius), with one number for each change. "Twice as fast for each 10 °C", which the apple uses now, is that rule with about 50 kilojoules a mole. Each change has its own such number, so one can speed up more than another.
+
+On a phone it is one amount for each fruit, not one for each place in it. HoloScript's engine already has a solver for changes like these that also follows them from place to place. It is likely too heavy for a bowl of fruit on a phone (not measured), and good as a second opinion: both must agree on the same fruit. Its 15 tests pass on 2026-12-31. It has not been tried on a fruit.
+
+### What cannot be told from the inside yet
+
+**How long a fruit waits before it rots.** That hangs on whether a mould is there and whether the fruit still holds it off. Ripe fruit is generally said to hold it off less, and no number for that was found. Until one is, the waiting stays a measured number, and the plan says so.
+
+## Why one word for all would be wrong
+
+|                                         | What was measured                                                                                                                                                        | What the apple's numbers would give                             |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------- |
+| **Strawberry**, 20 °C                   | 58 of 100 rotten after 8 days ([coating study](https://pmc.ncbi.nlm.nih.gov/articles/PMC13382588/))                                                                      | 0 of 100                                                        |
+| Strawberry, 25 °C                       | 5.8, 11.5 and 28 % of its weight lost after 2, 4 and 6 days ([another](https://pmc.ncbi.nlm.nih.gov/articles/PMC9002491/))                                               | about 1 % in 6 days for an apple; more for something that small |
+| **Banana**, 25 °C, 70 % humidity        | yellow by day 6, brown between 9 and 12, not to be sold by 15; 18.6 % of its weight lost by day 12 ([coating study](https://pmc.ncbi.nlm.nih.gov/articles/PMC13803885/)) | 2.7 % lost by day 12 at an apple's size, and still good         |
+| Banana, 5 °C                            | **its peel goes grey after 4 days**; at 13 °C it does not in 61 ([study of cold](https://pmc.ncbi.nlm.nih.gov/articles/PMC9515583/))                                     | keeps longer the colder it is                                   |
+| **Mandarin**, 25 °C, mould put in a cut | nothing seen for a day and a half, then 26 mm wide at 60 hours ([study of the mould](https://pmc.ncbi.nlm.nih.gov/articles/PMC6920975/))                                 | about 18 mm wide by then, and it starts at once                 |
+
+The bananas are the plainest case. In a fridge an apple keeps longer, and a banana goes grey. No number put into the apple's rule gives that. What is inside does.
+
+These pages were opened on 2026-12-31. The first column is theirs; the second was worked out with the apple's code. Humidity in the second row is not known here, and the bananas had been in plastic bags, so neither is ready to be a number in the table.
+
+## The strawberry's numbers so far
+
+Joseph chose it as the next one, 2026-12-31, to be built once the apple has landed. Opened the same day:
+
+|                                | What was measured                                                                                                                                       | So, to begin with                                                                                       |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| How long it waits, at 20 °C    | 58 of 100 rotten by day 8 ([coating study](https://pmc.ncbi.nlm.nih.gov/articles/PMC13382588/))                                                         | half of them within about a week; an apple takes 143 days                                               |
+| How far apart two are in that  | not found                                                                                                                                               | **a guess is needed**                                                                                   |
+| How fast a spot spreads, 20 °C | from a 3 mm wound to 26.1 mm wide in 6 days, grey mould ([a yeast study](https://pmc.ncbi.nlm.nih.gov/articles/PMC10573041/))                           | 1.9 mm a day each way, its start with it. **The apple's rule gives 2.2**                                |
+| The same at 16 °C              | from 4 mm to 20.4 in 8 days ([another](https://pmc.ncbi.nlm.nih.gov/articles/PMC6200042/))                                                              | 1.0 mm a day. The apple's rule gives 1.3                                                                |
+| How it goes with warmth        | after 5 days, none bad at 4 °C and all of them in many groups at 25 ([a kefir study](https://pmc.ncbi.nlm.nih.gov/articles/PMC13717806/), groups of 11) | faster than twice for 10 °C: with twice, half would still be good                                       |
+| Water through its skin         | 4.9 × 10⁻⁹ m/s, from 2.1 to 9.1 over 104 fruits ([skin study](https://pmc.ncbi.nlm.nih.gov/articles/PMC8118533/))                                       | at 22 °C, so about 1.9 × 10⁻⁹ in the apple's units: **7 times an apple's**, and 1.35 times more or less |
+| How it softens, 20 °C          | 1.7 to 0.76 newtons in 4 days ([Chilean strawberries](https://pmc.ncbi.nlm.nih.gov/articles/PMC8469075/), another kind than the shop's)                 | the glue is cut to about half in 4 days, if softness goes with it                                       |
+| When it is past selling        | over 6 % of its weight lost ([a storage study](https://pmc.ncbi.nlm.nih.gov/articles/PMC7500797/), by a search summary); one page says 2.5 to 3 %       | when it wrinkles is not the same thing. Not found                                                       |
+
+**What that says about the plan:** mould spreads in it nearly as in an apple, so that rule can be shared. A strawberry hardly waits, its skin lets water out, it is small, and it softens in days. Warmth speeds it more than an apple, so that number has to become each fruit's own.
+
+One check does not come out: with this skin a berry of 3 cm would lose about 11 % in 2 days at 25 °C and 50 %, and 5.8 was measured. Those were wrapped in film, so it can still be right. It needs berries that lay open.
+
+## What a scene would say
+
+```holo
+composition "Fruit bowl" {
+  environment { skybox: "day" temperature: 20 humidity: 50 clock: 100000 }
+  object "Apple" { geometry: "sphere" radius: 0.04 material: "apple" color: "#aa1111" }
+  object "Berry" { geometry: "sphere" radius: 0.015 material: "strawberry" color: "#cc1122" }
+}
+```
+
+Only the apple works today. The rest is as it is for wood and ice: a name says what the thing is made of, and everything follows from that. Each new name is a new word, so each needs a yes from another AI family.
+
+## What `fruit` itself does
+
+Today `material: "fruit"` gives plastic, and Studio says on the page that it does not show that material.
+
+**In this plan it gets a better answer.** Studio says: "Which fruit? I know apple and strawberry." That is [look first, ask last](./ask-first.md): if the thing is called "Strawberry", it is not asked. A thing called "Fruit" is.
+
+Not chosen, and why:
+
+- **`fruit` rots like an apple.** It looks right and is wrong, and nobody is told.
+- **`fruit` takes the middle of all of them.** No such fruit exists, so nothing could be held against it.
+- **A `family:` line in the scene, with each fruit taking from it.** It would let people make their own fruit from one that is there. That is a bigger thing, about all materials and not only fruit, and belongs with the ways to [borrow](./borrow.md) and change what others made.
+
+## What is shared, and what each brings
+
+|                        | Shared by all                                 | What each brings                                                  |
+| ---------------------- | --------------------------------------------- | ----------------------------------------------------------------- |
+| The four changes       | the rule                                      | how much of each stuff, how fast it changes, how warmth speeds it |
+| Water through the skin | the rule, built for the apple                 | how much its skin lets through, how much of it is water           |
+| Mould                  | the rule, built for the apple                 | how long it waits, which kinds, between which °C                  |
+| No two alike           | drawn from the name                           | how far apart they are                                            |
+| Look                   | folds, sagging and spots, built for the apple | its colours, its shape                                            |
+
+One thing is still not covered: **the mould on an orange waits a day and a half, then runs.** It needs a rule, and comes only with the orange.
+
+## Order and size
+
+Joseph, 2026-12-31: first the strawberry to the stage the apple reached, then smaller, a step at a time, and dehydration as the first of those steps. Each step inwards stands on the one before it.
+
+1. **Strawberry, to the stage the apple reached.** It waits, rots from a spot, dries through its skin, and looks like it. Its numbers and look, with the apple's code. About 40 lines.
+2. **Dehydration, for both.** The first step inwards: the water in the cells. See below. About 60 lines.
+3. **The glue**, so that they go soft. About 30 lines.
+4. **Leaking**, so that a cut or bruised one browns. About 30 lines.
+5. **Studio asks "which fruit?"** About 20 lines, and no new word.
+6. **Orange.** The mould that waits.
+7. **Banana.** Starch to sugar, its peel, and a shape that is not a ball. About 80 lines.
+
+### Dehydration, the first step inwards
+
+It comes first because half of it is there: the apple already counts the water that leaves. What is missing is what that does inside.
+
+- **The bags go slack.** A cell is firm because water presses on its wall. With less water it goes limp, before any glue is cut.
+- **It shrinks and wrinkles**, since the skin does not shrink with it.
+- **What is left gets stronger:** the same sugar and acid in less water.
+- **Dry enough, and mould cannot live on it.** That is how a dried apple keeps. So dry air can save a fruit from rot and spoil it by wrinkling.
+
+The strawberry shows it best. It has about 7 times as much water going through each piece of skin, and at 1.5 cm against the apple's 4 it has 2.7 times as much skin for its size. Together it dries about 19 times as fast.
+
+Still to be measured: how much water has to go before each of these is seen, and how dry is too dry for each mould. The four lines above are general knowledge and not yet held against a study.
+
+The sizes are guesses. Rot that goes from one fruit to the next, step 2 of [decay](./decay.md), is worth more after there are two of them.
+
+Before any of it: the apple has to be ruled on and landed, as it is. It is not taken back for this. It becomes what the inside is held against.
+
+## How it is known to work
+
+- **What goes in and what is tested are kept apart, and written down before anything is built.** A number used to set the inside cannot be used to prove it.
+- For the glue, step 3: a strawberry's softness at 20 °C sets it. How soft it is at another warmth, from another study, is the test.
+- The waiting is set from the 58 of 100 on day 8, so that is no proof. A second store has to agree.
+- In one bowl at 20 °C the strawberries are gone in a week or two, and most of the apples are as they were.
+- The light sum on the phone and the engine's heavy one agree on the same fruit.
+- **Every apple goes just as it did before.** Its tests are not touched, and all stay green.
+- A banana in a fridge is grey while the apple beside it is fresh.
+- `material: "fruit"` is never drawn as something else without a word about it.
+- Each of these goes red when its rule is broken on purpose.
+
+## What Remains After This Plan
+
+- **It is still amounts, and not real molecules.** What an enzyme looks like or how it grips is not in it.
+- The insides are thin on numbers. Missing: how much glue, starch and browning stuff each fruit has, how fast each changes, and how warmth speeds each. The one page with an apple's glue sum could not be opened whole here.
+- Softness going straight with the glue is an assumption for the strawberry.
+- No fruit here has all its numbers. For the strawberry: how far apart two are, when it wrinkles, its weight and share of water, and a second store that was watched day by day. For the banana: what it does between 5 and 13 °C. The mandarins were cut and given mould, so how long a whole one keeps is not known.
+- Four pages with more of them are on sites this session cannot open: two universities, one research store and a preprint site.
+- One fruit is one kind. A Gala and a Granny Smith are both `apple`.
+- One amount for the whole fruit, so its middle and its edge are alike. No pips, juice or peel apart from the flesh.
+- Berries in a heap rot faster, because they touch and are squeezed. Not here.
+- Bread, leaves, vegetables and meat are no fruit. Some of the code would do for them, and the numbers would not.
+- One ripe fruit makes others ripen, through a gas (ethylene). It belongs to layer 1 and is not planned yet.
+- People cannot add a fruit of their own.
