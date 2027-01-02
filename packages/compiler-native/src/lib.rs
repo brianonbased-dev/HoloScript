@@ -19999,6 +19999,21 @@ fn resolve_array_access<'a>(
             ))
         })?;
         if let StackSlotLayout::Aggregate(layout) = &stack_slot.layout {
+            // Indexing a struct takes a number. A string key names a field, so say that here
+            // instead of letting it fail later as an unsupported index expression.
+            if let AstNode::String(key) = member.property.as_ref() {
+                let spelling = if layout.fields.iter().any(|field| field.name == key.value) {
+                    format!(
+                        "; name the field with a dot, as in `{}.{}`",
+                        root.name, key.value
+                    )
+                } else {
+                    String::new()
+                };
+                return Err(NativeCompileError::new(format!(
+                    "{machine_contract} `{operation}` does not support computed aggregate field access{spelling}"
+                )));
+            }
             let element_type =
                 homogeneous_scalar_aggregate_element_type(layout).ok_or_else(|| {
                     NativeCompileError::new(format!(

@@ -3221,7 +3221,19 @@ fn aggregate_contract_rejects_ambiguous_layout_and_escape() {
         ),
         (
             "struct Pair { value: i32 } function main(): i32 { slot pair: Pair = Pair(5) return load(pair[\"value\"]) }",
-            "does not support computed aggregate field access",
+            "`load` does not support computed aggregate field access; name the field with a dot, as in `pair.value`",
+        ),
+        (
+            "struct Pair { value: i32 } function main(): i32 { slot pair: Pair = Pair(5) store(pair[\"value\"], 7) return 5 }",
+            "`store` does not support computed aggregate field access; name the field with a dot, as in `pair.value`",
+        ),
+        (
+            "struct Pair { left: i32, right: i64 } function main(): i32 { slot pair: Pair = Pair(5, 6) return load(pair[\"left\"]) }",
+            "`load` does not support computed aggregate field access; name the field with a dot, as in `pair.left`",
+        ),
+        (
+            "struct Pair { left: i32, right: i64 } function main(): i32 { slot pair: Pair = Pair(5, 6) return load(pair[0]) }",
+            "runtime aggregate indexing requires a flat, contiguous, homogeneous scalar layout",
         ),
         (
             "struct Pair { value: i32 } function main(): i32 { scope { slot pair: Pair = Pair(5) } return load(pair.value) }",
@@ -3231,6 +3243,23 @@ fn aggregate_contract_rejects_ambiguous_layout_and_escape() {
         let error = compile_object(source, &options).expect_err(message);
         assert!(error.to_string().contains(message), "{error}");
     }
+}
+
+#[test]
+fn a_text_key_on_a_struct_names_a_field_only_when_the_struct_has_it() {
+    let refusal = |key: &str| {
+        let source = format!(
+            "struct Row {{ id: i32, cells: [i32] }} function main(): i32 {{ slot row: Row = Row(5, buffer(2, 7)) return load(row[\"{key}\"]) }}"
+        );
+        compile_object(&source, &NativeCompileOptions::host())
+            .expect_err("a text key is not an index")
+            .to_string()
+    };
+
+    assert!(
+        refusal("cells").ends_with("field access; name the field with a dot, as in `row.cells`")
+    );
+    assert!(refusal("missing").ends_with("does not support computed aggregate field access"));
 }
 
 #[test]
