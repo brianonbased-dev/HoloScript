@@ -6471,6 +6471,23 @@ export const DialectRegistry: {
   readonly size: number;
 };
 export declare function registerBuiltinDialects(): void;
+/** One part of the source that a build can't carry out. */
+export interface UnsupportedConstruct {
+  readonly kind: string;
+  readonly name: string;
+  readonly where: string;
+  readonly reason: string;
+  readonly line?: number;
+}
+export interface NodeServiceCoverage {
+  readonly unsupported: readonly UnsupportedConstruct[];
+  readonly notCarried: readonly string[];
+}
+/** Thrown by a build that would leave part of the source out. */
+export declare class UnsupportedConstructError extends Error {
+  readonly unsupported: readonly UnsupportedConstruct[];
+  constructor(target: string, unsupported: readonly UnsupportedConstruct[]);
+}
 /** What a target that cannot make holes leaves out, in a sentence. */
 export declare function lostCuts(composition: any, target: string): string[];
 export declare function lostAskFirst(composition: any, target: string): string[];
