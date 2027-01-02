@@ -2052,7 +2052,7 @@ async function main(): Promise<void> {
 
       // Pipeline-first Node target (.hs pipeline -> runnable index.mjs)
       if (target === 'node') {
-        const { isPipelineSource } = await import('@holoscript/core');
+        const { isPipelineSource, parsePipeline } = await import('@holoscript/core');
         const { compilePipelineSourceToNode } = await import('@holoscript/core/compiler/index');
         if (!isPipelineSource(content)) {
           console.error(
@@ -2093,6 +2093,13 @@ async function main(): Promise<void> {
               `  to run: holoscript run ${options.input} ${io.envReads.map((n: string) => `--allow-env ${n}`).join(' ')}`
             );
           }
+        }
+        const schedule = parsePipeline(content).pipeline?.schedule;
+        if (schedule && schedule.trim() !== 'manual') {
+          const made = `node ${options.output || 'index.mjs'}`;
+          console.log(`  on time ("${schedule}"): ${made}`);
+          console.log(`  once, now: ${made} --once`);
+          console.log(`  is all well: ${made} --check`);
         }
         process.exit(0);
       }

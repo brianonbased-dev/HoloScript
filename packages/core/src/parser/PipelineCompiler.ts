@@ -2,7 +2,7 @@
  * HoloScript Pipeline Compiler — Node.js Target
  *
  * Compiles a Pipeline AST into a runnable Node.js ES module.
- * The generated module uses node-cron for scheduling and native fetch for HTTP.
+ * The generated module keeps time by itself (PipelineSchedule.ts) and uses native fetch for HTTP.
  *
  * @module PipelineCompiler
  */
@@ -16,6 +16,7 @@ import {
 } from './PipelineConditions';
 import { MAPPING_RUNTIME_JS, mappingTerms } from './PipelineMapping';
 import { parsePipeline } from './PipelineParser';
+import { TIMER_IMPORTS_JS, TIMER_RUNTIME_JS, timerJs, timesOf } from './PipelineSchedule';
 import { howJs, onError, requestsJs, seconds, sinkJs } from './PipelineRequests';
 import type {
   FieldMapping,
@@ -719,6 +720,8 @@ function compilePipeline(pipeline: Pipeline): string {
     lines.push(`import { dirname, join } from 'node:path';`);
     lines.push(``);
   }
+  const times = timesOf(pipeline.schedule);
+  if (times) lines.push(TIMER_IMPORTS_JS, ``);
 
   lines.push(MAPPING_RUNTIME_JS.trim());
   lines.push(``);
@@ -805,11 +808,10 @@ function compilePipeline(pipeline: Pipeline): string {
   lines.push(``);
 
   // Scheduler
-  if (pipeline.schedule) {
-    lines.push(`// Schedule: ${pipeline.schedule}`);
-    lines.push(`import { schedule } from 'node-cron';`);
-    lines.push(`schedule('${pipeline.schedule}', () => run().catch(console.error));`);
-    lines.push(`console.log('[${pipeline.name}] scheduled: ${pipeline.schedule}');`);
+  if (pipeline.schedule && times) {
+    lines.push(TIMER_RUNTIME_JS.trim(), ``);
+    lines.push(timerJs(pipeline.name, pipeline.schedule, times, 'run'));
+    lines.push(`await timer.command(process.argv.slice(2));`);
   } else {
     lines.push(`// No schedule — run once`);
     lines.push(`run().catch(console.error);`);
