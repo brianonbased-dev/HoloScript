@@ -4772,7 +4772,7 @@ export {
   findUnknownTraits,
   UNKNOWN_TRAIT_CODE,
 } from './index.js';
-export type { KnownTraitOptions, TraitUse, TraitUseOptions } from './index.js';
+export type { KnownTraitOptions, TraitUse } from './index.js';
 `;
 
 const runtimeDTS = `// @holoscript/core/runtime — engine/mesh/framework-backed runtime surface.
@@ -7690,11 +7690,7 @@ export declare const UNKNOWN_TRAIT_CODE: 'HS1006';
 export declare function isKnownTrait(name: unknown, options?: KnownTraitOptions): boolean;
 export declare function normalizeTraitName(name: unknown): string;
 export declare function coreKnownTraitNames(): ReadonlySet<string>;
-export interface TraitUseOptions {
-  /** Also read the traits of \`.holo\` domain blocks; their settings may be missing. */
-  domainBlocks?: boolean;
-}
-export declare function collectTraitUses(ast: unknown, options?: TraitUseOptions): TraitUse[];
+export declare function collectTraitUses(ast: unknown): TraitUse[];
 export declare function declaredTraitNames(ast: unknown, uses?: TraitUse[]): Set<string>;
 export declare function findUnknownTraits(
   ast: unknown,

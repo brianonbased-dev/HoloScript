@@ -129,6 +129,12 @@ its `{` and in its body (`simulation "A" @x { @y }`). On the canonical path
 "Unknown directive" is not repeated for the same `@`. Where the `.hsplus` parser passes over a domain block
 (inside a composition or an object), it still says its unknown traits.
 
+A trait on a domain block is judged as on an object by every check of this table
+that reads a trait's settings or its claim: `HS1011`, `HS1013` to `HS1015` and
+`HS1017` to `HS1019`. The `.holo` parser keeps each use with its own settings in
+`DomainBlock.traitNodes`; `DomainBlock.traits` stays the list of names. In a
+block the `.hsplus` parser passes over inside an object they are checked too.
+
 An unknown trait (`HS1006`) is not the `.hs` `@unknown` value: a struct field
 that may be unknown, read with `load(record.field) ?? fallback`
 (docs/spec/native-machine-v34.md). They share a word, not a meaning.

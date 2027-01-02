@@ -357,6 +357,7 @@ import { analyzeFunctionRegion, scanHsType } from './hsTypeAnnotation';
 import { checkTypedHsFunction, type RustFunctionDiagnostic } from './hsplusRustTypeCheck';
 import { isKnownTrait } from '../validation/KnownTraits';
 import { HoloCompositionParser } from './HoloCompositionParser';
+import type { HoloObjectTrait } from './HoloCompositionTypes';
 import { ChunkDetector } from './ChunkDetector';
 import { ParseCache, globalParseCache } from './ParseCache';
 import { ChunkBasedIncrementalParser, type IncrementalParseResult } from './IncrementalParser';
@@ -2185,6 +2186,7 @@ export class HoloScriptPlusParser {
 
     const properties: Record<string, unknown> = {};
     const fieldMarks: Record<string, HSPlusFieldMark> = {};
+    const unreadTraits: HoloObjectTrait[] = [];
     const children: HSPlusNode[] = [];
     const directives: HSPlusDirective[] = [];
     const traits = new Map<VRTraitName, unknown>();
@@ -2505,7 +2507,7 @@ export class HoloScriptPlusParser {
                 // e.g., channel("dev-team").broadcast({...}), on_start() { ... }, on_event("...", e) { ... }
                 while (this.check('LPAREN') || this.check('DOT') || this.check('LBRACE')) {
                   if (this.check('LPAREN')) this.skipParens();
-                  else if (this.check('LBRACE')) this.skipUnreadBlock(false);
+                  else if (this.check('LBRACE')) unreadTraits.push(...this.skipUnreadBlock(false));
                   else {
                     this.advance(); // consume .
                     if (this.check('IDENTIFIER')) this.advance(); // consume property name
@@ -2545,6 +2547,8 @@ export class HoloScriptPlusParser {
       directives,
       children,
       traits,
+      // Written in a block this grammar passes over, so no part of the node: for the checks only.
+      ...(unreadTraits.length > 0 ? { unreadTraits } : {}),
       loc: {
         start: { line: startToken.line, column: startToken.column },
         end: { line: this.current().line, column: this.current().column },
@@ -7122,20 +7126,58 @@ export class HoloScriptPlusParser {
   /**
    * Skip a `{ ... }` this grammar does not read. When a `.holo` file would read it as a domain block
    * (`simulation "A" { @x }` in a composition, `rigidbody { @x }` in an object), its unknown traits
-   * are said here, each at its `@`: nothing in it reaches the AST, where HS1006 looks for them.
-   * Always a warning, in strict mode too: no file is refused for a trait in a block passed over.
+   * are said here, each at its `@`: a warning, in strict mode too. All its traits are returned, so
+   * that what judges their settings (a pasted key, a mass below zero) can see them.
    */
-  private skipUnreadBlock(inComposition: boolean): void {
+  private skipUnreadBlock(inComposition: boolean): HoloObjectTrait[] {
     const isDomainBlock = this.isDomainBlockBody(inComposition);
     const start = this.pos;
     this.skipBraces();
     const end = this.pos;
-    if (!isDomainBlock) return;
+    const traits: HoloObjectTrait[] = [];
+    if (!isDomainBlock) return traits;
+    let read = start; // how far settings were read: an `@` inside them is theirs
     for (this.pos = start; this.pos < end; this.pos++) {
+      const at = this.pos;
       const name = this.peek(1);
-      if (this.check('AT') && name.type === 'IDENTIFIER' && !isKnownTrait(name.value)) {
-        this.warn(`Unknown directive @${name.value}`);
-      }
+      if (!this.check('AT') || name.type !== 'IDENTIFIER') continue;
+      if (!isKnownTrait(name.value)) this.warn(`Unknown directive @${name.value}`);
+      if (at < read) continue;
+      this.pos += 2;
+      traits.push({ type: 'ObjectTrait', name: name.value, config: this.readSettingsQuietly() });
+      read = this.pos;
+      this.pos = at;
+    }
+    return traits;
+  }
+
+  /**
+   * The `(...)` or `{...}` settings here, if any, read without reporting anything. Settings more
+   * than 64 brackets deep are passed over unread: no real ones are, and reading them would use up
+   * the stack for a block that is otherwise only skipped.
+   */
+  private readSettingsQuietly(): HoloObjectTrait['config'] {
+    let length = 0;
+    let deepest = 0;
+    for (let depth = 0; ; length++) {
+      const { type } = this.peek(length);
+      if (/^L(PAREN|BRACE|BRACKET)$/.test(type)) deepest = Math.max(deepest, ++depth);
+      else if (/^R(PAREN|BRACE|BRACKET)$/.test(type)) depth--;
+      if (depth <= 0 || type === 'EOF') break;
+    }
+    if (deepest > 64) {
+      this.pos += length;
+      return {};
+    }
+    const { errors, warnings } = this;
+    [this.errors, this.warnings] = [[], []];
+    try {
+      const config = this.check('LPAREN') ? this.parseTraitConfig() : this.parseBlockContent();
+      return config as HoloObjectTrait['config'];
+    } catch {
+      return {};
+    } finally {
+      [this.errors, this.warnings] = [errors, warnings];
     }
   }
 

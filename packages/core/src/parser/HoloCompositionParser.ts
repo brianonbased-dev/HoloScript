@@ -747,7 +747,10 @@ export class HoloCompositionParser {
       // the marketplace block carrying the nft trait, i.e. `marketplace "X" @nft { }`.
       this.advance(); // nft
       const block = this.parseDomainBlock();
-      if (!block.traits.includes('nft')) block.traits.push('nft');
+      if (!block.traits.includes('nft')) {
+        block.traits.push('nft');
+        block.traitNodes?.push({ type: 'ObjectTrait', name: 'nft', config: {} });
+      }
       composition.domainBlocks!.push(block);
     } else if (
       !fileLevel &&
@@ -8995,15 +8998,15 @@ export class HoloCompositionParser {
 
     // Parse optional inline traits (@trait1 @trait2)
     const traits: string[] = [];
+    const traitNodes: HoloObjectTrait[] = [];
     while (this.check('AT')) {
       this.advance(); // @
       const traitName = this.parseTraitName(); // '' (HS1005 recorded) when no name follows
       if (traitName) {
         traits.push(traitName);
-        // Handle trait with parenthesized config: @trait(key: value)
-        if (this.check('LPAREN')) {
-          this.skipParens();
-        }
+        // Only `(...)` holds settings here: a `{` is the block's own body.
+        const config = this.check('LPAREN') ? this.parseTraitConfig() : {};
+        traitNodes.push({ type: 'ObjectTrait', name: traitName, config });
       } else {
         this.discardOrphanTraitConfig(false); // a `{` here is the block's own body
       }
@@ -9024,17 +9027,18 @@ export class HoloCompositionParser {
         keyword,
         name,
         traits,
+        traitNodes,
         properties: {},
       };
     }
 
     // ── Pipeline fast-path: delegate to PipelineParser for structured AST ──
     if (domain === 'pipeline' && keyword === 'pipeline') {
-      return this.parsePipelineDomainBlock(name, traits);
+      return this.parsePipelineDomainBlock(startLoc, name, traits, traitNodes);
     }
 
     if (token.type === 'PCG_GRAPH') {
-      return this.parsePCGGraphDomainBlock(startLoc, name, traits, keyword, domain);
+      return this.parsePCGGraphDomainBlock(startLoc, name, traits, traitNodes, keyword, domain);
     }
 
     // Parse body { properties... }
@@ -9093,7 +9097,7 @@ export class HoloCompositionParser {
       }
       // Bare domain decorators used as body directives, e.g. service { @cors_policy }.
       else if (this.check('AT')) {
-        this.parseDomainBodyTrait(traits, properties);
+        this.parseDomainBodyTrait(traits, traitNodes, properties);
       }
       // Nested domain property block: post_processing { bloom { intensity: 0.3 } }
       else if (this.isNamedOrTraitedPropertyBlockStart()) {
@@ -9161,21 +9165,30 @@ export class HoloCompositionParser {
       keyword,
       name,
       traits,
+      traitNodes,
       properties,
       children: children.length > 0 ? children : undefined,
       eventHandlers: eventHandlers.length > 0 ? eventHandlers : undefined,
     };
   }
 
-  /** Parse one `@trait` in a domain block's body: its name into `traits`, its settings beside them. */
-  private parseDomainBodyTrait(traits: string[], properties: Record<string, HoloValue>): void {
+  /**
+   * Parse one `@trait` in a domain block's body: its name into `traits`, its settings under
+   * `properties["@name"]`, where a second use replaces the first, and both together in `traitNodes`.
+   */
+  private parseDomainBodyTrait(
+    traits: string[],
+    traitNodes: HoloObjectTrait[],
+    properties: Record<string, HoloValue>
+  ): void {
     this.advance(); // @
     const traitName = this.parseTraitName(); // '' (HS1005 recorded) when no name follows
     if (traitName) {
       traits.push(traitName);
-      if (this.check('LPAREN') || this.check('LBRACE') || this.check('COLON')) {
-        properties[`@${traitName}`] = this.parseOptionalTraitConfig();
-      }
+      const hasSettings = this.check('LPAREN') || this.check('LBRACE') || this.check('COLON');
+      const config = this.parseOptionalTraitConfig();
+      if (hasSettings) properties[`@${traitName}`] = config;
+      traitNodes.push({ type: 'ObjectTrait', name: traitName, config });
     } else {
       this.discardOrphanTraitConfig(true);
     }
@@ -9185,6 +9198,7 @@ export class HoloCompositionParser {
     startLoc: SourceLocation,
     name: string,
     traits: string[],
+    traitNodes: HoloObjectTrait[],
     keyword: string,
     domain: HoloDomainType
   ): HoloDomainBlock {
@@ -9209,7 +9223,7 @@ export class HoloCompositionParser {
         this.expect('COLON');
         properties[key] = this.parseValue();
       } else if (this.check('AT')) {
-        this.parseDomainBodyTrait(traits, properties); // not a node
+        this.parseDomainBodyTrait(traits, traitNodes, properties); // not a node
       } else {
         const kind = token.value;
         this.advance();
@@ -9246,6 +9260,7 @@ export class HoloCompositionParser {
       keyword,
       name,
       traits,
+      traitNodes,
       properties,
     };
   }
@@ -9301,8 +9316,12 @@ export class HoloCompositionParser {
    * Parse a pipeline domain block by extracting the raw body text
    * and delegating to PipelineParser for structured AST.
    */
-  private parsePipelineDomainBlock(name: string, traits: string[]): HoloDomainBlock {
-    const startLoc = this.currentLocation();
+  private parsePipelineDomainBlock(
+    startLoc: SourceLocation,
+    name: string,
+    traits: string[],
+    traitNodes: HoloObjectTrait[]
+  ): HoloDomainBlock {
     // Expect opening brace
     this.expect('LBRACE');
 
@@ -9314,7 +9333,7 @@ export class HoloCompositionParser {
     while (depth > 0 && !this.isAtEnd()) {
       // A trait on the pipeline itself, not a value (`schedule: @daily`): PipelineParser has no traits.
       if (depth === 1 && this.check('AT') && this.peek(-1).type !== 'COLON') {
-        this.parseDomainBodyTrait(traits, properties);
+        this.parseDomainBodyTrait(traits, traitNodes, properties);
         continue;
       }
       if (this.check('LBRACE')) {
@@ -9415,6 +9434,7 @@ export class HoloCompositionParser {
       keyword: 'pipeline',
       name,
       traits,
+      traitNodes,
       properties,
       pipelineAST: pipelineResult.pipeline,
     };
