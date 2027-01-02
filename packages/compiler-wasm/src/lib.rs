@@ -707,6 +707,20 @@ function main(): i32 {{
     }
 
     #[test]
+    fn test_validation_keeps_the_state_queries_when_the_name_is_only_mentioned() {
+        let source = r#"struct Sensor { @unknown reading: i32, isKnown: bool }
+function label(): string { return "isKnown" }
+function main(): i32 {
+  slot sensor: Sensor = Sensor(unknown("underdetermined"), true)
+  if (isKnown(sensor.reading) && load(sensor.isKnown)) { return 1 }
+  return 0
+}"#;
+
+        let result = validate_detailed(source);
+        assert!(result.contains("\"valid\": true"), "{result}");
+    }
+
+    #[test]
     fn test_validation_still_rejects_bare_unknown_struct_field_reads() {
         for (label, prelude, body) in [
             ("bare load", "", "return load(sensor.reading)"),
@@ -749,6 +763,51 @@ function main(): i32 {{
                 "an imported isKnown",
                 r#"import { peek as isKnown } from "./peek.hs""#,
                 "return isKnown(sensor.reading)",
+            ),
+            (
+                "a struct named isKnown",
+                "struct isKnown { value: i32 }",
+                "slot copy: isKnown = isKnown(sensor.reading) return load(copy.value)",
+            ),
+            (
+                "an exported struct named isKnown",
+                "export struct isKnown { value: i32 }",
+                "slot copy: isKnown = isKnown(sensor.reading) return load(copy.value)",
+            ),
+            (
+                "an enum named isKnown",
+                "enum isKnown { yes, no }",
+                "return isKnown(sensor.reading)",
+            ),
+            (
+                "a parameter named isKnown",
+                "function peek(sensor: &Sensor, isKnown: i32): i32 { return isKnown(sensor.reading) }",
+                "return 0",
+            ),
+            (
+                "a local lambda named isKnown",
+                "",
+                "let isKnown = (value) => value return isKnown(sensor.reading)",
+            ),
+            (
+                "a local lambda named unknownReason inside a block",
+                "",
+                "if (true) { let unknownReason = (value) => value return unknownReason(sensor.reading) } return 0",
+            ),
+            (
+                "a slot named isKnown",
+                "",
+                "slot isKnown: i32 = 3 return isKnown(sensor.reading)",
+            ),
+            (
+                "a loop variable named isKnown",
+                "",
+                "for (isKnown in 0..3) { return isKnown(sensor.reading) } return 0",
+            ),
+            (
+                "a lambda parameter named isKnown",
+                "",
+                "let peek = (isKnown) => isKnown(sensor.reading) return 0",
             ),
         ] {
             let source = format!(

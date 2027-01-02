@@ -143,7 +143,7 @@ fn without_export(mut node: &AstNode) -> &AstNode {
 
 /// The native operations that read whether an `@unknown` field is known, never its payload
 /// (`docs/spec/native-machine-v34.md`, "Honesty operations").
-const UNKNOWN_STATE_QUERIES: [&str; 2] = ["isKnown", "unknownReason"];
+pub(crate) const UNKNOWN_STATE_QUERIES: [&str; 2] = ["isKnown", "unknownReason"];
 
 /// What [`check_unknown_struct_field_guards`] looks for while it walks a function body.
 struct UnknownStructFields<'a> {
@@ -173,15 +173,31 @@ impl UnknownStructFields<'_> {
     }
 }
 
-fn program_binds_top_level_name(ast: &Ast, name: &str) -> bool {
-    ast.body.iter().any(|node| match without_export(node) {
-        AstNode::Function(function) => function.name == name,
-        AstNode::Import(import) => import
-            .specifiers
-            .iter()
-            .any(|specifier| specifier.local == name),
-        _ => false,
-    })
+/// Whether the program declares `name` anywhere: a function, type, import, parameter, local, slot
+/// or loop variable. This reads the serialized tree rather than matching each kind of node, so a
+/// new kind of declaration counts without being listed here. One declaration counts for the whole
+/// program, which can refuse a valid query in another function but never admit a bare read.
+fn program_declares_name(ast: &Ast, name: &str) -> bool {
+    fn declares(value: &serde_json::Value, name: &str) -> bool {
+        let names_it = |value: &serde_json::Value| value.as_str() == Some(name);
+        match value {
+            serde_json::Value::Array(values) => values.iter().any(|value| declares(value, name)),
+            serde_json::Value::Object(node) => {
+                let is_use = node.get("type").and_then(|kind| kind.as_str()) == Some("Identifier");
+                let declared = !is_use
+                    && ["name", "var_name", "local"]
+                        .iter()
+                        .any(|key| node.get(*key).is_some_and(names_it));
+                let parameter = node
+                    .get("params")
+                    .and_then(|params| params.as_array())
+                    .is_some_and(|params| params.iter().any(names_it));
+                declared || parameter || node.values().any(|value| declares(value, name))
+            }
+            _ => false,
+        }
+    }
+    serde_json::to_value(ast).map_or(true, |program| declares(&program, name))
 }
 
 /// Reject reading an `@unknown` struct field without an explicit `??` fallback.
@@ -226,7 +242,7 @@ fn check_unknown_struct_field_guards(ast: &Ast) -> Result<(), SemanticDiagnostic
         names,
         state_queries: UNKNOWN_STATE_QUERIES
             .into_iter()
-            .filter(|query| !program_binds_top_level_name(ast, query))
+            .filter(|query| !program_declares_name(ast, query))
             .collect(),
     };
 

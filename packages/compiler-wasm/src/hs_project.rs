@@ -15,6 +15,7 @@ use crate::ast::{
     Ast, AstNode, CallExpression, FunctionNode, IdentifierNode, MemberExpression, NumberLiteral,
     StackSlotDeclarationNode,
 };
+use crate::kotlin_emit::UNKNOWN_STATE_QUERIES;
 use crate::modules::{
     merge_modules, policy_children_mut, resolve_names, rewrite_node, rewrite_type_annotation,
     LinkImport, LinkModule,
@@ -919,6 +920,13 @@ impl Lowering {
                 }
                 Ok(())
             }
+            // These ask about the field itself, so loading it first would read the value.
+            _ if self.is_state_query(&name) => {
+                for argument in &mut call.arguments {
+                    self.place(argument)?;
+                }
+                Ok(())
+            }
             _ => {
                 let expected = if let Some(fields) = self.structs.get(&name) {
                     fields.iter().map(|(_, field)| field.clone()).collect()
@@ -939,6 +947,14 @@ impl Lowering {
                 Ok(())
             }
         }
+    }
+
+    /// `isKnown` or `unknownReason`, unless the program uses that name for something of its own.
+    fn is_state_query(&self, name: &str) -> bool {
+        UNKNOWN_STATE_QUERIES.contains(&name)
+            && !self.params.contains_key(name)
+            && !self.structs.contains_key(name)
+            && self.binding(name).is_none()
     }
 
     fn place(&mut self, node: &mut AstNode) -> Result<(), String> {
@@ -1027,6 +1043,10 @@ impl Lowering {
                 };
                 match callee.name.as_str() {
                     "load" | "move" => self.type_of(call.arguments.first()?),
+                    "isKnown" if self.is_state_query("isKnown") => Some("bool".to_string()),
+                    "unknownReason" if self.is_state_query("unknownReason") => {
+                        Some("i32".to_string())
+                    }
                     name if self.structs.contains_key(name) => Some(name.to_string()),
                     name => self.returns.get(name)?.clone(),
                 }
@@ -1225,6 +1245,53 @@ function main(): i32 { return 0 }"#,
             error_of(&reply).contains("reads `@unknown` struct field `reading` without a fallback"),
             "{reply}"
         );
+    }
+
+    #[test]
+    fn refuses_a_state_query_by_name_instead_of_calling_it_a_bare_read() {
+        for (query, body) in [
+            (
+                "isKnown",
+                "if (isKnown(sensor.reading)) { return 1 } return 0",
+            ),
+            ("unknownReason", "return unknownReason(sensor.reading)"),
+        ] {
+            let source = format!(
+                r#"struct Sensor {{ @unknown reading: i32 }}
+function main(): i32 {{
+  let sensor: Sensor = Sensor(3)
+  {body}
+}}"#
+            );
+            let reply = ask(&[("main.hs", &source)], &["main"]);
+            let message = error_of(&reply);
+            assert!(
+                message.contains(&format!("`{query}`")) && message.contains("native compiler"),
+                "{query}: {message}"
+            );
+            assert!(
+                !message.contains("without a fallback"),
+                "{query}: {message}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_program_may_still_use_its_own_is_known_on_ordinary_fields() {
+        let reply = ask(
+            &[(
+                "main.hs",
+                r#"struct Sensor { reading: i32 }
+function isKnown(value: i32): bool { return value > 0 }
+function main(): i32 {
+  let sensor: Sensor = Sensor(3)
+  if (isKnown(sensor.reading)) { return 1 }
+  return 0
+}"#,
+            )],
+            &["main"],
+        );
+        assert!(reply["programs"][0]["bytecode"].is_object(), "{reply}");
     }
 
     #[test]

@@ -77,10 +77,10 @@ before HoloScript accepts ownership or reads the uncertain payload.
 - `load(record.field) ?? fallback` branches on the tag. The payload is loaded only on the known
   branch; the fallback is evaluated only on the unknown branch.
 
-`holoscript validate` accepts the same three operations. A program that declares or imports its own
-`isKnown` or `unknownReason` gets no such exemption there: that call hands the payload to ordinary
-code, so it is refused as a bare read. The Kotlin bridge refuses both queries because it declares
-no such functions.
+`holoscript validate` accepts the same three operations. A program that uses `isKnown` or
+`unknownReason` as the name of anything of its own, such as a function, type, import, parameter or
+local, gets no such exemption anywhere in that program: the call could hand the payload to ordinary
+code, so it is refused as a bare read. The Kotlin and uAAL targets support neither query.
 
 This `@unknown` is a value annotation. It is unrelated to an unknown *trait*, which is the
 `HS1006` warning for a trait name no vocabulary knows (packages/core/strict/ERROR_CONTRACT.md).
