@@ -1129,6 +1129,9 @@ importers:
       '@holoscript/holomap':
         specifier: workspace:*
         version: link:../holomap
+      '@holoscript/meaning':
+        specifier: workspace:^
+        version: link:../meaning
       '@huggingface/transformers':
         specifier: ^3.8.1
         version: 3.8.1(@types/node@24.13.3)
