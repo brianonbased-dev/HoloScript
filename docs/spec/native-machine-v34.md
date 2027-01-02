@@ -31,8 +31,9 @@ struct Sensor {
 }
 ```
 
-The first carrier admits scalar `bool`, `i32`, and `i64` payloads. Construction must state the
-epistemic branch:
+The first carrier admits scalar `bool`, `i32`, and `i64` payloads. Programs on the later
+floating-point contracts may also use `f32` and `f64` payloads, with the same layout rules.
+Construction must state the epistemic branch:
 
 ```hs
 Sensor(known(21))
@@ -60,7 +61,8 @@ An uncertain scalar uses three aligned components:
 3. aligned payload at relative offset 8.
 
 `Uncertain<bool>` and `Uncertain<i32>` occupy 12 bytes aligned to 4;
-`Uncertain<i64>` occupies 16 bytes aligned to 8. The carrier is allocation-free. Field type,
+`Uncertain<i64>` occupies 16 bytes aligned to 8. `Uncertain<f32>` and `Uncertain<f64>` match the
+`i32` and `i64` sizes. The carrier is allocation-free. Field type,
 offsets, reason-ABI version, and the uncertainty marker participate in the aggregate ABI
 fingerprint, so `Uncertain<i32>` can never validate as raw `i32`.
 
@@ -74,6 +76,11 @@ before HoloScript accepts ownership or reads the uncertain payload.
 - `unknownReason(record.field)` reads the stable reason code for an abstention receipt.
 - `load(record.field) ?? fallback` branches on the tag. The payload is loaded only on the known
   branch; the fallback is evaluated only on the unknown branch.
+
+`holoscript validate` accepts the same three operations. A program that uses `isKnown` or
+`unknownReason` as the name of anything of its own, such as a function, type, import, parameter or
+local, gets no such exemption anywhere in that program: the call could hand the payload to ordinary
+code, so it is refused as a bare read. The Kotlin and uAAL targets support neither query.
 
 This `@unknown` is a value annotation. It is unrelated to an unknown *trait*, which is the
 `HS1006` warning for a trait name no vocabulary knows (packages/core/strict/ERROR_CONTRACT.md).

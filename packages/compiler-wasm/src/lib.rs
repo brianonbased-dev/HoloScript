@@ -678,6 +678,157 @@ function main(): i32 { return decide(true) }"#,
     }
 
     #[test]
+    fn test_validation_accepts_the_native_honesty_gate_example() {
+        let source =
+            include_str!("../../../examples/native/uncertain-steward-honesty-gate-exit-five.hs");
+
+        let result = validate_detailed(source);
+        assert!(result.contains("\"valid\": true"), "{result}");
+        assert!(validate(source));
+    }
+
+    #[test]
+    fn test_validation_accepts_each_unknown_state_query_on_its_own() {
+        for query in [
+            "if (isKnown(sensor.reading)) { return 1 } return 0",
+            "return unknownReason(sensor.reading)",
+        ] {
+            let source = format!(
+                r#"struct Sensor {{ @unknown reading: i32 }}
+function main(): i32 {{
+  slot sensor: Sensor = Sensor(unknown("underdetermined"))
+  {query}
+}}"#
+            );
+
+            let result = validate_detailed(&source);
+            assert!(result.contains("\"valid\": true"), "{query}: {result}");
+        }
+    }
+
+    #[test]
+    fn test_validation_keeps_the_state_queries_when_the_name_is_only_mentioned() {
+        let source = r#"struct Sensor { @unknown reading: i32, isKnown: bool }
+function label(): string { return "isKnown" }
+function main(): i32 {
+  slot sensor: Sensor = Sensor(unknown("underdetermined"), true)
+  if (isKnown(sensor.reading) && load(sensor.isKnown)) { return 1 }
+  return 0
+}"#;
+
+        let result = validate_detailed(source);
+        assert!(result.contains("\"valid\": true"), "{result}");
+    }
+
+    #[test]
+    fn test_validation_still_rejects_bare_unknown_struct_field_reads() {
+        for (label, prelude, body) in [
+            ("bare load", "", "return load(sensor.reading)"),
+            (
+                "bare load behind a check",
+                "",
+                "if (isKnown(sensor.reading)) { return load(sensor.reading) } return 0",
+            ),
+            (
+                "bare load nested inside a check",
+                "",
+                "if (isKnown(load(sensor.reading))) { return 1 } return 0",
+            ),
+            (
+                "second argument of a check",
+                "",
+                "if (isKnown(sensor.reading, sensor.reading)) { return 1 } return 0",
+            ),
+            (
+                "unknown field used as the index of a checked record",
+                "",
+                "if (isKnown(rows[sensor.reading].reading)) { return 1 } return 0",
+            ),
+            (
+                "any other call",
+                "function pass(value: i32): i32 { return value }",
+                "return pass(sensor.reading)",
+            ),
+            (
+                "the program's own isKnown",
+                "function isKnown(value: i32): i32 { return value }",
+                "return isKnown(sensor.reading)",
+            ),
+            (
+                "the program's own exported unknownReason",
+                "export function unknownReason(value: i32): i32 { return value }",
+                "return unknownReason(sensor.reading)",
+            ),
+            (
+                "an imported isKnown",
+                r#"import { peek as isKnown } from "./peek.hs""#,
+                "return isKnown(sensor.reading)",
+            ),
+            (
+                "a struct named isKnown",
+                "struct isKnown { value: i32 }",
+                "slot copy: isKnown = isKnown(sensor.reading) return load(copy.value)",
+            ),
+            (
+                "an exported struct named isKnown",
+                "export struct isKnown { value: i32 }",
+                "slot copy: isKnown = isKnown(sensor.reading) return load(copy.value)",
+            ),
+            (
+                "an enum named isKnown",
+                "enum isKnown { yes, no }",
+                "return isKnown(sensor.reading)",
+            ),
+            (
+                "a parameter named isKnown",
+                "function peek(sensor: &Sensor, isKnown: i32): i32 { return isKnown(sensor.reading) }",
+                "return 0",
+            ),
+            (
+                "a local lambda named isKnown",
+                "",
+                "let isKnown = (value) => value return isKnown(sensor.reading)",
+            ),
+            (
+                "a local lambda named unknownReason inside a block",
+                "",
+                "if (true) { let unknownReason = (value) => value return unknownReason(sensor.reading) } return 0",
+            ),
+            (
+                "a slot named isKnown",
+                "",
+                "slot isKnown: i32 = 3 return isKnown(sensor.reading)",
+            ),
+            (
+                "a loop variable named isKnown",
+                "",
+                "for (isKnown in 0..3) { return isKnown(sensor.reading) } return 0",
+            ),
+            (
+                "a lambda parameter named isKnown",
+                "",
+                "let peek = (isKnown) => isKnown(sensor.reading) return 0",
+            ),
+        ] {
+            let source = format!(
+                r#"{prelude}
+struct Sensor {{ @unknown reading: i32 }}
+function main(): i32 {{
+  slot sensor: Sensor = Sensor(unknown("underdetermined"))
+  {body}
+}}"#
+            );
+
+            let result = validate_detailed(&source);
+            assert!(result.contains("\"valid\":false"), "{label}: {result}");
+            assert!(
+                result.contains("reads `@unknown` struct field `reading` without a fallback"),
+                "{label}: {result}"
+            );
+        }
+    }
+
+    #[test]
     fn test_validate_detailed_enforces_hs010_lexical_firewall() {
         for source in [
             r#"function main(): i32 { return process(5) }"#,

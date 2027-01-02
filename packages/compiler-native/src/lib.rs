@@ -3170,6 +3170,18 @@ fn trap_non_finite_float(
     builder.ins().trapnz(infinite, TrapCode::unwrap_user(13));
 }
 
+/// The all-zero-bits value of `machine_type`. Cranelift's `iconst` is integer-only: giving it a
+/// float type panics inside the verifier instead of returning an error.
+fn zero_scalar(builder: &mut FunctionBuilder<'_>, machine_type: MachineType) -> Value {
+    match machine_type {
+        MachineType::F32 => builder.ins().f32const(0.0),
+        MachineType::F64 => builder.ins().f64const(0.0),
+        MachineType::Bool | MachineType::U8 | MachineType::I32 | MachineType::I64 => {
+            builder.ins().iconst(machine_type.ir_type(), 0)
+        }
+    }
+}
+
 fn lower_checked_integer_division(
     builder: &mut FunctionBuilder<'_>,
     numerator: Value,
@@ -9495,7 +9507,7 @@ fn lower_aggregate_initializer(
                         (
                             0_i64,
                             i64::from(reason.code()),
-                            builder.ins().iconst(uncertain.value_type.ir_type(), 0),
+                            zero_scalar(builder, uncertain.value_type),
                         )
                     }
                     other => {

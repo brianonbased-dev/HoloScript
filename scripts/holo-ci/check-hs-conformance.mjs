@@ -50,11 +50,8 @@ function cargoCandidates() {
 
 const ROOTS = ['examples', 'distributions/systems/conformance'];
 
-// Rejections that stay open on purpose. Nothing else belongs here.
-const ALLOW_REJECTION = new Set([
-  // pending language decision on the official @unknown fallback form
-  'examples/native/uncertain-steward-honesty-gate-exit-five.hs',
-]);
+// Rejections that stay open on purpose. None are open; do not add one to get a file past the gate.
+const ALLOW_REJECTION = new Set([]);
 
 function toPosix(path) {
   return path.split(sep).join('/');

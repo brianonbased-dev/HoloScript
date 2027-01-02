@@ -1445,6 +1445,11 @@ impl<'a> UaalEmitter<'a> {
             ));
         }
         if !self.function_names.contains(callee) {
+            if crate::kotlin_emit::UNKNOWN_STATE_QUERIES.contains(&callee.as_str()) {
+                return Err(UaalEmitError::new(format!(
+                    "`{callee}` is unavailable in compile_to_uaal, which does not track whether an `@unknown` field is known; use the native compiler"
+                )));
+            }
             return Err(UaalEmitError::new(format!(
                 "unresolved function call `{}` in compile_to_uaal",
                 callee

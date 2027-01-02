@@ -132,7 +132,69 @@ fn check_unknown_field_guards(ast: &Ast) -> Result<(), SemanticDiagnostic> {
     Ok(())
 }
 
+/// The native operations that read whether an `@unknown` field is known, never its payload
+/// (`docs/spec/native-machine-v34.md`, "Honesty operations").
+pub(crate) const UNKNOWN_STATE_QUERIES: [&str; 2] = ["isKnown", "unknownReason"];
+
+/// What [`check_unknown_struct_field_guards`] looks for while it walks a function body.
+struct UnknownStructFields<'a> {
+    names: HashSet<&'a str>,
+    /// [`UNKNOWN_STATE_QUERIES`] minus any name the program declares or imports itself. Calling
+    /// the program's own `isKnown(record.field)` passes it the payload, so that stays a bare read.
+    state_queries: Vec<&'static str>,
+}
+
+impl UnknownStructFields<'_> {
+    /// The record whose field `call` asks about, when `call` is exactly `isKnown(record.field)` or
+    /// `unknownReason(record.field)` on an `@unknown` field.
+    fn queried_record<'n>(&self, call: &'n crate::ast::CallExpression) -> Option<&'n AstNode> {
+        let AstNode::Identifier(callee) = call.callee.as_ref() else {
+            return None;
+        };
+        let [AstNode::MemberExpression(member)] = call.arguments.as_slice() else {
+            return None;
+        };
+        let AstNode::Identifier(field) = member.property.as_ref() else {
+            return None;
+        };
+        (self.state_queries.contains(&callee.name.as_str())
+            && !member.computed
+            && self.names.contains(field.name.as_str()))
+        .then_some(member.object.as_ref())
+    }
+}
+
+/// Whether the program declares `name` anywhere: a function, type, import, parameter, local, slot
+/// or loop variable. This reads the serialized tree rather than matching each kind of node, so a
+/// new kind of declaration counts without being listed here. One declaration counts for the whole
+/// program, which can refuse a valid query in another function but never admit a bare read.
+fn program_declares_name(ast: &Ast, name: &str) -> bool {
+    fn declares(value: &serde_json::Value, name: &str) -> bool {
+        let names_it = |value: &serde_json::Value| value.as_str() == Some(name);
+        match value {
+            serde_json::Value::Array(values) => values.iter().any(|value| declares(value, name)),
+            serde_json::Value::Object(node) => {
+                let is_use = node.get("type").and_then(|kind| kind.as_str()) == Some("Identifier");
+                let declared = !is_use
+                    && ["name", "var_name", "local"]
+                        .iter()
+                        .any(|key| node.get(*key).is_some_and(names_it));
+                let parameter = node
+                    .get("params")
+                    .and_then(|params| params.as_array())
+                    .is_some_and(|params| params.iter().any(names_it));
+                declared || parameter || node.values().any(|value| declares(value, name))
+            }
+            _ => false,
+        }
+    }
+    serde_json::to_value(ast).map_or(true, |program| declares(&program, name))
+}
+
 /// Reject reading an `@unknown` struct field without an explicit `??` fallback.
+///
+/// `isKnown(record.field)` and `unknownReason(record.field)` are not reads of the value: they ask
+/// about the carrier, so they need no fallback.
 ///
 /// Struct annotations are a native-machine surface, while this module is only a Kotlin bridge.
 /// The bridge nevertheless has to preserve the sovereign consumption rule: the carrier may cross
@@ -142,7 +204,7 @@ fn check_unknown_field_guards(ast: &Ast) -> Result<(), SemanticDiagnostic> {
 /// cannot erase ignorance. A future typed member-resolution pass may narrow that conservative
 /// boundary without weakening it.
 fn check_unknown_struct_field_guards(ast: &Ast) -> Result<(), SemanticDiagnostic> {
-    let unknown_fields: HashSet<&str> = ast
+    let names: HashSet<&str> = ast
         .body
         .iter()
         .filter_map(|node| match node {
@@ -164,9 +226,16 @@ fn check_unknown_struct_field_guards(ast: &Ast) -> Result<(), SemanticDiagnostic
         })
         .collect();
 
-    if unknown_fields.is_empty() {
+    if names.is_empty() {
         return Ok(());
     }
+    let unknown_fields = UnknownStructFields {
+        names,
+        state_queries: UNKNOWN_STATE_QUERIES
+            .into_iter()
+            .filter(|query| !program_declares_name(ast, query))
+            .collect(),
+    };
 
     for node in &ast.body {
         let AstNode::Function(function) = node else {
@@ -191,7 +260,7 @@ fn check_unknown_struct_field_guards(ast: &Ast) -> Result<(), SemanticDiagnostic
 
 fn first_unguarded_unknown_struct_field_read<'a>(
     node: &'a AstNode,
-    unknown_fields: &HashSet<&str>,
+    unknown_fields: &UnknownStructFields<'_>,
     guarded: bool,
 ) -> Option<(String, &'a Option<crate::ast::Location>)> {
     match node {
@@ -199,7 +268,7 @@ fn first_unguarded_unknown_struct_field_read<'a>(
             let direct_read = if !guarded && !member.computed {
                 match member.property.as_ref() {
                     AstNode::Identifier(identifier)
-                        if unknown_fields.contains(identifier.name.as_str()) =>
+                        if unknown_fields.names.contains(identifier.name.as_str()) =>
                     {
                         Some((identifier.name.clone(), &member.loc))
                     }
@@ -241,6 +310,9 @@ fn first_unguarded_unknown_struct_field_read<'a>(
             first_unguarded_unknown_struct_field_read(&unary.argument, unknown_fields, guarded)
         }
         AstNode::CallExpression(call) => {
+            if let Some(record) = unknown_fields.queried_record(call) {
+                return first_unguarded_unknown_struct_field_read(record, unknown_fields, guarded);
+            }
             first_unguarded_unknown_struct_field_read(&call.callee, unknown_fields, guarded)
                 .or_else(|| {
                     call.arguments.iter().find_map(|argument| {
@@ -2915,6 +2987,16 @@ fn emit_expr(node: &AstNode, context: &EmitContext<'_>) -> Result<String, Kotlin
             // Bare numeric builtins map through the shared table so emission and type inference
             // stay in lockstep. Member-call forms (e.g. `x.trim()`) pass through unchanged.
             if let AstNode::Identifier(id) = c.callee.as_ref() {
+                if UNKNOWN_STATE_QUERIES.contains(&id.name.as_str()) {
+                    if let [argument] = c.arguments.as_slice() {
+                        if unknown_scalar_for_expr(argument, context.unknown_fields)?.is_some() {
+                            return Err(KotlinEmitError::new(format!(
+                                "`{}` on an `@unknown` field has no Kotlin lowering; refusing to emit a call to a function the Kotlin bridge does not declare. Read the field with `.field ?? <default>`",
+                                id.name
+                            )));
+                        }
+                    }
+                }
                 let args = if let Some(field_types) = context.unknown_fields.by_struct.get(&id.name)
                 {
                     c.arguments
@@ -4394,6 +4476,27 @@ function unsafeRead() {
             message.contains("`Uncertain<T>` is not assignable to `T`"),
             "{message}"
         );
+    }
+
+    #[test]
+    fn unknown_state_queries_are_refused_rather_than_emitted_as_undefined_kotlin() {
+        for query in ["isKnown", "unknownReason"] {
+            let src = format!(
+                r#"struct Scan {{ @unknown payload: string }}
+function inspect(scan: Scan) {{
+  return {query}(scan.payload)
+}}"#
+            );
+            let error = compile_source_to_kotlin(&src, "  ")
+                .expect_err("the Kotlin bridge declares no such function");
+            let message = error.to_string();
+            assert!(
+                message.contains(&format!(
+                    "`{query}` on an `@unknown` field has no Kotlin lowering"
+                )),
+                "{message}"
+            );
+        }
     }
 
     #[test]

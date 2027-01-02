@@ -1,25 +1,25 @@
 {
   "schema": "holoscript.compiler-wasm.pkg-web.rebuild-receipt.v1",
-  "generatedAt": "2026-12-24T23:54:47Z",
+  "generatedAt": "2027-01-02T00:15:45Z",
   "sourcePath": "packages/compiler-wasm/src",
-  "sourceCommit": "e508eb5369cba6ec1fc721b293fa427df6347211",
+  "sourceCommit": "ffbe1cb926a4bba18c5ef45d87f65ffe68cc5541",
   "artifactPath": "packages/compiler-wasm/pkg",
   "commands": [
     "node scripts/build-wasm.mjs (wasm-pack build --target web --out-dir pkg --release)"
   ],
   "toolchain": {
-    "rustc": "1.100.1",
-    "cargo": "1.100.1",
+    "rustc": "1.91.0",
+    "cargo": "1.91.0",
     "wasmPack": "0.14.0",
-    "wasmOpt": "117 (binaryen, from npm)"
+    "wasmOpt": "117 (binaryen, fetched by wasm-pack)"
   },
   "result": {
     "rebuilt": true,
     "artifactBytesChanged": true,
-    "wasmBytes": 661182,
-    "wasmSha256": "bf806dda5f9bb76d74f693ea0d238329170a0a479e4cd8cbb64f0aca64072388",
-    "previousWasmSha256": "333f124699d9fb991fcc83cf635bf914adb95f265b1c8284a5405b6bd066441d",
+    "wasmBytes": 730640,
+    "wasmSha256": "74bab9c7cc5627e0517e86cc19e514b18388f726b0674791ad103083839c47e5",
+    "previousWasmSha256": "ffc0c6a981444fe8d05e4debab5138074ecc855766f0a807aecac0847ebd706f",
     "repeatBuildSha256Matched": true,
-    "note": "Rebuilt for running and testing typed .hs: compile_hs_project, and `!`, i32 `/` and `%`, bool and string equality in the uAAL compiler. pkg/ and pkg-node/ hold byte-identical WASM from two separate builds. package.json and .npmignore kept as committed."
+    "note": "Rebuilt so validate_detailed accepts isKnown(record.field) and unknownReason(record.field) on @unknown struct fields only when the program declares nothing of that name, and so project lowering keeps the field inside those queries. Built with rustc 1.91.0 and RUSTFLAGS --remap-path-prefix hiding the repo, .cargo and .rustup paths. pkg/ and pkg-node/ hold byte-identical WASM from two separate builds; a third build in a separate target directory matched. package.json and .npmignore kept as committed."
   }
 }
