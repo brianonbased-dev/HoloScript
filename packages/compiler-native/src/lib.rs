@@ -20003,7 +20003,10 @@ fn resolve_array_access<'a>(
             // instead of letting it fail later as an unsupported index expression.
             if let AstNode::String(key) = member.property.as_ref() {
                 let spelling = if layout.fields.iter().any(|field| field.name == key.value) {
-                    format!("; write `{}.{}`", root.name, key.value)
+                    format!(
+                        "; name the field with a dot, as in `{}.{}`",
+                        root.name, key.value
+                    )
                 } else {
                     String::new()
                 };
