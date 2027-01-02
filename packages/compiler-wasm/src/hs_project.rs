@@ -1225,6 +1225,29 @@ mod tests {
     }
 
     #[test]
+    fn refuses_a_bare_unknown_read_of_a_struct_imported_from_another_file() {
+        let reply = ask(
+            &[
+                (
+                    "main.hs",
+                    r#"import { Sensor } from "./sensor.hs"
+function peek(sensor: &Sensor): i32 { return load(sensor.reading) }
+function main(): i32 { return 0 }"#,
+                ),
+                (
+                    "sensor.hs",
+                    "export struct Sensor { @unknown reading: i32 }",
+                ),
+            ],
+            &["main"],
+        );
+        assert!(
+            error_of(&reply).contains("reads `@unknown` struct field `reading` without a fallback"),
+            "{reply}"
+        );
+    }
+
+    #[test]
     fn refuses_a_state_query_by_name_instead_of_calling_it_a_bare_read() {
         for (query, body) in [
             (

@@ -1,8 +1,8 @@
 {
   "schema": "holoscript.compiler-wasm.pkg-node.rebuild-receipt.v1",
-  "generatedAt": "2027-01-02T00:15:45Z",
+  "generatedAt": "2027-01-02T00:18:16Z",
   "sourcePath": "packages/compiler-wasm/src",
-  "sourceCommit": "ffbe1cb926a4bba18c5ef45d87f65ffe68cc5541",
+  "sourceCommit": "72b16ecb03f3202257d3dc321d5701181cee60d5",
   "artifactPath": "packages/compiler-wasm/pkg-node",
   "commands": [
     "wasm-pack build --target nodejs --out-dir pkg-node --release"
@@ -16,10 +16,10 @@
   "result": {
     "rebuilt": true,
     "artifactBytesChanged": true,
-    "wasmBytes": 730640,
-    "wasmSha256": "74bab9c7cc5627e0517e86cc19e514b18388f726b0674791ad103083839c47e5",
-    "previousWasmSha256": "ffc0c6a981444fe8d05e4debab5138074ecc855766f0a807aecac0847ebd706f",
+    "wasmBytes": 730688,
+    "wasmSha256": "f49bf8b561a1ede277f953fe7a7c9c0298e19a509edeaf1143f7acab544c0325",
+    "previousWasmSha256": "5b004a666f5264cce1098ebe9d36acad7ceaa0d97070b4c75bf5a37767bd403c",
     "repeatBuildSha256Matched": true,
-    "note": "Rebuilt so validate_detailed accepts isKnown(record.field) and unknownReason(record.field) on @unknown struct fields only when the program declares nothing of that name, and so project lowering keeps the field inside those queries. Built with rustc 1.91.0 and RUSTFLAGS --remap-path-prefix hiding the repo, .cargo and .rustup paths. pkg/ and pkg-node/ hold byte-identical WASM from two separate builds; a third build in a separate target directory matched. package.json and .npmignore kept as committed."
+    "note": "Rebuilt so validate_detailed refuses a bare @unknown read when the struct, function or trait is marked export, on top of the isKnown naming fix from PR 926. Built with rustc 1.91.0 and RUSTFLAGS --remap-path-prefix hiding the repo, .cargo and .rustup paths. pkg/ and pkg-node/ hold byte-identical WASM from two separate builds; a third build in a separate target directory matched. package.json and .npmignore kept as committed."
   }
 }

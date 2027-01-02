@@ -829,6 +829,59 @@ function main(): i32 {{
     }
 
     #[test]
+    fn test_export_does_not_hide_a_bare_unknown_read() {
+        for (on_struct, on_function) in [
+            ("", ""),
+            ("export ", ""),
+            ("", "export "),
+            ("export ", "export "),
+        ] {
+            let program = |body: &str| {
+                format!(
+                    r#"{on_struct}struct Sensor {{ @unknown reading: i32 }}
+{on_function}function peek(sensor: &Sensor): i32 {{ {body} }}"#
+                )
+            };
+            let label = format!("`{on_struct}struct`, `{on_function}function`");
+
+            let bare = validate_detailed(&program("return load(sensor.reading)"));
+            assert!(bare.contains("\"valid\":false"), "{label}: {bare}");
+            assert!(
+                bare.contains("function `peek` reads `@unknown` struct field `reading`"),
+                "{label}: {bare}"
+            );
+
+            let guarded = validate_detailed(&program(
+                "if (isKnown(sensor.reading)) { return load(sensor.reading) ?? 0 } return unknownReason(sensor.reading)",
+            ));
+            assert!(guarded.contains("\"valid\": true"), "{label}: {guarded}");
+        }
+    }
+
+    #[test]
+    fn test_export_does_not_hide_a_bare_unknown_trait_field_read() {
+        for export in ["", "export "] {
+            let trait_with = |display: &str| {
+                format!(
+                    "{export}@trait Sensor {{ @unknown reading: Temperature display: {display} }}"
+                )
+            };
+
+            let bare = validate_detailed(&trait_with("reading"));
+            assert!(bare.contains("\"valid\":false"), "{export}: {bare}");
+            assert!(
+                bare.contains(
+                    "field `display` reads `@unknown` field `reading` without a fallback"
+                ),
+                "{export}: {bare}"
+            );
+
+            let guarded = validate_detailed(&trait_with("reading ?? 20.0"));
+            assert!(guarded.contains("\"valid\": true"), "{export}: {guarded}");
+        }
+    }
+
+    #[test]
     fn test_validate_detailed_enforces_hs010_lexical_firewall() {
         for source in [
             r#"function main(): i32 { return process(5) }"#,
