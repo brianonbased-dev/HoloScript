@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Pool } from 'pg';
@@ -9,6 +10,46 @@ import {
   type TeamStoreBackend,
   createTeamStorePostgresPoolOptions,
 } from '../team-store';
+
+const requirePg = createRequire(import.meta.url);
+
+type OfflinePgClient = {
+  query: () => Promise<{ rows: unknown[] }>;
+  release: () => void;
+};
+
+/**
+ * Store factories load `pg` with `require('pg')`, which Vitest's `vi.mock('pg')`
+ * does not intercept. Patch the real Pool so unit tests never resolve
+ * DATABASE_URL hosts such as `unit-test`.
+ */
+function installOfflinePgPool(): () => void {
+  const { Pool: PgPool } = requirePg('pg') as {
+    Pool: {
+      prototype: {
+        connect: () => Promise<OfflinePgClient>;
+        query: () => Promise<{ rows: unknown[] }>;
+        end: () => Promise<void>;
+      };
+    };
+  };
+  const originalConnect = PgPool.prototype.connect;
+  const originalQuery = PgPool.prototype.query;
+  const originalEnd = PgPool.prototype.end;
+
+  PgPool.prototype.connect = async () => ({
+    query: async () => ({ rows: [] }),
+    release: () => undefined,
+  });
+  PgPool.prototype.query = async () => ({ rows: [] });
+  PgPool.prototype.end = async () => undefined;
+
+  return () => {
+    PgPool.prototype.connect = originalConnect;
+    PgPool.prototype.query = originalQuery;
+    PgPool.prototype.end = originalEnd;
+  };
+}
 
 const originalDatabaseSsl = process.env.DATABASE_SSL;
 
@@ -199,6 +240,7 @@ describe('TeamStore PostgreSQL custody options', () => {
 
     process.env.DATABASE_URL = 'postgres://unit-test/team-store-fail-closed';
     process.env.HOLOMESH_DATA_DIR = dataDir;
+    const restorePg = installOfflinePgPool();
     vi.resetModules();
     vi.doMock('@holoscript/framework', () => ({
       BountyManager: class BountyManager {},
@@ -214,6 +256,7 @@ describe('TeamStore PostgreSQL custody options', () => {
       expect(loadAll).toHaveBeenCalledTimes(1);
       expect(fallbackSet).not.toHaveBeenCalled();
     } finally {
+      restorePg();
       vi.restoreAllMocks();
       vi.doUnmock('@holoscript/framework');
       vi.resetModules();

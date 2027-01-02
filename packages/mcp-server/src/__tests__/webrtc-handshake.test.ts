@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { createServer, Server } from 'http';
-import { WebSocketServer } from 'ws';
+import { WebSocket as NodeWebSocket, WebSocketServer } from 'ws';
 import { WebRTCSignalingServer } from '../holomesh/webrtc-signaling';
 import { WebSocketSignaler } from '@holoscript/mesh';
 
@@ -8,8 +8,18 @@ describe('WebRTC Handshake E2E Flow', () => {
   let server: Server;
   let signalingServer: WebRTCSignalingServer;
   let PORT = 4004;
+  const originalWebSocket = globalThis.WebSocket;
 
   beforeAll(async () => {
+    // Node 20 has no global WebSocket (added in Node 22). WebSocketSignaler
+    // constructs `new WebSocket(...)`, so polyfill from the `ws` package the
+    // signaling server already uses. Prefer this over skipping: the handshake
+    // path is real and Node 20 is the documented engines floor.
+    if (typeof globalThis.WebSocket === 'undefined') {
+      (globalThis as typeof globalThis & { WebSocket: typeof NodeWebSocket }).WebSocket =
+        NodeWebSocket as unknown as typeof WebSocket;
+    }
+
     server = createServer();
     signalingServer = new WebRTCSignalingServer(server);
 
@@ -22,6 +32,11 @@ describe('WebRTC Handshake E2E Flow', () => {
     await new Promise<void>((resolve) => {
       server.close(() => resolve());
     });
+    if (originalWebSocket === undefined) {
+      delete (globalThis as { WebSocket?: typeof WebSocket }).WebSocket;
+    } else {
+      globalThis.WebSocket = originalWebSocket;
+    }
   });
 
   it('should successfully establish signaling channels and exchange signals (Pillar 3)', async () => {
