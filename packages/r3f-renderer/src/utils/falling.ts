@@ -14,6 +14,8 @@
  * Things hold on to what they touch by their skin, as hard as they are pressed together and as well as what they are
  * made of grips. So a ball that turns drags the next along, and those that are wedged hold each other still.
  *
+ * Rotten wood that bears too much breaks (breaks.ts).
+ *
  * What it does not do: only balls roll. Anything else keeps the way up it was given, so a box
  * lands, slides and turns round but never tips over. A shape with a hole or a dent counts as filled in, except
  * a `@hollow` box, a thing with a `cut`, and a ring that is a part of something. What falls bumps with the parts written in it too,
@@ -23,6 +25,8 @@ import { Box3, MathUtils, Matrix4, Quaternion, Vector3, type BufferGeometry, typ
 import { PhysicsWorldImpl, type CollisionShape, type IVector3 } from '@holoscript/engine/physics';
 import { OBB } from 'three/examples/jsm/math/OBB.js';
 import { blownOn, windsIn, type Gust, type Solid } from './wind';
+import { breaks } from './breaks';
+import { wornOf } from './worn';
 import { cornersOf, drawnBodies, placed, unseenGround, volumeOf, type DrawnBody, type SceneBody } from './sceneBodies';
 
 const STEP = 1 / 180;
@@ -53,6 +57,8 @@ const TREMBLES = 0.002;
 const RESTS = 0.5;
 /** How often it is looked at what the wind reaches, in seconds. */
 const LOOKS = 0.05;
+/** And whether something bears too much. */
+const BENDS = 0.25;
 
 type Three = [number, number, number];
 const UNSEEN = 'unseen ground';
@@ -63,7 +69,7 @@ interface Thing {
   /** When either changes, the scene moved, reshaped or reset the thing: it starts again from there. */
   key: string;
   where: number[];
-  /** How much of it, and of each part, has not melted, and how much rot has eaten (heat.ts). */
+  /** How much of it, and of each part, has not melted, how much rot has eaten (heat.ts), and how it broke (breaks.ts). */
   left: string;
   /** Some of it has melted, and it stands on that. */
   wet?: boolean;
@@ -177,6 +183,7 @@ export class Falling {
   private spare = 0;
   private count = 0;
   private looked = Infinity;
+  private bent = 0;
   /** For how long all of it has lain still, in seconds. */
   private still = 0;
 
@@ -190,6 +197,11 @@ export class Falling {
     this.meet(drawnBodies(root));
     const falling = this.falling;
     if (!falling.length) return false;
+    if ((this.bent += seconds) >= BENDS) {
+      this.bent = 0;
+      breaks([...this.things.values()].filter(({ gone }) => !gone).map(({ body: { mesh, mass }, holder }) => ({ mesh, mass, falls: !!holder })), this.ground);
+    }
+    for (const { body } of falling) if (wornOf(body.mesh.geometry).broke?.move(Math.min(seconds, LONGEST))) this.still = 0;
     this.spare += Math.min(seconds, LONGEST);
     if ((this.looked += seconds) >= LOOKS) this.feelWind(root, falling);
     if (falling.some(({ gusts, spin }) => gusts.length || spin)) this.still = 0;
@@ -301,7 +313,7 @@ export class Falling {
       const home = holder ? holder.matrixWorld.clone().invert() : new Matrix4();
       const where = all.flatMap((each) => (each !== mesh && movesItself(each) ? [] : home.clone().multiply(each.matrixWorld).elements));
       const key = [...all.map(({ geometry }) => geometry.uuid), falls, one.mass, one.friction, one.bounce, one.density].join();
-      const left = all.flatMap(({ userData }) => [userData.left ?? 1, userData.eaten ?? 0]).join();
+      const left = all.flatMap(({ userData, geometry }) => [userData.left ?? 1, userData.eaten ?? 0, wornOf(geometry).broke?.times]).join();
       const had = this.things.get(mesh);
       // It got smaller where it is, and goes on from there.
       const melted = had?.key === key && had.left !== left;

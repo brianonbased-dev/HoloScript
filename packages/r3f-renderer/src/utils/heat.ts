@@ -35,12 +35,13 @@
  * puts it out, for how much air a fire gets is not worked out.
  */
 import { Box3, Color, CylinderGeometry, Group, Mesh, Quaternion, Vector3, type Material, type MeshPhysicalMaterial, type Object3D } from 'three';
-import { dampOn, driesWith, leavesAt, WALLS, type Drinks } from './damp';
+import { dampOn, driesWith, leavesAt, WALLS, type Drinks, heldAt } from './damp';
 import { DEW, lidOver, type Lid } from './lid';
 import { gasNear, passRot, type Fruit } from './neighbours';
 import { beginsAt, bruise, foldedAt, MOST_EATEN, nameOf, ownOf, rotOn, showsRot, soundOf, waitsCut, type Rots, type Rotting } from './rot';
 import { FLAME, highOf, Puffs, STEAM } from './steam';
 import { Beetles } from './beetles';
+import { bearsAt } from './breaks';
 import { Threads, threadLook } from './threads';
 import { wears, wornOf } from './worn';
 import { airAt, blownOn, windsIn, type Wind } from './wind';
@@ -477,6 +478,8 @@ export class Heat {
       this.melt(one, root, all);
       this.dryUp(one);
       this.show(one);
+      // For its weight (falling.ts), in steps of a fiftieth, and for what it bears (breaks.ts).
+      if (one.rot?.eaten) Object.assign(one.mesh.userData, { eaten: Math.round(one.rot.eaten * 50) / 50, bears: bearsAt(one.rot.eaten, one.water * (one.drinks?.most ?? 0) + heldAt(air.humidity ?? 0)), reached: one.rot.reached });
     }
     this.flames.over(all.filter(isBurning).map(({ mesh }) => mesh), this.group);
     const leaks = lidded.filter(({ water, out }) => water.steams && water.left && out > LEAKS).map(({ lid }) => lid.mesh);
@@ -892,8 +895,6 @@ export class Heat {
       wears(mesh.geometry, rot.wide);
       told.wornBy.value = Math.min(1, (rot.eaten - 0.05) / 0.5);
     }
-    // For its weight (falling.ts), in steps of a fiftieth.
-    if (rot.eaten) mesh.userData.eaten = Math.round(rot.eaten * 50) / 50;
     const dry = rots!.water && Math.min(rot.dried / (0.4 * rots!.water), 1);
     // One beside it can have given it another rot since.
     told.rotFrom.value.copy(rot.from).multiply(rot.wide);
@@ -922,7 +923,8 @@ export class Heat {
     }
     one.rot = undefined;
     wornOf(one.mesh.geometry).wornBy.value = 0;
-    delete one.mesh.userData.eaten;
+    wornOf(one.mesh.geometry).broke?.mend();
+    for (const key of ['eaten', 'bears', 'reached']) delete one.mesh.userData[key];
   }
 
   private show(one: Warm): void {

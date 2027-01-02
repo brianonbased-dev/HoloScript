@@ -1,0 +1,17 @@
+// Two beams on posts, each with a stone of 39 kg on it, to take and change. One was left wet: rot eats it in months, and it
+// gets lighter and weaker until it breaks under the stone. The dry one holds. A month goes by in ten seconds.
+composition "The rotten beam" {
+  environment { skybox: "studio" temperature: 22 humidity: 90 clock: 260000 }
+  camera "perspective" { position: [1.4, 1.3, 3.1] look_at: [0, 0.3, 0] }
+
+  object "Floor" { geometry: "box" scale: [3, 0.04, 2] position: [0, -0.02, 0] material: "stone" color: "#a8a59d" }
+  repeat 2 {
+    move: [1.9, 0, 0]
+    object "Wet post" { geometry: "box" scale: [0.1, 0.4, 0.2] position: [-0.95, 0.2, 0.35] material: "stone" color: "#8f8b83" }
+    object "Dry post" { geometry: "box" scale: [0.1, 0.4, 0.2] position: [-0.95, 0.2, -0.4] material: "stone" color: "#8f8b83" }
+  }
+  object "Wet beam" @physics { geometry: "box" scale: [2, 0.08, 0.1] position: [0, 0.44, 0.35] material: "wood" color: "#b58a57" wet: true }
+  object "Dry beam" @physics { geometry: "box" scale: [2, 0.08, 0.1] position: [0, 0.44, -0.4] material: "wood" color: "#b58a57" }
+  object "Stone" @physics { geometry: "box" scale: [0.25, 0.2, 0.3] position: [0.1, 0.58, 0.35] material: "stone" color: "#77736b" }
+  object "Other stone" @physics { geometry: "box" scale: [0.25, 0.2, 0.3] position: [0.1, 0.58, -0.4] material: "stone" color: "#77736b" }
+}
